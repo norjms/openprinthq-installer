@@ -14,7 +14,8 @@ COPY manager ./manager
 COPY run_manager.py ./
 # --include-package=manager: step modules and routers are found by name or decorator, not by import, so
 #   the compiler cannot see them on its own (V0-BUILD-04).
-# --include-package-data=manager: the error catalogue is a data file read at runtime.
+# --include-package-data=manager: the error catalogue is a data file read at runtime. It lands in a
+#   manager/ folder in the distribution, so the executable cannot also be called manager.
 # --include-package=uvicorn: uvicorn imports its lifespan and protocol classes by string.
 # Annotations are kept (the default): FastAPI and Pydantic read them at runtime (V0-BUILD-03).
 RUN --mount=type=cache,target=/root/.cache/Nuitka \
@@ -23,7 +24,7 @@ RUN --mount=type=cache,target=/root/.cache/Nuitka \
       --standalone \
       --assume-yes-for-downloads \
       --output-dir=/out \
-      --output-filename=manager \
+      --output-filename=artisanhub-manager \
       --include-package=manager \
       --include-package-data=manager \
       --include-package=uvicorn \
@@ -31,11 +32,11 @@ RUN --mount=type=cache,target=/root/.cache/Nuitka \
       --nofollow-import-to=uvicorn.workers \
       --jobs=8 \
       run_manager.py \
- && test -x /out/run_manager.dist/manager
+ && test -x /out/run_manager.dist/artisanhub-manager
 
 FROM debian:bookworm-slim
 ENV AHI_DATA_DIR=/data
 COPY --from=build /out/run_manager.dist /app
 EXPOSE 18367
-HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=6 CMD ["/app/manager", "--healthcheck"]
-ENTRYPOINT ["/app/manager"]
+HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=6 CMD ["/app/artisanhub-manager", "--healthcheck"]
+ENTRYPOINT ["/app/artisanhub-manager"]
