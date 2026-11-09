@@ -1,0 +1,283 @@
+"""v1 end to end against real Docker: a full install of the hub with a managed database and Spoolman, the
+hub driven from outside through its own APIs, and the database and Spoolman steps against throwaway
+"existing" services. The test process acts as the manager: it joins the stack network as the manager does.
+
+Every container, network and volume carries this run's install label and is removed afterwards
+(V1-ENV-01). Nothing here contacts an existing service.
+
+Needs the pinned hub image present or pullable; CI pulls it before the run (scripts/ci/e2e.sh).
+"""
+
+import json
+import socket
+import time
+
+import httpx
+import pytest
+
+from manager import components as comp
+from manager.apply.engine import network_name, teardown
+from manager.config import Settings
+from manager.driver.base import INSTALL_LABEL, ContainerSpec, install_labels
+from manager.errors import InstallerError
+from manager.hubclient import HubClient
+from manager.installer import Installer
+from manager.interview import ComponentChoice
+from manager.plan import Farm
+
+pytestmark = pytest.mark.e2e_docker
+
+ME = socket.gethostname()
+
+
+def _settings(tmp_path) -> Settings:
+    data = tmp_path / "data"
+    data.mkdir()
+    return Settings(bind="127.0.0.1", port=18367, data_dir=data, self_container=ME, resume_apply=False)
+
+
+def _leftovers(driver, install_id):
+    selector = {INSTALL_LABEL: install_id}
+    return (
+        driver.list_containers(selector),
+        driver.list_networks(selector),
+        driver.list_volumes(selector),
+    )
+
+
+def _anonymous_volumes(driver) -> set[str]:
+    """Unlabelled volumes no container uses: what an image's VOLUME line leaves if a removal forgets it."""
+    found = driver._api.volumes(filters={"dangling": True}).get("Volumes") or []  # noqa: SLF001
+    return {v["Name"] for v in found}
+
+
+@pytest.fixture
+def installed(docker_driver, e2e_install_id, tmp_path):
+    """A full install, torn down afterwards with its data, which is itself checked."""
+    installer = Installer(
+        _settings(tmp_path),
+        driver_factory=lambda: docker_driver,
+        apply_overrides={"wait_seconds": 240},
+    )
+    state = installer.load()
+    state.install_id = e2e_install_id
+    installer.save(state)
+    anonymous = _anonymous_volumes(docker_driver)
+    try:
+        installer.preflight(None)
+        installer.continue_preflight()
+        installer.answer_farm(Farm.OPENPRINTHQ, "End to end workshop")
+        installer.answer_access(False, "hub.e2e.example.test")
+        installer.answer_components(
+            {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="need")}
+        )
+        view = installer.start_apply(background=False)
+        if view["apply"]["state"] != "done":
+            logs = {
+                c.name: docker_driver.logs(c.name, tail=40)
+                for c in docker_driver.list_containers({INSTALL_LABEL: e2e_install_id})
+            }
+            pytest.fail(f"apply failed: {json.dumps(view['apply'], indent=1)}\n{json.dumps(logs, indent=1)}")
+        yield installer, docker_driver
+    finally:
+        teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
+        assert _leftovers(docker_driver, e2e_install_id) == ([], [], [])
+        assert _anonymous_volumes(docker_driver) - anonymous == set()
+
+
+def _key(installer) -> str:
+    return installer.store.load_secrets().get(comp.HUB_API_KEY)
+
+
+@pytest.mark.req("V1-FARM-02", "V1-HUB-03", "V1-ENV-01")
+def test_a_full_install_sets_up_the_hub_through_its_setup_api(installed):
+    installer, driver = installed
+    hub = HubClient(comp.hub_url())
+    status = hub.setup_status()
+    assert (status.complete, status.farm) == (True, "openprinthq")
+    assert _key(installer).startswith("ahk_")
+    # The one-time setup refuses a second run, from the installer or anyone else.
+    with pytest.raises(InstallerError) as excinfo:
+        hub.initialize(installer.store.load_secrets().get(comp.HUB_SETUP_TOKEN), "watchtower", "Again")
+    assert excinfo.value.code in ("HUB_SETUP_ALREADY_DONE", "HUB_SETUP_TOKEN_REFUSED")
+    # Everything the install made is labelled for it.
+    for container in driver.list_containers({INSTALL_LABEL: installer.load().install_id}):
+        assert container.labels["artisanhub.managed"] == "true"
+
+
+@pytest.mark.req("V1-HUB-05", "V1-HUB-01")
+def test_the_hub_reports_ready_and_runs_the_pinned_image(installed):
+    installer, driver = installed
+    body = HubClient(comp.hub_url()).health()
+    assert body["database"] == "ok" and body["migrations"] == "done" and body["setup_complete"] is True
+    install_id = installer.load().install_id
+    hub_containers = [c for c in driver.list_containers({INSTALL_LABEL: install_id}) if "-hub-" in c.name]
+    assert len(hub_containers) == 2
+    assert {c.image for c in hub_containers} == {comp.HUB_IMAGE}
+    assert all(c.running for c in hub_containers)
+
+
+@pytest.mark.req("V1-DB-01")
+def test_the_managed_database_is_reachable_only_on_the_stack_network(installed):
+    installer, driver = installed
+    install_id = installer.load().install_id
+    db = driver.inspect(f"ahi-{install_id}-database-postgres")
+    assert db is not None and db.running
+    assert db.networks == (network_name(installer.load().plan),)
+    raw = driver._api.inspect_container(db.name)  # noqa: SLF001 - the published ports, as Docker sees them
+    assert not raw["HostConfig"]["PortBindings"]
+    assert not any(raw["NetworkSettings"]["Ports"].get(p) for p in raw["NetworkSettings"]["Ports"] or {})
+    plan_text = (installer.settings.data_dir / "interview.json").read_text()
+    assert installer.store.load_secrets().get(comp.DATABASE_PASSWORD) not in plan_text
+
+
+@pytest.mark.req("V1-SPOOL-01", "V1-SPOOL-04")
+def test_the_managed_spoolman_runs_and_the_hubs_own_connection_test_passes(installed):
+    installer, driver = installed
+    info = httpx.get(f"{comp.spoolman_url(installer.load().plan)}/api/v1/info", timeout=10).json()
+    assert "version" in info
+    ok, message = HubClient(comp.hub_url()).test_connection(_key(installer), "spoolman")
+    assert ok, message
+
+
+@pytest.mark.req("V1-FARM-03")
+def test_after_setup_the_farm_cannot_be_changed_by_the_installer_or_in_the_hub(installed):
+    installer, _ = installed
+    with pytest.raises(InstallerError) as excinfo:
+        installer.answer_farm(Farm.WATCHTOWER, "End to end workshop")
+    assert excinfo.value.code == "FARM_LOCKED"
+    with pytest.raises(InstallerError) as excinfo:
+        HubClient(comp.hub_url()).set_connection(
+            _key(installer), "watchtower", {"url": "http://wt.example.test"}
+        )
+    assert excinfo.value.code == "HUB_CONNECTION_REFUSED"
+    assert "exactly one farm" in excinfo.value.detail
+
+
+# Existing services: a throwaway PostgreSQL and Spoolman standing in for ones the user already runs.
+
+
+@pytest.fixture
+def existing(docker_driver, e2e_install_id):
+    labels = install_labels(e2e_install_id)
+    net = f"ahi-{e2e_install_id}-existing"
+    anonymous = _anonymous_volumes(docker_driver)
+    docker_driver.create_network(net, labels)
+    services = {
+        "existing-db": ContainerSpec(
+            name=f"ahi-{e2e_install_id}-existing-db",
+            image=comp.POSTGRES_IMAGE,
+            env=(("POSTGRES_PASSWORD", "throwaway-admin"),),
+            network=net,
+            aliases=("existing-db",),
+            labels=tuple(labels.items()),
+        ),
+        "existing-spoolman": ContainerSpec(
+            name=f"ahi-{e2e_install_id}-existing-spoolman",
+            image=comp.SPOOLMAN_IMAGE,
+            network=net,
+            aliases=("existing-spoolman",),
+            labels=tuple(labels.items()),
+        ),
+    }
+    try:
+        for spec in services.values():
+            if not docker_driver.image_present(spec.image):
+                docker_driver.pull(spec.image)
+            docker_driver.create_container(spec)
+            docker_driver.start(spec.name)
+        docker_driver.connect(net, ME)
+        yield
+    finally:
+        teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
+        assert _leftovers(docker_driver, e2e_install_id) == ([], [], [])
+        # The stand-in PostgreSQL has nothing mounted at its VOLUME path; its anonymous volume goes too.
+        assert _anonymous_volumes(docker_driver) - anonymous == set()
+
+
+def _eventually(fn, timeout=120):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return fn()
+        except Exception:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(2)
+
+
+def _at_steps(tmp_path, docker_driver, database, spoolman):
+    installer = Installer(_settings(tmp_path), driver_factory=lambda: docker_driver)
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(Farm.WATCHTOWER, "Existing services")
+    installer.answer_access(False, "hub.e2e.example.test")
+    installer.answer_components({"database": database, "spoolman": spoolman})
+    return installer
+
+
+@pytest.mark.req("V1-DB-02")
+def test_adopting_an_existing_postgres_creates_the_hubs_database_and_forgets_the_admin_login(
+    existing, docker_driver, tmp_path
+):
+    installer = _at_steps(
+        tmp_path,
+        docker_driver,
+        ComponentChoice(choice="have", method="adopt"),
+        ComponentChoice(choice="skip"),
+    )
+    values = {"host": "existing-db", "admin_user": "postgres", "admin_password": "throwaway-admin"}
+
+    def verified():
+        view = installer.verify_step("database.adopt", values)
+        result = view["steps"][0]["result"]
+        assert result["status"] == "passed", result
+        return result
+
+    result = _eventually(verified)
+    assert result["detail"] == "postgresql://artisanhub@existing-db:5432/artisanhub"
+    from manager.pg import connect
+
+    conn = connect(
+        host="existing-db",
+        port=5432,
+        user="artisanhub",
+        password=installer.store.load_secrets().get(comp.DATABASE_PASSWORD),
+        database="artisanhub",
+    )
+    owner = conn.run("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'artisanhub'")
+    conn.close()
+    assert owner == [["artisanhub"]]
+    stored = "".join(p.read_text() for p in installer.settings.data_dir.iterdir() if p.is_file())
+    assert "throwaway-admin" not in stored
+
+
+@pytest.mark.req("V1-SPOOL-02")
+def test_connecting_an_existing_spoolman_is_verified_with_a_real_api_call(existing, docker_driver, tmp_path):
+    installer = _at_steps(
+        tmp_path, docker_driver, ComponentChoice(choice="need"), ComponentChoice(choice="have")
+    )
+
+    def verified():
+        view = installer.verify_step("spoolman.connect", {"url": "http://existing-spoolman:8000"})
+        result = view["steps"][0]["result"]
+        assert result["status"] == "passed", result
+        return result
+
+    assert _eventually(verified)["detail"].startswith("Spoolman ")
+    view = installer.verify_step("spoolman.connect", {"url": "http://existing-db:5432"})
+    assert view["steps"][0]["result"]["error"]["code"] in ("SPOOL_UNREACHABLE", "SPOOL_NOT_SPOOLMAN")
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_preflight_reads_the_real_docker_host_and_probes_real_ports(docker_driver, e2e_install_id, tmp_path):
+    installer = Installer(_settings(tmp_path), driver_factory=lambda: docker_driver)
+    state = installer.load()
+    state.install_id = e2e_install_id
+    installer.save(state)
+    checks = {c["id"]: c for c in installer.preflight("127.0.0.1:9")["preflight"]["checks"]}
+    assert checks["preflight.docker_engine"]["status"] == "passed"
+    assert checks["preflight.arch"]["status"] == "passed"
+    assert checks["preflight.port_80"]["status"] == "passed"
+    assert checks["preflight.printer"]["warning"]["code"] == "PRE_PRINTER_UNREACHABLE"
+    assert _leftovers(docker_driver, e2e_install_id)[0] == []  # the port probes cleaned up after themselves

@@ -2,6 +2,52 @@
 
 Generated from the ArtisanHub installer's step definitions. Each section is one step the installer performs or checks for you; this guide is how to do the same by hand.
 
+## Set up the hub's database on your PostgreSQL
+
+Step ID: `database.adopt`
+
+The installer creates a database and a user for the hub on the PostgreSQL server you already run. It needs an administrator login for that, once. The administrator password is used for this step only: it is not saved, not written into the plan and not included in backups. The hub gets its own user with a new password that only it knows.
+
+**Where:** [PostgreSQL documentation on roles](https://www.postgresql.org/docs/16/sql-createrole.html)
+
+**You will need:**
+
+- Server address (text, required). The host name or IP address of the PostgreSQL server.
+- Port (text, optional).
+- Administrator user (text, required). A user allowed to create databases and roles, often postgres.
+- Administrator password (secret, kept encrypted, required).
+- Database name for the hub (text, optional).
+- User name for the hub (text, optional).
+
+**How it is checked:** Signs in as the administrator, creates the hub's user and database if they do not exist, then signs in as the hub's user and writes and reads a table. The administrator password is then discarded.
+
+This step must pass before the installation can finish.
+
+## Create the hub's database by hand
+
+Step ID: `database.manual`
+
+If you would rather not give the installer an administrator login, create the database and user yourself, signed in to your PostgreSQL server as an administrator (for example with psql):
+
+CREATE ROLE artisanhub WITH LOGIN PASSWORD 'choose-a-long-password';
+CREATE DATABASE artisanhub OWNER artisanhub;
+
+Use your own password. Then give the installer the details below.
+
+**Where:** [PostgreSQL documentation on roles](https://www.postgresql.org/docs/16/sql-createrole.html)
+
+**You will need:**
+
+- Server address (text, required).
+- Port (text, optional).
+- Database name (text, optional).
+- User name (text, optional).
+- Password (secret, kept encrypted, required).
+
+**How it is checked:** Signs in as that user and writes and reads a table.
+
+This step must pass before the installation can finish.
+
 ## Service API token
 
 Step ID: `example.api_token`
@@ -41,5 +87,21 @@ Step ID: `local.data_dir_writable`
 The installer keeps its plan, backups and logs in its data folder. This checks that it can write there before anything else happens.
 
 **How it is checked:** Writes a small test file in the data folder and deletes it again.
+
+This step must pass before the installation can finish.
+
+## Connect your Spoolman
+
+Step ID: `spoolman.connect`
+
+The hub keeps its filament inventory in Spoolman. Give the address you open Spoolman at. The hub must be able to reach it too, so use an address that works from this machine, not localhost.
+
+**Where:** [Spoolman installation guide](https://github.com/Donkie/Spoolman/wiki/Installation)
+
+**You will need:**
+
+- Spoolman address (web address, required). Include http:// and the port, for example http://192.0.2.10:7912.
+
+**How it is checked:** Asks Spoolman's API for its version at the address followed by /api/v1/info.
 
 This step must pass before the installation can finish.

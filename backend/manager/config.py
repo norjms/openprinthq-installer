@@ -13,11 +13,27 @@ DEFAULT_PORT = 18367
 PRODUCT_NAME = "ArtisanHub installer"
 
 
+def _own_container() -> str | None:
+    """Inside a container, Docker sets the host name to the container's short ID, which the Docker API
+    accepts as a name. Outside one there is nothing to join to the stack network."""
+    if not Path("/.dockerenv").exists():
+        return None
+    try:
+        return Path("/etc/hostname").read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
 @dataclass(frozen=True)
 class Settings:
     bind: str
     port: int
     data_dir: Path
+    # The host's `docker compose version --short`, from the documented start command (V1-PRE-01).
+    compose_version: str | None = None
+    self_container: str | None = None
+    # Resume an apply that a restart interrupted, as soon as the manager starts (V1-MGR-05).
+    resume_apply: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -26,4 +42,7 @@ class Settings:
             bind=env.get("AHI_BIND", "0.0.0.0"),
             port=int(env.get("AHI_PORT", str(DEFAULT_PORT))),
             data_dir=Path(env.get("AHI_DATA_DIR", "/data")),
+            compose_version=env.get("AHI_HOST_COMPOSE_VERSION") or None,
+            self_container=env.get("AHI_SELF_CONTAINER") or _own_container(),
+            resume_apply=env.get("AHI_RESUME_APPLY", "1") != "0",
         )

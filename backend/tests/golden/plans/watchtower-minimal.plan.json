@@ -12,6 +12,7 @@
     "hub": "hub.lan"
   },
   "install_id": "golden-wt",
-  "schema_version": 1,
-  "verifications": {}
+  "schema_version": 2,
+  "verifications": {},
+  "workspace_name": null
 }
