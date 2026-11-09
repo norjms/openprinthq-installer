@@ -46,3 +46,14 @@ Product decisions belong in the decision log in `artisan-hub-master`.
 
 - Product naming: one constant each in `manager/config.py` and `frontend/src/lib/product.js`.
 - Installer gating and entitlement: `manager/entitlement.py` is the hook, called at startup, a no-op for now.
+
+## Found while building, for later
+
+- The registry endpoint lists routes from the app's OpenAPI schema. FastAPI now wraps included routers in
+  private objects, so walking `app.routes` is not stable across versions.
+- The compiled executable is `artisanhub-manager`, not `manager`: Nuitka puts package data in a `manager/`
+  folder in the distribution, and the two names collide.
+- Starlette warns that its test client's use of httpx is deprecated in favour of `httpx2`. Tests still pass;
+  move the test client over when FastAPI's own guidance settles.
+- Nuitka's anti-bloat plugin leaves out the `_json` and `_bisect` accelerators, so the compiled manager uses
+  the pure Python fallbacks. Harmless at v0 scale; revisit if JSON handling ever shows up in profiles.
