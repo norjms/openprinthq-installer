@@ -12,9 +12,13 @@ if ! docker image inspect "$hub_image" >/dev/null 2>&1; then
   if [ -n "${GHCR_TOKEN:-}" ]; then
     cfg="$(mktemp -d)"
     trap 'rm -rf "$cfg"' EXIT
-    echo "$GHCR_TOKEN" | DOCKER_CONFIG="$cfg" docker login ghcr.io -u "${GHCR_USER:-x-access-token}" --password-stdin >/dev/null
-    DOCKER_CONFIG="$cfg" docker pull -q "$hub_image" >/dev/null
-    DOCKER_CONFIG="$cfg" docker logout ghcr.io >/dev/null
+    echo "$GHCR_TOKEN" | DOCKER_CONFIG="$cfg" docker login ghcr.io -u "${GHCR_USER:-x-access-token}" --password-stdin >/dev/null 2>&1
+    if ! DOCKER_CONFIG="$cfg" docker pull -q "$hub_image" >/dev/null; then
+      echo "could not pull $hub_image. If the registry said permission_denied, the artisan-hub package" >&2
+      echo "needs this repository added under Package settings, Manage Actions access, with Read." >&2
+      exit 1
+    fi
+    DOCKER_CONFIG="$cfg" docker logout ghcr.io >/dev/null 2>&1
   else
     echo "hub image $hub_image is not present and no GHCR_TOKEN was given" >&2
     exit 1
