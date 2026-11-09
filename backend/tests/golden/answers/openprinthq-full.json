@@ -1,0 +1,12 @@
+{
+  "install_id": "golden-ophq",
+  "farm": "openprinthq",
+  "hub_hostname": "Hub.Example.Test",
+  "store_hostname": "shop.example.test",
+  "components": {
+    "demo": {"choice": "need"},
+    "spoolman": {"choice": "have", "url": "http://spoolman.example.test:7912"},
+    "authentik": {"choice": "skip"}
+  },
+  "features": {"telemetry": false, "away_from_home": true}
+}

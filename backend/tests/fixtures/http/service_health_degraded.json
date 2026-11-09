@@ -1,0 +1,4 @@
+{
+  "request": {"method": "GET", "path": "/health"},
+  "response": {"status": 503, "json": {"status": "degraded", "reason": "database unavailable"}}
+}
