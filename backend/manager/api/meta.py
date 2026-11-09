@@ -21,7 +21,8 @@ class Registry(BaseModel):
 
 @router.get("/registry", response_model=Registry)
 def build_registry(request: Request) -> Registry:
-    routes = sorted(
-        f"{','.join(sorted(getattr(r, 'methods', None) or []))} {r.path}" for r in request.app.routes
-    )
+    # The app's own OpenAPI schema is the public, stable list of endpoints; the router objects behind it
+    # are FastAPI internals that change between versions.
+    paths = request.app.openapi()["paths"]
+    routes = sorted(f"{method.upper()} {path}" for path, operations in paths.items() for method in operations)
     return Registry(routes=routes, steps=sorted(registry()), error_codes=sorted(catalogue()))
