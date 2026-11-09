@@ -134,7 +134,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-BACK-02 | The full tier adds the hub's data volume. The model library is left out unless chosen (decision 37). | e2e-docker |
 | V1-BACK-03 | Scheduled backups to a host folder chosen at install (decision 88): nightly, keeping 7 daily and 4 weekly. Failures appear in the UI with a catalogue code. | unit, e2e-docker |
 | V1-BACK-04 | Restore asks what changed. A new hostname updates the hub's public URL, the proxy configuration and certificates, and Authentik's redirect URIs, and re-runs those verifications. | e2e-docker |
-| V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, Caddy and Authentik), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
+| V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, NPMplus and Authentik), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
 | V1-BACK-06 | Restore refuses to overwrite a running stack unless the user confirms in the UI, and says what will be replaced. | unit, ui |
 | V1-BACK-07 | The backup folder can be changed after install from the manager (decision 88). The new folder is checked by writing to it, the schedule continues there, and existing backups are moved or left where they are, as the user chooses, with the choice recorded. | unit, ui, e2e-docker |
 

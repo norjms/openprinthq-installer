@@ -17,9 +17,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ID_RE = re.compile(r"V0-[A-Z]+-\d{2}")
-ROW_RE = re.compile(r"^\|\s*(V0-[A-Z]+-\d{2})\s*\|")
-TAG_RE = re.compile(r"@(V0-[A-Z]+-\d{2})\b")
+ID_RE = re.compile(r"V\d+-[A-Z]+-\d{2}")
+ROW_RE = re.compile(r"^\|\s*(V\d+-[A-Z]+-\d{2})\s*\|")
+TAG_RE = re.compile(r"@(V\d+-[A-Z]+-\d{2})\b")
 FORMAT = "ahi-trace-1"
 
 
@@ -155,10 +155,17 @@ def main(argv: list[str] | None = None) -> int:
     rec.add_argument("--outcome", choices=["passed", "failed"], required=True)
     rec.add_argument("ids", nargs="+")
     rep = sub.add_parser("report")
-    rep.add_argument("--requirements", type=Path, required=True)
+    rep.add_argument("--requirements", type=Path, nargs="+", required=True)
     rep.add_argument("--results", type=Path, required=True)
     rep.add_argument("--out", type=Path, required=True)
     rep.add_argument("--require-all", action="store_true")
+    rep.add_argument(
+        "--require",
+        nargs="+",
+        default=[],
+        metavar="ID_OR_PREFIX",
+        help="gate only on these requirements, by ID or prefix, while a release is still being built",
+    )
     args = parser.parse_args(argv)
 
     if args.command == "record":
@@ -168,7 +175,12 @@ def main(argv: list[str] | None = None) -> int:
         write_results(args.out, [{"name": args.name, "reqs": sorted(args.ids), "outcome": args.outcome}])
         return 0
 
-    reqs = parse_requirements(args.requirements)
+    reqs: dict[str, Requirement] = {}
+    for path in args.requirements:
+        for rid, req in parse_requirements(path).items():
+            if rid in reqs:
+                raise ValueError(f"duplicate requirement ID {rid}")
+            reqs[rid] = req
     cov = coverage(reqs, load_results(args.results))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(reqs, cov), encoding="utf-8")
@@ -182,6 +194,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  unknown ID {rid} in {name}")
     if args.require_all and (cov.uncovered or cov.unknown or cov.failing):
         return 1
+    if args.require:
+        required = [rid for rid in cov.uncovered if any(rid.startswith(p) for p in args.require)]
+        for rid in required:
+            print(f"  required now and not covered: {rid}")
+        if required or cov.unknown or cov.failing:
+            return 1
     return 0
 
 
