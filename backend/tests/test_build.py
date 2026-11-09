@@ -76,5 +76,5 @@ def test_the_compiled_image_holds_only_first_party_code_on_a_plain_base():
     packages = "dpkg-query -W -f '${Package}\\n' | sort"
     assert run(image, packages) == run("debian:bookworm-slim", packages), "extra system packages installed"
     assert run(image, "command -v python3 python node nginx redis-server postgres mysqld || true") == ""
-    files = run(image, "test -x /app/manager && find /app -name catalogue.toml")
+    files = run(image, "test -x /app/artisanhub-manager && find /app -name catalogue.toml")
     assert files.endswith("manager/errors/catalogue.toml")
