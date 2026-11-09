@@ -123,3 +123,31 @@ def test_failing_tests_and_unknown_ids_fail_the_gate(tmp_path):
         results / "unit.json", [{"name": "t", "reqs": ["V0-ZZZ-09"], "outcome": "passed"}]
     )
     assert traceability.main([*args, "--out", str(tmp_path / "r2.md"), "--require-all"]) == 1
+
+
+@pytest.mark.req("V0-TRACE-03")
+def test_several_requirement_lists_report_together_and_require_gates_on_a_subset(tmp_path):
+    (tmp_path / "v0.md").write_text(REQS, encoding="utf-8")
+    (tmp_path / "v1.md").write_text(
+        "| ID | Requirement | Verified by |\n|---|---|---|\n"
+        "| V1-NEW-01 | Done. | unit |\n| V1-LATER-01 | Later. | ui |\n",
+        encoding="utf-8",
+    )
+    results = tmp_path / "results"
+    traceability.write_results(
+        results / "unit.json",
+        [{"name": "t", "reqs": ["V0-ABC-01", "V0-ABC-02", "V1-NEW-01"], "outcome": "passed"}],
+    )
+    args = [
+        "report",
+        "--requirements",
+        str(tmp_path / "v0.md"),
+        str(tmp_path / "v1.md"),
+        "--results",
+        str(results),
+    ]
+    out = tmp_path / "r.md"
+    assert traceability.main([*args, "--out", str(out), "--require-all"]) == 1
+    assert traceability.main([*args, "--out", str(out), "--require", "V0-", "V1-NEW-"]) == 0
+    assert traceability.main([*args, "--out", str(out), "--require", "V0-", "V1-LATER-01"]) == 1
+    assert "3 of 4 requirements covered" in out.read_text(encoding="utf-8")
