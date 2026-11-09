@@ -18,7 +18,8 @@ Decision numbers are given where a requirement implements one.
 - Verification kinds: **unit** (pytest, fake driver, no Docker, no network), **e2e-docker** (pytest
   against real Docker), **ui** (Playwright), **build** (CI job against the compiled image), **ci** (the
   pipeline configuration itself).
-- Items marked **Proposed** are not in the kickoff deliverables. Accept or drop each at confirmation.
+- Items marked as accepted additions are not in the kickoff deliverables. They were accepted at
+  confirmation (decision 76).
 
 ## SCAF: repository scaffold (deliverable 1)
 
@@ -28,9 +29,10 @@ Decision numbers are given where a requirement implements one.
 | V0-SCAF-02 | The frontend is a SvelteKit app matching the hub (SvelteKit 2, Svelte 5, static adapter) with one placeholder page that calls `/health` and shows the result. | ui |
 | V0-SCAF-03 | `docker compose up` in a clean checkout starts backend and frontend in development mode with no manual steps, no environment file to edit, and no host prerequisites beyond Docker and compose v2. | ci: a job runs it from a clean checkout and waits for health |
 | V0-SCAF-04 | Python is linted and formatted with ruff. The frontend is checked with svelte-check and formatted with prettier. A violation fails CI. Dependencies are pinned, as in the hub. | ci |
-| V0-SCAF-05 | One CI pipeline runs on every pull request and on `main`: lint, unit, ui, e2e-docker, compiled build, traceability report. | ci |
-| V0-SCAF-06 | **Proposed.** Secret scanning as a pre-commit hook and a CI job from the first commit. The repo is private, but closed code still must not carry credentials, and the same discipline is already required for the public repos. | ci |
-| V0-SCAF-07 | **Proposed.** A CI check fails on an em dash in any Markdown file or script, so the documents rule is enforced rather than remembered. | ci |
+| V0-SCAF-05 | One CI pipeline runs on every pull request and on `main`: lint, unit, ui, e2e-docker, compiled build, traceability report. Jobs run on the self-hosted homelab runner (decision 77). | ci |
+| V0-SCAF-06 | Accepted addition (decision 76). Secret scanning as a pre-commit hook and a CI job from the first commit. The repo is private, but closed code still must not carry credentials, and the same discipline is already required for the public repos. | ci |
+| V0-SCAF-07 | Accepted addition (decision 76). A CI check fails on an em dash in any Markdown file or script, so the documents rule is enforced rather than remembered. | ci |
+| V0-SCAF-08 | Every CI job targets the self-hosted runner with `runs-on: [self-hosted, homelab, docker]`. Every job that creates Docker resources labels them and removes them, acting only on labelled resources (V0-DRV-05), so jobs never touch anything else on the runner. No workflow uses `pull_request_target`. | ci |
 
 ## CON: constraints carried from the invariants
 
@@ -73,7 +75,7 @@ Decision numbers are given where a requirement implements one.
 | V0-STEP-02 | Steps register by decorator into a registry keyed by a stable step ID. Duplicate IDs fail at startup. | unit |
 | V0-STEP-03 | A step can be deferred. An install completes with deferred steps recorded as pending in the plan, and a deferred step can be resumed later. | unit |
 | V0-STEP-04 | Two or three example steps prove the shape: one purely local check, and one with a deep link and a collected field verified against a recorded HTTP fixture (decision 46). | unit |
-| V0-STEP-05 | **Proposed.** A generator renders the registered steps to Markdown manual documentation: explanation, link, fields and how each is verified. Decision 73 makes that documentation load-bearing, so v0 proves the step type carries enough to generate it. | unit (golden file) |
+| V0-STEP-05 | Accepted addition (decision 76). A generator renders the registered steps to Markdown manual documentation: explanation, link, fields and how each is verified. Decision 73 makes that documentation load-bearing, so v0 proves the step type carries enough to generate it. | unit (golden file) |
 
 ## ERR: error catalogue (deliverable 5)
 
@@ -115,7 +117,7 @@ Decision numbers are given where a requirement implements one.
 |---|---|---|
 | V0-BUILD-01 | A multi-stage Dockerfile compiles the backend with Nuitka and produces a runnable image, with build caching in CI. | build |
 | V0-BUILD-02 | The compiled image answers `/health` with build kind `compiled`. | build |
-| V0-BUILD-03 | Runtime annotations survive compilation: the compiled image's OpenAPI schema is identical to the source build's, and an endpoint with a typed request body rejects invalid input with 422. Verified by running the same API test suite against both builds. | build |
+| V0-BUILD-03 | Runtime annotations survive compilation: the compiled image's OpenAPI schema is identical to the source build's, and an endpoint with a typed request body rejects invalid input with 422. Verified by running the same API test suite against both builds. v0 has no database, so this covers FastAPI and Pydantic (decision 78). | build |
 | V0-BUILD-04 | Decorator-registered modules are force-included: the compiled image's routers and step registry match the source build's exactly. | build |
 
 ## Recorded TBDs
@@ -134,7 +136,13 @@ These are not requirements. Where they touch v0 code they are marked TBD rather 
   tooling waits for v1.
 - Telemetry transmission, the diagnostic bundle, the interview UI and every component (v1 and v2 scope).
 
-## Questions for confirmation
+## Resolved at confirmation
+
+1. The three proposed additions are accepted: V0-SCAF-06, V0-SCAF-07, V0-STEP-05 (decision 76).
+2. CI runs on a self-hosted runner in the homelab, `ci01`, added as V0-SCAF-08 (decision 77).
+3. No database in v0; the annotation check covers FastAPI and Pydantic (decision 78).
+
+## Questions for confirmation (history)
 
 1. Accept or drop each Proposed item: V0-SCAF-06, V0-SCAF-07, V0-STEP-05.
 2. CI runner. GitHub-hosted runners have Docker, but minutes are billed on private repos and Nuitka
