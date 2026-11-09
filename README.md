@@ -1,16 +1,62 @@
-﻿# artisan-hub-installer
+# artisan-hub-installer
 
-The ArtisanHub installer and control plane. **Private and closed source.**
+The ArtisanHub installer and control plane. **Private, closed source, paid.**
 
 A mastercontainer that interviews the user, pulls and configures the stack, then stays running to
-handle updates, backups and restores.
+handle updates, backups and restores. It is the only part of an installation that holds the Docker
+socket, and it listens on port 18367, on the host or LAN only, never behind a public proxy.
 
 Read these in `norjms/artisan-hub-master` before writing code:
 
 - `PROJECT_INSTRUCTIONS.md`, authoritative. The architecture invariants are settled product decisions.
-- `REPO_RULES.md`, git and publishing rules.
-- `docs/installer-decision-log.md`, 71 decisions with rationale.
-- `docs/installer-v0-kickoff.md`, the v0 brief. Start there.
+- `REPO_RULES.md`, git and publishing rules, including the self-hosted CI runner.
+- `docs/installer-decision-log.md`, the numbered decisions with rationale, and the live open items.
+- `docs/installer-v0-kickoff.md`, the v0 brief.
 
 The hub is open source under AGPL-3.0 and must never depend on this repository to function. The
 connection and setup API lives in the hub; this installer calls it from outside, never the reverse.
+
+## Status
+
+v0: the test harness and the skeleton it tests. No interview screens and no real components yet. The
+requirement list is [docs/requirements-v0.md](docs/requirements-v0.md); every test names the requirement
+IDs it proves, and CI publishes a traceability report. Implementation choices are in
+[docs/v0-implementation-notes.md](docs/v0-implementation-notes.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `backend/manager/` | The manager: FastAPI app, plan, apply engine, Docker driver, steps, errors, backup |
+| `backend/tests/` | Unit tests (fake driver), e2e tests (real Docker), build tests (compiled image) |
+| `frontend/` | SvelteKit UI, a placeholder page for now, and its Playwright tests |
+| `tools/` | Traceability report, its pytest plugin, the em dash check |
+| `scripts/ci/` | One script per CI stage; each runs the same on the runner or by hand |
+| `compose.yaml` | Development environment |
+
+## Development
+
+The only host requirement is Docker with compose v2.
+
+```sh
+docker compose up            # manager on 127.0.0.1:18367, UI on 127.0.0.1:5173
+scripts/ci/unit.sh           # unit tests: no Docker socket, no network
+scripts/ci/e2e.sh            # against real Docker; creates and removes labelled containers
+scripts/ci/lint.sh           # ruff, svelte-check, prettier, em dash check
+scripts/ci/build.sh          # Nuitka compiled image, compared with the source build
+scripts/ci/trace.sh          # traceability report from reports/
+pre-commit install           # secret scan, ruff and the em dash check before each commit
+```
+
+Tests mark the requirements they prove with `@pytest.mark.req("V0-DRV-01")`; Playwright tests put
+`@V0-...` tags in their titles. An ID that is not in the requirement list fails the run.
+
+Golden files live in `backend/tests/golden/`. After an intended change, regenerate with
+`AHI_UPDATE_GOLDEN=1` and review the diff before committing.
+
+## CI
+
+Every pull request and every push to `main` runs on the self-hosted homelab runner `ci01`: lint, secret
+scan over the full history, unit tests, the dev environment with Playwright, e2e tests against real
+Docker, the compiled build, and the traceability report, which fails if any requirement lacks a passing
+test.

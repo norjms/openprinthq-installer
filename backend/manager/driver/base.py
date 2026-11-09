@@ -1,0 +1,150 @@
+"""The Docker driver interface (decision 44).
+
+The apply engine talks to Docker only through this interface. There are two implementations: FakeDriver,
+which records calls and returns scripted state for unit tests, and DockerDriver, the only code in the
+manager that touches the Docker socket. One contract test suite runs against both.
+"""
+
+import hashlib
+import json
+from abc import ABC, abstractmethod
+from dataclasses import asdict, dataclass, field, replace
+
+# Every resource the installer creates carries these labels. Listing, cleanup and teardown act on
+# labelled resources only, so the installer never touches anything it did not create.
+MANAGED_LABEL = "artisanhub.managed"
+INSTALL_LABEL = "artisanhub.install_id"
+COMPONENT_LABEL = "artisanhub.component"
+SPEC_LABEL = "artisanhub.spec_hash"
+
+# Decision 6: boot persistence comes from Docker restart policies, never systemd units.
+DEFAULT_RESTART = "unless-stopped"
+
+
+def install_labels(install_id: str) -> dict[str, str]:
+    return {MANAGED_LABEL: "true", INSTALL_LABEL: install_id}
+
+
+@dataclass(frozen=True)
+class Mount:
+    volume: str
+    target: str
+
+
+@dataclass(frozen=True)
+class ContainerSpec:
+    name: str
+    image: str
+    command: tuple[str, ...] = ()
+    env: tuple[tuple[str, str], ...] = ()
+    network: str | None = None
+    aliases: tuple[str, ...] = ()
+    mounts: tuple[Mount, ...] = ()
+    labels: tuple[tuple[str, str], ...] = ()
+    restart: str = DEFAULT_RESTART
+
+    def spec_hash(self) -> str:
+        """A hash of everything that defines the container, so a changed spec means a replaced container."""
+        body = asdict(self)
+        body["labels"] = [pair for pair in self.labels if pair[0] != SPEC_LABEL]
+        return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
+
+    def with_spec_label(self) -> "ContainerSpec":
+        labels = dict(self.labels)
+        labels.pop(SPEC_LABEL, None)
+        labels[SPEC_LABEL] = self.spec_hash()
+        return replace(self, labels=tuple(sorted(labels.items())))
+
+    def label_dict(self) -> dict[str, str]:
+        return dict(self.labels)
+
+    def env_dict(self) -> dict[str, str]:
+        return dict(self.env)
+
+
+@dataclass(frozen=True)
+class ContainerState:
+    name: str
+    image: str
+    labels: dict[str, str]
+    running: bool
+    exit_code: int | None
+    restart: str
+    env: dict[str, str] = field(default_factory=dict)
+    networks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VolumeState:
+    name: str
+    labels: dict[str, str]
+
+
+@dataclass(frozen=True)
+class NetworkState:
+    name: str
+    labels: dict[str, str]
+
+
+def matches(labels: dict[str, str], wanted: dict[str, str]) -> bool:
+    return all(labels.get(k) == v for k, v in wanted.items())
+
+
+class Driver(ABC):
+    # Images
+    @abstractmethod
+    def pull(self, image: str) -> None: ...
+
+    @abstractmethod
+    def image_present(self, image: str) -> bool: ...
+
+    # Containers
+    @abstractmethod
+    def create_container(self, spec: ContainerSpec) -> None: ...
+
+    @abstractmethod
+    def start(self, name: str) -> None: ...
+
+    @abstractmethod
+    def stop(self, name: str) -> None: ...
+
+    @abstractmethod
+    def remove(self, name: str) -> None:
+        """Remove a container, stopping it first if it is running."""
+
+    @abstractmethod
+    def inspect(self, name: str) -> ContainerState | None: ...
+
+    @abstractmethod
+    def list_containers(self, labels: dict[str, str]) -> list[ContainerState]: ...
+
+    @abstractmethod
+    def logs(self, name: str, tail: int = 200) -> str: ...
+
+    @abstractmethod
+    def wait(self, name: str, timeout: float = 60) -> int:
+        """Wait for a container to exit and return its exit code."""
+
+    # Volumes
+    @abstractmethod
+    def create_volume(self, name: str, labels: dict[str, str]) -> None:
+        """Create a volume. Creating one that already exists is not an error, as in Docker."""
+
+    @abstractmethod
+    def list_volumes(self, labels: dict[str, str]) -> list[VolumeState]: ...
+
+    @abstractmethod
+    def remove_volume(self, name: str) -> None: ...
+
+    # Networks
+    @abstractmethod
+    def create_network(self, name: str, labels: dict[str, str]) -> None: ...
+
+    @abstractmethod
+    def list_networks(self, labels: dict[str, str]) -> list[NetworkState]: ...
+
+    @abstractmethod
+    def remove_network(self, name: str) -> None: ...
+
+    @abstractmethod
+    def connect(self, network: str, container: str, aliases: tuple[str, ...] = ()) -> None: ...

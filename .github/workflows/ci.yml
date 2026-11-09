@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  v0:
+    name: lint, test, build, trace
+    # The self-hosted homelab runner ci01 (decision 77). Private repositories only.
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint and format
+        run: scripts/ci/lint.sh
+
+      - name: Secret scan over full history
+        run: scripts/ci/secrets.sh
+
+      - name: Unit tests, no Docker, no network
+        run: scripts/ci/unit.sh
+
+      - name: Dev environment and Playwright
+        run: scripts/ci/ui.sh
+
+      - name: End to end tests against real Docker
+        run: scripts/ci/e2e.sh
+
+      - name: Compiled build and comparison
+        run: scripts/ci/build.sh
+
+      - name: Traceability report
+        if: always()
+        run: scripts/ci/trace.sh
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
