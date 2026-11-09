@@ -1,0 +1,8 @@
+{
+  "install_id": "golden-wt",
+  "farm": "watchtower",
+  "hub_hostname": "hub.lan",
+  "components": {
+    "demo": {"choice": "skip"}
+  }
+}

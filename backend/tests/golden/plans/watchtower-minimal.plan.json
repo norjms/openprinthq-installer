@@ -1,0 +1,17 @@
+{
+  "components": {
+    "demo": {
+      "mode": "skip",
+      "secret_refs": {},
+      "url": null
+    }
+  },
+  "farm": "watchtower",
+  "features": {},
+  "hostnames": {
+    "hub": "hub.lan"
+  },
+  "install_id": "golden-wt",
+  "schema_version": 1,
+  "verifications": {}
+}
