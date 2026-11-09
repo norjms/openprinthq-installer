@@ -1,0 +1,207 @@
+# The installer's error catalogue.
+#
+# Each code has a plain-language message, a list of things to check, and whether it may be sent as
+# telemetry. Codes are stable: never rename or remove one. To stop using a code, set retired = true.
+# A test compares this file against tests/golden/error_codes.txt to enforce that.
+
+[codes.PLAN_INVALID]
+message = "The installation plan is not valid."
+check = [
+  "Read the detail for the field that failed.",
+  "If you edited the plan by hand, compare it with a plan the installer produced.",
+]
+telemetry = true
+
+[codes.PLAN_SCHEMA_TOO_NEW]
+message = "The plan was written by a newer version of the installer."
+check = [
+  "Update the installer to the version that wrote the plan, or newer.",
+  "Do not edit the schema_version field by hand.",
+]
+telemetry = true
+
+[codes.PLAN_MIGRATION_MISSING]
+message = "The installer cannot upgrade a plan from this older schema version."
+check = [
+  "Upgrade through an intermediate installer release that still reads that version.",
+  "Report the schema version shown in the detail.",
+]
+telemetry = true
+
+[codes.STEP_DUPLICATE_ID]
+message = "Two installer steps were registered with the same ID."
+check = [
+  "This is a defect in the installer itself. Report it with the step ID in the detail.",
+]
+telemetry = true
+
+[codes.STEP_UNKNOWN]
+message = "The plan refers to a step this installer does not know."
+check = [
+  "Check the plan came from this version of the installer.",
+  "Update the installer if the plan came from a newer one.",
+]
+telemetry = true
+
+[codes.STEP_NOT_DEFERRABLE]
+message = "This step cannot be skipped for later."
+check = [
+  "Complete the step now; the installation depends on it.",
+]
+telemetry = true
+
+[codes.STEP_FIELD_MISSING]
+message = "A required field for this step is empty."
+check = [
+  "Fill in the field named in the detail and try again.",
+]
+telemetry = false
+
+[codes.STEP_REQUIRED_NOT_PASSED]
+message = "The installation cannot finish while a required step has not passed."
+check = [
+  "Open the steps named in the detail and complete them.",
+]
+telemetry = true
+
+[codes.DRIVER_DOCKER_UNAVAILABLE]
+message = "The installer cannot reach Docker on this host."
+check = [
+  "Check Docker is installed and running: run docker info on the host.",
+  "Check the manager container has /var/run/docker.sock mounted.",
+]
+telemetry = true
+
+[codes.DRIVER_IMAGE_NOT_FOUND]
+message = "A container image is not available on this host."
+check = [
+  "Check the host can reach the image registry.",
+  "Check the image name and tag in the detail.",
+]
+telemetry = true
+
+[codes.DRIVER_PULL_FAILED]
+message = "Docker could not download a container image."
+check = [
+  "Check the host has internet access and DNS works.",
+  "Check the image name and tag in the detail exist.",
+  "Check there is enough free disk space.",
+]
+telemetry = true
+
+[codes.DRIVER_NAME_IN_USE]
+message = "A container, network or volume with this name already exists."
+check = [
+  "Check nothing else on the host uses the name in the detail.",
+  "If it is left over from an earlier attempt, remove it and try again.",
+]
+telemetry = true
+
+[codes.DRIVER_NOT_FOUND]
+message = "Docker cannot find a container, network or volume the installer expected."
+check = [
+  "Check nothing outside the installer removed it.",
+  "Run the apply again; the installer recreates what is missing.",
+]
+telemetry = true
+
+[codes.DRIVER_OPERATION_FAILED]
+message = "A Docker operation failed."
+check = [
+  "Read the detail for Docker's own error.",
+  "Check the host has free disk space and memory.",
+]
+telemetry = true
+
+[codes.APPLY_UNKNOWN_COMPONENT]
+message = "The plan asks for a component this installer cannot run."
+check = [
+  "Check the component name in the detail.",
+  "Choose to connect an existing one or skip it instead.",
+]
+telemetry = true
+
+[codes.SECRET_NOT_FOUND]
+message = "A secret the plan refers to is missing."
+check = [
+  "Restore from a backup that includes secrets, using its passphrase.",
+  "Re-enter the secret named in the detail.",
+]
+telemetry = false
+
+[codes.BACKUP_BAD_PASSPHRASE]
+message = "The backup passphrase is wrong."
+check = [
+  "Use the passphrase set when the installation was created.",
+  "Check for keyboard layout and caps lock differences.",
+]
+telemetry = false
+
+[codes.BACKUP_CORRUPT]
+message = "The backup file is damaged or incomplete."
+check = [
+  "Check the file finished copying and its size matches the original.",
+  "Try an older backup.",
+]
+telemetry = true
+
+[codes.BACKUP_FORMAT_UNSUPPORTED]
+message = "This backup was made by an installer version that this one cannot read."
+check = [
+  "Restore with the installer version that made the backup, or newer.",
+]
+telemetry = true
+
+[codes.BACKUP_TIER_UNSUPPORTED]
+message = "This backup tier is not available yet."
+check = [
+  "Use the config tier for now.",
+]
+telemetry = true
+
+[codes.RESTORE_UNKNOWN_ROLE]
+message = "A hostname change names a role the plan does not have."
+check = [
+  "Check the role in the detail against the hostnames in the backup.",
+]
+telemetry = true
+
+[codes.RESTORE_HOSTNAME_INVALID]
+message = "The new hostname is not a valid host name."
+check = [
+  "Use letters, digits, hyphens and dots only, such as hub.example.com.",
+  "Leave out http:// and any path.",
+]
+telemetry = false
+
+[codes.CHECK_DATA_DIR_NOT_WRITABLE]
+message = "The installer cannot write to its data folder."
+check = [
+  "Check the data volume is mounted into the manager container.",
+  "Check the host has free disk space.",
+]
+telemetry = true
+
+[codes.CHECK_HTTP_UNREACHABLE]
+message = "The installer could not reach the address you gave."
+check = [
+  "Check the address, including http or https and the port.",
+  "Check the service is running and reachable from this host.",
+]
+telemetry = true
+
+[codes.CHECK_HTTP_BAD_RESPONSE]
+message = "The service answered, but not as expected."
+check = [
+  "Check the address points at the right service.",
+  "Check the service is healthy in its own admin page.",
+]
+telemetry = true
+
+[codes.CHECK_TOKEN_FORMAT]
+message = "That does not look like a valid token."
+check = [
+  "Copy the whole token, with no spaces or line breaks.",
+  "Create a new token if the old one was shown only once.",
+]
+telemetry = false
