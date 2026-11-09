@@ -8,9 +8,8 @@ Scope (decision 42): preflight, farm choice, the hub and its database, Spoolman,
 Authentik, and backup and restore. v0's requirements stay in force; v1 builds on them.
 
 Sources: `docs/installer-decision-log.md` and `PROJECT_INSTRUCTIONS.md` in `artisan-hub-master`. Decision
-numbers are given where a requirement implements one. Where a requirement rests on an open question, the
-question number is given and the requirement is written with the recommended answer; the questions are at
-the end.
+numbers are given where a requirement implements one. The questions asked when this was drafted were
+answered on 2026-11-09 and are recorded as decisions 80 to 89; the answers are listed at the end.
 
 ## How to read this
 
@@ -65,7 +64,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-PRE-01 | Preflight runs before any question and checks: Docker Engine version, compose v2 version, CPU architecture, free disk where Docker keeps its data, whether ports 80 and 443 are free, and whether a printer address the user gives is reachable from the host. | unit, e2e-docker |
-| V1-PRE-02 | Thresholds (question 3): Docker 24.0 or newer, compose 2.20 or newer, amd64, at least 20 GB free to install and 50 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
+| V1-PRE-02 | Thresholds (decision 83): Docker 24.0 or newer, compose 2.20 or newer, amd64, at least 20 GB free to install and 50 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
 | V1-PRE-03 | Each check's result and catalogue code is recorded in the plan, shown with what to check, and can be run again. | unit |
 
 ## FARM: farm choice (decisions 8 to 10, invariant 1)
@@ -83,7 +82,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-HUB-01 | The hub's web and worker ship as one versioned image in a registry (question 2), built by the hub's own CI and pulled by digest. | hub, e2e-docker |
+| V1-HUB-01 | The hub's web and worker ship as one versioned image in GitHub Container Registry (decision 81), built by the hub's own CI on GitHub-hosted runners and pulled by digest. | hub, e2e-docker |
 | V1-HUB-02 | The farm is an installation-level setting, set explicitly, replacing the inference. Connecting the other farm is refused. On upgrade, an existing installation's current effective farm is written as its explicit setting, so nothing changes for it. | hub |
 | V1-HUB-03 | A setup API under `/api/setup/v1`, with a stability guarantee, authenticated by a one-time setup token given to the hub at start: create the first team, set the farm, and mint a scoped API key for the installer. It refuses once setup is complete. The hub's own first-run page uses the same API, so the hub is complete without the installer. | hub, e2e-docker |
 | V1-HUB-04 | No hub setting defaults to an address of the current deployment. A fresh hub given only a database, its secrets and its public URL starts cleanly; anything unset is simply not connected. | hub |
@@ -111,12 +110,12 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-PROXY-01 | The interview asks whether the hub will be used away from home. No: the hub stays LAN only and the public DNS and public TLS steps disappear. Yes: a public hostname is required. | unit |
-| V1-PROXY-02 | Adopt an existing proxy: collect the external hostname and generate the configuration for Caddy, nginx and Traefik, plus written steps for Nginx Proxy Manager. Verified by a request through that hostname reaching the hub with a one-time token. | unit (golden), e2e-docker |
-| V1-PROXY-03 | Managed proxy (question 6): the installer pulls Caddy and routes the hub's hostname to the hub. The manager is never routed through it. | e2e-docker |
-| V1-PROXY-04 | Public TLS: certificates by ACME through the managed proxy. Tests use a throwaway ACME test server, never a real certificate authority. | e2e-docker |
-| V1-PROXY-05 | LAN-only TLS (question 7): the proxy's own certificate authority, with the root certificate offered for download and trust instructions for each operating system. | unit, e2e-docker |
+| V1-PROXY-02 | Adopt an existing proxy: collect the external hostname and generate the configuration for Caddy, nginx and Traefik, plus written steps for Nginx Proxy Manager and NPMplus. Verified by a request through that hostname reaching the hub with a one-time token. | unit (golden), e2e-docker |
+| V1-PROXY-03 | Managed proxy (decision 86): the installer pulls a pinned NPMplus, sets its first admin from the secret store, keeps its admin interface off the public interface, and creates the hub's proxy host through NPMplus's own API. The manager is never routed through it. | e2e-docker |
+| V1-PROXY-04 | Public TLS: NPMplus obtains the hub's certificate by ACME. Tests point NPMplus at a throwaway ACME test server through its ACME server setting, never at a real certificate authority. | e2e-docker |
+| V1-PROXY-05 | LAN-only TLS (decision 87): the installer creates a certificate authority for this install, issues the hub's certificate from it, loads it into NPMplus as a custom certificate, and offers the root certificate for download with trust instructions for each operating system. The authority's key lives in the secret store. | unit, e2e-docker |
 | V1-PROXY-06 | Model uploads to the hub's own hostname are not limited by the proxy below the hub's own limit. Generated configuration sets it, and a 150 MB upload succeeds through the proxy. | unit (golden), e2e-docker |
-| V1-PROXY-07 | Reachability without a hosted checker (question 9): a one-line command to run from outside the network, carrying a one-time token; the hub echoing it back marks the step verified. Declaring the hub LAN only skips it. | unit |
+| V1-PROXY-07 | Reachability without a hosted checker (decision 89): a one-line command to run from outside the network, carrying a one-time token; the hub echoing it back marks the step verified. Declaring the hub LAN only skips it. | unit |
 
 ## AUTH: Authentik (decision 11)
 
@@ -126,7 +125,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-AUTH-02 | Verified by a real sign-in: a test person signs in to the hub through Authentik and the hub reports the session and the right team role. | e2e-docker |
 | V1-AUTH-03 | Blueprint fallback for anyone who will not give a token: a generated Authentik blueprint, verified by the same sign-in. | e2e-docker |
 | V1-AUTH-04 | Managed: the installer pulls Authentik with its own database, sets the first admin at start, then configures it as in V1-AUTH-01. | e2e-docker |
-| V1-AUTH-05 | Authentik cannot be skipped while the hub signs in only through OIDC (question 1). | unit |
+| V1-AUTH-05 | Authentik cannot be skipped while the hub signs in only through OIDC (decision 80). | unit |
 
 ## BACK: backup and restore (decisions 36 to 38)
 
@@ -134,10 +133,11 @@ e2e suite then tests the same behaviour from outside, against the published imag
 |---|---|---|
 | V1-BACK-01 | The databases tier: the hub's Postgres dumped from a throwaway container on the stack network, plus Spoolman's data and Authentik's database when they are managed. | e2e-docker |
 | V1-BACK-02 | The full tier adds the hub's data volume. The model library is left out unless chosen (decision 37). | e2e-docker |
-| V1-BACK-03 | Scheduled backups to a host folder chosen at install, with retention (question 8). Failures appear in the UI with a catalogue code. | unit, e2e-docker |
+| V1-BACK-03 | Scheduled backups to a host folder chosen at install (decision 88): nightly, keeping 7 daily and 4 weekly. Failures appear in the UI with a catalogue code. | unit, e2e-docker |
 | V1-BACK-04 | Restore asks what changed. A new hostname updates the hub's public URL, the proxy configuration and certificates, and Authentik's redirect URIs, and re-runs those verifications. | e2e-docker |
 | V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, Caddy and Authentik), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
 | V1-BACK-06 | Restore refuses to overwrite a running stack unless the user confirms in the UI, and says what will be replaced. | unit, ui |
+| V1-BACK-07 | The backup folder can be changed after install from the manager (decision 88). The new folder is checked by writing to it, the schedule continues there, and existing backups are moved or left where they are, as the user chooses, with the choice recorded. | unit, ui, e2e-docker |
 
 ## DOC: documentation and errors
 
@@ -151,34 +151,32 @@ e2e suite then tests the same behaviour from outside, against the published imag
 - WordPress and stores, Resend, Cloudflare automation, add-on handoffs (v2, decision 43).
 - Updating components after install, and the update policy (later).
 - The hosted control plane, installer gating and entitlement, telemetry transmission.
-- A hosted public reachability checker (question 9).
+- A hosted public reachability checker (decision 89, moved to v2).
 
 ## Environments for this work (decision 79)
 
 - **ci01** runs CI, including every e2e test with its own throwaway instances.
-- **A new lab VM** (question 5), for trying full installs by hand through the UI. Nothing else runs there.
+- **A new lab VM, `ahi-lab01`** (decision 85), for trying full installs by hand through the UI. Nothing else
+  runs there.
 - **A separate clone of `artisan-hub`** for the hub changes, landing by pull request.
 - Nothing existing is touched: not the production hub or its host, not the existing Authentik, Spoolman
   or proxy, not DNS, and not the workloads on the general Docker host.
 
-## Questions for confirmation
+## Questions answered at confirmation
 
-Each has a recommendation; the requirements above are written to it.
+Answered on 2026-11-09 and recorded as decisions in the decision log.
 
-1. **Authentik required?** The hub signs in only through OIDC. Recommended: Authentik is required in v1
-   (connect or managed, no skip). Local accounts in the hub would be a larger hub change for later.
-2. **Where hub images come from.** Recommended: the hub repository's own CI publishes them to GitHub
-   Container Registry, on GitHub-hosted runners (never ci01, because the hub repository goes public).
-3. **Preflight thresholds.** Recommended: Docker 24.0, compose 2.20, amd64 only in v1, 20 GB to install,
-   50 GB recommended.
-4. **Hub changes by Claude.** Recommended: I make V1-HUB-01 to 05 in a separate clone of `artisan-hub` and
-   open pull requests for you to merge. Nothing is deployed to the production hub; when and how to roll
-   them out there is yours.
-5. **A lab VM.** Recommended: a new VM, `ahi-lab01`, for trying installs by hand, built like ci01.
-6. **Proxy to pull when there is none.** Recommended: Caddy, for its automatic certificates. Generated
-   configuration also for nginx and Traefik, and written steps for Nginx Proxy Manager.
-7. **TLS on a LAN-only hub.** Recommended: Caddy's own certificate authority, with the root certificate to
-   download and trust, rather than plain HTTP.
-8. **Backups.** Recommended: a host folder chosen at install, nightly, keeping 7 daily and 4 weekly.
-9. **Public reachability checker (decision 17).** Recommended: v1 ships the offline fallback (V1-PROXY-07);
-   the hosted echo service comes in v2 with Cloudflare.
+1. Authentik is required in v1 (decision 80).
+2. Hub images go to GitHub Container Registry from the hub repository's own CI on GitHub-hosted runners
+   (decision 81). Apple builds for the phone and desktop apps run on a self-hosted runner on the Mac mini
+   (decision 82); that is outside the installer.
+3. Preflight thresholds as recommended (decision 83).
+4. Hub changes are made in a separate clone and opened as pull requests; nothing is deployed to the
+   production hub (decision 84).
+5. A new lab VM, `ahi-lab01` (decision 85).
+6. The managed proxy is NPMplus, matching the owner's environment (decision 86).
+7. LAN-only TLS uses a certificate authority the installer creates per install, loaded into NPMplus
+   (decision 87). The recommendation was Caddy's own authority; it changed with the proxy.
+8. Backups run nightly to a host folder, keeping 7 daily and 4 weekly, and the folder can be changed after
+   install (decision 88, V1-BACK-07).
+9. The hosted reachability checker moves to v2; v1 ships the offline fallback (decision 89).
