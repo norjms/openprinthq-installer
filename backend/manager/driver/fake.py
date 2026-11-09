@@ -13,6 +13,7 @@ from manager.driver.base import (
     ContainerSpec,
     ContainerState,
     Driver,
+    HostInfo,
     NetworkState,
     VolumeState,
     matches,
@@ -26,6 +27,11 @@ RunBehaviour = Callable[[ContainerSpec, "FakeDriver"], tuple[int, str] | None]
 
 def _default_behaviour(spec: ContainerSpec, driver: "FakeDriver") -> tuple[int, str] | None:
     return None
+
+
+DEFAULT_HOST = HostInfo(
+    engine_version="27.3.1", arch="x86_64", os="Ubuntu 24.04 LTS", root_dir="/var/lib/docker"
+)
 
 
 @dataclass
@@ -43,8 +49,12 @@ class FakeDriver(Driver):
         images: Iterable[str] = (),
         unpullable: Iterable[str] = (),
         behaviour: RunBehaviour = _default_behaviour,
+        host: HostInfo = DEFAULT_HOST,
+        busy_ports: Iterable[int] = (),
     ) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.host = host
+        self.busy_ports: set[int] = set(busy_ports)
         self.images: set[str] = set(images)
         self.unpullable: set[str] = set(unpullable)
         self.behaviour = behaviour
@@ -72,8 +82,29 @@ class FakeDriver(Driver):
             raise InstallerError("DRIVER_NOT_FOUND", f"container {name}") from None
 
     def mutating_calls(self) -> list[tuple[str, str]]:
-        reads = {"image_present", "inspect", "list_containers", "list_volumes", "list_networks", "logs"}
+        reads = {
+            "image_present",
+            "inspect",
+            "list_containers",
+            "list_volumes",
+            "list_networks",
+            "logs",
+            "host_info",
+            "port_free",
+        }
         return [c for c in self.calls if c[0] not in reads]
+
+    # Host
+    def host_info(self) -> HostInfo:
+        self._call("host_info", "")
+        return self.host
+
+    def port_free(self, port: int, probe_image: str, labels: dict[str, str]) -> bool:
+        self._call("port_free", str(port))
+        if probe_image not in self.images:
+            self.pull(probe_image)
+        published = {h for c in self.containers.values() if c.running for h, _ in c.spec.ports}
+        return port not in self.busy_ports and port not in published
 
     # Images
     def pull(self, image: str) -> None:
@@ -108,6 +139,12 @@ class FakeDriver(Driver):
         container = self._get(name)
         if container.running:
             return
+        taken = self.busy_ports | {
+            h for n, c in self.containers.items() if c.running and n != name for h, _ in c.spec.ports
+        }
+        clash = sorted(h for h, _ in container.spec.ports if h in taken)
+        if clash:
+            raise InstallerError("DRIVER_PORT_IN_USE", f"container {name}: port {clash[0]}")
         outcome = self.behaviour(container.spec, self)
         if outcome is None:
             container.running, container.exit_code = True, None
@@ -210,6 +247,14 @@ class FakeDriver(Driver):
         if network not in self.networks:
             raise InstallerError("DRIVER_NOT_FOUND", f"network {network}")
         target.networks[network] = (container, *aliases)
+
+    def disconnect(self, network: str, container: str) -> None:
+        self._call("disconnect", f"{network}:{container}")
+        if network not in self.networks:
+            raise InstallerError("DRIVER_NOT_FOUND", f"network {network}")
+        target = self.containers.get(container)
+        if target is not None:
+            target.networks.pop(network, None)
 
     # Helpers for behaviours
     def resolve(self, network: str, alias: str) -> ContainerState | None:

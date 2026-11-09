@@ -7,7 +7,9 @@ from manager.apply.engine import (
     DesiredStack,
     ServiceTemplate,
     apply_plan,
+    container_name,
     desired_stack,
+    network_name,
     teardown,
 )
 
@@ -18,6 +20,8 @@ __all__ = [
     "DesiredStack",
     "ServiceTemplate",
     "apply_plan",
+    "container_name",
     "desired_stack",
+    "network_name",
     "teardown",
 ]

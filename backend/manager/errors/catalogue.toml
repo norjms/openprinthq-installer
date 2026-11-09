@@ -205,3 +205,336 @@ check = [
   "Create a new token if the old one was shown only once.",
 ]
 telemetry = false
+
+# v1: the manager's own state (V1-MGR-02, V1-MGR-03)
+
+[codes.STATE_UNREADABLE]
+message = "The installer could not read its saved progress."
+check = [
+  "Check the installer's data volume is the one it was started with.",
+  "Do not edit the files in the data volume by hand.",
+]
+telemetry = true
+
+[codes.STATE_NOT_WRITABLE]
+message = "The installer could not save its progress."
+check = [
+  "Check the disk holding Docker's data is not full.",
+  "Check the installer's data volume is mounted read-write.",
+]
+telemetry = true
+
+[codes.REQUEST_INVALID]
+message = "The request was missing something or had a value of the wrong kind."
+check = [
+  "Read the detail for the fields that were not accepted.",
+  "If you are calling the API directly, compare your request with docs/install-api.md.",
+]
+telemetry = true
+
+[codes.INTERVIEW_WRONG_STAGE]
+message = "That question is not open at this point in the installation."
+check = [
+  "Reload the page to see where the installation is.",
+  "Answers are fixed once the installation has started.",
+]
+telemetry = true
+
+[codes.INTERVIEW_ANSWER_INVALID]
+message = "That answer was not accepted."
+check = [
+  "Read the detail for what was wrong.",
+]
+telemetry = true
+
+[codes.INTERVIEW_INCOMPLETE]
+message = "Some answers or steps are still missing."
+check = [
+  "Go back through the earlier screens and complete what is marked.",
+]
+telemetry = true
+
+# v1: preflight (V1-PRE-01 to 03, decision 83)
+
+[codes.PRE_NOT_RUN]
+message = "The checks of this machine have not run yet."
+check = [
+  "Run the checks before continuing.",
+]
+telemetry = true
+
+[codes.PRE_BLOCKED]
+message = "This machine does not meet the minimum requirements yet."
+check = [
+  "Fix the checks marked as failed, then run the checks again.",
+]
+telemetry = true
+
+[codes.PRE_DOCKER_VERSION_UNKNOWN]
+message = "The installer could not tell which version of Docker Engine this machine runs."
+check = [
+  "Run docker version on this machine and check the Server section is shown.",
+  "Docker Desktop and other Docker-compatible engines are not supported in this release.",
+]
+telemetry = true
+
+[codes.PRE_DOCKER_TOO_OLD]
+message = "Docker Engine is older than version 24.0, the oldest this installer supports."
+check = [
+  "Update Docker Engine from Docker's own package repository: https://docs.docker.com/engine/install/",
+  "Run the checks again after updating.",
+]
+telemetry = true
+
+[codes.PRE_COMPOSE_UNKNOWN]
+message = "The installer was not told which version of Docker Compose this machine has."
+check = [
+  "Start the installer with the documented command, which passes the Compose version in.",
+  "Run docker compose version and check it reports 2.20 or newer.",
+]
+telemetry = true
+
+[codes.PRE_COMPOSE_TOO_OLD]
+message = "Docker Compose is older than version 2.20, or is the old docker-compose command."
+check = [
+  "Install the Compose plugin from Docker's package repository: https://docs.docker.com/compose/install/linux/",
+  "Run docker compose version (with a space) and check it reports 2.20 or newer.",
+]
+telemetry = true
+
+[codes.PRE_ARCH_UNSUPPORTED]
+message = "This release runs on 64-bit Intel and AMD processors (amd64) only."
+check = [
+  "Use a machine or virtual machine with an amd64 processor.",
+  "ARM support, such as a Raspberry Pi, is planned for a later release.",
+]
+telemetry = true
+
+[codes.PRE_DISK_TOO_SMALL]
+message = "There is less than 20 GB free where Docker keeps its data."
+check = [
+  "Free some space, or move Docker's data to a larger disk.",
+  "docker system df shows what Docker itself is using.",
+]
+telemetry = true
+
+[codes.PRE_DISK_BELOW_RECOMMENDED]
+message = "There is less than the recommended 50 GB free where Docker keeps its data."
+check = [
+  "The installation will work, but model files and backups grow over time.",
+  "Plan to add space before the disk fills.",
+]
+telemetry = true
+
+[codes.PRE_PORT_IN_USE]
+message = "Something on this machine is already using a web port (80 or 443)."
+check = [
+  "If you run your own reverse proxy, choose to keep it when asked, and the installer will work with it.",
+  "Otherwise find what holds the port, for example with sudo ss -ltnp, and stop it.",
+]
+telemetry = true
+
+[codes.PRE_PRINTER_UNREACHABLE]
+message = "This machine could not reach the printer address you gave."
+check = [
+  "Check the printer is on and on the same network as this machine.",
+  "Check the address and port, and that no firewall blocks it.",
+]
+telemetry = false
+
+# v1: components and the database (V1-DB-01 to 03)
+
+[codes.COMPONENT_UNKNOWN]
+message = "That component is not part of this installer."
+check = [
+  "Check the installer version matches the one that wrote the plan.",
+]
+telemetry = true
+
+[codes.COMPONENT_NOT_SKIPPABLE]
+message = "This component is required and cannot be skipped."
+check = [
+  "Choose to connect one you already have, or let the installer set one up.",
+]
+telemetry = true
+
+[codes.COMPONENT_CHOICE_INVALID]
+message = "That choice is not available for this component."
+check = [
+  "Choose one of the options shown.",
+]
+telemetry = true
+
+[codes.COMPONENT_MISSING]
+message = "The plan is missing a component the installation needs."
+check = [
+  "Go back to the components screen and answer every question.",
+]
+telemetry = true
+
+[codes.DB_NAME_INVALID]
+message = "A database name, user name or port was not accepted."
+check = [
+  "Names use lower-case letters, digits and underscores, and start with a letter.",
+  "The port is a number, usually 5432.",
+]
+telemetry = true
+
+[codes.DB_UNREACHABLE]
+message = "The installer could not connect to the PostgreSQL server."
+check = [
+  "Check the address and port, and that the server is running.",
+  "Check PostgreSQL listens on the network (listen_addresses) and allows this machine (pg_hba.conf).",
+]
+telemetry = true
+
+[codes.DB_AUTH_FAILED]
+message = "PostgreSQL did not accept the user name and password."
+check = [
+  "Check the user name and password.",
+  "Check pg_hba.conf allows password sign-in from this machine.",
+]
+telemetry = true
+
+[codes.DB_NOT_PRIVILEGED]
+message = "That PostgreSQL user is not allowed to do what the step needs."
+check = [
+  "For setting up the database, use a user that can create roles and databases.",
+  "For a database you created by hand, check the user owns it.",
+]
+telemetry = true
+
+[codes.DB_NOT_FOUND]
+message = "That database does not exist on the PostgreSQL server."
+check = [
+  "Check the database name, or create it first.",
+]
+telemetry = true
+
+[codes.DB_CHECK_FAILED]
+message = "The hub's user could connect but could not write and read a table."
+check = [
+  "Check the hub's user owns its database, or has CREATE rights on its schema.",
+  "Read the detail for PostgreSQL's own message.",
+]
+telemetry = true
+
+# v1: Spoolman (V1-SPOOL-01 to 04)
+
+[codes.SPOOL_UNREACHABLE]
+message = "The installer could not reach Spoolman at that address."
+check = [
+  "Open the address in a browser on another machine to check it works.",
+  "Use an address the hub can reach, not localhost.",
+]
+telemetry = true
+
+[codes.SPOOL_NOT_SPOOLMAN]
+message = "Something answered at that address, but it is not Spoolman's API."
+check = [
+  "Give the address Spoolman's own web page opens at, including the port.",
+]
+telemetry = true
+
+# v1: the hub (V1-HUB-03, V1-HUB-05, V1-FARM-02, V1-FARM-03)
+
+[codes.HUB_UNREACHABLE]
+message = "The installer could not reach the hub."
+check = [
+  "Check the hub's containers are running in Docker.",
+  "Run the installation again; it carries on from where it stopped.",
+]
+telemetry = true
+
+[codes.HUB_BAD_RESPONSE]
+message = "The hub answered in a way the installer did not expect."
+check = [
+  "Check the hub version is the one this installer was built for.",
+  "Read the hub's container logs for errors.",
+]
+telemetry = true
+
+[codes.HUB_NOT_READY]
+message = "The hub is not ready yet: its database or its schema update is not finished."
+check = [
+  "Wait a minute and run the installation again.",
+  "Read the hub's container logs if it stays like this.",
+]
+telemetry = true
+
+[codes.HUB_SETUP_TOKEN_REFUSED]
+message = "The hub did not accept the installer's setup token."
+check = [
+  "The hub may have been set up already by hand. Check its first-run page.",
+]
+telemetry = true
+
+[codes.HUB_SETUP_ALREADY_DONE]
+message = "The hub has already been set up."
+check = [
+  "If you set it up by hand, connect it to the installer with an API key from the hub instead.",
+]
+telemetry = true
+
+[codes.HUB_SETUP_KEY_LOST]
+message = "The hub has been set up, but the installer does not have the key it was given."
+check = [
+  "Create an API key with admin rights in the hub's settings and give it to the installer.",
+]
+telemetry = true
+
+[codes.HUB_CONNECTION_REFUSED]
+message = "The hub refused to add that connection."
+check = [
+  "Read the detail for the hub's reason.",
+  "One installation runs exactly one print farm; the hub refuses the other one.",
+]
+telemetry = true
+
+[codes.HUB_CONNECTION_TEST_FAILED]
+message = "The hub could not reach a connected component."
+check = [
+  "Check the component is running and the hub can reach its address.",
+  "Read the detail for the hub's own test message.",
+]
+telemetry = true
+
+[codes.FARM_LOCKED]
+message = "The print farm cannot be changed once the hub has been set up."
+check = [
+  "One installation runs exactly one print farm, chosen at setup.",
+  "To use the other farm, start a new installation.",
+]
+telemetry = true
+
+# v1: apply (V1-MGR-05)
+
+[codes.APPLY_RUNNING]
+message = "The installation is already running."
+check = [
+  "Wait for it to finish; progress is shown as it goes.",
+]
+telemetry = true
+
+[codes.SERVICE_NOT_READY]
+message = "A component did not become ready in time."
+check = [
+  "Read the detail for which component and its last answer.",
+  "Read that component's container logs, then run the installation again; it carries on from there.",
+]
+telemetry = true
+
+[codes.APPLY_INTERNAL_ERROR]
+message = "The installer hit an unexpected problem."
+check = [
+  "Run the installation again; it carries on from where it stopped.",
+  "Report it with the detail if it happens again.",
+]
+telemetry = true
+
+[codes.DRIVER_PORT_IN_USE]
+message = "A port this installation needs is already in use on this machine."
+check = [
+  "Find what holds the port, for example with sudo ss -ltnp, and stop it.",
+]
+telemetry = true
