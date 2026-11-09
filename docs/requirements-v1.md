@@ -1,8 +1,7 @@
 # ArtisanHub installer: v1 requirements
 
-Status: **DRAFT, awaiting owner confirmation.** Nothing is built against these IDs until this is confirmed
-by merging the pull request that adds it. After that, IDs are stable: a requirement may be reworded or
-withdrawn, never renumbered, and a withdrawn ID is never reused.
+Status: **Confirmed 2026-11-09** by merging pull request #3. IDs are stable: a requirement may be reworded
+or withdrawn, never renumbered, and a withdrawn ID is never reused.
 
 Scope (decision 42): preflight, farm choice, the hub and its database, Spoolman, reverse proxy and TLS,
 Authentik, and backup and restore. v0's requirements stay in force; v1 builds on them.
