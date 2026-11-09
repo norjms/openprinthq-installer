@@ -24,3 +24,11 @@ def test_default_port_is_18367_and_the_bind_address_is_configurable():
     assert defaults.port == DEFAULT_PORT == 18367
     custom = Settings.from_env({"AHI_BIND": "127.0.0.1", "AHI_PORT": "18400"})
     assert (custom.bind, custom.port) == ("127.0.0.1", 18400)
+
+
+@pytest.mark.req("V0-BUILD-04")
+def test_the_registry_lists_routes_steps_and_error_codes():
+    body = TestClient(create_app()).get("/api/v0/meta/registry").json()
+    assert {"GET /health", "GET /api/v0/meta/registry", "POST /api/v0/plans/validate"} <= set(body["routes"])
+    assert {"local.data_dir_writable", "example.service_health", "example.api_token"} <= set(body["steps"])
+    assert "PLAN_INVALID" in body["error_codes"]
