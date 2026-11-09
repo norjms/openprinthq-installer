@@ -1,7 +1,6 @@
 # ArtisanHub installer: v0 requirements
 
-Status: **DRAFT, awaiting owner confirmation.** Nothing is built against these IDs until this is
-confirmed by merging the pull request that adds it. After that, IDs are stable: a requirement may be
+Status: **Confirmed 2026-11-09** by merging pull request #1. IDs are stable: a requirement may be
 reworded or withdrawn, never renumbered, and a withdrawn ID is never reused.
 
 Sources: `docs/installer-v0-kickoff.md` and `docs/installer-decision-log.md` in `artisan-hub-master`.

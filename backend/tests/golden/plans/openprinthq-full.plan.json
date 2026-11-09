@@ -1,0 +1,31 @@
+{
+  "components": {
+    "authentik": {
+      "mode": "skip",
+      "secret_refs": {},
+      "url": null
+    },
+    "demo": {
+      "mode": "managed",
+      "secret_refs": {},
+      "url": null
+    },
+    "spoolman": {
+      "mode": "connect",
+      "secret_refs": {},
+      "url": "http://spoolman.example.test:7912"
+    }
+  },
+  "farm": "openprinthq",
+  "features": {
+    "away_from_home": true,
+    "telemetry": false
+  },
+  "hostnames": {
+    "hub": "hub.example.test",
+    "store": "shop.example.test"
+  },
+  "install_id": "golden-ophq",
+  "schema_version": 1,
+  "verifications": {}
+}

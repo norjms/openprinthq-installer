@@ -1,0 +1,8 @@
+{
+  "install_id": "golden-wt",
+  "farm": "legacy_farm",
+  "hub_hostname": "hub.lan",
+  "components": {
+    "demo": {"choice": "skip"}
+  }
+}

@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+# The manager compiled with Nuitka (round 5). The runtime image holds only the compiled distribution on a
+# plain Debian base: no Python, no compiler, no third-party services (V0-CON-04).
+
+FROM python:3.12-slim-bookworm AS build
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc g++ patchelf ccache \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY requirements.txt requirements-build.txt ./
+RUN pip install -r requirements.txt -r requirements-build.txt
+COPY manager ./manager
+COPY run_manager.py ./
+# --include-package=manager: step modules and routers are found by name or decorator, not by import, so
+#   the compiler cannot see them on its own (V0-BUILD-04).
+# --include-package-data=manager: the error catalogue is a data file read at runtime.
+# --include-package=uvicorn: uvicorn imports its lifespan and protocol classes by string.
+# Annotations are kept (the default): FastAPI and Pydantic read them at runtime (V0-BUILD-03).
+RUN --mount=type=cache,target=/root/.cache/Nuitka \
+    --mount=type=cache,target=/root/.cache/ccache \
+    python -m nuitka \
+      --standalone \
+      --assume-yes-for-downloads \
+      --output-dir=/out \
+      --output-filename=manager \
+      --include-package=manager \
+      --include-package-data=manager \
+      --include-package=uvicorn \
+      --nofollow-import-to=pytest \
+      --nofollow-import-to=uvicorn.workers \
+      --jobs=8 \
+      run_manager.py \
+ && test -x /out/run_manager.dist/manager
+
+FROM debian:bookworm-slim
+ENV AHI_DATA_DIR=/data
+COPY --from=build /out/run_manager.dist /app
+EXPOSE 18367
+HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=6 CMD ["/app/manager", "--healthcheck"]
+ENTRYPOINT ["/app/manager"]

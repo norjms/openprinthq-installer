@@ -1,0 +1,15 @@
+[project]
+name = "artisanhub-manager"
+version = "0.0.1"
+description = "ArtisanHub installer and control plane"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../tools"]
+# The default run is the unit suite: no Docker, no network. CI selects the other suites with -m.
+addopts = "-ra -m 'not e2e_docker and not build'"
+markers = [
+  "e2e_docker: needs a real Docker daemon",
+  "build: runs against the built source and compiled images",
+]
