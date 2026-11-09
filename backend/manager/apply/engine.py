@@ -1,0 +1,166 @@
+"""The apply engine: plan in, stack out, idempotently and resumably (decision 3).
+
+``desired_stack`` turns a plan into the network, volumes and containers it implies. ``apply_plan`` makes
+Docker match that, changing only what differs, so applying twice changes nothing the second time, and an
+apply that failed partway completes on the next run without repeating finished work.
+
+Which containers a managed component becomes comes from a catalogue passed in by the caller. v0 has no
+production components (they arrive in v1), so the tests supply a small demo catalogue.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+
+from manager.driver.base import (
+    COMPONENT_LABEL,
+    DEFAULT_RESTART,
+    INSTALL_LABEL,
+    SPEC_LABEL,
+    ContainerSpec,
+    Driver,
+    Mount,
+    install_labels,
+)
+from manager.errors import InstallerError
+from manager.plan.models import Plan
+
+
+@dataclass(frozen=True)
+class ServiceTemplate:
+    name: str  # also the service's DNS alias on the stack network
+    image: str
+    command: tuple[str, ...] = ()
+    env: Callable[[Plan], dict[str, str]] = lambda plan: {}
+    volumes: tuple[tuple[str, str], ...] = ()  # (volume suffix, mount target)
+
+
+@dataclass(frozen=True)
+class ComponentTemplate:
+    services: tuple[ServiceTemplate, ...]
+
+
+Catalogue = Mapping[str, ComponentTemplate]
+
+
+@dataclass(frozen=True)
+class DesiredStack:
+    network: str | None
+    volumes: tuple[str, ...]
+    containers: tuple[ContainerSpec, ...]
+
+
+@dataclass
+class ApplyResult:
+    changes: list[str] = field(default_factory=list)
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.changes)
+
+
+def prefix(plan: Plan) -> str:
+    return f"ahi-{plan.install_id}"
+
+
+def desired_stack(plan: Plan, catalogue: Catalogue) -> DesiredStack:
+    base = prefix(plan)
+    labels = install_labels(plan.install_id)
+    network = f"{base}-net"
+    volumes: list[str] = []
+    containers: list[ContainerSpec] = []
+    for comp_name in plan.managed():
+        template = catalogue.get(comp_name)
+        if template is None:
+            raise InstallerError("APPLY_UNKNOWN_COMPONENT", comp_name)
+        for service in template.services:
+            mounts = []
+            for suffix, target in service.volumes:
+                volume = f"{base}-{comp_name}-{suffix}"
+                volumes.append(volume)
+                mounts.append(Mount(volume=volume, target=target))
+            spec = ContainerSpec(
+                name=f"{base}-{comp_name}-{service.name}",
+                image=service.image,
+                command=service.command,
+                env=tuple(sorted(service.env(plan).items())),
+                network=network,
+                aliases=(service.name,),
+                mounts=tuple(mounts),
+                labels=tuple(sorted({**labels, COMPONENT_LABEL: comp_name}.items())),
+                restart=DEFAULT_RESTART,
+            )
+            containers.append(spec.with_spec_label())
+    return DesiredStack(
+        network=network if containers else None,
+        volumes=tuple(sorted(set(volumes))),
+        containers=tuple(containers),
+    )
+
+
+def apply_plan(plan: Plan, driver: Driver, catalogue: Catalogue) -> ApplyResult:
+    desired = desired_stack(plan, catalogue)
+    selector = {INSTALL_LABEL: plan.install_id}
+    labels = install_labels(plan.install_id)
+    result = ApplyResult()
+
+    if desired.network is not None:
+        if desired.network not in {n.name for n in driver.list_networks(selector)}:
+            driver.create_network(desired.network, labels)
+            result.changes.append(f"create network {desired.network}")
+
+    existing_volumes = {v.name for v in driver.list_volumes(selector)}
+    for volume in desired.volumes:
+        if volume not in existing_volumes:
+            driver.create_volume(volume, labels)
+            result.changes.append(f"create volume {volume}")
+
+    existing = {c.name: c for c in driver.list_containers(selector)}
+    wanted = {spec.name for spec in desired.containers}
+
+    # A component moved to "connect" or "skip" no longer has containers here. Its volumes are data and
+    # are never removed by apply; only an explicit teardown with data removes them.
+    for name in sorted(set(existing) - wanted):
+        driver.remove(name)
+        result.changes.append(f"remove container {name}")
+
+    for spec in desired.containers:
+        current = existing.get(spec.name)
+        if current is not None and current.labels.get(SPEC_LABEL) != spec.spec_hash():
+            driver.remove(spec.name)
+            result.changes.append(f"replace container {spec.name}")
+            current = None
+        if current is None:
+            if not driver.image_present(spec.image):
+                driver.pull(spec.image)
+                result.changes.append(f"pull {spec.image}")
+            driver.create_container(spec)
+            result.changes.append(f"create container {spec.name}")
+            running = False
+        else:
+            running = current.running
+        if not running:
+            driver.start(spec.name)
+            result.changes.append(f"start container {spec.name}")
+
+    if desired.network is None:
+        for network in driver.list_networks(selector):
+            driver.remove_network(network.name)
+            result.changes.append(f"remove network {network.name}")
+    return result
+
+
+def teardown(install_id: str, driver: Driver, remove_data: bool = False) -> list[str]:
+    """Remove everything labelled with this install ID; volumes only when ``remove_data`` is set."""
+    selector = {INSTALL_LABEL: install_id}
+    removed = []
+    for container in driver.list_containers(selector):
+        driver.remove(container.name)
+        removed.append(f"container {container.name}")
+    for network in driver.list_networks(selector):
+        driver.remove_network(network.name)
+        removed.append(f"network {network.name}")
+    if remove_data:
+        for volume in driver.list_volumes(selector):
+            driver.remove_volume(volume.name)
+            removed.append(f"volume {volume.name}")
+    return removed

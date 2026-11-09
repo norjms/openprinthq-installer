@@ -1,0 +1,86 @@
+{
+  "containers": [
+    {
+      "aliases": [
+        "web"
+      ],
+      "command": [
+        "sh",
+        "-c",
+        "echo \"$PUBLIC_HOST\" > /usr/share/nginx/html/index.html && exec nginx -g \"daemon off;\""
+      ],
+      "env": [
+        [
+          "PUBLIC_HOST",
+          "hub.example.test"
+        ]
+      ],
+      "image": "nginx:1.27-alpine",
+      "labels": [
+        [
+          "artisanhub.component",
+          "demo"
+        ],
+        [
+          "artisanhub.install_id",
+          "golden-ophq"
+        ],
+        [
+          "artisanhub.managed",
+          "true"
+        ],
+        [
+          "artisanhub.spec_hash",
+          "ffc5c6809ef8ccb8"
+        ]
+      ],
+      "mounts": [],
+      "name": "ahi-golden-ophq-demo-web",
+      "network": "ahi-golden-ophq-net",
+      "restart": "unless-stopped"
+    },
+    {
+      "aliases": [
+        "kv"
+      ],
+      "command": [
+        "redis-server",
+        "--appendonly",
+        "yes"
+      ],
+      "env": [],
+      "image": "redis:7-alpine",
+      "labels": [
+        [
+          "artisanhub.component",
+          "demo"
+        ],
+        [
+          "artisanhub.install_id",
+          "golden-ophq"
+        ],
+        [
+          "artisanhub.managed",
+          "true"
+        ],
+        [
+          "artisanhub.spec_hash",
+          "8174fbcecc937622"
+        ]
+      ],
+      "mounts": [
+        {
+          "target": "/data",
+          "volume": "ahi-golden-ophq-demo-data"
+        }
+      ],
+      "name": "ahi-golden-ophq-demo-kv",
+      "network": "ahi-golden-ophq-net",
+      "restart": "unless-stopped"
+    }
+  ],
+  "network": "ahi-golden-ophq-net",
+  "volumes": [
+    "ahi-golden-ophq-demo-data"
+  ]
+}

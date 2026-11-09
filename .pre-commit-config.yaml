@@ -1,0 +1,19 @@
+# pre-commit install   (once per clone)
+# Secret scanning runs before every commit (V0-SCAF-06); CI runs the same scan over the full history.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.4
+    hooks:
+      - id: ruff
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: no-em-dashes
+        name: no em dashes
+        entry: python tools/check_em_dash.py .
+        language: system
+        pass_filenames: false
