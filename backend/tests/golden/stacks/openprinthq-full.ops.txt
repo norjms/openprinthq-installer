@@ -1,0 +1,13 @@
+list_networks artisanhub.install_id=golden-ophq
+create_network ahi-golden-ophq-net
+list_volumes artisanhub.install_id=golden-ophq
+create_volume ahi-golden-ophq-demo-data
+list_containers artisanhub.install_id=golden-ophq
+image_present nginx:1.27-alpine
+pull nginx:1.27-alpine
+create_container ahi-golden-ophq-demo-web
+start ahi-golden-ophq-demo-web
+image_present redis:7-alpine
+pull redis:7-alpine
+create_container ahi-golden-ophq-demo-kv
+start ahi-golden-ophq-demo-kv
