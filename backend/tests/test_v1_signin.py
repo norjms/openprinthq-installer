@@ -129,7 +129,7 @@ def test_a_code_works_once_and_for_24_hours_and_a_refusal_says_not_which(tmp_pat
     refusals = [_sign_in(client, c) for c in (used, old, "a-wrong-code-of-the-right-length-0123456789abc")]
     bodies = [_error(r, 401, "AUTH_CODE_INVALID") for r in refusals]
     assert bodies[0] == bodies[1] == bodies[2]
-    assert bodies[0]["check"][0].startswith("Make a new link on the host")
+    assert bodies[0]["check"][1].startswith("Use the newest link")
     fresh = app.state.signin.new_code()
     assert _sign_in(client, fresh).status_code == 200
 
