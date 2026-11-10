@@ -9,8 +9,9 @@ Three kinds of secret, all random with 256 bits of entropy, and all kept only as
 password hash adds nothing to a random secret of that length):
 
 - one-time sign-in codes: printed in the manager's log on every start while no browser is signed in, and
-  by ``signin-link``; each
-  works once, within 24 hours, and gives the browser that uses it a session.
+  by ``signin-link``; each works once, within 24 hours, and gives the browser that uses it a session. Only
+  the newest is valid: making one cancels any older code not yet used (B4), so links left in an old log, or
+  in a snapshot rolled back to, sign nobody in.
 - sessions: the browser's cookie holds the session id; this file holds its hash and when it ends.
 - the API token, for scripts: made and printed once by ``api-token``; a new one replaces the old one.
 
@@ -158,8 +159,9 @@ class SignIn:
 
     # One-time codes
     def _add_code(self, data: dict[str, Any]) -> str:
+        """A new code replaces every older one, so only the newest link printed can sign anyone in (B4)."""
         code = secrets.token_urlsafe(SECRET_BYTES)
-        data.setdefault("codes", []).append({"hash": _hash(code), "expires": self.clock() + CODE_LIFETIME})
+        data["codes"] = [{"hash": _hash(code), "expires": self.clock() + CODE_LIFETIME}]
         return code
 
     def new_code(self) -> str:
