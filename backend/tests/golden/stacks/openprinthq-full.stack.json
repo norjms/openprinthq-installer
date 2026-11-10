@@ -71,6 +71,8 @@
       ],
       "mounts": [
         {
+          "bind": false,
+          "read_only": false,
           "target": "/data",
           "volume": "ahi-golden-ophq-demo-data"
         }

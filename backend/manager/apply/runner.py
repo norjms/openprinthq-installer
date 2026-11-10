@@ -65,6 +65,8 @@ class ApplyEnv:
     hub: HubClient = field(default_factory=lambda: HubClient(comp.hub_url()))
     # The manager's own container, joined to the stack network so it can reach the hub and the database.
     self_container: str | None = None
+    # During a restore, loads the database dumps (manager.backups.Restorer); None otherwise.
+    restore: Any = None
     pg: Callable[..., Any] | None = None
     http_get: Callable[[str], int] | None = None
     # Opens the managed proxy's admin API: (host, email, password) to a client.
@@ -178,6 +180,9 @@ def _database(plan: Plan, env: ApplyEnv) -> None:
             conn.close()
 
     _wait(env, "database", ready)
+    if env.restore is not None:
+        # The dump goes in before the hub first starts, so the hub finds its data rather than creating it.
+        env.restore.database(plan, env)
 
 
 def _spoolman(plan: Plan, env: ApplyEnv) -> None:
@@ -335,12 +340,16 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     # The route works when the hub's own health answers at its public name, through the proxy. Inside the
     # stack that name is an alias of the proxy, so this needs no DNS.
     get = env.https_get or _https_status
-    url = f"https://{hub_name}/healthz"
+    checks = [f"https://{hub_name}/healthz"]
+    if comp.auth_mode(plan) is Mode.MANAGED:
+        # The hub signs people in through Authentik's public name, so that route has to work too.
+        checks.append(f"https://{plan.hostnames['auth']}/-/health/live/")
 
     def routed() -> None:
-        status = get(url)
-        if status != 200:
-            raise InstallerError("PROXY_NOT_REACHED", f"{url} answered {status}")
+        for url in checks:
+            status = get(url)
+            if not 200 <= status < 300:
+                raise InstallerError("PROXY_NOT_REACHED", f"{url} answered {status}")
 
     _wait(env, "proxy route", routed)
 
@@ -357,6 +366,9 @@ def _authentik_client(env: ApplyEnv) -> Any:
 def _auth(plan: Plan, env: ApplyEnv) -> None:
     if comp.auth_mode(plan) is not Mode.MANAGED:
         return
+    if env.restore is not None:
+        # Authentik's database is started alone and loaded before Authentik itself first starts.
+        env.restore.authentik_db(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
     client = _authentik_client(env)
     try:

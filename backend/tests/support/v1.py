@@ -15,6 +15,7 @@ from manager.errors import InstallerError
 from manager.hubclient import SetupResult, SetupStatus
 from manager.installer import Installer
 from manager.steps.base import StepContext
+from tests.support.backup import install_simulation
 from tests.support.samples import FIXED_TIME
 
 
@@ -28,6 +29,8 @@ class FakePostgres:
     up: bool = True
     connections: list[tuple[str, str]] = field(default_factory=list)
     statements: list[str] = field(default_factory=list)
+    # Databases a restore loaded, in order.
+    restored: list[str] = field(default_factory=list)
 
     def connect(self, *, host: str, port: int, user: str, password: str, database: str, timeout: float = 10):
         if not self.up:
@@ -50,6 +53,8 @@ class _FakeConn:
         superuser = s.roles[self.user][1]
         if sql == "SELECT 1":
             return [[1]]
+        if sql.startswith("SELECT count(*) FROM information_schema.tables"):
+            return [[len(s.tables.get(self.database, {}))]]
         if sql.startswith("SELECT 1 FROM pg_roles"):
             return [[1]] if params["name"] in s.roles else []
         if sql.startswith("SELECT 1 FROM pg_database"):
@@ -324,14 +329,17 @@ def make_installer(
             clock=lambda: FIXED_TIME,
         )
 
+    install_simulation(driver, pg)
+
     def apply_pg(**kwargs):
-        # The managed database answers once its container runs, with the password it was started with.
-        if kwargs["host"] == comp.POSTGRES_HOST:
+        # A database the installer runs answers once its container runs, with the password it was started
+        # with: the hub's, and during a restore Authentik's.
+        if kwargs["host"] in (comp.POSTGRES_HOST, "authentik-db"):
             running = [
-                c for c in driver.containers.values() if c.running and comp.POSTGRES_HOST in c.spec.aliases
+                c for c in driver.containers.values() if c.running and kwargs["host"] in c.spec.aliases
             ]
             if not running:
-                raise InstallerError("DB_UNREACHABLE", "postgres: no such host")
+                raise InstallerError("DB_UNREACHABLE", f"{kwargs['host']}: no such host")
             env = running[0].spec.env_dict()
             pg.roles[env["POSTGRES_USER"]] = (env["POSTGRES_PASSWORD"], False)
             pg.databases.setdefault(env["POSTGRES_DB"], env["POSTGRES_USER"])
