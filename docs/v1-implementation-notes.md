@@ -74,8 +74,34 @@ private until the hub repository goes public, so CI pulls it with the job's own 
 
 ### Traceability while v1 is built
 
-The report covers v0 and v1 together. `--require` gates on the requirements done so far, by ID or prefix,
-alongside v0 in full; it becomes `--require-all` when slice 3 lands.
+The report covers v0 and v1 together. `--require` gated on the requirements done so far, by ID or prefix,
+alongside v0 in full, while the slices were built. With slice 3 and the hub's own requirements recorded
+(below), `scripts/ci/trace.sh` runs with `--require-all`: every requirement not withdrawn needs a passing
+test, and any failing test or unknown ID fails the report.
+
+### The hub's own requirements (V1-HUB-02, V1-HUB-04)
+
+Two hub requirements are not visible from outside a running install: that the farm is never inferred and
+an upgrade turns the farm an installation already uses into its explicit setting (V1-HUB-02), and that no
+hub setting defaults to a deployment's address (V1-HUB-04). The hub's tests prove them
+(`backend/tests/test_setup_api.py` in artisan-hub), but the installer's CI never reads or clones the hub's
+repository (V1-ENV-03), and the published image does not carry the hub's tests.
+
+So the installer checks the image it pins. `scripts/ci/hub.sh` runs `tools/hub_contract/` with pytest
+inside the pinned hub image (it ships pytest), with no network and the installer's trace plugin, and writes
+`reports/trace-hub.json`. Each check starts the hub in a fresh interpreter with only a database, its
+secrets and its public URL, as a restart would:
+
+- a fresh hub starts, reports its database ready and migrations done, has no farm and no connections;
+- before setup every farm connection is refused; after setup chooses a farm, the other farm is refused
+  through the API and a farm connection written behind the API's back changes nothing;
+- an older database with no installation row is upgraded: one farm in use becomes the explicit setting
+  ("migrated"), teams that disagree keep their farms and nothing is guessed ("legacy");
+- no setting default names a host other than this machine, a compose service or a public API.
+
+These are the installer's own tests of the hub's behaviour, not copies of the hub's. When the hub pin
+moves, they run against the new image with no other change. The hub's own suite still runs in its CI
+before an image is published.
 
 ## Slice 2a: reverse proxy and TLS
 
