@@ -118,6 +118,45 @@ def test_the_authentik_name_defaults_beside_the_hub_and_must_differ_from_it(tmp_
     assert excinfo.value.code == "INTERVIEW_ANSWER_INVALID"
 
 
+@pytest.mark.req("V1-AUTH-04")
+def test_a_suggested_authentik_name_already_in_use_is_replaced_by_one_paired_with_the_hub(tmp_path):
+    """B1: on the beta, the auth. name beside the hub was already taken. The suggestion avoids a name that
+    resolves, and the name suggested is the one kept."""
+    from manager.interview import default_auth_hostname
+
+    taken = {"auth.example.org"}.__contains__
+    assert default_auth_hostname("beta-hub.example.org", taken) == "auth-beta-hub.example.org"
+    assert default_auth_hostname("beta-hub.example.net", taken) == "auth.example.net"
+    assert (
+        default_auth_hostname("example.org", taken) == "auth.example.org"
+    )  # nothing beside it to collide with
+
+    installer, *_ = make_installer(tmp_path)
+    installer._name_taken = taken
+    view = _answer(installer, away=True, host="beta-hub.example.org")
+    assert view["access"]["auth_default_hostname"] == "auth-beta-hub.example.org"
+    assert view["access"]["hostnames"] == {"hub": "beta-hub.example.org", "auth": "auth-beta-hub.example.org"}
+    assert view["components"]["answers"]["auth"]["hostname"] == "auth-beta-hub.example.org"
+
+    # A name typed in is kept as typed, whether or not it resolves.
+    installer2, *_ = make_installer(tmp_path / "typed")
+    installer2._name_taken = taken
+    view = _answer(
+        installer2,
+        auth=ComponentChoice(choice="need", hostname="beta-auth.example.org"),
+        away=True,
+        host="beta-hub.example.org",
+    )
+    assert view["access"]["hostnames"]["auth"] == "beta-auth.example.org"
+
+
+@pytest.mark.req("V1-AUTH-04")
+def test_a_name_lookup_that_fails_or_hangs_counts_as_free():
+    from manager.installer import name_exists
+
+    assert name_exists("name-that-does-not-exist.invalid") is False
+
+
 # V1-AUTH-01: an existing Authentik, set up through its API
 
 
