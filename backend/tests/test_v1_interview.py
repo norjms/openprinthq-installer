@@ -393,3 +393,38 @@ def test_a_skipped_spoolman_is_neither_installed_nor_connected(tmp_path):
     assert view["plan"]["components"]["spoolman"]["mode"] == Mode.SKIP.value
     assert not any("spoolman" in name for name in driver.containers)
     assert hub.connections == {}
+
+
+@pytest.mark.req("V1-FARM-01")
+def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    farm = installer.view()["farm"]
+    descriptions = farm["descriptions"]
+    assert set(descriptions) == set(farm["choices"])
+    # Neither farm is installed by the installer: the hub connects to the one you run.
+    for name, text in descriptions.items():
+        assert "The installer does not install" in text and "you run" in text, name
+    assert "Self-hosted only" in descriptions["legacy_farm"]
+    assert "hosting later" in descriptions["openprinthq"]
+    assert "first team" in farm["workspace_help"]
+
+
+@pytest.mark.req("V1-MGR-04")
+def test_the_view_gives_authentiks_default_name_and_every_name_served(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    assert installer.view()["access"]["auth_default_hostname"] is None
+    _to_components(installer)
+    access = installer.view()["access"]
+    assert access["auth_default_hostname"] == "auth.example.test"
+    assert access["hostnames"] == {"hub": "hub.example.test"}
+    answers = {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
+    installer.answer_components(answers)
+    assert installer.view()["access"]["hostnames"] == {"hub": "hub.example.test", "auth": "auth.example.test"}
+    answers["auth"] = ComponentChoice(choice="need", hostname="Login.Example.Test")
+    installer.answer_components(answers)
+    view = installer.view()
+    assert view["access"]["hostnames"]["auth"] == "login.example.test"
+    # The plan serves exactly the names the view lists.
+    installer.start_apply(background=False)
+    view = installer.view()
+    assert view["plan"]["hostnames"] == view["access"]["hostnames"]

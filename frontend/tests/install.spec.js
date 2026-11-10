@@ -38,7 +38,7 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
 
   await expect(heading(page)).toHaveText('Print farm');
   await accessible(page, 'farm');
-  await page.getByLabel('OpenPrintHQ').check();
+  await page.getByRole('radio', { name: 'OpenPrintHQ' }).check();
   await page.getByLabel('Workspace name').fill('Playwright workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -92,7 +92,7 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
   await page.goto('/');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Legacy farm').check();
+  await page.getByRole('radio', { name: 'Legacy farm' }).check();
   await page.getByLabel('Workspace name').fill('Errors workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Only at home or in the workshop').check();
@@ -130,7 +130,7 @@ test('steps left for later are listed on the summary and can be finished there @
   await scenario(request, 'summary');
   await page.goto('/');
   await expect(heading(page)).toHaveText('Summary');
-  await expect(page.getByTestId('pending-count')).toContainText('2 step(s) left');
+  await expect(page.getByTestId('pending-count')).toContainText('2 steps left');
   const backup = page.locator('[data-step="backup.setup"]');
   await backup.getByLabel('Backup folder on this machine').fill(FOLDER);
   await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
@@ -142,7 +142,7 @@ test('steps left for later are listed on the summary and can be finished there @
   await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
   await backup.getByLabel('Backup passphrase again').fill(PASSPHRASE);
   await backup.getByRole('button', { name: 'Verify' }).click();
-  await expect(page.getByTestId('pending-count')).toContainText('1 step(s) left');
+  await expect(page.getByTestId('pending-count')).toContainText('1 step left');
   await expect(page.getByTestId('backup-folder')).toHaveText(FOLDER);
   await page.getByRole('button', { name: 'Back up now' }).click();
   await expect(page.getByTestId('backup-last')).toContainText('Last backup: artisanhub-', { timeout: 15000 });
@@ -246,4 +246,167 @@ test('every screen works from the keyboard @V1-UI-04', async ({ page }) => {
     const id = await input.getAttribute('id');
     expect(id && (await page.locator(`label[for="${id}"]`).count())).toBeTruthy();
   }
+});
+
+/** Run the checks and answer the farm and access questions, for a hub used only at home. */
+async function toComponents(page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'OpenPrintHQ' }).check();
+  await page.getByRole('textbox', { name: 'Workspace name' }).fill('Copy workshop');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'Only at home or in the workshop' }).check();
+  await page.getByRole('textbox', { name: "The hub's name" }).fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Components');
+}
+
+test('checks are listed in a fixed order with what each found and needs @V1-PRE-01', async ({ page }) => {
+  await page.goto('/');
+  // The description names only checks that exist.
+  const lede = page.getByTestId('preflight-lede');
+  await expect(lede).toContainText('Docker Engine and Docker Compose versions');
+  await expect(lede).not.toContainText('memory');
+  await page.getByRole('textbox', { name: /printer's address/ }).fill('192.0.2.10:7125');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  const rows = page.getByRole('list', { name: 'Checks' }).locator('li[data-check]');
+  await expect(rows).toHaveCount(7);
+  const ids = await rows.evaluateAll((items) => items.map((li) => li.getAttribute('data-check')));
+  expect(ids).toEqual([
+    'preflight.docker_engine',
+    'preflight.compose',
+    'preflight.arch',
+    'preflight.disk',
+    'preflight.port_80',
+    'preflight.port_443',
+    'preflight.printer',
+  ]);
+  // Every row says what it found; the threshold comes from the manager.
+  await expect(rows.getByTestId('check-detail')).toHaveCount(7);
+  await expect(rows.nth(0).getByTestId('check-detail')).toContainText(', needs 24.0 or newer');
+  await expect(rows.nth(3).getByTestId('check-detail')).toContainText('GB free, needs 20 GB');
+  await accessible(page, 'preflight with details');
+});
+
+test('the farm cards say what each farm is and the workspace name is explained @V1-FARM-01', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Print farm');
+  await expect(page.getByRole('radio', { name: 'Legacy farm' })).toHaveAccessibleDescription(
+    /Self-hosted only\. The installer does not install Legacy farm/,
+  );
+  await expect(page.getByRole('radio', { name: 'OpenPrintHQ' })).toHaveAccessibleDescription(
+    /can move to hosting later\. The installer does not install OpenPrintHQ/,
+  );
+  await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveAccessibleDescription(
+    /first team/,
+  );
+});
+
+test('a hub used only at home is told to use a private name its devices can find @V1-UI-01', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'Legacy farm' }).check();
+  await page.getByRole('textbox', { name: 'Workspace name' }).fill('Home workshop');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const name = page.getByRole('textbox', { name: "The hub's name" });
+  await expect(page.getByTestId('home-name-hint')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Only at home or in the workshop' }).check();
+  await expect(page.getByTestId('home-name-hint')).toContainText('hub.home.arpa');
+  await expect(name).toHaveAttribute('placeholder', 'hub.home.arpa');
+  await expect(name).toHaveAccessibleDescription(/find this name at this machine/);
+  await accessible(page, 'access at home');
+  await page.getByRole('radio', { name: 'Away from home too, over the internet' }).check();
+  await expect(page.getByTestId('home-name-hint')).toHaveCount(0);
+  await expect(name).toHaveAttribute('placeholder', 'hub.example.org');
+});
+
+test('components: the easy path is marked, each name is said once, and the defaults are shown @V1-UI-01', async ({
+  page,
+}) => {
+  await toComponents(page);
+  // Nothing is chosen for the user, but the easy path is marked on every component.
+  await expect(page.locator('fieldset[data-component] input:checked')).toHaveCount(0);
+  for (const name of ['database', 'auth', 'proxy', 'spoolman']) {
+    const group = page.locator(`fieldset[data-component="${name}"]`);
+    await expect(group.getByRole('radio', { name: /Install it for me/ })).toBeVisible();
+    await expect(group.getByText('Recommended')).toBeVisible();
+  }
+  // The legend is the visible title: it names the group and appears once in the page.
+  const spoolman = page.getByRole('group', { name: 'Spoolman, the filament inventory' });
+  await expect(spoolman).toHaveAttribute('data-component', 'spoolman');
+  await expect(page.getByText('Spoolman, the filament inventory', { exact: true })).toHaveCount(1);
+  await spoolman.getByRole('radio', { name: 'Skip it' }).check();
+  await expect(spoolman.getByText('Without Spoolman the hub keeps no filament inventory')).toBeVisible();
+  // Authentik's name shows the name used when it is left empty.
+  const auth = page.locator('fieldset[data-component="auth"]');
+  await auth.getByRole('radio', { name: /Install it for me/ }).check();
+  const authName = auth.getByRole('textbox', { name: "Authentik's name (optional)" });
+  await expect(authName).toHaveAttribute('placeholder', 'auth.workshop.lan');
+  await expect(authName).toHaveAccessibleDescription(/Leave it empty to use auth\.workshop\.lan/);
+  await accessible(page, 'components chosen');
+});
+
+test('the last screen before installing reviews what will be installed @V1-UI-01', async ({ page }) => {
+  await toComponents(page);
+  for (const name of ['database', 'auth', 'proxy']) {
+    await page
+      .locator(`fieldset[data-component="${name}"]`)
+      .getByRole('radio', { name: /Install it for me/ })
+      .check();
+  }
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Guide and verify');
+  const review = page.getByRole('region', { name: 'What will be installed' });
+  await expect(review.locator('[data-review="farm"]')).toContainText(
+    'OpenPrintHQ, for the workspace Copy workshop',
+  );
+  await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
+  await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
+  await expect(review.locator('[data-review="auth-name"]')).toHaveText('auth.workshop.lan');
+  await expect(review.locator('[data-review="database"]')).toHaveText('Installed for you');
+  await expect(review.locator('[data-review="spoolman"]')).toHaveText('Skipped');
+  await expect(review).toContainText('downloads each part it installs');
+  await expect(page.getByRole('button', { name: 'Install' })).toBeEnabled();
+  await accessible(page, 'review');
+});
+
+test('a hub used only at home shows how to make its names reach this machine @V1-UI-03', async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await scenario(request, 'summary');
+  await page.goto('/');
+  await expect(heading(page)).toHaveText('Summary');
+  const panel = page.getByRole('region', { name: 'Make the names reach this machine' });
+  const names = panel.getByRole('list', { name: 'Names this installation serves' }).getByRole('listitem');
+  await expect(names).toHaveCount(2);
+  await expect(names.nth(0)).toContainText('hub.workshop.lan');
+  await expect(names.nth(1)).toContainText('auth.workshop.lan');
+  // Opened as localhost, the page cannot know the address devices use, so it says to fill it in.
+  await expect(panel.getByTestId('address-note')).toContainText('in place of ADDRESS');
+  await expect(panel.getByTestId('hosts-lines')).toHaveText(
+    'ADDRESS hub.workshop.lan\nADDRESS auth.workshop.lan',
+  );
+  await panel.getByRole('button', { name: 'Copy the lines' }).click();
+  await expect(panel.getByText('Copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'ADDRESS hub.workshop.lan\nADDRESS auth.workshop.lan',
+  );
+  // The certificate instructions are named for people, not by key.
+  const trust = page.getByRole('region', { name: 'Trust this installation on your devices' });
+  for (const os of ['Windows', 'macOS', 'Linux', 'iPhone and iPad', 'Android']) {
+    await expect(trust.getByText(os, { exact: true })).toBeVisible();
+  }
+  await accessible(page, 'summary at home');
 });
