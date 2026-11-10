@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signIn } from './signin-helper.js';
 
 // The installer's screens against the real install API over fakes (backend/tests/support/uiserver.py).
 const FAKE = process.env.AHI_FAKE_MANAGER_URL ?? 'http://localhost:18368';
@@ -22,8 +23,9 @@ async function accessible(page, where) {
 
 const heading = (page) => page.getByTestId('stage-heading');
 
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async ({ page, request }) => {
   await scenario(request, 'fresh');
+  await signIn(page);
 });
 
 test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-UI-04', async ({ page }) => {

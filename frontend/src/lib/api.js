@@ -1,7 +1,10 @@
 // The install API client. The UI is only a client of the API (V1-MGR-04): every change goes through it,
 // and every call that changes something returns the whole state.
 
+import { session } from './session.svelte.js';
+
 const BASE = '/api/v1/install';
+const AUTH = '/api/v1/auth';
 
 /**
  * An error from the manager. It always carries a catalogue entry: a code, a message and things to check.
@@ -26,16 +29,22 @@ const UNREACHABLE = {
 };
 
 /**
+ * A call to the manager. Every call says it comes from the installer's own screens (the header a page on
+ * another site cannot send), and an answer that the browser is not signed in shows the sign-in screen.
  * @param {string} method
- * @param {string} path
+ * @param {string} url
  * @param {unknown} [body]
  */
-export async function call(method, path, body) {
+async function request(method, url, body) {
+  /** @type {Record<string, string>} */
+  const headers = { 'x-installer': '1' };
+  if (body !== undefined) headers['content-type'] = 'application/json';
   let response;
   try {
-    response = await fetch(`${BASE}${path}`, {
+    response = await fetch(url, {
       method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers,
+      credentials: 'same-origin',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -48,10 +57,25 @@ export async function call(method, path, body) {
     throw new ApiError({ ...UNREACHABLE, detail: `HTTP ${response.status}` });
   }
   if (!response.ok) {
+    if (payload?.error?.code === 'AUTH_REQUIRED') session.status = 'out';
     throw new ApiError(payload?.error ?? { ...UNREACHABLE, detail: `HTTP ${response.status}` });
   }
   return payload;
 }
+
+/**
+ * @param {string} method
+ * @param {string} path
+ * @param {unknown} [body]
+ */
+export const call = (method, path, body) => request(method, `${BASE}${path}`, body);
+
+// Signing in to the installer itself, not to the hub (that is Authentik's).
+/** @returns {Promise<{ signed_in: boolean }>} */
+export const authStatus = () => request('GET', `${AUTH}/status`);
+/** @param {string} code */
+export const signIn = (code) => request('POST', `${AUTH}/signin`, { code });
+export const signOut = () => request('POST', `${AUTH}/signout`, {});
 
 export const getState = () => call('GET', '/state');
 export const post = (/** @type {string} */ path, /** @type {unknown} */ body) =>

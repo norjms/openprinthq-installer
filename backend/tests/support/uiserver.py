@@ -7,6 +7,10 @@ Only this server has the test route ``POST /__test/scenario/{name}``, which star
 ``fresh`` (nothing answered), ``summary`` (installed, with steps pending), ``restore`` (a fresh manager
 on a machine holding a backup) and ``apply-gap`` (installed, read first as an apply just done). It is
 never part of the manager itself.
+
+The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
+``POST /__test/signin-code`` hands out a one-time code, as ``signin-link`` does on a real host, so a test
+can sign in through the screens' own call.
 """
 
 import argparse
@@ -123,6 +127,10 @@ def build_app() -> FastAPI:
     @app.post("/__test/scenario/{name}")
     def set_scenario(name: str) -> dict:
         return scenario(app, name)
+
+    @app.post("/__test/signin-code")
+    def signin_code() -> dict:
+        return {"code": app.state.signin.new_code()}
 
     return app
 

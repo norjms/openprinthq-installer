@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { signIn } from './signin-helper.js';
 
 // The sign-in step's action against the real install API over fakes (backend/tests/support/uiserver.py).
 const FAKE = process.env.AHI_FAKE_MANAGER_URL ?? 'http://localhost:18368';
@@ -10,6 +11,7 @@ test('the owner gets a one-time link to choose the administrator password @V1-AU
 }) => {
   const response = await request.post(`${FAKE}/__test/scenario/summary`);
   expect(response.ok()).toBeTruthy();
+  await signIn(page);
   // Record the tab the button opens instead of opening it: the fake Authentik has no page.
   await page.addInitScript(() => {
     // @ts-ignore

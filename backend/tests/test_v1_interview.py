@@ -3,13 +3,13 @@
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from manager import components as comp
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice, Stage
 from manager.main import create_app
 from manager.plan import Farm, Mode
+from tests.support.api import signed_in
 from tests.support.samples import check_golden
 from tests.support.v1 import FakePostgres, make_installer
 
@@ -130,7 +130,7 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
 def _client(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     app = create_app(installer.settings, installer)
-    return TestClient(app), installer
+    return signed_in(app), installer
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -138,7 +138,10 @@ def test_the_install_api_is_versioned_and_its_routes_are_pinned(tmp_path):
     client, _ = _client(tmp_path)
     paths = client.get("/api/openapi.json").json()["paths"]
     routes = sorted(
-        f"{m.upper()} {p}" for p, ops in paths.items() for m in ops if p.startswith("/api/v1/install")
+        f"{m.upper()} {p}"
+        for p, ops in paths.items()
+        for m in ops
+        if p.startswith(("/api/v1/install", "/api/v1/auth"))
     )
     check_golden("install_api_routes.txt", "\n".join(routes) + "\n")
 

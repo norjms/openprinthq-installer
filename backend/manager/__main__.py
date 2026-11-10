@@ -2,10 +2,22 @@
 
 ``--healthcheck`` asks the running manager for /health and exits 0 or 1. The compiled image has no
 Python or curl, so its container healthcheck uses this.
+
+The host commands for the installer's sign-in (V1-MGR-07), run inside the manager's container while it
+runs (``docker exec artisanhub-manager python -m manager <command>``, or with the compiled image
+``docker exec artisanhub-manager /app/artisanhub-manager <command>``):
+
+- ``signin-link`` prints a new one-time sign-in link.
+- ``api-token`` makes a new API token for scripts and prints it once; the previous one stops working.
+- ``signout-all`` signs every browser out and cancels sign-in links not used yet.
 """
 
 import sys
 import urllib.request
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from manager.config import Settings
 
 
 def healthcheck(port: int) -> int:
@@ -16,6 +28,37 @@ def healthcheck(port: int) -> int:
         return 1
 
 
+COMMANDS = ("signin-link", "api-token", "signout-all")
+
+
+def command(name: str, settings: "Settings") -> int:
+    """A host command. Secrets go to standard output only, so a script can read them; the explanation
+    goes to standard error."""
+    from manager.errors import InstallerError
+    from manager.signin import SignIn, link_line
+
+    signin = SignIn(settings.data_dir)
+    try:
+        if name == "signin-link":
+            print(link_line(signin.new_code(), settings.port), flush=True)
+        elif name == "api-token":
+            token = signin.new_token()
+            print(
+                "A new API token for the installer. It is shown only now, and the previous one no longer "
+                "works. Send it as the header Authorization: Bearer <token>.",
+                file=sys.stderr,
+                flush=True,
+            )
+            print(token, flush=True)
+        else:
+            signin.end_all()
+            print("Every browser is signed out, and sign-in links not used yet no longer work.", flush=True)
+    except InstallerError as exc:
+        print(exc, file=sys.stderr, flush=True)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from manager.config import Settings
 
@@ -23,6 +66,11 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     if "--healthcheck" in args:
         return healthcheck(settings.port)
+    if args and args[0] in COMMANDS:
+        return command(args[0], settings)
+    if args:
+        print(f"unknown command {args[0]!r}; the commands are {', '.join(COMMANDS)}", file=sys.stderr)
+        return 2
 
     import uvicorn
 

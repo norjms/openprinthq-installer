@@ -4,13 +4,42 @@
   import { page } from '$app/state';
   import { PRODUCT_NAME } from '$lib/product.js';
   import { shell } from '$lib/shell.svelte.js';
+  import { session } from '$lib/session.svelte.js';
+  import { ApiError, authStatus, signOut } from '$lib/api.js';
   import Icon from '$lib/Icon.svelte';
+  import SignInHelp from '$lib/SignInHelp.svelte';
 
   let { children } = $props();
 
   /** @type {{ status: string, version: string, build: string } | null} */
   let health = $state(null);
   let error = $state('');
+
+  // The screens need the installer's sign-in (V1-MGR-06). The sign-in page itself always shows.
+  onMount(async () => {
+    if (page.url.pathname.startsWith('/signin')) return;
+    try {
+      const status = await authStatus();
+      if (session.status === 'unknown') session.status = status.signed_in ? 'in' : 'out';
+    } catch (e) {
+      // The manager cannot be reached: the health line below says so; the screens show their own error.
+      if (!(e instanceof ApiError)) throw e;
+      session.status = 'in';
+    }
+  });
+
+  let leaving = $state(false);
+  async function leave() {
+    leaving = true;
+    try {
+      await signOut();
+    } catch {
+      // Signed out already, or the manager is gone; either way this browser shows the sign-in screen.
+    }
+    leaving = false;
+    shell.rail = undefined;
+    session.status = 'out';
+  }
 
   onMount(async () => {
     try {
@@ -23,6 +52,8 @@
   });
 
   const restoring = $derived(page.url.pathname.startsWith('/restore'));
+  const signingIn = $derived(page.url.pathname.startsWith('/signin'));
+  const signedOut = $derived(!signingIn && session.status === 'out');
 </script>
 
 <svelte:head>
@@ -40,7 +71,7 @@
       </div>
     </header>
     <div class="rail-body scroll">
-      {@render shell.rail?.()}
+      {#if !signedOut && !signingIn}{@render shell.rail?.()}{/if}
     </div>
     <footer class="rail-foot">
       {#if health}
@@ -54,15 +85,34 @@
       {:else}
         <p class="muted">Checking the manager...</p>
       {/if}
-      {#if restoring}
-        <a class="btn secondary sm" href="/"><Icon name="back" size={14} />Back to the installation</a>
-      {:else}
-        <a class="btn secondary sm" href="/restore"><Icon name="restore" size={14} />Restore from a backup</a>
+      {#if session.status === 'in' && !signingIn}
+        <div class="rail-actions">
+          {#if restoring}
+            <a class="btn secondary sm" href="/"><Icon name="back" size={14} />Back to the installation</a>
+          {:else}
+            <a class="btn secondary sm" href="/restore"
+              ><Icon name="restore" size={14} />Restore from a backup</a
+            >
+          {/if}
+          <button
+            type="button"
+            class="ghost sm"
+            data-testid="signout-button"
+            disabled={leaving}
+            onclick={leave}><Icon name="signout" size={14} />Sign out</button
+          >
+        </div>
       {/if}
     </footer>
   </aside>
   <main id="content" class="card main">
-    {@render children()}
+    {#if signedOut}
+      <SignInHelp />
+    {:else if signingIn || session.status === 'in'}
+      {@render children()}
+    {:else}
+      <p class="muted" role="status">Checking the sign-in...</p>
+    {/if}
   </main>
 </div>
 
@@ -117,6 +167,11 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+  }
+  .rail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .rail-foot .chip {
     white-space: normal;
