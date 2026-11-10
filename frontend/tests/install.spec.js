@@ -278,7 +278,8 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   await page.getByRole('textbox', { name: /printer's address/ }).fill('192.0.2.10:7125');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   const rows = page.getByRole('list', { name: 'Checks' }).locator('li[data-check]');
-  await expect(rows).toHaveCount(7);
+  // Nothing answers at the documentation address, so the printer check waits out its probes (B3).
+  await expect(rows).toHaveCount(7, { timeout: 15_000 });
   const ids = await rows.evaluateAll((items) => items.map((li) => li.getAttribute('data-check')));
   expect(ids).toEqual([
     'preflight.docker_engine',

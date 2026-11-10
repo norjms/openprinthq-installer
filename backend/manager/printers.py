@@ -13,7 +13,7 @@ printer instead. Every probe reads only what the printer shows anyone on the net
   OctoPrint always sends.
 - Elegoo: SDCP printers answer the discovery message ``M99999`` on UDP 3000 with their name and model.
 
-The probes run at the same time, so an address that answers nothing costs one timeout (four seconds), not one
+The probes run at the same time, so an address that answers nothing costs one timeout (three seconds), not one
 per probe.
 """
 
@@ -30,7 +30,7 @@ from cryptography.x509.oid import NameOID
 
 # Printers answer slowly: a Bambu Lab H2D takes about two seconds to finish its TLS handshake, and PrusaLink's
 # small web server is not quick either. The probes run at once, so this is also the most the check waits.
-TIMEOUT = 4.0
+TIMEOUT = 3.0
 BODY_LIMIT = 65536
 
 # The first three characters of a Bambu Lab serial number name the model. Unknown codes still identify a

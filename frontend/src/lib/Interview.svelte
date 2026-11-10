@@ -238,6 +238,9 @@
   const authHelp = $derived(
     st
       ? `The name for signing in. Leave it empty to use ${st.access.auth_default_hostname}.` +
+          (st.access.auth_default_hostname?.startsWith('auth-')
+            ? ` The usual name, ${st.access.auth_default_hostname.replace(/^auth-[^.]+/, 'auth')}, is already in use.`
+            : '') +
           (st.access.away_from_home === false
             ? " Devices must find this name at this machine too, like the hub's."
             : '')
