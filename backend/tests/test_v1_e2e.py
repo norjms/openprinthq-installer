@@ -69,7 +69,11 @@ def installed(docker_driver, e2e_install_id, tmp_path):
         installer.answer_farm(Farm.OPENPRINTHQ, "End to end workshop")
         installer.answer_access(False, "hub.e2e.example.test")
         installer.answer_components(
-            {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="need")}
+            {
+                "database": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="need"),
+                "proxy": ComponentChoice(choice="need"),
+            }
         )
         view = installer.start_apply(background=False)
         if view["apply"]["state"] != "done":
@@ -212,7 +216,9 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     installer.continue_preflight()
     installer.answer_farm(Farm.LEGACY_FARM, "Existing services")
     installer.answer_access(False, "hub.e2e.example.test")
-    installer.answer_components({"database": database, "spoolman": spoolman})
+    installer.answer_components(
+        {"database": database, "spoolman": spoolman, "proxy": ComponentChoice(choice="have")}
+    )
     return installer
 
 
@@ -281,3 +287,58 @@ def test_preflight_reads_the_real_docker_host_and_probes_real_ports(docker_drive
     assert checks["preflight.port_80"]["status"] == "passed"
     assert checks["preflight.printer"]["warning"]["code"] == "PRE_PRINTER_UNREACHABLE"
     assert _leftovers(docker_driver, e2e_install_id)[0] == []  # the port probes cleaned up after themselves
+
+
+# The managed proxy, for a hub used at home (the install above answers "only at home").
+
+
+def _hub_https(installer) -> str:
+    return f"https://{installer.load().plan.hostnames['hub']}"
+
+
+@pytest.mark.req("V1-PROXY-03")
+def test_the_managed_proxy_serves_the_hub_and_keeps_its_admin_interface_unpublished(installed):
+    installer, driver = installed
+    install_id = installer.load().install_id
+    name = f"ahi-{install_id}-proxy-npmplus"
+    raw = driver._api.inspect_container(name)  # noqa: SLF001
+    published = sorted(p.split("/")[0] for p, b in (raw["HostConfig"]["PortBindings"] or {}).items() if b)
+    assert published == ["443", "80"]
+    # The admin interface answers on the stack network, where only the manager uses it.
+    assert httpx.get(f"https://{comp.NPMPLUS_HOST}:81/api/", verify=False, timeout=10).status_code == 200
+    response = httpx.get(f"{_hub_https(installer)}/healthz", verify=False, timeout=10)
+    assert response.status_code == 200 and response.json()["setup_complete"] is True
+
+
+@pytest.mark.req("V1-PROXY-05")
+def test_the_hub_certificate_is_trusted_by_a_device_that_trusts_the_installs_authority(installed):
+    import ssl
+
+    installer, _ = installed
+    ca_pem = installer.ca_certificate()
+    trusting = ssl.create_default_context(cadata=ca_pem)
+    response = httpx.get(f"{_hub_https(installer)}/healthz", verify=trusting, timeout=10)
+    assert response.status_code == 200
+    # And not by one that does not.
+    with pytest.raises(httpx.ConnectError):
+        httpx.get(f"{_hub_https(installer)}/healthz", verify=True, timeout=10)
+
+
+@pytest.mark.req("V1-PROXY-06")
+def test_a_150_mb_upload_reaches_the_hub_through_the_proxy(installed):
+    import io
+
+    installer, _ = installed
+    body = io.BytesIO(b"\0" * (150 * 1024 * 1024))
+    response = httpx.post(
+        f"{_hub_https(installer)}/api/models/999999999/files",
+        headers={"Authorization": f"Bearer {_key(installer)}"},
+        files={"files": ("big.stl", body, "application/octet-stream")},
+        verify=False,
+        timeout=300,
+    )
+    # The hub read the whole upload and answered for itself: the model does not exist. A proxy limit would
+    # have stopped it with 413 before the hub saw it.
+    assert response.status_code != 413
+    assert response.headers["content-type"].startswith("application/json"), response.text[:200]
+    assert response.status_code == 404

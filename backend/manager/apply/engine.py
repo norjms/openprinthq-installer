@@ -36,7 +36,11 @@ class ServiceTemplate:
     # template states plainly which of its values are secrets.
     secret_env: Callable[[Plan, SecretStore], dict[str, str]] = lambda plan, secrets: {}
     volumes: tuple[tuple[str, str], ...] = ()  # (volume suffix, mount target)
-    ports: tuple[tuple[int, int], ...] = ()  # (host port, container port)
+    # (host port, container port), fixed or worked out from the plan.
+    ports: tuple[tuple[int, int], ...] | Callable[[Plan], tuple[tuple[int, int], ...]] = ()
+    # More names on the stack network beyond the service's own, such as the hub's public host name on the
+    # proxy, so that inside the stack that name reaches the proxy just as it does from outside.
+    extra_aliases: Callable[[Plan], tuple[str, ...]] = lambda plan: ()
 
 
 @dataclass(frozen=True)
@@ -107,11 +111,11 @@ def desired_stack(
                 command=service.command,
                 env=tuple(sorted({**service.env(plan), **service.secret_env(plan, secrets)}.items())),
                 network=network,
-                aliases=(service.name,),
+                aliases=(service.name, *service.extra_aliases(plan)),
                 mounts=tuple(mounts),
                 labels=tuple(sorted({**labels, COMPONENT_LABEL: comp_name}.items())),
                 restart=DEFAULT_RESTART,
-                ports=service.ports,
+                ports=service.ports(plan) if callable(service.ports) else service.ports,
             )
             containers.append(spec.with_spec_label())
     if scope is not None:

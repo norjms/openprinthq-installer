@@ -29,7 +29,8 @@ document after its change:
 | `farm` | The two `choices`, the chosen `value`, the `workspace_name`, whether it is `locked`, and the `notes` to show. |
 | `access` | `away_from_home` and `hub_hostname`. |
 | `components` | The `questions` (with each one's `choices` and `skip_consequence`) and the `answers`. |
-| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, and its `result`. |
+| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), and its `result`. |
+| `tls` | For the managed proxy: `mode` (`acme` or `lan`), and for `lan` whether the install's own authority is ready, its `download`, and `trust_instructions` per operating system. |
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
 | `plan` | The plan, once built. Never contains a secret. |
 | `apply` | The apply journal, once started. |
@@ -43,12 +44,14 @@ document after its change:
 | `POST /preflight/continue` | none | Moves on, if no check failed. |
 | `POST /farm` | `{"farm": "legacy_farm" or "openprinthq", "workspace_name": "..."}` | Records the farm. Refused with `FARM_LOCKED` once the hub is set up. |
 | `POST /access` | `{"away_from_home": false, "hub_hostname": "hub.example.org"}` | Records how the hub will be reached. |
-| `POST /components` | `{"answers": {"database": {"choice": "need"}, "spoolman": {"choice": "have"}}}` | `have`, `need` or `skip` per component; the database takes `"method": "adopt"` or `"manual"` with `have`. |
+| `POST /components` | `{"answers": {"database": {"choice": "need"}, "proxy": {"choice": "need"}, "spoolman": {"choice": "have"}}}` | `have`, `need` or `skip` per component. The database takes `"method": "adopt"` or `"manual"` with `have`. The proxy takes `have` or `need`; with `have`, optionally `"hub_port"` (default 8080) and `"upstream"`. |
 | `POST /steps/{id}/verify` | `{"values": {"field": "value"}}` | Runs one step's check and records the result. |
 | `POST /steps/{id}/defer` | none | Leaves a deferrable step for later. |
 | `POST /back` | `{"stage": "farm"}` | Returns to an earlier stage, keeping answers. Not after the hub is set up. |
 | `POST /apply` | none | Starts the installation in the background (202). |
 | `GET /apply` | none | The apply journal: `state` and each phase's `status`, `started`, `finished` and `error`. |
+| `GET /proxy-config/{kind}` | none | For an existing proxy, its configuration: `caddy`, `nginx`, `traefik`, or `npm` for written steps (V1-PROXY-02). |
+| `GET /ca.crt` | none | The install's own certificate authority, for a hub used at home (V1-PROXY-05). The certificate only. |
 
 ## Errors
 

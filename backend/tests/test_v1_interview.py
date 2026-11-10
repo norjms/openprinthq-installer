@@ -47,7 +47,11 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
     assert installer.answer_access(False, "Hub.Example.Test.")["access"]["hub_hostname"] == "hub.example.test"
     view = installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="skip"),
+        }
     )
     assert view["stage"] == "steps"
     assert view["steps"] == []
@@ -58,7 +62,11 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     installer, *_ = make_installer(tmp_path)
     _to_components(installer)
     view = installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="have")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="have"),
+        }
     )
     assert [s["id"] for s in view["steps"]] == ["spoolman.connect"]
     view = installer.go_back(Stage.FARM)
@@ -69,9 +77,14 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     installer.answer_farm(Farm.LEGACY_FARM, "Renamed")
     installer.answer_access(True, "hub.example.test")
     view = installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="skip"),
+        }
     )
-    assert view["steps"] == [] and view["farm"]["value"] == "legacy_farm"
+    # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
+    assert [s["id"] for s in view["steps"]] == ["reach.outside"] and view["farm"]["value"] == "legacy_farm"
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -80,15 +93,25 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
     _to_components(installer)
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_components(
-            {"database": ComponentChoice(choice="skip"), "spoolman": ComponentChoice(choice="skip")}
+            {
+                "database": ComponentChoice(choice="skip"),
+                "proxy": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="skip"),
+            }
         )
     assert _code(excinfo) == "COMPONENT_NOT_SKIPPABLE"
     with pytest.raises(InstallerError) as excinfo:
-        installer.answer_components({"spoolman": ComponentChoice(choice="skip")})
+        installer.answer_components(
+            {"proxy": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        )
     assert _code(excinfo) == "INTERVIEW_ANSWER_INVALID"
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_components(
-            {"database": ComponentChoice(choice="have"), "spoolman": ComponentChoice(choice="skip")}
+            {
+                "database": ComponentChoice(choice="have"),
+                "proxy": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="skip"),
+            }
         )
     assert "adopt or manual" in excinfo.value.detail
 
@@ -130,7 +153,13 @@ def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(t
     )
     r = client.post(
         "/api/v1/install/components",
-        json={"answers": {"database": {"choice": "need"}, "spoolman": {"choice": "need"}}},
+        json={
+            "answers": {
+                "database": {"choice": "need"},
+                "spoolman": {"choice": "need"},
+                "proxy": {"choice": "need"},
+            }
+        },
     )
     assert r.json()["stage"] == "steps"
 
@@ -150,7 +179,11 @@ def test_once_the_hub_is_set_up_changing_the_farm_is_refused(tmp_path):
     installer, *_ = make_installer(tmp_path)
     _to_components(installer)
     installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="skip"),
+        }
     )
     installer.start_apply(background=False)
     view = installer.view()
@@ -181,6 +214,7 @@ def _to_database_step(tmp_path, method, pg=None):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="have", method=method),
+            "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }
     )
@@ -211,6 +245,7 @@ def test_adopting_postgres_creates_the_hubs_database_and_user_and_never_keeps_th
         "mode": "connect",
         "url": "postgresql://artisanhub@db.example.test:5432/artisanhub",
         "secret_refs": {"password": comp.DATABASE_PASSWORD},
+        "options": {},
     }
 
 
@@ -333,7 +368,11 @@ def test_a_skipped_spoolman_is_neither_installed_nor_connected(tmp_path):
     installer, driver, hub, _ = make_installer(tmp_path)
     _to_components(installer)
     installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="skip"),
+        }
     )
     view = installer.start_apply(background=False)
     assert view["plan"]["components"]["spoolman"]["mode"] == Mode.SKIP.value

@@ -11,6 +11,7 @@ come out: the state says only which are set.
 from typing import Any
 
 from fastapi import APIRouter, Request
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from manager.installer import Installer
@@ -107,3 +108,25 @@ def start_apply(request: Request) -> dict[str, Any]:
 @router.get("/apply")
 def apply_progress(request: Request) -> dict[str, Any]:
     return _installer(request).store.load_apply() or {"state": "not started", "phases": []}
+
+
+@router.get("/proxy-config/{kind}", response_class=PlainTextResponse)
+def proxy_config(kind: str, request: Request) -> PlainTextResponse:
+    """Configuration for an existing proxy: caddy, nginx, traefik, or npm for written steps (V1-PROXY-02)."""
+    from manager.proxyconf import KINDS
+
+    text = _installer(request).proxy_config(kind)
+    filename = KINDS[kind][1]
+    return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/ca.crt")
+def ca_certificate(request: Request) -> Response:
+    """This installation's own certificate authority, to trust on devices that use the hub at home
+    (V1-PROXY-05). The certificate only: its key never leaves the secret store."""
+    pem = _installer(request).ca_certificate()
+    return Response(
+        pem,
+        media_type="application/x-x509-ca-cert",
+        headers={"Content-Disposition": 'attachment; filename="artisanhub-ca.crt"'},
+    )

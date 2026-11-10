@@ -37,6 +37,8 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
+    ("proxy", "Start the reverse proxy"),
+    ("proxy_host", "Route the hub's address through the proxy, with its certificate"),
 )
 
 
@@ -63,6 +65,10 @@ class ApplyEnv:
     self_container: str | None = None
     pg: Callable[..., Any] | None = None
     http_get: Callable[[str], int] | None = None
+    # Opens the managed proxy's admin API: (host, email, password) to a client.
+    proxy_client: Callable[[str, str, str], Any] | None = None
+    # Requests the hub's public address through the proxy, from inside the stack: url to status code.
+    https_get: Callable[[str], int] | None = None
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     wait_seconds: float = 180
@@ -217,6 +223,73 @@ def _connections(plan: Plan, env: ApplyEnv) -> None:
     _wait(env, "Spoolman connection test", passes)
 
 
+def _proxy_client(env: ApplyEnv, plan: Plan) -> Any:
+    factory = env.proxy_client
+    if factory is None:
+        from manager.npmplus import NPMplus as factory  # noqa: N813
+    return factory(
+        comp.NPMPLUS_HOST, comp.proxy_admin_email(plan), env.secrets.get(comp.PROXY_ADMIN_PASSWORD)
+    )
+
+
+def _proxy(plan: Plan, env: ApplyEnv) -> None:
+    if comp.proxy_mode(plan) is not Mode.MANAGED:
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
+    client = _proxy_client(env, plan)
+    try:
+        _wait(env, "proxy admin", client.ready)
+    finally:
+        client.close()
+
+
+def _https_status(url: str) -> int:
+    import httpx
+
+    try:
+        # Not verified here: this only checks the route. The certificate is checked by the steps and tests.
+        with httpx.Client(timeout=10, verify=False) as client:  # noqa: S501
+            return client.get(url).status_code
+    except httpx.HTTPError:
+        return 0
+
+
+def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
+    if comp.proxy_mode(plan) is not Mode.MANAGED:
+        return
+    from manager import tls
+
+    hub_name = plan.hostnames["hub"]
+    client = _proxy_client(env, plan)
+    try:
+        client.sign_in()
+        if comp.proxy_option(plan, "tls") == "acme":
+            cert_id = client.acme_certificate([hub_name])
+        else:
+            if tls.ensure_lan_certificates(plan, env.secrets):
+                env.save_secrets(env.secrets)
+            cert_id = client.custom_certificate(
+                f"ArtisanHub {plan.install_id}",
+                tls.lan_hostnames(plan),
+                env.secrets.get(tls.HUB_CERT) + env.secrets.get(tls.CA_CERT),
+                env.secrets.get(tls.HUB_KEY),
+            )
+        client.proxy_host([hub_name], comp.HUB_HOST, comp.HUB_PORT, cert_id)
+    finally:
+        client.close()
+    # The route works when the hub's own health answers at its public name, through the proxy. Inside the
+    # stack that name is an alias of the proxy, so this needs no DNS.
+    get = env.https_get or _https_status
+    url = f"https://{hub_name}/healthz"
+
+    def routed() -> None:
+        status = get(url)
+        if status != 200:
+            raise InstallerError("PROXY_NOT_REACHED", f"{url} answered {status}")
+
+    _wait(env, "proxy route", routed)
+
+
 RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "secrets": _secrets,
     "images": _images,
@@ -226,6 +299,8 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,
+    "proxy": _proxy,
+    "proxy_host": _proxy_host,
 }
 
 

@@ -18,10 +18,13 @@ from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
 HUB_IMAGE = (
-    "ghcr.io/norjms/artisan-hub:pr-8@sha256:33e1576dac7f2e9b7614485c3f8c68017527e57426e81d9f65bc4b4b1f629dd5"
+    "ghcr.io/norjms/artisan-hub:pr-9@sha256:97b1fc26ddbedfbfca3ed98b5bc0e316a80e007fe8c29ef93edb2afffb6281b6"
 )
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
+)
+NPMPLUS_IMAGE = (
+    "zoeyvid/npmplus:2026-10-22-r1@sha256:244fbf14f0c8bfb969434bfacba14ba71f8eee9911a2466035e640d64e594178"
 )
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
@@ -31,6 +34,9 @@ SPOOLMAN_IMAGE = (
 POSTGRES_HOST = "postgres"
 SPOOLMAN_HOST = "spoolman"
 HUB_HOST = "hub"
+NPMPLUS_HOST = "npmplus"
+# The hub's port on the host when an existing proxy forwards to it (V1-PROXY-02).
+DEFAULT_HUB_HOST_PORT = 8080
 HUB_PORT = 8080
 SPOOLMAN_PORT = 8000
 MANAGED_DB_NAME = "hub"
@@ -40,6 +46,7 @@ DATABASE_PASSWORD = "secret:database.password"
 HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
 HUB_API_KEY = "secret:hub.api_key"
+PROXY_ADMIN_PASSWORD = "secret:proxy.admin_password"
 
 
 @dataclass(frozen=True)
@@ -54,6 +61,11 @@ COMPONENTS: dict[str, ComponentInfo] = {
     "database": ComponentInfo(
         name="database",
         title="Database for the hub",
+        choices=("have", "need"),
+    ),
+    "proxy": ComponentInfo(
+        name="proxy",
+        title="Reverse proxy, the hub's front door with its certificate",
         choices=("have", "need"),
     ),
     "spoolman": ComponentInfo(
@@ -86,6 +98,8 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN]
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
+    if plan.components.get("proxy") and plan.components["proxy"].mode is Mode.MANAGED:
+        wanted.append(PROXY_ADMIN_PASSWORD)
     created = []
     for ref in wanted:
         if not store.has(ref):
@@ -130,6 +144,52 @@ def hub_url() -> str:
     return f"http://{HUB_HOST}:{HUB_PORT}"
 
 
+def proxy_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("proxy")
+    return component.mode if component else None
+
+
+def proxy_option(plan: Plan, key: str, default: str = "") -> str:
+    component = plan.components.get("proxy")
+    return component.options.get(key, default) if component else default
+
+
+def public(plan: Plan) -> bool:
+    """Used away from home: a public name with a certificate from a public authority (V1-PROXY-01)."""
+    return bool(plan.features.get("away_from_home"))
+
+
+def proxy_admin_email(plan: Plan) -> str:
+    return f"admin@{plan.hostnames['hub']}"
+
+
+def _hub_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+    # Only an existing proxy needs the hub on a host port. The managed proxy reaches it on the stack network.
+    if proxy_mode(plan) is Mode.CONNECT:
+        return ((int(proxy_option(plan, "hub_port", str(DEFAULT_HUB_HOST_PORT))), HUB_PORT),)
+    return ()
+
+
+def _npmplus_env(plan: Plan) -> dict[str, str]:
+    env = {
+        "TZ": "Etc/UTC",
+        "INITIAL_ADMIN_EMAIL": proxy_admin_email(plan),
+        # Nothing shows on a name the proxy does not know.
+        "INITIAL_DEFAULT_PAGE": "444",
+    }
+    if proxy_option(plan, "acme_server"):
+        env["ACME_SERVER"] = proxy_option(plan, "acme_server")
+    if proxy_option(plan, "acme_server_tls_verify") == "false":
+        env["ACME_SERVER_TLS_VERIFY"] = "false"
+    if proxy_option(plan, "acme_email"):
+        env["ACME_EMAIL"] = proxy_option(plan, "acme_email")
+    return env
+
+
+def _npmplus_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    return {"INITIAL_ADMIN_PASSWORD": store.get(PROXY_ADMIN_PASSWORD)}
+
+
 def _postgres_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     return {"POSTGRES_PASSWORD": store.get(DATABASE_PASSWORD)}
 
@@ -147,6 +207,20 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
 
 
 CATALOGUE: dict[str, ComponentTemplate] = {
+    "proxy": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=NPMPLUS_HOST,
+                image=NPMPLUS_IMAGE,
+                env=_npmplus_env,
+                secret_env=_npmplus_secret_env,
+                volumes=(("data", "/data"),),
+                # Web traffic only. The admin interface on 81 is never published (V1-PROXY-03).
+                ports=((80, 80), (443, 443)),
+                extra_aliases=lambda plan: tuple(sorted(set(plan.hostnames.values()))),
+            ),
+        )
+    ),
     "database": ComponentTemplate(
         services=(
             ServiceTemplate(
@@ -175,6 +249,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 env=_hub_env,
                 secret_env=_hub_secret_env,
                 volumes=(("data", "/data"), ("library", "/srv/library")),
+                ports=_hub_ports,
             ),
             ServiceTemplate(
                 name="hub-worker",

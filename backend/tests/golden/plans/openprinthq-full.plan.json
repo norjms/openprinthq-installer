@@ -2,16 +2,19 @@
   "components": {
     "authentik": {
       "mode": "skip",
+      "options": {},
       "secret_refs": {},
       "url": null
     },
     "demo": {
       "mode": "managed",
+      "options": {},
       "secret_refs": {},
       "url": null
     },
     "spoolman": {
       "mode": "connect",
+      "options": {},
       "secret_refs": {},
       "url": "http://spoolman.example.test:7912"
     }

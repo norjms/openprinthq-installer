@@ -17,7 +17,11 @@ def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
     installer.answer_farm(farm, "Apply workshop")
     installer.answer_access(False, "hub.example.test")
     installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice=spoolman)}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice=spoolman),
+        }
     )
 
 
@@ -51,7 +55,7 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     installer.start_apply(background=False)
     started = [name for op, name in driver.calls if op == "start"]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
-    assert components == ["database", "spoolman", "hub", "hub"]
+    assert components == ["database", "spoolman", "hub", "hub", "proxy"]
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
     assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}
@@ -74,7 +78,10 @@ def test_an_interrupted_apply_resumes_without_repeating_finished_work(tmp_path):
     again, _, _, _ = make_installer(tmp_path, driver=driver, hub=hub, pg=pg)
     view = again.start_apply(background=False)
     assert view["apply"]["state"] == "done"
-    assert driver.mutating_calls()[work_before:] == []  # no container created, started or pulled again
+    # Only the work not done before ran: the proxy, which comes after the hub's setup. Nothing that was
+    # finished (database, Spoolman, hub) was created, started or pulled again.
+    later = driver.mutating_calls()[work_before:]
+    assert later and all("-proxy-" in name for _, name in later)
     assert hub.initialize_calls == 1
 
 
@@ -124,7 +131,11 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
     digest = installer.store.load_apply()["plan_digest"]
     installer.go_back(Stage.COMPONENTS)
     installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="skip"),
+        }
     )
     view = installer.start_apply(background=False)
     assert view["apply"]["plan_digest"] != digest
@@ -168,7 +179,11 @@ def test_the_managed_database_is_pinned_owns_its_volume_and_publishes_nothing(tm
     password = installer.store.load_secrets().get(comp.DATABASE_PASSWORD)
     assert spec.env_dict()["POSTGRES_PASSWORD"] == password
     assert len(password) >= 32
-    assert all(c.spec.ports == () for c in driver.containers.values())
+    # Only the proxy publishes anything, and only web traffic.
+    published = {
+        c.spec.label_dict()[COMPONENT_LABEL]: c.spec.ports for c in driver.containers.values() if c.spec.ports
+    }
+    assert published == {"proxy": ((80, 80), (443, 443))}
 
 
 @pytest.mark.req("V1-SPOOL-01")

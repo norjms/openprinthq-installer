@@ -538,3 +538,113 @@ check = [
   "Find what holds the port, for example with sudo ss -ltnp, and stop it.",
 ]
 telemetry = true
+
+# v1: reverse proxy and TLS (V1-PROXY-01 to 07, decisions 86, 87 and 89)
+
+[codes.HOSTNAME_NOT_PUBLIC]
+message = "A hub used away from home needs a name the internet can find, and this one only works at home."
+check = [
+  "Use a name in a domain you own, such as hub.example.org, and point it at your home's public address.",
+  "Or say the hub is used only at home; then a name like hub.lan is fine.",
+]
+telemetry = true
+
+[codes.PROXY_PORTS_BUSY]
+message = "Ports 80 and 443 must be free for the installer to run the proxy, and something already uses them."
+check = [
+  "If that is a reverse proxy you run, choose to keep it instead; the installer gives you its configuration.",
+  "Otherwise stop what holds the ports, run the checks again, and come back to this question.",
+]
+telemetry = true
+
+[codes.PROXY_ADMIN_UNREACHABLE]
+message = "The installer could not reach the proxy's admin interface."
+check = [
+  "Check the proxy's container is running in Docker and read its logs.",
+  "Run the installation again; it carries on from where it stopped.",
+]
+telemetry = true
+
+[codes.PROXY_API_REFUSED]
+message = "The proxy refused a change the installer asked for."
+check = [
+  "Read the detail for the proxy's own message.",
+  "If you changed the proxy's admin password by hand, the installer can no longer sign in to it.",
+]
+telemetry = true
+
+[codes.PROXY_ACME_FAILED]
+message = "The proxy could not get a public certificate for the hub's name."
+check = [
+  "Check the name points at your home's public address (a DNS A record), and the change has had time to spread.",
+  "Check port 80 on your router forwards to this machine: the certificate authority checks it from outside.",
+  "Run the installation again once that is fixed; it carries on from this step.",
+]
+telemetry = true
+
+[codes.PROXY_NOT_REACHED]
+message = "The hub's address could not be reached through the proxy."
+check = [
+  "Check the proxy is running and has the hub's configuration loaded.",
+  "Check the name resolves to the proxy from this machine.",
+]
+telemetry = true
+
+[codes.PROXY_WRONG_TARGET]
+message = "Something answered at the hub's address, but it was not this hub."
+check = [
+  "Check the proxy forwards the hub's name to the address shown in the configuration.",
+  "Check no other site in your proxy uses the same name.",
+]
+telemetry = true
+
+[codes.PROXY_NOT_FORWARDING]
+message = "The request reached the hub directly, not through a proxy."
+check = [
+  "Check the hub's name points at your proxy, not straight at this machine's hub port.",
+]
+telemetry = true
+
+[codes.PROXY_TLS_UNTRUSTED]
+message = "The proxy works, but this machine does not trust its certificate."
+check = [
+  "For a hub used away from home, give the proxy a certificate from a public authority.",
+  "For a hub used only at home, trust your own authority's certificate on each device.",
+]
+telemetry = true
+
+[codes.PROXY_CONFIG_UNKNOWN]
+message = "There is no generated configuration of that kind for this installation."
+check = [
+  "Configurations are made for an existing proxy only: caddy, nginx, traefik, or npm for written steps.",
+]
+telemetry = true
+
+[codes.REACH_NOT_SEEN]
+message = "The hub has not received the check from outside yet."
+check = [
+  "Run the command shown on a device that is not on your network, such as a phone with Wi-Fi off.",
+  "Check your router forwards ports 80 and 443 to this machine, and the hub's name points at your public address.",
+]
+telemetry = true
+
+[codes.STEP_NOT_YET]
+message = "This check can run only once the hub is installed and set up."
+check = [
+  "Finish the installation first; the check is listed on the summary.",
+]
+telemetry = true
+
+[codes.TLS_CA_FAILED]
+message = "The installer could not create the certificates for this installation."
+check = [
+  "Read the detail, and report it if it happens again.",
+]
+telemetry = true
+
+[codes.TLS_NO_AUTHORITY]
+message = "This installation has no certificate authority of its own."
+check = [
+  "Only a hub used at home, with the proxy the installer runs, has one. It is made during installation.",
+]
+telemetry = true

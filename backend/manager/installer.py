@@ -12,12 +12,13 @@ from typing import Any
 
 from manager import components as comp
 from manager import interview as iv
+from manager import proxyconf, tls
 from manager.apply.runner import ApplyEnv, run_apply
 from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
-from manager.plan import Farm, StepStatus, Verification
+from manager.plan import Farm, Mode, StepStatus, Verification
 from manager.preflight import CHECK_TITLES, PreflightEnv, run_preflight
 from manager.state import StateStore
 from manager.steps.base import StepContext, get_step
@@ -97,10 +98,24 @@ class Installer:
             self.save(state)
             return self.view(state)
 
-    def _ctx(self) -> StepContext:
+    def _ctx(self, state: iv.InterviewState | None = None, step_id: str | None = None) -> StepContext:
         if self._step_context is not None:
-            return self._step_context(self)
-        return StepContext(data_dir=self.settings.data_dir, secrets=self.store.load_secrets())
+            ctx = self._step_context(self)
+        else:
+            ctx = StepContext(data_dir=self.settings.data_dir, secrets=self.store.load_secrets())
+        if state is not None:
+            ctx.plan = state.plan
+            ctx.hub = self._hub or HubClient(comp.hub_url())
+            ctx.previous = dict(state.outputs.get(step_id or "", {}))
+        return ctx
+
+    def proxy_settings(self) -> dict[str, str]:
+        s = self.settings
+        return {
+            "acme_server": s.acme_server,
+            "acme_server_tls_verify": "" if s.acme_server_tls_verify else "false",
+            "acme_email": s.acme_email,
+        }
 
     # Interview actions
 
@@ -143,7 +158,7 @@ class Installer:
     def verify_step(self, step_id: str, values: dict[str, str]) -> dict[str, Any]:
         with self.lock:
             state = self.load()
-            ctx = self._ctx()
+            ctx = self._ctx(state, step_id)
             iv.verify_step(state, step_id, values, ctx)
             # A step may have stored a secret (the hub's database password); it is saved apart from the
             # interview, and only the reference ever reaches the plan.
@@ -178,7 +193,7 @@ class Installer:
             if self._thread is not None and self._thread.is_alive():
                 raise InstallerError("APPLY_RUNNING")
             state = self.load()
-            plan = iv.start_apply(state)
+            plan = iv.start_apply(state, self.proxy_settings())
             self.save(state)
             view = self.view(state)
         if background:
@@ -215,6 +230,32 @@ class Installer:
         if self._thread is not None:
             self._thread.join(timeout)
 
+    # Files the install API hands out
+
+    def proxy_config(self, kind: str) -> str:
+        state = self.load()
+        if state.plan is None or comp.proxy_mode(state.plan) is not Mode.CONNECT:
+            raise InstallerError("PROXY_CONFIG_UNKNOWN", "this installation does not use an existing proxy")
+        return proxyconf.render(kind, state.plan)
+
+    def ca_certificate(self) -> str:
+        secrets = self.store.load_secrets()
+        if not secrets.has(tls.CA_CERT):
+            raise InstallerError("TLS_NO_AUTHORITY")
+        return secrets.get(tls.CA_CERT)
+
+    def _tls_view(self, state: iv.InterviewState, secrets: Any) -> dict[str, Any]:
+        plan = state.plan
+        if plan is None or comp.proxy_mode(plan) is not Mode.MANAGED:
+            return {"mode": None}
+        mode = comp.proxy_option(plan, "tls", "lan")
+        view: dict[str, Any] = {"mode": mode}
+        if mode == "lan":
+            view["authority_ready"] = secrets.has(tls.CA_CERT)
+            view["download"] = "ca.crt"
+            view["trust_instructions"] = tls.TRUST_INSTRUCTIONS
+        return view
+
     # The view the API and UI read
 
     def view(self, state: iv.InterviewState | None = None) -> dict[str, Any]:
@@ -248,6 +289,14 @@ class Installer:
                     ],
                     "verify_description": definition.verify_description,
                     "deferrable": definition.deferrable,
+                    "after_apply": definition.after_apply,
+                    "downloads": [{"label": label, "path": path} for label, path in definition.downloads],
+                    # What a step waiting on the user shows, such as the command to run from outside.
+                    "show": {
+                        k: v
+                        for k, v in state.outputs.get(step_id, {}).items()
+                        if k in ("command", "url", "expires_at")
+                    },
                     "result": _verification_view(state.verifications.get(step_id)),
                 }
             )
@@ -285,6 +334,7 @@ class Installer:
             },
             "steps": steps,
             "pending": {"blocking": block, "later": later},
+            "tls": self._tls_view(state, secrets),
             "plan": state.plan.model_dump(mode="json") if state.plan else None,
             "apply": self.store.load_apply(),
             # Whether each secret is set. Never a value (V1-MGR-03).
