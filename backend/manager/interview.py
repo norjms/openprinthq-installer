@@ -55,6 +55,10 @@ class ComponentChoice(_Model):
     choice: Literal["have", "need", "skip"]
     # For the database when the user has one: let the installer set it up, or do it by hand.
     method: Literal["adopt", "manual"] | None = None
+    # For a proxy the user already runs: the host port the hub is published on, and the address the
+    # proxy reaches it at when that is not this machine's port (for example from another machine).
+    hub_port: int | None = Field(default=None, ge=1, le=65535)
+    upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
 
 
 class InterviewState(_Model):
@@ -155,12 +159,19 @@ def answer_farm(state: InterviewState, farm: Farm, workspace_name: str) -> None:
     _advance(state, Stage.FARM)
 
 
+# Names that only ever work at home. A hub used away from home needs a name the internet can resolve and a
+# public authority can certify (V1-PROXY-01).
+LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost")
+
+
 def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str) -> None:
     _not_applied(state)
     _at_least(state, Stage.ACCESS)
     host = hub_hostname.strip().lower().rstrip(".")
     if not valid_hostname(host) or "." not in host:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"{hub_hostname!r} is not a full host name")
+    if away_from_home and host.endswith(LOCAL_SUFFIXES):
+        raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
     state.away_from_home, state.hub_hostname = away_from_home, host
     _advance(state, Stage.ACCESS)
 
@@ -175,16 +186,25 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         comp.check_choice(name, answer.choice)
         if name == "database" and answer.choice == "have" and answer.method is None:
             raise InstallerError("INTERVIEW_ANSWER_INVALID", "database: choose adopt or manual")
+    proxy = answers.get("proxy")
+    if proxy and proxy.choice == "need":
+        busy = [
+            k.removeprefix("preflight.port_")
+            for k, v in preflight_results(state).items()
+            if k.startswith("preflight.port_") and v.warning_code == "PRE_PORT_IN_USE"
+        ]
+        if busy:
+            raise InstallerError("PROXY_PORTS_BUSY", ", ".join(sorted(busy)))
     # Step results for a component whose answer changed no longer apply.
     for step_id in required_steps(state):
-        if step_id not in steps_for(answers):
+        if step_id not in steps_for(answers, state.away_from_home):
             state.verifications.pop(step_id, None)
             state.outputs.pop(step_id, None)
     state.components = dict(sorted(answers.items()))
     _advance(state, Stage.COMPONENTS)
 
 
-def steps_for(answers: dict[str, ComponentChoice]) -> list[str]:
+def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None = None) -> list[str]:
     steps = []
     database = answers.get("database")
     if database and database.choice == "have":
@@ -192,29 +212,44 @@ def steps_for(answers: dict[str, ComponentChoice]) -> list[str]:
     spoolman = answers.get("spoolman")
     if spoolman and spoolman.choice == "have":
         steps.append("spoolman.connect")
+    proxy = answers.get("proxy")
+    if proxy and proxy.choice == "have":
+        steps.append("proxy.adopt")
+    # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
+    if away_from_home:
+        steps.append("reach.outside")
     return steps
 
 
 def required_steps(state: InterviewState) -> list[str]:
-    return steps_for(state.components)
+    return steps_for(state.components, state.away_from_home)
 
 
 # Steps
 
 
 def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx: StepContext) -> StepResult:
-    _not_applied(state)
-    _at_least(state, Stage.STEPS)
     if step_id not in required_steps(state):
         raise InstallerError("STEP_UNKNOWN", f"{step_id} is not part of this installation")
+    if get_step(step_id).after_apply:
+        # Checked against the running hub, so only once the installation has finished.
+        _require(state, Stage.SUMMARY)
+    else:
+        _not_applied(state)
+        _at_least(state, Stage.STEPS)
     result = evaluate_step(step_id, values, ctx)
     status = StepStatus.PASSED if result.ok else StepStatus.FAILED
     state.verifications[step_id] = Verification(
-        status=status, at=ctx.clock(), error_code=result.error_code, detail=result.detail
+        status=status,
+        at=ctx.clock(),
+        error_code=result.error_code,
+        warning_code=result.warning_code,
+        detail=result.detail,
     )
-    if result.ok:
+    if result.outputs:
+        # Kept on a failure too: a step waiting on something (a check token) carries it to the next try.
         state.outputs[step_id] = dict(result.outputs)
-    else:
+    elif not result.ok:
         state.outputs.pop(step_id, None)
     return result
 
@@ -235,7 +270,10 @@ def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
         status = record.status if record else StepStatus.PENDING
         if status is StepStatus.PASSED:
             continue
-        if get_step(step_id).deferrable and status in (StepStatus.DEFERRED, StepStatus.FAILED):
+        definition = get_step(step_id)
+        if definition.after_apply or (
+            definition.deferrable and status in (StepStatus.DEFERRED, StepStatus.FAILED)
+        ):
             later.append(step_id)
         else:
             block.append(step_id)
@@ -252,12 +290,18 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
         raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
 
 
-def build_plan(state: InterviewState) -> Plan:
+def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
+    """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
     if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
     components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
     for name, answer in state.components.items():
-        if answer.choice == "need":
+        if answer.choice == "need" and name == "proxy":
+            options = {"tls": "acme" if state.away_from_home else "lan"}
+            if state.away_from_home:
+                options.update({k: v for k, v in (proxy_settings or {}).items() if v})
+            components[name] = Component(mode=Mode.MANAGED, options=options)
+        elif answer.choice == "need":
             components[name] = Component(mode=Mode.MANAGED)
         elif answer.choice == "skip":
             components[name] = Component(mode=Mode.SKIP)
@@ -266,6 +310,13 @@ def build_plan(state: InterviewState) -> Plan:
                 mode=Mode.CONNECT,
                 url=_output(state, f"database.{answer.method}", "url"),
                 secret_refs={"password": comp.DATABASE_PASSWORD},
+            )
+        elif name == "proxy":
+            options = {"hub_port": str(answer.hub_port or comp.DEFAULT_HUB_HOST_PORT)}
+            if answer.upstream:
+                options["upstream"] = answer.upstream
+            components[name] = Component(
+                mode=Mode.CONNECT, url=f"https://{state.hub_hostname}", options=options
             )
         else:
             components[name] = Component(mode=Mode.CONNECT, url=_output(state, f"{name}.connect", "url"))
@@ -283,7 +334,7 @@ def build_plan(state: InterviewState) -> Plan:
         raise InstallerError("PLAN_INVALID", summarise_validation(exc)) from exc
 
 
-def start_apply(state: InterviewState) -> Plan:
+def start_apply(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
     _require(state, Stage.STEPS, Stage.APPLY)
     if state.hub_setup_done and state.plan is not None:
         # After the hub's one-time setup, a retry applies the same plan rather than new answers.
@@ -296,7 +347,7 @@ def start_apply(state: InterviewState) -> Plan:
     if block:
         raise InstallerError("STEP_REQUIRED_NOT_PASSED", ", ".join(block))
     # Built afresh each time, so a retry after a failed apply carries any changed answers.
-    state.plan = build_plan(state)
+    state.plan = build_plan(state, proxy_settings)
     state.stage = Stage.APPLY
     state.apply_failed = False
     return state.plan
