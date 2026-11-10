@@ -41,7 +41,7 @@ This step must pass before the installation can finish.
 
 Step ID: `auth.signin`
 
-Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner. With the Authentik the installer runs, first choose the administrator's password at its initial setup page, then sign in to the hub as akadmin.
+Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner.
 
 **How it is checked:** Asks the hub whether its workspace has an owner who signed in through Authentik.
 

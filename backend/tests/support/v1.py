@@ -176,6 +176,8 @@ class FakeAuthentik:
     groups: dict[str, set[str]] = field(default_factory=dict)
     provider: dict | None = None
     configured: int = 0
+    password_flow: bool = False
+    links: int = 0
 
     def client(self, base_url: str, token: str) -> "FakeAuthentik":
         self.base_url, self.token = base_url, token
@@ -204,6 +206,18 @@ class FakeAuthentik:
 
     def add_to_group(self, username: str, group: str) -> None:
         self.groups.setdefault(group, set()).add(username)
+
+    def ensure_password_flow(self) -> list[str]:
+        changes = [] if self.password_flow else ["password flow"]
+        self.password_flow = True
+        return changes
+
+    def password_link(self, username: str, public_url: str, minutes: int) -> str:
+        assert self.password_flow, "the password flow has to exist before a link into it"
+        self.links += 1
+        return (
+            f"{public_url}/if/flow/artisanhub-set-password/?flow_token=fake-one-time-{self.links}-{username}"
+        )
 
 
 @dataclass

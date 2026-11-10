@@ -695,7 +695,7 @@ telemetry = true
 message = "No one has signed in to the hub as its owner yet."
 check = [
   "Open the hub and sign in with an Authentik account in the hub-admins group.",
-  "With the Authentik the installer runs, first choose the administrator's password at its initial setup page.",
+  "With the Authentik the installer runs, first choose the administrator's password with the button on this step, then sign in as akadmin.",
 ]
 telemetry = true
 
@@ -842,3 +842,18 @@ check = [
   "Reload this page once it is running again.",
 ]
 telemetry = false
+
+[codes.AUTH_LINK_NOT_MANAGED]
+message = "The installer can make a password link only for the Authentik it runs."
+check = [
+  "This installation uses your own Authentik, which keeps its own passwords.",
+  "To reset a password there, open its admin interface: Directory, Users, then the person.",
+]
+telemetry = true
+
+[codes.AUTH_LINK_NOT_YET]
+message = "Authentik is not installed yet, so there is no password to choose."
+check = [
+  "Finish the installation first. The button is on the summary, in the step Sign in to the hub.",
+]
+telemetry = true
