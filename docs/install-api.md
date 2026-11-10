@@ -29,7 +29,7 @@ document after its change:
 | `farm` | The two `choices`, the chosen `value`, the `workspace_name`, whether it is `locked`, the `notes` to show, one line of `descriptions` per farm, and the `workspace_help`. |
 | `access` | `away_from_home`, `hub_hostname`, `auth_default_hostname` (Authentik's name when none is given) and `hostnames`, every name this installation serves (`hub`, and `auth` when the installer runs Authentik). |
 | `components` | The `questions` (with each one's `choices` and `skip_consequence`) and the `answers`. |
-| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), an optional `action` (`id`, `label`, `path`, `note`: a button that posts to `path` under this API and opens the `link` it answers with), and its `result`. |
+| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), an optional `action` (`id`, `label`, `path`, `note`: a button that posts to `path` under this API and opens the `link` it answers with), a `rerun_note` saying why it is pending again after a restore onto a new name (empty otherwise), and its `result`. |
 | `tls` | For the managed proxy: `mode` (`acme` or `lan`), and for `lan` whether the install's own authority is ready, its `download`, and `trust_instructions` per operating system. |
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
 | `plan` | The plan, once built. Never contains a secret. |

@@ -668,6 +668,12 @@ class Installer:
                     "id": step_id,
                     "title": definition.title,
                     "explain": explain,
+                    # Why the step is pending again, after a restore onto a new name (decision 102).
+                    "rerun_note": (
+                        (definition.rerun_note or "The hub has a new name, so this is checked again.")
+                        if step_id in state.rerun
+                        else ""
+                    ),
                     "act": {
                         "link": act.link,
                         "link_label": act.link_label,
