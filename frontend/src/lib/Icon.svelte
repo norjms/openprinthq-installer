@@ -1,6 +1,6 @@
 <script>
   // Inline stroke icons. Always decorative: the text next to each says what it means.
-  /** @type {{ name: 'check' | 'warning' | 'alert' | 'back' | 'restore' | 'dot', size?: number }} */
+  /** @type {{ name: 'check' | 'warning' | 'alert' | 'back' | 'restore' | 'dot' | 'copy', size?: number }} */
   let { name, size = 16 } = $props();
 </script>
 
@@ -30,6 +30,9 @@
   {:else if name === 'restore'}
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
     <path d="M3 3v5h5" />
+  {:else if name === 'copy'}
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
   {:else if name === 'dot'}
     <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
   {/if}
