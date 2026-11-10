@@ -23,7 +23,8 @@ from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
 from manager.plan import Farm, Mode, StepStatus, Verification
-from manager.preflight import CHECK_TITLES, PreflightEnv, run_preflight
+from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, run_preflight
+from manager.preflight import ordered as ordered_checks
 from manager.state import StateStore, write_atomic
 from manager.steps.base import StepContext, get_step
 
@@ -653,8 +654,13 @@ class Installer:
             "preflight": {
                 "printer_address": state.printer_address,
                 "checks": [
-                    {"id": cid, "title": CHECK_TITLES.get(cid, cid), **_verification_view(v)}
-                    for cid, v in sorted(iv.preflight_results(state).items())
+                    {
+                        "id": cid,
+                        "title": CHECK_TITLES.get(cid, cid),
+                        "requirement": CHECK_REQUIREMENTS.get(cid),
+                        **_verification_view(v),
+                    }
+                    for cid, v in ordered_checks(iv.preflight_results(state))
                 ],
             },
             "farm": {
@@ -663,8 +669,18 @@ class Installer:
                 "workspace_name": state.workspace_name,
                 "locked": state.hub_setup_done,
                 "notes": iv.FARM_NOTES,
+                "descriptions": iv.FARM_DESCRIPTIONS,
+                "workspace_help": iv.WORKSPACE_HELP,
             },
-            "access": {"away_from_home": state.away_from_home, "hub_hostname": state.hub_hostname},
+            "access": {
+                "away_from_home": state.away_from_home,
+                "hub_hostname": state.hub_hostname,
+                # Authentik's name when left empty (decision 98), and every name this install serves.
+                "auth_default_hostname": (
+                    iv.default_auth_hostname(state.hub_hostname) if state.hub_hostname else None
+                ),
+                "hostnames": iv.hostnames(state),
+            },
             "components": {
                 "questions": [
                     {

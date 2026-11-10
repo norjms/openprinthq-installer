@@ -202,3 +202,30 @@ def test_no_docker_at_all_is_a_failed_check_not_a_crash(tmp_path):
     installer._driver_factory = broken
     view = installer.preflight(None)
     assert [c["error"]["code"] for c in view["preflight"]["checks"]] == ["DRIVER_DOCKER_UNAVAILABLE"]
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_checks_are_shown_in_a_fixed_order_with_what_each_needs(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    view = installer.preflight("192.0.2.9")
+    checks = view["preflight"]["checks"]
+    assert [c["id"] for c in checks] == [
+        "preflight.docker_engine",
+        "preflight.compose",
+        "preflight.arch",
+        "preflight.disk",
+        "preflight.port_80",
+        "preflight.port_443",
+        "preflight.printer",
+    ]
+    needs = {c["id"]: c["requirement"] for c in checks}
+    # The thresholds come from the checks themselves (decision 83), not from the screen.
+    assert needs["preflight.docker_engine"] == "needs 24.0 or newer"
+    assert needs["preflight.compose"] == "needs 2.20 or newer"
+    assert needs["preflight.arch"] == "needs amd64 (x86_64)"
+    assert needs["preflight.disk"] == "needs 20 GB, 50 GB or more recommended"
+    assert "reverse proxy" in needs["preflight.port_443"]
+    assert needs["preflight.printer"] is None
+    assert all(c["detail"] for c in checks)
+    # Kept in that order after a reload from the saved state, too.
+    assert [c["id"] for c in installer.view()["preflight"]["checks"]] == [c["id"] for c in checks]

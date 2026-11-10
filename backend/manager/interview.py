@@ -47,6 +47,22 @@ FARM_NOTES = {
     "hosting": "Only OpenPrintHQ can ever move to hosting. Legacy farm is self-hosted only.",
 }
 
+# One line for each farm's card (decisions 8 and 10). The installer installs neither farm: it records the
+# choice in the hub at its first setup, and the hub connects to the farm you run.
+FARM_DESCRIPTIONS = {
+    "legacy_farm": (
+        "Self-hosted only. The installer does not install Legacy farm: the hub connects to the Legacy farm "
+        "you run."
+    ),
+    "openprinthq": (
+        "Self-hosted now, and can move to hosting later. The installer does not install OpenPrintHQ: the "
+        "hub connects to the OpenPrintHQ you run."
+    ),
+}
+
+# The hub's first setup creates its first team with this name (V1-HUB-03).
+WORKSPACE_HELP = "The name of the hub's first team, shown in the hub. You can use your shop's name."
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -331,17 +347,27 @@ def default_auth_hostname(hub_hostname: str) -> str:
     return "auth." + (".".join(labels[1:]) if len(labels) > 2 else hub_hostname)
 
 
+def hostnames(state: InterviewState) -> dict[str, str]:
+    """The names this installation serves: the hub's, and Authentik's when the installer runs it."""
+    if not state.hub_hostname:
+        return {}
+    names = {"hub": state.hub_hostname}
+    auth = state.components.get("auth")
+    if auth and auth.choice == "need":
+        names["auth"] = (
+            (auth.hostname or default_auth_hostname(state.hub_hostname)).strip().lower().rstrip(".")
+        )
+    return names
+
+
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
     """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
     if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
     components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
-    hostnames = {"hub": state.hub_hostname}
+    names = hostnames(state)
     for name, answer in state.components.items():
         if answer.choice == "need" and name == "auth":
-            hostnames["auth"] = (
-                (answer.hostname or default_auth_hostname(state.hub_hostname)).lower().rstrip(".")
-            )
             components[name] = Component(mode=Mode.MANAGED)
         elif answer.choice == "have" and name == "auth":
             step_id = "auth.blueprint" if answer.method == "blueprint" else "auth.connect"
@@ -385,7 +411,7 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             install_id=state.install_id,
             farm=state.farm,
             workspace_name=state.workspace_name,
-            hostnames=hostnames,
+            hostnames=names,
             components=components,
             features={"away_from_home": state.away_from_home},
             verifications=dict(sorted(state.verifications.items())),
