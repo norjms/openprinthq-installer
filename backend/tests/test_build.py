@@ -4,6 +4,7 @@ Runs only in the build stage, against both images running side by side (scripts/
 """
 
 import os
+import re
 
 import httpx
 import pytest
@@ -78,3 +79,30 @@ def test_the_compiled_image_holds_only_first_party_code_on_a_plain_base():
     assert run(image, "command -v python3 python node nginx redis-server postgres mysqld || true") == ""
     files = run(image, "test -x /app/artisanhub-manager && find /app -name catalogue.toml")
     assert files.endswith("manager/errors/catalogue.toml")
+
+
+@pytest.mark.req("V1-UI-05")
+@pytest.mark.parametrize("build", ["source", "compiled"])
+def test_both_images_serve_the_installer_screens_without_catching_the_api(build, source, compiled):
+    client = {"source": source, "compiled": compiled}[build]
+    home = client.get("/")
+    assert home.status_code == 200
+    assert home.headers["content-type"].startswith("text/html")
+    assert home.headers["cache-control"] == "no-cache"
+    assert "_app/immutable/" in home.text and "__sveltekit" in home.text  # the SvelteKit app shell
+
+    deep = client.get("/restore")
+    assert deep.status_code == 200 and "__sveltekit" in deep.text
+
+    # Prerendered pages name their assets relative to themselves ("./_app/..."), the fallback absolutely.
+    assets = sorted(set(re.findall(r'_app/immutable/[^"\'\s]+\.js', home.text)))
+    assert assets, "the app shell names no immutable assets"
+    asset = client.get("/" + assets[0])
+    assert asset.status_code == 200
+    assert asset.headers["content-type"].startswith("text/javascript")
+    assert "immutable" in asset.headers["cache-control"]
+
+    missing = client.get("/api/nope")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "API_NOT_FOUND"
+    assert client.get("/health").json()["build"] == build
