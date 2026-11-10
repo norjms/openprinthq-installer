@@ -354,13 +354,17 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     _wait(env, "proxy route", routed)
 
 
-def _authentik_client(env: ApplyEnv) -> Any:
-    factory = env.auth_client
+def authentik_client(secrets: SecretStore, factory: Any = None) -> Any:
+    """The API of the Authentik the installer runs, as its first administrator, on the stack network."""
     if factory is None:
         from manager.authentik import Authentik as factory  # noqa: N813
     return factory(
-        f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}", env.secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
+        f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}", secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
     )
+
+
+def _authentik_client(env: ApplyEnv) -> Any:
+    return authentik_client(env.secrets, env.auth_client)
 
 
 def _auth(plan: Plan, env: ApplyEnv) -> None:
@@ -389,6 +393,9 @@ def _auth_config(plan: Plan, env: ApplyEnv) -> None:
         # Authentik's first administrator becomes the hub's first owner: the hub makes the first person in
         # its admin group the owner.
         client.add_to_group("akadmin", ADMIN_GROUP)
+        # Authentik keeps its initial setup closed once it starts with a bootstrap token, so the owner
+        # chooses akadmin's password through this flow, from a one-time link (V1-AUTH-06).
+        client.ensure_password_flow()
     finally:
         client.close()
 

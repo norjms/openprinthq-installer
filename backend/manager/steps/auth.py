@@ -11,7 +11,8 @@ import secrets as random_secrets
 from manager import authentik as ak
 from manager import components as comp
 from manager.errors import InstallerError
-from manager.steps.base import Act, Field, StepContext, StepResult, step
+from manager.plan import Mode, Plan
+from manager.steps.base import Act, Action, Field, StepContext, StepResult, Variant, step
 
 AUTHENTIK_DOCS = "https://docs.goauthentik.io/docs/developer-docs/api/"
 
@@ -107,15 +108,41 @@ def blueprint(ctx: StepContext, values: dict[str, str]) -> StepResult:
     return _checked(base, ctx)
 
 
+PASSWORD_ACTION = Action(
+    id="auth-password-link",
+    label="Choose the administrator's password",
+    path="auth/password-link",
+    note="Forgot the password later? Use the same button again.",
+)
+
+
+def _signin_variant(plan: Plan) -> Variant | None:
+    """With the Authentik the installer runs, the owner first chooses akadmin's password on Authentik's own
+    page, from a one-time link the installer asks Authentik for (V1-AUTH-06). Its initial setup page stays
+    closed, because Authentik started with a bootstrap token."""
+    if comp.auth_mode(plan) is not Mode.MANAGED:
+        return None
+    auth = f"https://{plan.hostnames['auth']}/"
+    return Variant(
+        explain=(
+            "First choose the administrator's password. The button below opens Authentik's own page for it, "
+            f"so the installer never sees the password. The link works once, for {ak.LINK_MINUTES} minutes. "
+            "Then open the hub and sign in as akadmin with that password. You become the hub's owner."
+        ),
+        act=Act(link=auth, link_label=f"Authentik at {plan.hostnames['auth']}"),
+        action=PASSWORD_ACTION,
+    )
+
+
 @step(
     id="auth.signin",
     rerun_on=("hostname",),
     title="Sign in to the hub",
     explain=(
         "Open the hub and sign in with an Authentik account in the hub-admins group. The first such person "
-        "to sign in becomes the hub's owner. With the Authentik the installer runs, first choose the "
-        "administrator's password at its initial setup page, then sign in to the hub as akadmin."
+        "to sign in becomes the hub's owner."
     ),
+    variant=_signin_variant,
     verify_description="Asks the hub whether its workspace has an owner who signed in through Authentik.",
     after_apply=True,
 )
