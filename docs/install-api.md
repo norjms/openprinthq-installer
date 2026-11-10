@@ -44,7 +44,7 @@ document after its change:
 | `POST /preflight/continue` | none | Moves on, if no check failed. |
 | `POST /farm` | `{"farm": "watchtower" or "openprinthq", "workspace_name": "..."}` | Records the farm. Refused with `FARM_LOCKED` once the hub is set up. |
 | `POST /access` | `{"away_from_home": false, "hub_hostname": "hub.example.org"}` | Records how the hub will be reached. |
-| `POST /components` | `{"answers": {"database": {"choice": "need"}, "proxy": {"choice": "need"}, "spoolman": {"choice": "have"}}}` | `have`, `need` or `skip` per component. The database takes `"method": "adopt"` or `"manual"` with `have`. The proxy takes `have` or `need`; with `have`, optionally `"hub_port"` (default 8080) and `"upstream"`. |
+| `POST /components` | `{"answers": {"database": {"choice": "need"}, "proxy": {"choice": "need"}, "auth": {"choice": "need"}, "spoolman": {"choice": "have"}}}` | `have`, `need` or `skip` per component. The database takes `"method": "adopt"` or `"manual"` with `have`. The proxy takes `have` or `need`. With `have` it optionally takes `"hub_port"` (default 8080) and `"upstream"`, and, when the installer runs Authentik, `"auth_port"` (default 9000) and `"auth_upstream"`. Authentik (`auth`) takes `have` with `"method": "token"` or `"blueprint"`, or `need` with an optional `"hostname"` (default `auth.` beside the hub). |
 | `POST /steps/{id}/verify` | `{"values": {"field": "value"}}` | Runs one step's check and records the result. |
 | `POST /steps/{id}/defer` | none | Leaves a deferrable step for later. |
 | `POST /back` | `{"stage": "farm"}` | Returns to an earlier stage, keeping answers. Not after the hub is set up. |
@@ -52,6 +52,7 @@ document after its change:
 | `GET /apply` | none | The apply journal: `state` and each phase's `status`, `started`, `finished` and `error`. |
 | `GET /proxy-config/{kind}` | none | For an existing proxy, its configuration: `caddy`, `nginx`, `traefik`, or `npm` for written steps (V1-PROXY-02). |
 | `GET /ca.crt` | none | The install's own certificate authority, for a hub used at home (V1-PROXY-05). The certificate only. |
+| `GET /auth-blueprint` | none | The Authentik blueprint for this install (V1-AUTH-03). It carries the hub's client secret, so it is a download only, never part of the state. |
 
 ## Errors
 

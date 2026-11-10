@@ -7,6 +7,7 @@ treat every challenge as passed, because a test machine cannot be reached from t
 order and issue of the certificate are still real.
 """
 
+import json
 import socket
 import ssl
 import time
@@ -62,10 +63,11 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
             "database": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
             "proxy": proxy,
+            "auth": ComponentChoice(choice="need"),
         }
     )
     view = installer.start_apply(background=False)
-    assert view["apply"]["state"] == "done", view["apply"]
+    assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))
     return installer
 
 
@@ -150,10 +152,10 @@ def _write_files(driver, volume, labels, files: dict[str, str]):
 
 
 def _proxy_spec(kind, plan, prefix, labels, volume):
-    host = plan.hostnames["hub"]
+    # The proxy answers for every name it serves: the hub's and Authentik's.
     common = {
         "network": network_name(plan),
-        "aliases": (host,),
+        "aliases": tuple(sorted(set(plan.hostnames.values()))),
         "labels": tuple(labels.items()),
         "restart": "no",
     }
@@ -184,8 +186,9 @@ def _config_files(kind, plan):
     if kind == "traefik":
         return {"artisanhub.yml": text}
     # nginx: the configuration names certificate files for the user to supply; the test supplies its own.
-    ca_cert, ca_key = tls.create_ca("e2e", [plan.hostnames["hub"]])
-    cert, key = tls.issue(ca_cert, ca_key, [plan.hostnames["hub"]])
+    names = tls.lan_hostnames(plan)
+    ca_cert, ca_key = tls.create_ca("e2e", names)
+    cert, key = tls.issue(ca_cert, ca_key, names)
     text = text.replace("/etc/ssl/artisanhub/", "/etc/nginx/conf.d/")
     return {"artisanhub.conf": text, "fullchain.pem": cert + ca_cert, "privkey.pem": key}
 
@@ -203,7 +206,13 @@ def test_the_generated_configuration_works_in_caddy_nginx_and_traefik(
         host=host,
         # The proxies run beside the hub on its network here, so they reach it by name; a real one would
         # use this machine's port 18081.
-        proxy=ComponentChoice(choice="have", hub_port=18081, upstream="http://hub:8080"),
+        proxy=ComponentChoice(
+            choice="have",
+            hub_port=18081,
+            upstream="http://hub:8080",
+            auth_port=19081,
+            auth_upstream="http://authentik-server:9000",
+        ),
     )
     plan = installer.load().plan
     labels = install_labels(e2e_install_id)

@@ -18,11 +18,12 @@ from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
 HUB_IMAGE = (
-    "ghcr.io/norjms/artisan-hub:pr-9@sha256:97b1fc26ddbedfbfca3ed98b5bc0e316a80e007fe8c29ef93edb2afffb6281b6"
+    "ghcr.io/norjms/artisan-hub:pr-10@sha256:92d061fb98061527ce661c02278fe8f78d3b54371ecfde53a17a55a42e4f5f00"
 )
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
+AUTHENTIK_IMAGE = "ghcr.io/goauthentik/server:2026.8.5@sha256:602227a86455d6772e3d16b7d852713c4f864f40df5df894abd1285bb53979a5"  # noqa: E501
 NPMPLUS_IMAGE = (
     "zoeyvid/npmplus:2026-10-22-r1@sha256:244fbf14f0c8bfb969434bfacba14ba71f8eee9911a2466035e640d64e594178"
 )
@@ -35,8 +36,13 @@ POSTGRES_HOST = "postgres"
 SPOOLMAN_HOST = "spoolman"
 HUB_HOST = "hub"
 NPMPLUS_HOST = "npmplus"
+AUTHENTIK_HOST = "authentik-server"
+AUTHENTIK_PORT = 9000
+OIDC_CLIENT_ID = "artisanhub"
 # The hub's port on the host when an existing proxy forwards to it (V1-PROXY-02).
 DEFAULT_HUB_HOST_PORT = 8080
+# Authentik's port on the host when an existing proxy forwards to the Authentik the installer runs.
+DEFAULT_AUTH_HOST_PORT = 9000
 HUB_PORT = 8080
 SPOOLMAN_PORT = 8000
 MANAGED_DB_NAME = "hub"
@@ -47,6 +53,10 @@ HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
 HUB_API_KEY = "secret:hub.api_key"
 PROXY_ADMIN_PASSWORD = "secret:proxy.admin_password"
+AUTH_CLIENT_SECRET = "secret:auth.client_secret"
+AUTH_DB_PASSWORD = "secret:auth.db_password"
+AUTH_SECRET_KEY = "secret:auth.secret_key"
+AUTH_BOOTSTRAP_TOKEN = "secret:auth.bootstrap_token"
 
 
 @dataclass(frozen=True)
@@ -61,6 +71,12 @@ COMPONENTS: dict[str, ComponentInfo] = {
     "database": ComponentInfo(
         name="database",
         title="Database for the hub",
+        choices=("have", "need"),
+    ),
+    "auth": ComponentInfo(
+        name="auth",
+        title="Authentik, for signing in to the hub",
+        # Not skippable while the hub signs people in only through Authentik (decision 80, V1-AUTH-05).
         choices=("have", "need"),
     ),
     "proxy": ComponentInfo(
@@ -100,6 +116,10 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
         wanted.append(DATABASE_PASSWORD)
     if plan.components.get("proxy") and plan.components["proxy"].mode is Mode.MANAGED:
         wanted.append(PROXY_ADMIN_PASSWORD)
+    if plan.components.get("auth"):
+        wanted.append(AUTH_CLIENT_SECRET)
+        if plan.components["auth"].mode is Mode.MANAGED:
+            wanted += [AUTH_DB_PASSWORD, AUTH_SECRET_KEY, AUTH_BOOTSTRAP_TOKEN]
     created = []
     for ref in wanted:
         if not store.has(ref):
@@ -170,6 +190,14 @@ def _hub_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
     return ()
 
 
+# NPMplus registers an ACME account every time it starts without one, and stops for good if that fails.
+# A hub used only at home never asks a public authority for anything, so its proxy is pointed at a name
+# that cannot exist, with an account placeholder already in place (see seed_lan_proxy), and so never
+# contacts Let's Encrypt or any other authority.
+LAN_ACME_SERVER = "https://acme.invalid/directory"
+LAN_ACME_ACCOUNT_DIR = "/data/tls/certbot/accounts/acme.invalid"
+
+
 def _npmplus_env(plan: Plan) -> dict[str, str]:
     env = {
         "TZ": "Etc/UTC",
@@ -177,6 +205,9 @@ def _npmplus_env(plan: Plan) -> dict[str, str]:
         # Nothing shows on a name the proxy does not know.
         "INITIAL_DEFAULT_PAGE": "444",
     }
+    if proxy_option(plan, "tls", "lan") == "lan":
+        env["ACME_SERVER"] = LAN_ACME_SERVER
+        return env
     if proxy_option(plan, "acme_server"):
         env["ACME_SERVER"] = proxy_option(plan, "acme_server")
     if proxy_option(plan, "acme_server_tls_verify") == "false":
@@ -194,19 +225,113 @@ def _postgres_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     return {"POSTGRES_PASSWORD": store.get(DATABASE_PASSWORD)}
 
 
+def auth_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("auth")
+    return component.mode if component else None
+
+
+def oidc_issuer(plan: Plan) -> str | None:
+    """Where the hub's sign-in comes from: the managed Authentik at its own public name, or the issuer the
+    connected Authentik reported."""
+    from manager.authentik import issuer
+
+    mode = auth_mode(plan)
+    if mode is Mode.MANAGED:
+        return issuer(f"https://{plan.hostnames['auth']}")
+    if mode is Mode.CONNECT:
+        return plan.components["auth"].options.get("issuer")
+    return None
+
+
 def _hub_env(plan: Plan) -> dict[str, str]:
-    return {"HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}"}
+    env = {"HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}"}
+    issuer_url = oidc_issuer(plan)
+    if issuer_url:
+        env.update(
+            HUB_OIDC_ISSUER=issuer_url,
+            HUB_OIDC_CLIENT_ID=OIDC_CLIENT_ID,
+            HUB_ADMIN_GROUP="hub-admins",
+            HUB_USER_GROUPS="hub-users",
+        )
+    return env
 
 
 def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {
+    env = {
         "HUB_DATABASE_URL": database_url(plan, store),
         "HUB_SESSION_SECRET": store.get(HUB_SESSION_SECRET),
         "HUB_SETUP_TOKEN": store.get(HUB_SETUP_TOKEN),
     }
+    if oidc_issuer(plan):
+        env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
+    # A managed Authentik behind the managed proxy at home carries a certificate from the install's own
+    # authority, which the hub must trust to talk to it (V1-PROXY-05).
+    from manager.tls import CA_CERT
+
+    if auth_mode(plan) is Mode.MANAGED and proxy_option(plan, "tls") == "lan" and store.has(CA_CERT):
+        env["HUB_OIDC_CA_PEM"] = store.get(CA_CERT)
+    return env
+
+
+def _authentik_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+    if proxy_mode(plan) is Mode.CONNECT:
+        return ((int(proxy_option(plan, "auth_port", str(DEFAULT_AUTH_HOST_PORT))), AUTHENTIK_PORT),)
+    return ()
+
+
+def _authentik_env(plan: Plan) -> dict[str, str]:
+    return {
+        "AUTHENTIK_POSTGRESQL__HOST": "authentik-db",
+        "AUTHENTIK_POSTGRESQL__NAME": "authentik",
+        "AUTHENTIK_POSTGRESQL__USER": "authentik",
+        # The first administrator, akadmin, gets this address and an API token for the installer. Its
+        # password is chosen by the owner in Authentik's own initial setup, so the installer never holds it.
+        "AUTHENTIK_BOOTSTRAP_EMAIL": f"admin@{plan.hostnames['hub']}",
+    }
+
+
+def _authentik_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    return {
+        "AUTHENTIK_POSTGRESQL__PASSWORD": store.get(AUTH_DB_PASSWORD),
+        "AUTHENTIK_SECRET_KEY": store.get(AUTH_SECRET_KEY),
+        "AUTHENTIK_BOOTSTRAP_TOKEN": store.get(AUTH_BOOTSTRAP_TOKEN),
+    }
+
+
+def _authentik_db_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    return {"POSTGRES_PASSWORD": store.get(AUTH_DB_PASSWORD)}
 
 
 CATALOGUE: dict[str, ComponentTemplate] = {
+    "auth": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name="authentik-db",
+                image=POSTGRES_IMAGE,
+                env=lambda plan: {"POSTGRES_DB": "authentik", "POSTGRES_USER": "authentik"},
+                secret_env=_authentik_db_secret_env,
+                volumes=(("db", "/var/lib/postgresql/data"),),
+            ),
+            ServiceTemplate(
+                name=AUTHENTIK_HOST,
+                image=AUTHENTIK_IMAGE,
+                command=("server",),
+                env=_authentik_env,
+                secret_env=_authentik_secret_env,
+                volumes=(("data", "/data"),),
+                ports=_authentik_ports,
+            ),
+            # The worker gets no Docker socket: only the manager ever has it (invariant 5).
+            ServiceTemplate(
+                name="authentik-worker",
+                image=AUTHENTIK_IMAGE,
+                command=("worker",),
+                env=_authentik_env,
+                secret_env=_authentik_secret_env,
+                volumes=(("data", "/data"),),
+            ),
+        )
+    ),
     "proxy": ComponentTemplate(
         services=(
             ServiceTemplate(

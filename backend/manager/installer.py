@@ -105,6 +105,8 @@ class Installer:
             ctx = StepContext(data_dir=self.settings.data_dir, secrets=self.store.load_secrets())
         if state is not None:
             ctx.plan = state.plan
+            ctx.install_id = state.install_id
+            ctx.hub_hostname = state.hub_hostname
             ctx.hub = self._hub or HubClient(comp.hub_url())
             ctx.previous = dict(state.outputs.get(step_id or "", {}))
         return ctx
@@ -237,6 +239,20 @@ class Installer:
         if state.plan is None or comp.proxy_mode(state.plan) is not Mode.CONNECT:
             raise InstallerError("PROXY_CONFIG_UNKNOWN", "this installation does not use an existing proxy")
         return proxyconf.render(kind, state.plan)
+
+    def auth_blueprint(self) -> str:
+        """The Authentik blueprint for this install (V1-AUTH-03). Makes the hub's client secret if needed."""
+        from manager import blueprint
+        from manager.steps.auth import client_secret
+
+        with self.lock:
+            state = self.load()
+            if not state.hub_hostname:
+                raise InstallerError("INTERVIEW_INCOMPLETE", "the hub's name is needed first")
+            ctx = self._ctx(state)
+            secret = client_secret(ctx)
+            self.store.save_secrets(ctx.secrets)
+        return blueprint.render(state.install_id, state.hub_hostname, comp.OIDC_CLIENT_ID, secret)
 
     def ca_certificate(self) -> str:
         secrets = self.store.load_secrets()
