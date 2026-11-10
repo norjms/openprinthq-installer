@@ -648,3 +648,53 @@ check = [
   "Only a hub used at home, with the proxy the installer runs, has one. It is made during installation.",
 ]
 telemetry = true
+
+# v1: Authentik (V1-AUTH-01 to 05, decisions 11 and 80)
+
+[codes.AUTH_UNREACHABLE]
+message = "The installer could not reach Authentik."
+check = [
+  "Check the address opens Authentik's login page in a browser.",
+  "Use https:// and the address people use, not an internal one.",
+]
+telemetry = true
+
+[codes.AUTH_TOKEN_REFUSED]
+message = "Authentik did not accept the API token, or the token may not change providers and applications."
+check = [
+  "Create a new token in Authentik under Directory, Tokens and App passwords, with the intent API.",
+  "Use a token of a user allowed to manage providers, applications and groups.",
+]
+telemetry = true
+
+[codes.AUTH_API_REFUSED]
+message = "Authentik refused a change the installer asked for."
+check = [
+  "Read the detail for Authentik's own message.",
+  "Check no other provider or application uses the name ArtisanHub or the slug artisanhub.",
+]
+telemetry = true
+
+[codes.AUTH_MISSING_DEFAULTS]
+message = "Authentik is missing a default flow or scope mapping the hub's sign-in uses."
+check = [
+  "Check Authentik's default blueprints are applied: Customization, Blueprints.",
+  "Read the detail for which one is missing.",
+]
+telemetry = true
+
+[codes.AUTH_NOT_SET_UP]
+message = "Authentik has no sign-in set up for the hub at that address."
+check = [
+  "With a blueprint, check it was imported and applied without errors: Customization, Blueprints.",
+  "Check the address is the one people use to reach Authentik.",
+]
+telemetry = true
+
+[codes.AUTH_NOT_SIGNED_IN]
+message = "No one has signed in to the hub as its owner yet."
+check = [
+  "Open the hub and sign in with an Authentik account in the hub-admins group.",
+  "With the Authentik the installer runs, first choose the administrator's password at its initial setup page.",
+]
+telemetry = true

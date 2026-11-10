@@ -108,6 +108,17 @@ uses that to check the route by asking for the hub's health through it.
   certificate (never its key) is downloadable at `/api/v1/install/ca.crt`, with trust instructions for
   Windows, macOS, Linux, iOS and Android.
 
+### A proxy for a hub used at home never contacts a certificate authority
+
+NPMplus registers an ACME account every time it starts without one, with Let's Encrypt unless told
+otherwise, and if that registration fails it stops for good. That has two consequences. A hub used only at
+home, on a machine without internet access, would never get its proxy. And every LAN-only test install
+registered a real account with Let's Encrypt, which the tests must never contact; it hit Let's Encrypt's
+limit of 10 registrations from one address in three hours. For a hub used at home, the proxy is now pointed at
+`https://acme.invalid/directory`, a name that cannot exist. Before its first start, an account placeholder is
+put in its data volume, so it skips registering. A unit test checks that order, and nothing in the e2e tests points
+at any authority but Pebble.
+
 ### Steps after apply
 
 Checks that need the running hub are steps marked `after_apply`. They appear on the summary as pending
@@ -134,3 +145,51 @@ answered (the hub reads the whole upload before answering), not the proxy with a
 The e2e Pebble is told to treat every challenge as passed (`PEBBLE_VA_ALWAYS_VALID`), because a test
 machine is not reachable from the internet. NPMplus's request, the order, and the issued certificate are all
 real, and the test checks the hub is served a certificate from Pebble's authority.
+
+## Slice 2b: Authentik
+
+### Not skippable, two ways in, or run by the installer
+
+Authentik is a question with `have` and `need`, and no skip while the hub signs in only through OIDC
+(decision 80). With `have`, either the installer sets it up with one API token (`auth.connect`), or it
+hands over a blueprint to import (`auth.blueprint`). Both are checked before apply by fetching the hub's
+issuer discovery document, as the hub will. The token is used for that step and not kept. The hub's client
+secret is made once and kept, so running the step again, or downloading the blueprint again, changes
+nothing.
+
+### What gets created
+
+Two groups, `hub-admins` and `hub-users`, which the hub reads. One OAuth2 provider, confidential, with the
+authorization-code and refresh grants, the hub's callback as its only redirect address, Authentik's default
+implicit-consent and invalidation flows, its self-signed signing key, and the openid, email, profile and
+offline_access scopes. Profile carries the groups. One application, `artisanhub`. Each object is found by
+name first and changed only where it differs.
+
+### The Authentik the installer runs
+
+Server and worker from one pinned image, with their own pinned PostgreSQL. The worker gets no Docker socket:
+only the manager ever has one (invariant 5). Authentik's first start makes `akadmin` with an API token for
+the installer (`AUTHENTIK_BOOTSTRAP_TOKEN`) and no password. The owner chooses that password in Authentik's
+own initial setup, so the installer never holds it. The installer puts `akadmin` in `hub-admins`, which
+makes them the hub's owner at their first sign-in.
+
+It is served at its own name, `auth.` beside the hub's by default, through the same proxy. A hub used at home
+gets one certificate from the install's authority covering both names. For a hub used away from home, NPMplus
+obtains one public certificate per name. With an existing proxy, Authentik is published on a host port (9000
+unless answered otherwise), and the generated configuration serves both names.
+
+### The hub trusts the install's authority
+
+The hub fetches Authentik's discovery document and exchanges sign-in codes from the server side. With the
+install's own authority, it has to trust that authority. artisan-hub PR #10 adds `HUB_OIDC_CA_PEM` for that,
+alongside the system's own authorities. The installer sets it only for the managed Authentik behind the
+managed proxy at home, which is why the authority is now made in the first apply phase, before the hub
+starts. The authority's name constraint limits what that trust allows.
+
+### The check that someone can sign in
+
+`auth.signin` runs after apply and passes once the hub's workspace has an owner who signed in through
+Authentik. The e2e tests sign in for real without a browser. They start at the hub's `/auth/login` and
+answer Authentik's flows through its flow executor API, the same API Authentik's own pages use. Then they
+follow the authorization back to the hub, and check the hub's `/api/me` reports the person as the
+workspace's owner.

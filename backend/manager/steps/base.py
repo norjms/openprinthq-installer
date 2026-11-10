@@ -32,6 +32,7 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.database",
     "manager.steps.spoolman",
     "manager.steps.proxy",
+    "manager.steps.auth",
 )
 
 FieldKind = Literal["text", "url", "secret", "bool"]
@@ -105,7 +106,11 @@ class StepContext:
     # For steps that run after apply: the plan, the hub's API as the installer reaches it, and what this
     # step recorded last time it ran (such as a check token it is waiting on).
     plan: Plan | None = None
+    install_id: str | None = None
+    hub_hostname: str | None = None
     hub: object | None = None
+    # Opens Authentik's API, (address, token) to a client; tests give a fake.
+    authentik: Callable[..., object] | None = None
     previous: dict[str, str] = field(default_factory=dict)
     https: Callable[[bool], httpx.Client] = _default_https
 

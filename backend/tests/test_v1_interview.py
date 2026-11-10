@@ -49,12 +49,13 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }
     )
     assert view["stage"] == "steps"
-    assert view["steps"] == []
+    assert [s["id"] for s in view["steps"]] == ["auth.signin"]
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -64,11 +65,12 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="have"),
         }
     )
-    assert [s["id"] for s in view["steps"]] == ["spoolman.connect"]
+    assert [s["id"] for s in view["steps"]] == ["spoolman.connect", "auth.signin"]
     view = installer.go_back(Stage.FARM)
     assert view["stage"] == "farm" and view["farm"]["value"] == "openprinthq"
     with pytest.raises(InstallerError) as excinfo:
@@ -79,12 +81,15 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }
     )
     # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
-    assert [s["id"] for s in view["steps"]] == ["reach.outside"] and view["farm"]["value"] == "legacy_farm"
+    assert [s["id"] for s in view["steps"]] == ["auth.signin", "reach.outside"] and view["farm"][
+        "value"
+    ] == "legacy_farm"
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -95,6 +100,7 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="skip"),
+                "auth": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
                 "spoolman": ComponentChoice(choice="skip"),
             }
@@ -102,13 +108,18 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
     assert _code(excinfo) == "COMPONENT_NOT_SKIPPABLE"
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_components(
-            {"proxy": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+            {
+                "auth": ComponentChoice(choice="need"),
+                "proxy": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="skip"),
+            }
         )
     assert _code(excinfo) == "INTERVIEW_ANSWER_INVALID"
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="have"),
+                "auth": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
                 "spoolman": ComponentChoice(choice="skip"),
             }
@@ -157,6 +168,7 @@ def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(t
             "answers": {
                 "database": {"choice": "need"},
                 "spoolman": {"choice": "need"},
+                "auth": {"choice": "need"},
                 "proxy": {"choice": "need"},
             }
         },
@@ -181,6 +193,7 @@ def test_once_the_hub_is_set_up_changing_the_farm_is_refused(tmp_path):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }
@@ -214,6 +227,7 @@ def _to_database_step(tmp_path, method, pg=None):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="have", method=method),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }
@@ -370,6 +384,7 @@ def test_a_skipped_spoolman_is_neither_installed_nor_connected(tmp_path):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }

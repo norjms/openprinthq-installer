@@ -130,6 +130,12 @@ class FakeHub:
         url = self.connections[kind]["url"]
         return (url in self.reachable, "connected" if url in self.reachable else "unreachable")
 
+    members: list[dict] = field(default_factory=list)
+
+    def team_members(self, api_key: str) -> list[dict]:
+        assert api_key == self.key
+        return list(self.members)
+
     # Reachability checks: a test marks a token as arriving with hit().
     reach: dict[str, dict] = field(default_factory=dict)
     reach_counter: int = 0
@@ -152,6 +158,47 @@ class FakeHub:
         if token not in self.reach:
             return {"seen": False, "expired": True, "via_proxy": None}
         return {**self.reach[token], "expired": False}
+
+
+@dataclass
+class FakeAuthentik:
+    """Authentik's API as the installer uses it: groups, the provider and application, and group members."""
+
+    up_after: int = 0
+    ready_calls: int = 0
+    token: str | None = None
+    base_url: str | None = None
+    groups: dict[str, set[str]] = field(default_factory=dict)
+    provider: dict | None = None
+    configured: int = 0
+
+    def client(self, base_url: str, token: str) -> "FakeAuthentik":
+        self.base_url, self.token = base_url, token
+        return self
+
+    def close(self) -> None:
+        pass
+
+    def ready(self) -> None:
+        self.ready_calls += 1
+        if self.ready_calls <= self.up_after:
+            raise InstallerError("AUTH_UNREACHABLE", "ConnectError")
+
+    def configure(self, hub_hostname: str, client_id: str, client_secret: str) -> list[str]:
+        self.configured += 1
+        for name in ("hub-admins", "hub-users"):
+            self.groups.setdefault(name, set())
+        wanted = {
+            "callback": f"https://{hub_hostname}/auth/callback",
+            "client_id": client_id,
+            "secret": client_secret,
+        }
+        changes = [] if self.provider == wanted else ["provider"]
+        self.provider = wanted
+        return changes
+
+    def add_to_group(self, username: str, group: str) -> None:
+        self.groups.setdefault(group, set()).add(username)
 
 
 @dataclass
@@ -226,8 +273,22 @@ class FakeNPMplus:
         return hid
 
 
+def _behaviour(spec, driver):
+    # One-shot helpers run to completion; everything else runs until stopped.
+    return (0, "") if spec.name.endswith("-proxy-seed") else None
+
+
 def all_images_present() -> FakeDriver:
-    driver = FakeDriver(images=[comp.HUB_IMAGE, comp.POSTGRES_IMAGE, comp.SPOOLMAN_IMAGE, comp.NPMPLUS_IMAGE])
+    driver = FakeDriver(
+        images=[
+            comp.HUB_IMAGE,
+            comp.POSTGRES_IMAGE,
+            comp.SPOOLMAN_IMAGE,
+            comp.NPMPLUS_IMAGE,
+            comp.AUTHENTIK_IMAGE,
+        ],
+        behaviour=_behaviour,
+    )
     return driver
 
 
@@ -238,6 +299,7 @@ def make_installer(
     pg: FakePostgres | None = None,
     http_status: int = 200,
     proxy: "FakeNPMplus | None" = None,
+    auth: "FakeAuthentik | None" = None,
     compose_version: str | None = "2.29.7",
     free_gb: float = 120,
 ) -> tuple[Installer, FakeDriver, FakeHub, FakePostgres]:
@@ -285,6 +347,7 @@ def make_installer(
             "http_get": lambda url: http_status,
             "https_get": lambda url: http_status,
             "proxy_client": (proxy or FakeNPMplus()).client,
+            "auth_client": (auth or FakeAuthentik()).client,
             "sleep": lambda s: None,
             "wait_seconds": 6,
             "clock": lambda: FIXED_TIME,

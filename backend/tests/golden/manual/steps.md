@@ -2,6 +2,51 @@
 
 Generated from the ArtisanHub installer's step definitions. Each section is one step the installer performs or checks for you; this guide is how to do the same by hand.
 
+## Set up sign-in in Authentik with a blueprint
+
+Step ID: `auth.blueprint`
+
+If you would rather not give the installer a token, download the blueprint below and import it in Authentik's admin interface: Customization, Blueprints, Import. It makes the hub's provider, application and groups. It holds the hub's client secret, so keep the file private. Then give the address of your Authentik.
+
+**Where:** [Authentik blueprints](https://docs.goauthentik.io/docs/customize/blueprints/)
+
+**Download:** [Blueprint for Authentik](auth-blueprint)
+
+**You will need:**
+
+- Authentik address (web address, required). For example https://auth.example.org
+
+**How it is checked:** Fetches the hub's issuer discovery document from Authentik.
+
+This step must pass before the installation can finish.
+
+## Connect your Authentik
+
+Step ID: `auth.connect`
+
+The hub signs people in through Authentik. Give the address of yours and an API token, and the installer sets up the hub's sign-in there: an OAuth2 provider, an application, and the groups hub-admins and hub-users. Create the token in Authentik's admin interface under Directory, Tokens and App passwords, for a user allowed to manage providers, applications and groups. The token is used for this step only and not kept. People in hub-admins can manage the hub; the first of them to sign in becomes its owner.
+
+**Where:** [Authentik API tokens](https://docs.goauthentik.io/docs/developer-docs/api/)
+
+**You will need:**
+
+- Authentik address (web address, required). For example https://auth.example.org
+- API token (secret, kept encrypted, required).
+
+**How it is checked:** Creates or updates the provider, application and groups, changing nothing that is already right, then fetches the hub's issuer discovery document from Authentik.
+
+This step must pass before the installation can finish.
+
+## Sign in to the hub
+
+Step ID: `auth.signin`
+
+Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner. With the Authentik the installer runs, first choose the administrator's password at its initial setup page, then sign in to the hub as akadmin.
+
+**How it is checked:** Asks the hub whether its workspace has an owner who signed in through Authentik.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ## Set up the hub's database on your PostgreSQL
 
 Step ID: `database.adopt`

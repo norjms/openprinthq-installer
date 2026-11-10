@@ -19,6 +19,7 @@ def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice=spoolman),
         }
@@ -53,9 +54,10 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     _ready(installer)
     installer.start_apply(background=False)
-    started = [name for op, name in driver.calls if op == "start"]
+    # The services, in the order they started; one-shot helpers are gone by now.
+    started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
-    assert components == ["database", "spoolman", "hub", "hub", "proxy"]
+    assert components == ["database", "spoolman", "auth", "auth", "auth", "hub", "hub", "proxy"]
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
     assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}
@@ -133,6 +135,7 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="skip"),
         }

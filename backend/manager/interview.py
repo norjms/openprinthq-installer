@@ -53,12 +53,18 @@ class _Model(BaseModel):
 
 class ComponentChoice(_Model):
     choice: Literal["have", "need", "skip"]
-    # For the database when the user has one: let the installer set it up, or do it by hand.
-    method: Literal["adopt", "manual"] | None = None
+    # For the database when the user has one: let the installer set it up, or do it by hand. For Authentik
+    # when the user has one: give the installer a token, or import a blueprint.
+    method: Literal["adopt", "manual", "token", "blueprint"] | None = None
+    # For the Authentik the installer runs: its public name, by default auth. beside the hub's.
+    hostname: str | None = Field(default=None, max_length=253)
     # For a proxy the user already runs: the host port the hub is published on, and the address the
     # proxy reaches it at when that is not this machine's port (for example from another machine).
     hub_port: int | None = Field(default=None, ge=1, le=65535)
     upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
+    # The same for the Authentik the installer runs, when an existing proxy serves it too.
+    auth_port: int | None = Field(default=None, ge=1, le=65535)
+    auth_upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
 
 
 class InterviewState(_Model):
@@ -186,6 +192,20 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         comp.check_choice(name, answer.choice)
         if name == "database" and answer.choice == "have" and answer.method is None:
             raise InstallerError("INTERVIEW_ANSWER_INVALID", "database: choose adopt or manual")
+    database = answers.get("database")
+    if database and database.choice == "have" and database.method not in ("adopt", "manual"):
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "database: choose adopt or manual")
+    auth = answers.get("auth")
+    if auth and auth.choice == "have" and auth.method not in ("token", "blueprint"):
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "auth: choose token or blueprint")
+    if auth and auth.choice == "need":
+        host = (auth.hostname or default_auth_hostname(state.hub_hostname or "")).strip().lower().rstrip(".")
+        if not valid_hostname(host) or "." not in host or host == state.hub_hostname:
+            raise InstallerError(
+                "INTERVIEW_ANSWER_INVALID", f"auth: {host!r} is not a separate full host name"
+            )
+        if state.away_from_home and host.endswith(LOCAL_SUFFIXES):
+            raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
     proxy = answers.get("proxy")
     if proxy and proxy.choice == "need":
         busy = [
@@ -212,9 +232,14 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     spoolman = answers.get("spoolman")
     if spoolman and spoolman.choice == "have":
         steps.append("spoolman.connect")
+    auth = answers.get("auth")
+    if auth and auth.choice == "have":
+        steps.append(f"auth.{auth.method}" if auth.method == "blueprint" else "auth.connect")
     proxy = answers.get("proxy")
     if proxy and proxy.choice == "have":
         steps.append("proxy.adopt")
+    if auth:
+        steps.append("auth.signin")
     # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
     if away_from_home:
         steps.append("reach.outside")
@@ -290,13 +315,33 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
         raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
 
 
+def default_auth_hostname(hub_hostname: str) -> str:
+    """auth. beside the hub: hub.example.org gives auth.example.org; a two-label name gets auth. in front."""
+    labels = hub_hostname.split(".")
+    return "auth." + (".".join(labels[1:]) if len(labels) > 2 else hub_hostname)
+
+
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
     """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
     if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
     components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
+    hostnames = {"hub": state.hub_hostname}
     for name, answer in state.components.items():
-        if answer.choice == "need" and name == "proxy":
+        if answer.choice == "need" and name == "auth":
+            hostnames["auth"] = (
+                (answer.hostname or default_auth_hostname(state.hub_hostname)).lower().rstrip(".")
+            )
+            components[name] = Component(mode=Mode.MANAGED)
+        elif answer.choice == "have" and name == "auth":
+            step_id = "auth.blueprint" if answer.method == "blueprint" else "auth.connect"
+            components[name] = Component(
+                mode=Mode.CONNECT,
+                url=_output(state, step_id, "url"),
+                options={"issuer": _output(state, step_id, "issuer")},
+                secret_refs={"client_secret": comp.AUTH_CLIENT_SECRET},
+            )
+        elif answer.choice == "need" and name == "proxy":
             options = {"tls": "acme" if state.away_from_home else "lan"}
             if state.away_from_home:
                 options.update({k: v for k, v in (proxy_settings or {}).items() if v})
@@ -315,6 +360,11 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             options = {"hub_port": str(answer.hub_port or comp.DEFAULT_HUB_HOST_PORT)}
             if answer.upstream:
                 options["upstream"] = answer.upstream
+            auth = state.components.get("auth")
+            if auth and auth.choice == "need":
+                options["auth_port"] = str(answer.auth_port or comp.DEFAULT_AUTH_HOST_PORT)
+                if answer.auth_upstream:
+                    options["auth_upstream"] = answer.auth_upstream
             components[name] = Component(
                 mode=Mode.CONNECT, url=f"https://{state.hub_hostname}", options=options
             )
@@ -325,7 +375,7 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             install_id=state.install_id,
             farm=state.farm,
             workspace_name=state.workspace_name,
-            hostnames={"hub": state.hub_hostname},
+            hostnames=hostnames,
             components=components,
             features={"away_from_home": state.away_from_home},
             verifications=dict(sorted(state.verifications.items())),

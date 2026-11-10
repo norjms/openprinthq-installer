@@ -133,14 +133,15 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             "answers": {
                 "database": {"choice": "need"},
                 "spoolman": {"choice": "need"},
-                "proxy": {"choice": "have", "hub_port": 18082},
+                "proxy": {"choice": "have", "hub_port": 18082, "auth_port": 19082},
+                "auth": {"choice": "need"},
             }
         },
     )
     _post(base, "apply")
 
     # V1-MGR-05: restart while the hub is starting, after the database and Spoolman are done.
-    deadline = time.monotonic() + 300
+    deadline = time.monotonic() + 600
     while True:
         journal = httpx.get(f"{base}/api/v1/install/apply", timeout=10).json()
         phases = {p["id"]: p for p in journal.get("phases", [])}
@@ -155,7 +156,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     done_before = {pid: p.get("finished") for pid, p in phases.items() if p["status"] == "done"}
     _restart(container, base)
 
-    deadline = time.monotonic() + 300
+    deadline = time.monotonic() + 600
     while True:
         journal = httpx.get(f"{base}/api/v1/install/apply", timeout=10).json()
         if journal.get("state") in ("done", "failed"):

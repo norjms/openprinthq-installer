@@ -45,21 +45,18 @@ def adopt(ctx: StepContext, values: dict[str, str]) -> StepResult:
     key = ctx.secrets.get(comp.HUB_API_KEY)
     check = ctx.hub.reach_new(key)  # type: ignore[union-attr]
     url = f"https://{ctx.plan.hostnames['hub']}{check['path']}"  # type: ignore[union-attr]
-    warning = None
-    try:
-        with ctx.https(True) as client:
-            response = client.get(url)
-    except httpx.ConnectError as exc:
-        if "CERTIFICATE_VERIFY_FAILED" not in str(exc):
-            return StepResult.fail("PROXY_NOT_REACHED", f"{url.split('/api/')[0]}: {type(exc).__name__}")
-        warning = "PROXY_TLS_UNTRUSTED"
-        try:
-            with ctx.https(False) as client:
-                response = client.get(url)
-        except httpx.HTTPError as again:
-            return StepResult.fail("PROXY_NOT_REACHED", f"{url.split('/api/')[0]}: {type(again).__name__}")
-    except httpx.HTTPError as exc:
-        return StepResult.fail("PROXY_NOT_REACHED", f"{url.split('/api/')[0]}: {type(exc).__name__}")
+    response, warning, problem = _through_proxy(ctx, url)
+    if response is None:
+        return StepResult.fail("PROXY_NOT_REACHED", problem)
+    # The Authentik the installer runs is served by the same proxy, so check its name too.
+    if "auth" in ctx.plan.hostnames:  # type: ignore[union-attr]
+        auth_url = f"https://{ctx.plan.hostnames['auth']}/-/health/live/"  # type: ignore[union-attr]
+        auth_response, auth_warning, auth_problem = _through_proxy(ctx, auth_url)
+        if auth_response is None or auth_response.status_code >= 400:
+            return StepResult.fail(
+                "PROXY_NOT_REACHED", auth_problem or f"Authentik answered {auth_response.status_code}"
+            )
+        warning = warning or auth_warning
     status = ctx.hub.reach_status(key, check["token"])  # type: ignore[union-attr]
     if response.status_code != 200 or not status["seen"]:
         return StepResult.fail(
@@ -68,6 +65,24 @@ def adopt(ctx: StepContext, values: dict[str, str]) -> StepResult:
     if status.get("via_proxy") is False:
         return StepResult.fail("PROXY_NOT_FORWARDING", "the request reached the hub without passing a proxy")
     return StepResult.passed(detail=f"https://{ctx.plan.hostnames['hub']} reaches this hub", warning=warning)  # type: ignore[union-attr]
+
+
+def _through_proxy(ctx: StepContext, url: str) -> tuple[httpx.Response | None, str | None, str]:
+    """GET through the user's proxy: trusted certificate first, then untrusted with a warning."""
+    site = url.split("/", 3)[2]
+    try:
+        with ctx.https(True) as client:
+            return client.get(url), None, ""
+    except httpx.ConnectError as exc:
+        if "CERTIFICATE_VERIFY_FAILED" not in str(exc):
+            return None, None, f"{site}: {type(exc).__name__}"
+    except httpx.HTTPError as exc:
+        return None, None, f"{site}: {type(exc).__name__}"
+    try:
+        with ctx.https(False) as client:
+            return client.get(url), "PROXY_TLS_UNTRUSTED", ""
+    except httpx.HTTPError as exc:
+        return None, None, f"{site}: {type(exc).__name__}"
 
 
 def _live(previous: dict[str, str], now: datetime) -> bool:

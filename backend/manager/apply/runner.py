@@ -34,6 +34,8 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("network", "Create the private network"),
     ("database", "Start the database"),
     ("spoolman", "Start Spoolman"),
+    ("auth", "Start Authentik"),
+    ("auth_config", "Set up sign-in for the hub in Authentik"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
@@ -67,6 +69,8 @@ class ApplyEnv:
     http_get: Callable[[str], int] | None = None
     # Opens the managed proxy's admin API: (host, email, password) to a client.
     proxy_client: Callable[[str, str, str], Any] | None = None
+    # Opens the managed Authentik's API: (base url, token) to a client.
+    auth_client: Callable[[str, str], Any] | None = None
     # Requests the hub's public address through the proxy, from inside the stack: url to status code.
     https_get: Callable[[str], int] | None = None
     sleep: Callable[[float], None] = time.sleep
@@ -113,7 +117,13 @@ def _mode(plan: Plan, name: str) -> Mode | None:
 
 
 def _secrets(plan: Plan, env: ApplyEnv) -> None:
-    if comp.ensure_generated_secrets(plan, env.secrets):
+    changed = bool(comp.ensure_generated_secrets(plan, env.secrets))
+    if comp.proxy_mode(plan) is Mode.MANAGED and comp.proxy_option(plan, "tls") == "lan":
+        # Made here, before the hub starts, because the hub is told to trust the authority (V1-PROXY-05).
+        from manager import tls
+
+        changed = tls.ensure_lan_certificates(plan, env.secrets) or changed
+    if changed:
         env.save_secrets(env.secrets)
 
 
@@ -232,9 +242,46 @@ def _proxy_client(env: ApplyEnv, plan: Plan) -> Any:
     )
 
 
+def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
+    """Put an ACME account placeholder in the proxy's data volume before it first starts, for a hub used
+    only at home, so NPMplus does not try to register with a public authority (see LAN_ACME_SERVER)."""
+    from manager.driver.base import ContainerSpec, Mount, install_labels
+    from manager.preflight import PROBE_IMAGE
+
+    labels = install_labels(plan.install_id)
+    volume = f"ahi-{plan.install_id}-proxy-data"
+    name = f"ahi-{plan.install_id}-proxy-seed"
+    env.driver.create_volume(volume, labels)
+    if not env.driver.image_present(PROBE_IMAGE):
+        env.driver.pull(PROBE_IMAGE)
+    if env.driver.inspect(name) is not None:
+        env.driver.remove(name)
+    env.driver.create_container(
+        ContainerSpec(
+            name=name,
+            image=PROBE_IMAGE,
+            command=(
+                "sh",
+                "-c",
+                f"mkdir -p {comp.LAN_ACME_ACCOUNT_DIR} && touch {comp.LAN_ACME_ACCOUNT_DIR}/lan-only",
+            ),
+            mounts=(Mount(volume=volume, target="/data"),),
+            labels=tuple(labels.items()),
+            restart="no",
+        )
+    )
+    env.driver.start(name)
+    code = env.driver.wait(name, timeout=60)
+    env.driver.remove(name)
+    if code != 0:
+        raise InstallerError("DRIVER_OPERATION_FAILED", f"preparing the proxy's data exited {code}")
+
+
 def _proxy(plan: Plan, env: ApplyEnv) -> None:
     if comp.proxy_mode(plan) is not Mode.MANAGED:
         return
+    if comp.proxy_option(plan, "tls", "lan") == "lan":
+        seed_lan_proxy(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
     client = _proxy_client(env, plan)
     try:
@@ -263,18 +310,26 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     client = _proxy_client(env, plan)
     try:
         client.sign_in()
-        if comp.proxy_option(plan, "tls") == "acme":
-            cert_id = client.acme_certificate([hub_name])
-        else:
-            if tls.ensure_lan_certificates(plan, env.secrets):
-                env.save_secrets(env.secrets)
-            cert_id = client.custom_certificate(
-                f"ArtisanHub {plan.install_id}",
-                tls.lan_hostnames(plan),
-                env.secrets.get(tls.HUB_CERT) + env.secrets.get(tls.CA_CERT),
-                env.secrets.get(tls.HUB_KEY),
-            )
-        client.proxy_host([hub_name], comp.HUB_HOST, comp.HUB_PORT, cert_id)
+        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT)]
+        if comp.auth_mode(plan) is Mode.MANAGED:
+            routes.append((plan.hostnames["auth"], comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT))
+        lan_cert = None
+        for name, target, port in routes:
+            if comp.proxy_option(plan, "tls") == "acme":
+                cert_id = client.acme_certificate([name])
+            else:
+                if lan_cert is None:
+                    if tls.ensure_lan_certificates(plan, env.secrets):
+                        env.save_secrets(env.secrets)
+                    # One certificate for all the install's names, from its own authority.
+                    lan_cert = client.custom_certificate(
+                        f"ArtisanHub {plan.install_id}",
+                        tls.lan_hostnames(plan),
+                        env.secrets.get(tls.HUB_CERT) + env.secrets.get(tls.CA_CERT),
+                        env.secrets.get(tls.HUB_KEY),
+                    )
+                cert_id = lan_cert
+            client.proxy_host([name], target, port, cert_id)
     finally:
         client.close()
     # The route works when the hub's own health answers at its public name, through the proxy. Inside the
@@ -290,12 +345,50 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     _wait(env, "proxy route", routed)
 
 
+def _authentik_client(env: ApplyEnv) -> Any:
+    factory = env.auth_client
+    if factory is None:
+        from manager.authentik import Authentik as factory  # noqa: N813
+    return factory(
+        f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}", env.secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
+    )
+
+
+def _auth(plan: Plan, env: ApplyEnv) -> None:
+    if comp.auth_mode(plan) is not Mode.MANAGED:
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
+    client = _authentik_client(env)
+    try:
+        # Authentik's first start runs its own migrations, which can take a few minutes.
+        _wait(env, "Authentik", client.ready)
+    finally:
+        client.close()
+
+
+def _auth_config(plan: Plan, env: ApplyEnv) -> None:
+    if comp.auth_mode(plan) is not Mode.MANAGED:
+        return
+    from manager.authentik import ADMIN_GROUP
+
+    client = _authentik_client(env)
+    try:
+        client.configure(plan.hostnames["hub"], comp.OIDC_CLIENT_ID, env.secrets.get(comp.AUTH_CLIENT_SECRET))
+        # Authentik's first administrator becomes the hub's first owner: the hub makes the first person in
+        # its admin group the owner.
+        client.add_to_group("akadmin", ADMIN_GROUP)
+    finally:
+        client.close()
+
+
 RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "secrets": _secrets,
     "images": _images,
     "network": _network,
     "database": _database,
     "spoolman": _spoolman,
+    "auth": _auth,
+    "auth_config": _auth_config,
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,

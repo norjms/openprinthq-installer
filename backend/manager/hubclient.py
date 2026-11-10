@@ -141,3 +141,11 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"reach status answered {response.status_code}")
         return {"seen": bool(body.get("seen")), "expired": False, "via_proxy": body.get("via_proxy")}
+
+    def team_members(self, api_key: str) -> list[dict[str, Any]]:
+        """The people in the installer's team, with their roles (V1-AUTH-02)."""
+        response = self._request("GET", "/api/team", headers={"Authorization": f"Bearer {api_key}"})
+        body = self._json(response, "/api/team")
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"team answered {response.status_code}")
+        return [m for m in body.get("members", []) if isinstance(m, dict)]
