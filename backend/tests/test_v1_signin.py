@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from manager import __main__ as entry
-from manager.config import Settings
+from manager.config import Settings, _host_address
 from manager.errors import InstallerError
 from manager.main import OPEN, create_app
 from manager.signin import (
@@ -19,6 +19,7 @@ from manager.signin import (
     SIGNIN_FILE,
     Attempts,
     SignIn,
+    link_line,
 )
 from tests.support.api import signed_in
 from tests.support.v1 import make_installer
@@ -329,6 +330,7 @@ def test_no_code_session_or_token_is_written_in_plain_text(tmp_path, capsys):
 def test_the_host_commands_make_a_link_a_token_and_sign_everyone_out(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("AHI_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("AHI_PORT", "18367")
+    monkeypatch.delenv("AHI_HOST_ADDRESS", raising=False)
     app = _app(tmp_path)
     signin = app.state.signin
 
@@ -391,3 +393,59 @@ def test_the_sign_in_screen_says_what_the_catalogue_says():
     for command in ("python -m manager signin-link", "/app/artisanhub-manager signin-link"):
         assert f"docker exec artisanhub-manager {command}" in commands
         assert command in " ".join(catalogue()["AUTH_REQUIRED"].check)
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_the_link_carries_the_machines_address_when_the_start_command_passes_it(tmp_path, capsys):
+    """B2: with AHI_HOST_ADDRESS from the documented start command, the logged link opens as printed."""
+    installer, *_ = make_installer(tmp_path)
+    settings = Settings(
+        bind="127.0.0.1",
+        port=18367,
+        data_dir=tmp_path / "data",
+        host_address="192.0.2.20",
+        resume_apply=False,
+        backup_schedule=False,
+    )
+    with TestClient(create_app(settings, installer)):
+        pass
+    out = capsys.readouterr().out
+    line = re.compile(r"Sign in to the installer: open http://192\.0\.2\.20:18367/signin#([\w-]{40,}) ")
+    found = line.findall(out)
+    assert len(found) == 1, out
+    assert "<this machine>" not in out
+
+
+@pytest.mark.req("V1-MGR-07")
+def test_signin_link_uses_the_address_too(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AHI_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AHI_HOST_ADDRESS", "192.0.2.20 198.51.100.5 2001:db8::1")
+    assert entry.main(["signin-link"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Sign in to the installer: open http://192.0.2.20:18367/signin#")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("192.0.2.20", "192.0.2.20"),
+        ("192.0.2.20 198.51.100.5 2001:db8::1\n", "192.0.2.20"),
+        ("2001:db8::1", "[2001:db8::1]"),
+        ("[2001:db8::1]", "[2001:db8::1]"),
+        ("beta.lan.example", "beta.lan.example"),
+        ("", None),
+        ("   ", None),
+        ("evil.example/path", None),
+        ("host<script>", None),
+        ("-leading-dash", None),
+    ],
+)
+def test_only_a_plain_host_name_or_address_goes_into_the_link(value, expected):
+    assert _host_address(value) == expected
+
+
+def test_without_an_address_the_link_still_says_to_fill_it_in():
+    assert "http://<this machine>:18367/signin#abc " in link_line("abc", 18367)
+    assert link_line("abc", 18367, "192.0.2.20").startswith(
+        "Sign in to the installer: open http://192.0.2.20:18367/"
+    )
