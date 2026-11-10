@@ -4,8 +4,9 @@ import { FAKE, newCode, signIn } from './signin-helper.js';
 
 // The installer's own sign-in, its service account (V1-MGR-06, V1-MGR-07), against the fake manager
 // (backend/tests/support/uiserver.py), which runs the real sign-in.
-const COMMAND = 'docker exec artisanhub-manager python -m manager signin-link';
-const COMPILED = 'docker exec artisanhub-manager /app/artisanhub-manager signin-link';
+// The fake manager runs from source, so the page shows the source image's command (B5).
+const COMMAND = 'sudo docker exec artisanhub-manager python -m manager signin-link';
+const LOGS = 'sudo docker logs artisanhub-manager 2>&1 | grep "Sign in" | tail -1';
 
 /** @param {import('@playwright/test').Page} page @param {string} where */
 async function accessible(page, where) {
@@ -26,9 +27,8 @@ test('a browser not signed in sees how to sign in, and a link signs it in @V1-MG
   const screen = page.getByTestId('signin-screen');
   await expect(screen).toBeVisible();
   await expect(page.getByTestId('signin-heading')).toHaveText('Sign in to the installer');
-  await expect(page.getByTestId('signin-logs-command')).toHaveText('docker logs artisanhub-manager');
+  await expect(page.getByTestId('signin-logs-command')).toHaveText(LOGS);
   await expect(page.getByTestId('signin-command')).toHaveText(COMMAND);
-  await expect(page.getByTestId('signin-command-compiled')).toHaveText(COMPILED);
   await expect(page.getByTestId('stage-heading')).toHaveCount(0);
   await expect(page.getByTestId('signout-button')).toHaveCount(0);
   await accessible(page, 'signed out');
@@ -42,7 +42,12 @@ test('a browser not signed in sees how to sign in, and a link signs it in @V1-MG
   // The browser stays signed in.
   await page.reload();
   await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
-  // A link works once.
+  // B5: opening the link again while signed in goes to the installer, not to an error.
+  await page.goto(`/signin#${code}`);
+  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('signin-error')).toHaveCount(0);
+  // A link works once: in a browser not signed in, the used link is refused.
+  await page.context().clearCookies();
   await page.goto(`/signin#${code}`);
   await expect(page.getByTestId('signin-error')).toContainText('That sign-in link does not work');
 });

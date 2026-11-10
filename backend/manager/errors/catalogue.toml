@@ -890,8 +890,8 @@ telemetry = true
 [codes.AUTH_CODE_INVALID]
 message = "That sign-in link does not work. Each link works once, within 24 hours."
 check = [
-  "Make a new link on the host: docker exec artisanhub-manager python -m manager signin-link, or with the compiled image docker exec artisanhub-manager /app/artisanhub-manager signin-link.",
   "Copy the whole link, including everything after the # sign.",
+  "Use the newest link: a new one cancels the ones before it. Make one on the host with sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link (python -m manager signin-link in the source image).",
 ]
 telemetry = true
 
