@@ -38,10 +38,11 @@ class Stage(StrEnum):
 
 ORDER = list(Stage)
 
+# Decision 93: the farm is fixed from the hub's first setup on, so the note says exactly that.
 FARM_NOTES = {
     "permanent": (
-        "Choose one print farm. The choice is effectively permanent once the hub holds files, print jobs "
-        "or spools: one installation runs exactly one farm, and the hub refuses the other one."
+        "Choose one print farm. You can change it until you install. Once the hub is set up the farm is "
+        "fixed: one installation runs exactly one farm, and the hub refuses the other one."
     ),
     "hosting": "Only OpenPrintHQ can ever move to hosting. Watchtower is self-hosted only.",
 }
