@@ -17,8 +17,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build -t "$src_image" -f "$ROOT/backend/Dockerfile" "$ROOT/backend"
-DOCKER_BUILDKIT=1 docker build -t "$cmp_image" -f "$ROOT/backend/Dockerfile.compiled" "$ROOT/backend"
+# Both images carry the built screens (V1-UI-05), from the frontend as the named build context `ui`.
+DOCKER_BUILDKIT=1 docker build -t "$src_image" --build-context ui="$ROOT/frontend" \
+  -f "$ROOT/backend/Dockerfile" "$ROOT/backend"
+DOCKER_BUILDKIT=1 docker build -t "$cmp_image" --build-context ui="$ROOT/frontend" \
+  -f "$ROOT/backend/Dockerfile.compiled" "$ROOT/backend"
 record "compiled image builds" V0-BUILD-01
 
 docker network create "$net" >/dev/null
