@@ -583,6 +583,33 @@ class Installer:
             self.store.save_secrets(ctx.secrets)
         return blueprint.render(state.install_id, state.hub_hostname, comp.OIDC_CLIENT_ID, secret)
 
+    def password_link(self) -> dict[str, Any]:
+        """A one-time link to Authentik's own page where the owner chooses akadmin's password (V1-AUTH-06).
+        Only for the Authentik the installer runs. The link is handed back and never stored or logged."""
+        from manager import authentik as ak
+        from manager.apply.runner import authentik_client
+
+        state = self.load()
+        plan = state.plan
+        if plan is None:
+            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
+        if comp.auth_mode(plan) is not Mode.MANAGED:
+            raise InstallerError(
+                "AUTH_LINK_NOT_MANAGED", "this installation uses an Authentik it does not run"
+            )
+        secrets = self.store.load_secrets()
+        phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
+        if not secrets.has(comp.AUTH_BOOTSTRAP_TOKEN) or phases.get("auth_config") != "done":
+            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
+        client = authentik_client(secrets, self._apply_overrides.get("auth_client"))
+        try:
+            # Made here too, so an installation made before the flow existed gets it on first use.
+            client.ensure_password_flow()
+            link = client.password_link("akadmin", f"https://{plan.hostnames['auth']}", ak.LINK_MINUTES)
+        finally:
+            client.close()
+        return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
+
     def ca_certificate(self) -> str:
         secrets = self.store.load_secrets()
         if not secrets.has(tls.CA_CERT):
@@ -610,17 +637,24 @@ class Installer:
         steps = []
         for step_id in iv.required_steps(state):
             definition = get_step(step_id)
+            explain, act, action = definition.for_plan(state.plan)
             steps.append(
                 {
                     "id": step_id,
                     "title": definition.title,
-                    "explain": definition.explain,
+                    "explain": explain,
                     "act": {
-                        "link": definition.act.link,
-                        "link_label": definition.act.link_label,
-                        "download": definition.act.download,
-                        "download_label": definition.act.download_label,
+                        "link": act.link,
+                        "link_label": act.link_label,
+                        "download": act.download,
+                        "download_label": act.download_label,
                     },
+                    # A button the screen offers, which posts to `path` under the install API (V1-AUTH-06).
+                    "action": (
+                        {"id": action.id, "label": action.label, "path": action.path, "note": action.note}
+                        if action
+                        else None
+                    ),
                     "collect": [
                         {
                             "name": f.name,

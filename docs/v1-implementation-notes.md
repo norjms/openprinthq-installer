@@ -195,9 +195,32 @@ name first and changed only where it differs.
 
 Server and worker from one pinned image, with their own pinned PostgreSQL. The worker gets no Docker socket:
 only the manager ever has one (invariant 5). Authentik's first start makes `akadmin` with an API token for
-the installer (`AUTHENTIK_BOOTSTRAP_TOKEN`) and no password. The owner chooses that password in Authentik's
-own initial setup, so the installer never holds it. The installer puts `akadmin` in `hub-admins`, which
+the installer (`AUTHENTIK_BOOTSTRAP_TOKEN`) and no password. The owner chooses that password on Authentik's
+own page, so the installer never holds it (see below). The installer puts `akadmin` in `hub-admins`, which
 makes them the hub's owner at their first sign-in.
+
+### The owner chooses akadmin's password from a one-time link (V1-AUTH-06)
+
+Decision 98 meant the owner to choose the password in Authentik's initial setup. Authentik 2026.8 closes
+that page as soon as it starts with any bootstrap setting: it applies its bootstrap blueprint and marks the
+tenant as set up. That flag cannot be changed through the API. `/if/flow/initial-setup/` then answers
+"Request has been denied", and `akadmin` has no password and no way to get one. CI missed it because its
+sign-in tests use a separate person given a password over the API.
+
+So the installer keeps the principle and changes the page. When it configures the Authentik it runs, and
+never one the user runs, it also makes a recovery flow, `artisanhub-set-password`: a prompt for the password
+twice, checked by Authentik's `default-password-change-password-policy` (or an equivalent it makes if that
+is missing), a user write stage that never creates users, and a user login stage. It sets the default
+brand's recovery flow to it. Each object is found by name first and changed only where it differs.
+
+`POST /api/v1/install/auth/password-link` asks Authentik for a recovery link for `akadmin`, valid once for
+30 minutes, with the bootstrap token. Authentik builds the link from the internal address the manager
+called, so the manager swaps in Authentik's public name. It makes the flow first too, so an installation
+made before this change gets it on first use. The link goes back to the screen only: it is not in the
+state, the journal or the logs. The sign-in step on the summary shows a button for it, the link with a
+copy button in case the new tab is blocked, and Authentik's address. The same button works later for an
+owner who forgot the password. The generated manual guide uses Authentik's own `create_recovery_key`
+command instead.
 
 It is served at its own name, `auth.` beside the hub's by default, through the same proxy. A hub used at home
 gets one certificate from the install's authority covering both names. For a hub used away from home, NPMplus

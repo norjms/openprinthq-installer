@@ -10,6 +10,7 @@ The same objects can be made without a token, from the generated blueprint (V1-A
 
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -26,6 +27,15 @@ SIGNING_KEY = "authentik Self-signed Certificate"
 # The hub asks for openid, email, profile (which carries the groups) and offline_access.
 SCOPES = ("openid", "email", "profile", "offline_access")
 GRANT_TYPES = ["authorization_code", "refresh_token"]
+
+# The flow the owner of a managed Authentik chooses akadmin's password with (decision 98, V1-AUTH-06).
+# Authentik closes its initial setup page once it starts with a bootstrap token, so the installer asks it
+# for a one-time link into this flow instead: a password prompt, then the password is written and the
+# person signed in.
+PASSWORD_FLOW = "artisanhub-set-password"
+PASSWORD_POLICY = "default-password-change-password-policy"
+OWN_PASSWORD_POLICY = f"{PASSWORD_FLOW}-policy"
+LINK_MINUTES = 30
 
 
 def issuer(base_url: str, slug: str = SLUG) -> str:
@@ -88,6 +98,13 @@ class Authentik:
         self._flow(AUTHORIZATION_FLOW)
         self._flow(INVALIDATION_FLOW)
         self._scope_mappings()
+        self._default_brand()
+
+    def _default_brand(self) -> dict[str, Any]:
+        found = self._one("/core/brands/", default="true")
+        if found is None:
+            raise InstallerError("AUTH_MISSING_DEFAULTS", "the default brand")
+        return found
 
     # Lookups of what Authentik ships with
 
@@ -170,6 +187,116 @@ class Authentik:
             # Applications are addressed by slug, not by number.
             found = {**found, "pk": SLUG}
         return found
+
+    # The owner's password (V1-AUTH-06): only ever for the Authentik the installer runs
+
+    def _password_policy(self) -> str:
+        found = self._one("/policies/password/", name=PASSWORD_POLICY)
+        if found is not None:
+            return str(found["pk"])
+        # Authentik's own default is missing: make one that asks the same.
+        own = self._ensure(
+            "/policies/password/",
+            self._one("/policies/password/", name=OWN_PASSWORD_POLICY),
+            {
+                "name": OWN_PASSWORD_POLICY,
+                "password_field": "password",
+                "length_min": 8,
+                "check_static_rules": True,
+                "check_zxcvbn": True,
+                "zxcvbn_score_threshold": 2,
+                "error_message": "Password needs to be 8 characters or longer.",
+            },
+            "password policy",
+        )
+        return str(own["pk"])
+
+    def _named(self, path: str, name: str, body: dict[str, Any], what: str) -> str:
+        return str(self._ensure(path, self._one(path, name=name), {"name": name, **body}, what)["pk"])
+
+    def ensure_password_flow(self) -> list[str]:
+        """The recovery flow the owner sets akadmin's password with, and the default brand pointing at it.
+        Returns what changed; empty when nothing did."""
+        self.changes = []
+        policy = self._password_policy()
+        prompts = [
+            self._named(
+                "/stages/prompt/prompts/",
+                f"{PASSWORD_FLOW}-field-{key.replace('_', '-')}",
+                {
+                    "field_key": key,
+                    "label": label,
+                    "type": "password",
+                    "required": True,
+                    "placeholder": label,
+                    "placeholder_expression": False,
+                    "order": order,
+                },
+                f"prompt {key}",
+            )
+            for order, (key, label) in enumerate(
+                (("password", "Password"), ("password_repeat", "Password (repeat)"))
+            )
+        ]
+        stages = [
+            self._named(
+                "/stages/prompt/stages/",
+                f"{PASSWORD_FLOW}-prompt",
+                {"fields": prompts, "validation_policies": [policy]},
+                "prompt stage",
+            ),
+            self._named(
+                "/stages/user_write/",
+                f"{PASSWORD_FLOW}-write",
+                {"user_creation_mode": "never_create"},
+                "user write stage",
+            ),
+            self._named("/stages/user_login/", f"{PASSWORD_FLOW}-login", {}, "user login stage"),
+        ]
+        found = self._one("/flows/instances/", slug=PASSWORD_FLOW)
+        flow = self._ensure(
+            "/flows/instances/",
+            # Flows are addressed by slug, not by number.
+            {**found, "pk": PASSWORD_FLOW} if found else None,
+            {
+                "name": "Choose your password",
+                "slug": PASSWORD_FLOW,
+                "title": "Choose your password",
+                "designation": "recovery",
+                "authentication": "none",
+            },
+            "password flow",
+        )
+        flow_pk = str(found["pk"] if found else flow["pk"])
+        for order, stage in enumerate(stages):
+            self._ensure(
+                "/flows/bindings/",
+                self._one("/flows/bindings/", target=flow_pk, order=str(order)),
+                {"target": flow_pk, "stage": stage, "order": order},
+                f"password flow binding {order}",
+            )
+        brand = self._default_brand()
+        self._ensure(
+            "/core/brands/", {**brand, "pk": brand["brand_uuid"]}, {"flow_recovery": flow_pk}, "brand"
+        )
+        return list(self.changes)
+
+    def password_link(self, username: str, public_url: str, minutes: int = LINK_MINUTES) -> str:
+        """A one-time link into the password flow for this person, on Authentik's public address. Authentik
+        builds the link from the address the request came to, which for the installer is an internal one."""
+        user = self._one("/core/users/", username=username)
+        if user is None:
+            raise InstallerError("AUTH_API_REFUSED", f"no user {username}")
+        answer = self._call(
+            "POST", f"/core/users/{user['pk']}/recovery/", json={"token_duration": f"minutes={minutes}"}
+        )
+        link = urlsplit(str((answer or {}).get("link", "")))
+        public = urlsplit(public_url.rstrip("/"))
+        if not link.path.startswith(f"/if/flow/{PASSWORD_FLOW}/"):
+            raise InstallerError(
+                "AUTH_API_REFUSED", "Authentik did not answer with a link into the password flow"
+            )
+        return urlunsplit((public.scheme, public.netloc, link.path, link.query, ""))
 
     def add_to_group(self, username: str, group: str) -> None:
         user = self._one("/core/users/", username=username)
