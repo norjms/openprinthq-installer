@@ -28,12 +28,16 @@ def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman=
     installer.answer_farm(Farm.OPENPRINTHQ, "Proxy workshop")
     installer.answer_access(away, host)
     installer.answer_components(
-        {"database": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
+        {"database": NEED, "auth": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
     )
 
 
 def _steps(view):
     return [s["id"] for s in view["steps"]]
+
+
+def _step(view, step_id):
+    return next(s for s in view["steps"] if s["id"] == step_id)
 
 
 # V1-PROXY-01
@@ -62,10 +66,10 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
         assert excinfo.value.code == "HOSTNAME_NOT_PUBLIC"
     installer.answer_access(True, "hub.example.org")
     view = installer.answer_components(
-        {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
+        {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
     )
-    assert _steps(view) == ["reach.outside"]
-    assert view["pending"] == {"blocking": [], "later": ["reach.outside"]}
+    assert _steps(view) == ["auth.signin", "reach.outside"]
+    assert view["pending"] == {"blocking": [], "later": ["auth.signin", "reach.outside"]}
 
 
 @pytest.mark.req("V1-PROXY-01", "V1-PROXY-04")
@@ -112,6 +116,23 @@ def test_configuration_for_an_existing_proxy_matches_the_golden_files(kind, publ
     check_golden(f"proxy/{kind}-{'public' if public else 'lan'}.txt", proxyconf.render(kind, plan))
 
 
+@pytest.mark.req("V1-PROXY-02", "V1-AUTH-04")
+@pytest.mark.parametrize("kind", sorted(proxyconf.KINDS))
+def test_an_existing_proxy_also_serves_the_managed_authentik(kind):
+    from manager.plan import Component
+
+    plan = _adopt_plan(False, auth_port="9000")
+    plan = plan.model_copy(
+        update={
+            "hostnames": {**plan.hostnames, "auth": "auth.example.lan"},
+            "components": {**plan.components, "auth": Component(mode=Mode.MANAGED)},
+        }
+    )
+    text = proxyconf.render(kind, plan)
+    check_golden(f"proxy/{kind}-lan-auth.txt", text)
+    assert "auth.example.lan" in text and "9000" in text
+
+
 @pytest.mark.req("V1-PROXY-06")
 def test_no_generated_configuration_limits_upload_size():
     plan = _adopt_plan(False)
@@ -127,8 +148,8 @@ def test_an_existing_proxy_reaches_the_hub_on_its_published_port_or_the_upstream
     installer, driver, *_ = make_installer(tmp_path)
     _answer(installer, proxy=ComponentChoice(choice="have", hub_port=18080))
     view = installer.start_apply(background=False)
-    assert _steps(view) == ["proxy.adopt"]
-    assert view["stage"] == "summary" and view["pending"]["later"] == ["proxy.adopt"]
+    assert _steps(view) == ["proxy.adopt", "auth.signin"]
+    assert view["stage"] == "summary" and view["pending"]["later"] == ["proxy.adopt", "auth.signin"]
     hub = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "hub")
     assert hub.ports == ((18080, 8080),)
     assert not any("-proxy-" in name for name in driver.containers)
@@ -157,6 +178,9 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     installer, hub = _adopted(tmp_path)
 
     def through_proxy(request):
+        if request.url.path == "/-/health/live/":
+            assert request.url.host == "auth.example.lan"
+            return httpx.Response(200)
         assert request.url.host == "hub.example.lan"
         hub.hit(request.url.path.rsplit("/", 1)[-1], via_proxy=True)
         return httpx.Response(200, json={"ok": True})
@@ -165,7 +189,7 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     view = installer.verify_step("proxy.adopt", {})
     result = view["steps"][0]["result"]
     assert result["status"] == "passed", result
-    assert view["pending"]["later"] == []
+    assert view["pending"]["later"] == ["auth.signin"]
 
 
 @pytest.mark.req("V1-PROXY-02")
@@ -211,7 +235,7 @@ def test_an_untrusted_certificate_passes_with_a_warning(tmp_path, monkeypatch):
         return httpx.Client(transport=httpx.MockTransport(handler))
 
     _patch_https(installer, monkeypatch, https)
-    result = installer.verify_step("proxy.adopt", {})["steps"][0]["result"]
+    result = _step(installer.verify_step("proxy.adopt", {}), "proxy.adopt")["result"]
     assert result["status"] == "passed" and result["warning"]["code"] == "PROXY_TLS_UNTRUSTED"
 
 
@@ -253,7 +277,10 @@ def test_the_managed_proxy_publishes_only_web_ports_and_is_set_up_through_its_ow
     password = installer.store.load_secrets().get(comp.PROXY_ADMIN_PASSWORD)
     assert env["INITIAL_ADMIN_PASSWORD"] == password and len(password) >= 32
     assert proxy.credentials == (env["INITIAL_ADMIN_EMAIL"], password)
-    assert [h["body"]["forward"] for h in proxy.hosts.values()] == [(comp.HUB_HOST, comp.HUB_PORT)]
+    assert [h["body"]["forward"] for h in proxy.hosts.values()] == [
+        (comp.HUB_HOST, comp.HUB_PORT),
+        (comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT),
+    ]
     assert password not in json.dumps(view)
 
 
@@ -285,7 +312,7 @@ def test_a_failed_public_certificate_stops_apply_with_what_to_check_and_resumes_
     proxy.acme_fails = False
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done"
-    assert [c["provider"] for c in proxy.certificates.values()] == ["letsencrypt"]
+    assert [c["provider"] for c in proxy.certificates.values()] == ["letsencrypt", "letsencrypt"]
 
 
 @pytest.mark.req("V1-PROXY-05")
@@ -300,7 +327,7 @@ def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(t
     assert leaf.issuer == ca.subject
     leaf.verify_directly_issued_by(ca)
     san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    assert san.get_values_for_type(x509.DNSName) == ["hub.example.lan"]
+    assert san.get_values_for_type(x509.DNSName) == ["hub.example.lan", "auth.example.lan"]
     constraints = ca.extensions.get_extension_for_class(x509.NameConstraints)
     assert constraints.critical
     assert [n.value for n in constraints.value.permitted_subtrees] == ["example.lan"]
@@ -426,18 +453,18 @@ def test_the_check_from_outside_shows_a_command_and_passes_when_the_hub_sees_it(
     _answer(installer, away=True, host="hub.example.org")
     installer.start_apply(background=False)
     view = installer.verify_step("reach.outside", {})
-    step = view["steps"][0]
+    step = _step(view, "reach.outside")
     assert step["result"]["error"]["code"] == "REACH_NOT_SEEN"
     command = step["show"]["command"]
     assert command.startswith("curl -fsS https://hub.example.org/api/setup/v1/reach/")
     token = command.rsplit("/", 1)[-1]
     # Checking again before it arrives keeps the same command.
     view = installer.verify_step("reach.outside", {})
-    assert view["steps"][0]["show"]["command"] == command
+    assert _step(view, "reach.outside")["show"]["command"] == command
     hub.hit(token)
     view = installer.verify_step("reach.outside", {})
-    assert view["steps"][0]["result"]["status"] == "passed"
-    assert view["pending"]["later"] == []
+    assert _step(view, "reach.outside")["result"]["status"] == "passed"
+    assert view["pending"]["later"] == ["auth.signin"]
 
 
 @pytest.mark.req("V1-PROXY-07")
@@ -445,7 +472,7 @@ def test_an_expired_check_is_replaced_with_a_new_command(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     _answer(installer, away=True, host="hub.example.org")
     installer.start_apply(background=False)
-    first = installer.verify_step("reach.outside", {})["steps"][0]["show"]["command"]
+    first = _step(installer.verify_step("reach.outside", {}), "reach.outside")["show"]["command"]
     hub.reach.clear()  # the hub forgot it: expired
-    second = installer.verify_step("reach.outside", {})["steps"][0]["show"]["command"]
+    second = _step(installer.verify_step("reach.outside", {}), "reach.outside")["show"]["command"]
     assert second != first

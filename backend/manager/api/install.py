@@ -120,6 +120,16 @@ def proxy_config(kind: str, request: Request) -> PlainTextResponse:
     return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+@router.get("/auth-blueprint", response_class=PlainTextResponse)
+def auth_blueprint(request: Request) -> PlainTextResponse:
+    """The Authentik blueprint for this install (V1-AUTH-03). It carries the hub's client secret, so it is a
+    download for the person running the installer, never shown in the state."""
+    text = _installer(request).auth_blueprint()
+    return PlainTextResponse(
+        text, headers={"Content-Disposition": 'attachment; filename="artisanhub-blueprint.yaml"'}
+    )
+
+
 @router.get("/ca.crt")
 def ca_certificate(request: Request) -> Response:
     """This installation's own certificate authority, to trust on devices that use the hub at home
