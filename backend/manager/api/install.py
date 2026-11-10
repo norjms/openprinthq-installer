@@ -151,6 +151,14 @@ def auth_blueprint(request: Request) -> PlainTextResponse:
     )
 
 
+@router.post("/auth/password-link")
+def auth_password_link(request: Request) -> dict[str, Any]:
+    """A one-time link to the page of the Authentik the installer runs where its owner chooses akadmin's
+    password (V1-AUTH-06): ``{"link": ..., "expires_in_minutes": 30}``. The installer never sees the password,
+    and the link is handed back only, never stored or logged."""
+    return _installer(request).password_link()
+
+
 @router.get("/ca.crt")
 def ca_certificate(request: Request) -> Response:
     """This installation's own certificate authority, to trust on devices that use the hub at home
