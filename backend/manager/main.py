@@ -53,8 +53,9 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            # First start: the service account is made, and its first sign-in link goes to the log.
-            code = app.state.signin.first_start()
+            # The service account is made on the first start. While no browser is signed in, every start
+            # writes a new one-time sign-in link to the log.
+            code = app.state.signin.on_start()
             if code:
                 print(link_line(code, settings.port), flush=True)
         except InstallerError as exc:

@@ -342,7 +342,8 @@ The manager holds the Docker socket and can make a one-time administrator link f
 so anyone who could reach port 18367 could take over the machine. It cannot sign people in through
 Authentik: it is the tool that installs Authentik and repairs it when it is broken, before it exists and
 after it fails. So it keeps one service account of its own, `installer`, which it makes on its first start.
-Nothing is created by hand: the first sign-in link is in the manager's log, and host commands
+Nothing is created by hand: every start while no browser is signed in writes a new one-time link to the
+manager's log, so a link lost with rotated logs comes back with a restart, and host commands
 (`docker exec ... signin-link`, `api-token`, `signout-all`) cover a lost link, scripts and a leaked link.
 The commands run the same entry point as the manager, `python -m manager` in the source image and
 `/app/artisanhub-manager` in the compiled one, and the build stage runs them in both.

@@ -79,9 +79,39 @@ def test_the_first_start_makes_the_service_account_and_logs_a_one_time_link(tmp_
         assert client.get("/api/v1/install/state").status_code == 200
         # Used once, it is spent.
         _error(_sign_in(TestClient(app), code), 401, "AUTH_CODE_INVALID")
-    # A second start makes no new account and logs no new link.
-    with TestClient(_app(tmp_path)):
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_every_start_with_no_browser_signed_in_logs_a_new_link_and_none_once_one_is(tmp_path, capsys):
+    clock = Clock()
+    first = _app(tmp_path)
+    first.state.signin.clock = clock
+    with TestClient(first):
+        lost = _code(capsys.readouterr().out)  # the log that held it was rotated away
+    # Restarted with no one signed in: a new link, and the account is the same one.
+    again = _app(tmp_path)
+    again.state.signin.clock = clock
+    with TestClient(again) as browser:
+        code = _code(capsys.readouterr().out)
+        assert code != lost
+        assert _sign_in(browser, code).status_code == 200
+        session = browser.cookies[COOKIE]
+    # Restarted with a browser signed in: nothing is logged, and no code is made.
+    quiet = _app(tmp_path)
+    quiet.state.signin.clock = clock
+    with TestClient(quiet):
         assert "Sign in to the installer" not in capsys.readouterr().out
+    assert quiet.state.signin.check_session(session) == "ok"
+    # Once that session has ended (signed out, or 30 days unused), a start logs a link again.
+    clock.now += SESSION_LIFETIME + 1
+    later = _app(tmp_path)
+    later.state.signin.clock = clock
+    with TestClient(later):
+        _code(capsys.readouterr().out)
+    signin = SignIn(tmp_path / "data", clock=clock)
+    signin.end_session(signin.redeem(signin.new_code()))
+    with TestClient(_app(tmp_path)):
+        _code(capsys.readouterr().out)
 
 
 @pytest.mark.req("V1-MGR-06")
