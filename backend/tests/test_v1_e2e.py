@@ -9,6 +9,7 @@ Needs the pinned hub image present or pullable; CI pulls it before the run (scri
 """
 
 import json
+import os
 import socket
 import time
 
@@ -51,9 +52,14 @@ def _anonymous_volumes(driver) -> set[str]:
     return {v["Name"] for v in found}
 
 
-@pytest.fixture
-def installed(docker_driver, e2e_install_id, tmp_path):
-    """A full install, torn down afterwards with its data, which is itself checked."""
+@pytest.fixture(scope="module")
+def installed(docker_driver, tmp_path_factory):
+    """A full install, made once for the tests in this module, which only read it or try changes it must
+    refuse. Torn down afterwards with its data, which is itself checked."""
+    import uuid
+
+    e2e_install_id = f"e2e-{os.environ.get('AHI_E2E_RUN', 'local').lower()}-{uuid.uuid4().hex[:6]}"
+    tmp_path = tmp_path_factory.mktemp("installed")
     installer = Installer(
         _settings(tmp_path),
         driver_factory=lambda: docker_driver,
@@ -73,6 +79,7 @@ def installed(docker_driver, e2e_install_id, tmp_path):
                 "database": ComponentChoice(choice="need"),
                 "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
+                "auth": ComponentChoice(choice="need"),
             }
         )
         view = installer.start_apply(background=False)
@@ -217,7 +224,12 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     installer.answer_farm(Farm.LEGACY_FARM, "Existing services")
     installer.answer_access(False, "hub.e2e.example.test")
     installer.answer_components(
-        {"database": database, "spoolman": spoolman, "proxy": ComponentChoice(choice="have")}
+        {
+            "database": database,
+            "spoolman": spoolman,
+            "proxy": ComponentChoice(choice="have"),
+            "auth": ComponentChoice(choice="have", method="blueprint"),
+        }
     )
     return installer
 
@@ -342,3 +354,27 @@ def test_a_150_mb_upload_reaches_the_hub_through_the_proxy(installed):
     assert response.status_code != 413
     assert response.headers["content-type"].startswith("application/json"), response.text[:200]
     assert response.status_code == 404
+
+
+# Signing in, with the Authentik the installer runs (V1-AUTH-04) and for real (V1-AUTH-02).
+
+
+@pytest.mark.req("V1-AUTH-02", "V1-AUTH-04")
+def test_a_person_signs_in_through_the_managed_authentik_and_the_hub_knows_their_role(installed):
+    import ssl
+
+    from tests.support.signin import create_person, sign_in
+
+    installer, driver = installed
+    secrets = installer.store.load_secrets()
+    internal = f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}"
+    create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), "tester", "Tester-password-1!")
+    trusting = ssl.create_default_context(cadata=installer.ca_certificate())
+    session = sign_in(_hub_https(installer), "tester", "Tester-password-1!", trusting)
+    me = session.get(f"{_hub_https(installer)}/api/me").json()
+    assert me["user"]["username"] == "tester" and me["user"]["kind"] == "user"
+    assert me["user"]["platform_admin"] is True
+    assert me["team"]["id"] == 1 and me["team"]["role"] == "owner"
+    view = installer.verify_step("auth.signin", {})
+    result = next(s for s in view["steps"] if s["id"] == "auth.signin")["result"]
+    assert result["status"] == "passed", result

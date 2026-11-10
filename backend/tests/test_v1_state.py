@@ -30,6 +30,7 @@ def _installed(tmp_path):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="need"),
         }
