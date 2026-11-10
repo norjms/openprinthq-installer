@@ -334,6 +334,24 @@ check = [
 ]
 telemetry = true
 
+[codes.PRE_PRINTER_UNKNOWN]
+message = "Something answers at the printer's address, but the installer does not recognise it as a printer."
+check = [
+  "The installer recognises Bambu Lab, Klipper (Moonraker), Prusa (PrusaLink), OctoPrint and Elegoo printers.",
+  "Check the address is the printer's. For a Bambu Lab printer, check LAN mode or developer mode is on.",
+  "This check is only advice: the installer can carry on either way.",
+]
+telemetry = false
+
+[codes.PRE_PRINTER_NO_PORT]
+message = "The printer's address is on the network, but nothing answered on the ports printers use."
+check = [
+  "Check the address is the printer's and not another device's.",
+  "If the printer listens on another port, add it to the address, for example 192.0.2.5:7125.",
+  "For a Bambu Lab printer, check LAN mode or developer mode is on in its network settings.",
+]
+telemetry = false
+
 [codes.PRE_PRINTER_UNREACHABLE]
 message = "This machine could not reach the printer address you gave."
 check = [

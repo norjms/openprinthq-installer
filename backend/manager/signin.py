@@ -61,9 +61,15 @@ def _matches(secret: str, stored: str) -> bool:
     return hmac.compare_digest(_hash(secret).encode(), stored.encode())
 
 
-def link_line(code: str, port: int) -> str:
-    """The line the manager logs and ``signin-link`` prints. The manager runs in a container and cannot
-    know the address people use to reach this machine, so the line says to fill it in."""
+def link_line(code: str, port: int, host: str | None = None) -> str:
+    """The line the manager logs and ``signin-link`` prints. The manager runs in a container and cannot see
+    the address people use to reach this machine, so the start command passes it in (``AHI_HOST_ADDRESS``).
+    Without it, the line says to fill it in."""
+    if host:
+        return (
+            f"Sign in to the installer: open http://{host}:{port}/signin#{code} "
+            "(the link works once, within 24 hours)"
+        )
     return (
         f"Sign in to the installer: open http://<this machine>:{port}/signin#{code} "
         "(replace <this machine> with this computer's name or address on your network; "
