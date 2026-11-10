@@ -8,7 +8,8 @@ with nothing for anyone to create by hand.
 Three kinds of secret, all random with 256 bits of entropy, and all kept only as SHA-256 hashes (a slow
 password hash adds nothing to a random secret of that length):
 
-- one-time sign-in codes: printed in the manager's log on its first start and by ``signin-link``; each
+- one-time sign-in codes: printed in the manager's log on every start while no browser is signed in, and
+  by ``signin-link``; each
   works once, within 24 hours, and gives the browser that uses it a session.
 - sessions: the browser's cookie holds the session id; this file holds its hash and when it ends.
 - the API token, for scripts: made and printed once by ``api-token``; a new one replaces the old one.
@@ -138,10 +139,14 @@ class SignIn:
     def has_account(self) -> bool:
         return bool(self._read().get("account"))
 
-    def first_start(self) -> str | None:
-        """Make the service account if there is none yet, and with it a first sign-in code to log."""
+    def on_start(self) -> str | None:
+        """Make the service account if there is none yet. While no browser is signed in, make a new sign-in
+        code to log on every start, so a link lost with rotated logs never needs the host command. With a
+        session, log nothing."""
         with self._change() as data:
-            if not self._ensure(data):
+            self._ensure(data)
+            now = self.clock()
+            if any(s.get("expires", 0) > now for s in data.get("sessions", [])):
                 return None
             return self._add_code(data)
 

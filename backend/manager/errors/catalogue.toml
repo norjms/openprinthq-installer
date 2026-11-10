@@ -863,7 +863,7 @@ telemetry = true
 [codes.AUTH_REQUIRED]
 message = "Sign in to the installer first."
 check = [
-  "Open the sign-in link from the manager's log: docker logs artisanhub-manager shows it after the first start.",
+  "Open the sign-in link from the manager's log: docker logs artisanhub-manager shows it after each start while no browser is signed in.",
   "Or make a new link on the host: docker exec artisanhub-manager python -m manager signin-link, or with the compiled image docker exec artisanhub-manager /app/artisanhub-manager signin-link.",
   "Scripts send the API token as Authorization: Bearer, made with the same command and api-token.",
 ]
