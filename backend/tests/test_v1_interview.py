@@ -404,9 +404,12 @@ def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
     farm = installer.view()["farm"]
     descriptions = farm["descriptions"]
     assert set(descriptions) == set(farm["choices"])
-    # Neither farm is installed by the installer: the hub connects to the one you run.
-    for name, text in descriptions.items():
-        assert "The installer does not install" in text and "you run" in text, name
+    # Watchtower is only ever one you run (decision 126); OpenPrintHQ the installer can install, or the hub
+    # connects to one you run (decision 121).
+    assert "The installer does not install" in descriptions["watchtower"]
+    assert "you run" in descriptions["watchtower"]
+    assert "The installer can install OpenPrintHQ" in descriptions["openprinthq"]
+    assert "you already run" in descriptions["openprinthq"]
     assert "Self-hosted only" in descriptions["watchtower"]
     assert "hosting later" in descriptions["openprinthq"]
     assert "first team" in farm["workspace_help"]

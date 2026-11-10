@@ -155,6 +155,18 @@ The installer keeps its plan, backups and logs in its data folder. This checks t
 
 This step must pass before the installation can finish.
 
+## Add your printers to OpenPrintHQ
+
+Step ID: `openprinthq.printers`
+
+OpenPrintHQ is installed and is this installation's print farm. Add your printers to it: open OpenPrintHQ, sign in as akadmin, and add each printer by its address. A Bambu Lab printer also needs LAN mode on and its access code, both on the printer's screen; a Klipper printer needs only its address. Then verify.
+
+**How it is checked:** Asks OpenPrintHQ, with the hub's key, how many printers it has.
+
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ## Point your reverse proxy at the hub
 
 Step ID: `proxy.adopt`

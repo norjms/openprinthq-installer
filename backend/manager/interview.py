@@ -47,16 +47,16 @@ FARM_NOTES = {
     "hosting": "Only OpenPrintHQ can ever move to hosting. Watchtower is self-hosted only.",
 }
 
-# One line for each farm's card (decisions 8 and 10). The installer installs neither farm: it records the
-# choice in the hub at its first setup, and the hub connects to the farm you run.
+# One line for each farm's card (decisions 8 and 10). The installer records the choice in the hub at its
+# first setup. It can install OpenPrintHQ (decision 121); Watchtower stays one you run (decision 126).
 FARM_DESCRIPTIONS = {
     "watchtower": (
         "Self-hosted only. The installer does not install Watchtower: the hub connects to the Watchtower "
         "you run."
     ),
     "openprinthq": (
-        "Self-hosted now, and can move to hosting later. The installer does not install OpenPrintHQ: the "
-        "hub connects to the OpenPrintHQ you run."
+        "Self-hosted now, and can move to hosting later. The installer can install OpenPrintHQ for you, or "
+        "the hub connects to an OpenPrintHQ you already run."
     ),
 }
 
@@ -82,6 +82,8 @@ class ComponentChoice(_Model):
     # The same for the Authentik the installer runs, when an existing proxy serves it too.
     auth_port: int | None = Field(default=None, ge=1, le=65535)
     auth_upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
+    # And for the OpenPrintHQ the installer runs (decision 121).
+    ophq_port: int | None = Field(default=None, ge=1, le=65535)
 
 
 class InterviewState(_Model):
@@ -182,6 +184,9 @@ def answer_farm(state: InterviewState, farm: Farm, workspace_name: str) -> None:
     if not 1 <= len(name) <= 120:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "the workspace name is 1 to 120 characters")
     state.farm, state.workspace_name = farm, name
+    # OpenPrintHQ is only a question when it is the farm.
+    if farm is not Farm.OPENPRINTHQ:
+        state.components.pop("openprinthq", None)
     _advance(state, Stage.FARM)
 
 
@@ -205,9 +210,16 @@ def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str
 def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]) -> None:
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
-    missing = sorted(set(comp.COMPONENTS) - set(answers))
+    wanted = comp.components_for(state.farm.value if state.farm else None)
+    if "openprinthq" in wanted and "openprinthq" not in answers:
+        # Left unanswered, OpenPrintHQ is one the user runs, as before the installer could install it.
+        answers = {**answers, "openprinthq": ComponentChoice(choice="have")}
+    missing = sorted(set(wanted) - set(answers))
     if missing:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"no answer for {', '.join(missing)}")
+    extra = sorted(set(answers) - set(wanted))
+    if extra:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"not a question here: {', '.join(extra)}")
     for name, answer in answers.items():
         comp.check_choice(name, answer.choice)
         if name == "database" and answer.choice == "have" and answer.method is None:
@@ -223,6 +235,19 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         if not valid_hostname(host) or "." not in host or host == state.hub_hostname:
             raise InstallerError(
                 "INTERVIEW_ANSWER_INVALID", f"auth: {host!r} is not a separate full host name"
+            )
+        if state.away_from_home and host.endswith(LOCAL_SUFFIXES):
+            raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    ophq = answers.get("openprinthq")
+    if ophq and ophq.choice == "need":
+        # Its router signs people in through the Authentik the installer runs (decision 127).
+        if not auth or auth.choice != "need":
+            raise InstallerError("OPHQ_NEEDS_MANAGED_AUTH")
+        host = (ophq.hostname or default_ophq_hostname(state.hub_hostname or "")).strip().lower().rstrip(".")
+        taken = {state.hub_hostname, (auth.hostname or "").strip().lower().rstrip(".")}
+        if not valid_hostname(host) or "." not in host or host in taken:
+            raise InstallerError(
+                "INTERVIEW_ANSWER_INVALID", f"openprinthq: {host!r} is not a separate full host name"
             )
         if state.away_from_home and host.endswith(LOCAL_SUFFIXES):
             raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
@@ -260,6 +285,10 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
         steps.append("proxy.adopt")
     if auth:
         steps.append("auth.signin")
+    ophq = answers.get("openprinthq")
+    if ophq and ophq.choice == "need":
+        # Guide and verify: the printers are added in OpenPrintHQ, then counted (decision 121).
+        steps.append("openprinthq.printers")
     # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
     if away_from_home:
         steps.append("reach.outside")
@@ -341,20 +370,29 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
         raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
 
 
-def default_auth_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
-    """auth. beside the hub: hub.example.org gives auth.example.org; a two-label name gets auth. in front.
+def default_hostname(label: str, hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
+    """``label.`` beside the hub: hub.example.org gives auth.example.org; a two-label name gets the label in
+    front.
 
     When that name is already taken (it resolves, so something else uses it), the suggestion is paired with
     the hub's own first label instead: beta-hub.example.org gives auth-beta-hub.example.org
-    (B1, decision 118)."""
+    (B1, decision 118; decision 125 for OpenPrintHQ)."""
     labels = hub_hostname.split(".")
     if len(labels) <= 2:
-        return "auth." + hub_hostname
+        return f"{label}.{hub_hostname}"
     parent = ".".join(labels[1:])
-    beside = f"auth.{parent}"
+    beside = f"{label}.{parent}"
     if taken is not None and taken(beside):
-        return f"auth-{labels[0]}.{parent}"
+        return f"{label}-{labels[0]}.{parent}"
     return beside
+
+
+def default_auth_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
+    return default_hostname("auth", hub_hostname, taken)
+
+
+def default_ophq_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
+    return default_hostname("openprinthq", hub_hostname, taken)
 
 
 def hostnames(state: InterviewState) -> dict[str, str]:
@@ -367,6 +405,11 @@ def hostnames(state: InterviewState) -> dict[str, str]:
         names["auth"] = (
             (auth.hostname or default_auth_hostname(state.hub_hostname)).strip().lower().rstrip(".")
         )
+    ophq = state.components.get("openprinthq")
+    if ophq and ophq.choice == "need":
+        names["openprinthq"] = (
+            (ophq.hostname or default_ophq_hostname(state.hub_hostname)).strip().lower().rstrip(".")
+        )
     return names
 
 
@@ -377,6 +420,17 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
     components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
     names = hostnames(state)
     for name, answer in state.components.items():
+        if name == "openprinthq":
+            # Installed: a component of this installation. Already run by the user: the hub's connection
+            # to it is made in the hub, as before, so it is not part of the plan.
+            if answer.choice == "need":
+                options = {"owner_email": f"admin@{state.hub_hostname}"}
+                # What preflight recognised at the printer's address, for the step that adds printers.
+                found = state.verifications.get("preflight.printer")
+                if found is not None and found.status is StepStatus.PASSED and found.detail:
+                    options["printer"] = found.detail
+                components[name] = Component(mode=Mode.MANAGED, options=options)
+            continue
         if answer.choice == "need" and name == "auth":
             components[name] = Component(mode=Mode.MANAGED)
         elif answer.choice == "have" and name == "auth":
@@ -411,6 +465,9 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                 options["auth_port"] = str(answer.auth_port or comp.DEFAULT_AUTH_HOST_PORT)
                 if answer.auth_upstream:
                     options["auth_upstream"] = answer.auth_upstream
+            ophq = state.components.get("openprinthq")
+            if ophq and ophq.choice == "need":
+                options["ophq_port"] = str(answer.ophq_port or comp.DEFAULT_OPHQ_HOST_PORT)
             components[name] = Component(
                 mode=Mode.CONNECT, url=f"https://{state.hub_hostname}", options=options
             )

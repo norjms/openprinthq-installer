@@ -34,12 +34,25 @@ def auth_site(plan: Plan) -> tuple[str, str] | None:
     return plan.hostnames["auth"], (explicit.rstrip("/") if explicit else f"http://127.0.0.1:{port}")
 
 
+def ophq_site(plan: Plan) -> tuple[str, str] | None:
+    """OpenPrintHQ's public name and where the proxy reaches its router, when the installer runs it. The
+    router signs people in itself, so the proxy only forwards to it."""
+    if "openprinthq" not in plan.hostnames:
+        return None
+    port = comp.proxy_option(plan, "ophq_port", str(comp.DEFAULT_OPHQ_HOST_PORT))
+    return plan.hostnames["openprinthq"], f"http://127.0.0.1:{port}"
+
+
 def sites(plan: Plan) -> list[tuple[str, str, str]]:
-    """(router name, public name, upstream) for each name the proxy serves: the hub, then Authentik."""
+    """(router name, public name, upstream) for each name the proxy serves: the hub, Authentik, then
+    OpenPrintHQ."""
     out = [("artisanhub", plan.hostnames["hub"], upstream(plan))]
     auth = auth_site(plan)
     if auth:
         out.append(("artisanhub-auth", *auth))
+    ophq = ophq_site(plan)
+    if ophq:
+        out.append(("artisanhub-openprinthq", *ophq))
     return out
 
 
@@ -53,6 +66,9 @@ def _header(plan: Plan, comment: str) -> str:
     auth = auth_site(plan)
     if auth:
         text += f"{comment} Authentik, for signing in, is at {auth[0]} and listens at {auth[1]}.\n"
+    ophq = ophq_site(plan)
+    if ophq:
+        text += f"{comment} OpenPrintHQ, the print farm, is at {ophq[0]} and listens at {ophq[1]}.\n"
     return text
 
 
@@ -177,6 +193,17 @@ def npm(plan: Plan) -> str:
             f"Add a second proxy host the same way: Domain Names `{a_host}`, Scheme `http`,\n"
             f"Forward Hostname / IP `{a_fh}`, Forward Port `{a_fp or '80'}`, Websockets Support on,\n"
             "and a certificate for this name.\n"
+        )
+    ophq = ophq_site(plan)
+    if ophq:
+        o_host, o_up = ophq
+        o_fh, _, o_fp = o_up.removeprefix("http://").partition(":")
+        text += (
+            f"\n## OpenPrintHQ at {o_host}\n\n"
+            f"And a third: Domain Names `{o_host}`, Scheme `http`, Forward Hostname / IP `{o_fh}`,\n"
+            f"Forward Port `{o_fp or '80'}`, Websockets Support on, a certificate for this name, and on the\n"
+            "Advanced tab `client_max_body_size 0;`. OpenPrintHQ signs people in through Authentik itself,\n"
+            "so add no access list or forward-auth here.\n"
         )
     return text
 

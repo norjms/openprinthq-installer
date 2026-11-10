@@ -28,6 +28,14 @@ NPMPLUS_IMAGE = (
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
+# OpenPrintHQ in single-tenant mode (decisions 121 and 122): its own images, built from the public
+# openprinthq repository, plus the slicing service and go2rtc it runs with.
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-control-plane:sha-bba4128"
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-web:sha-bba4128"
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-router:sha-bba4128"
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
+OPHQ_SLICER_IMAGE = "ghcr.io/maziggy/orca-slicer-api:latest@sha256:cbe114741495e873d3723888edc48df6e3961e766ccd38986c4384cdd8423990"  # noqa: E501
+GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d"
 
 # Aliases on the stack network. The hub reaches the others by these names.
 POSTGRES_HOST = "postgres"
@@ -43,6 +51,21 @@ DEFAULT_HUB_HOST_PORT = 8080
 DEFAULT_AUTH_HOST_PORT = 9000
 HUB_PORT = 8080
 SPOOLMAN_PORT = 8000
+# OpenPrintHQ's services on the stack network. Only the router is ever reached from outside the stack.
+OPHQ_DB_HOST = "openprinthq-db"
+OPHQ_ENGINE_HOST = "openprinthq-engine"
+OPHQ_CONTROL_HOST = "openprinthq-control-plane"
+OPHQ_WEB_HOST = "openprinthq-web"
+OPHQ_ROUTER_HOST = "openprinthq-router"
+OPHQ_SLICER_HOST = "openprinthq-slicer"
+OPHQ_GO2RTC_HOST = "openprinthq-go2rtc"
+OPHQ_ROUTER_PORT = 80
+OPHQ_CONTROL_PORT = 8080
+OPHQ_DB_USER = "ophq"
+OPHQ_CONTROL_DB = "ophq_control"
+OPHQ_ENGINE_DB = "ophq_engine"
+# The router's port on the host when an existing proxy forwards to it.
+DEFAULT_OPHQ_HOST_PORT = 8088
 MANAGED_DB_NAME = "hub"
 MANAGED_DB_USER = "hub"
 
@@ -55,6 +78,11 @@ AUTH_CLIENT_SECRET = "secret:auth.client_secret"
 AUTH_DB_PASSWORD = "secret:auth.db_password"
 AUTH_SECRET_KEY = "secret:auth.secret_key"
 AUTH_BOOTSTRAP_TOKEN = "secret:auth.bootstrap_token"
+OPHQ_DB_PASSWORD = "secret:openprinthq.db_password"
+OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
+OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
+# The control-scope key the hub uses for OpenPrintHQ, minted by the manager (decision 121).
+OPHQ_API_KEY = "secret:openprinthq.api_key"
 
 
 @dataclass(frozen=True)
@@ -82,6 +110,13 @@ COMPONENTS: dict[str, ComponentInfo] = {
         title="Reverse proxy, the hub's front door with its certificate",
         choices=("have", "need"),
     ),
+    "openprinthq": ComponentInfo(
+        name="openprinthq",
+        title="OpenPrintHQ, the print farm",
+        # Asked only when OpenPrintHQ is the farm (components_for). Watchtower is never installed
+        # (decision 126), and the farm itself is never skipped (invariant 1).
+        choices=("have", "need"),
+    ),
     "spoolman": ComponentInfo(
         name="spoolman",
         title="Spoolman, the filament inventory",
@@ -95,6 +130,11 @@ COMPONENTS: dict[str, ComponentInfo] = {
 
 # The hub is the product, so it is always installed and never a question.
 ALWAYS_MANAGED = ("hub",)
+
+
+def components_for(farm: str | None) -> list[str]:
+    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121)."""
+    return [name for name in COMPONENTS if name != "openprinthq" or farm == "openprinthq"]
 
 
 def check_choice(name: str, choice: str) -> None:
@@ -114,6 +154,8 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
         wanted.append(DATABASE_PASSWORD)
     if plan.components.get("proxy") and plan.components["proxy"].mode is Mode.MANAGED:
         wanted.append(PROXY_ADMIN_PASSWORD)
+    if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
+        wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
     if plan.components.get("auth"):
         wanted.append(AUTH_CLIENT_SECRET)
         if plan.components["auth"].mode is Mode.MANAGED:
@@ -301,7 +343,139 @@ def _authentik_db_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     return {"POSTGRES_PASSWORD": store.get(AUTH_DB_PASSWORD)}
 
 
+def ophq_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("openprinthq")
+    return component.mode if component else None
+
+
+def ophq_internal_url() -> str:
+    """OpenPrintHQ as the hub and the manager reach it: its router, on the stack network."""
+    return f"http://{OPHQ_ROUTER_HOST}:{OPHQ_ROUTER_PORT}"
+
+
+def ophq_control_url() -> str:
+    """The control-plane itself, past the router: only the manager uses this, to set OpenPrintHQ up."""
+    return f"http://{OPHQ_CONTROL_HOST}:{OPHQ_CONTROL_PORT}"
+
+
+def ophq_owner_email(plan: Plan) -> str:
+    """The first OpenPrintHQ account, made its owner. With the Authentik the installer runs, that is akadmin's
+    address, so the owner signing in as akadmin is that account."""
+    return plan.components["openprinthq"].options.get("owner_email") or f"admin@{plan.hostnames['hub']}"
+
+
+def _ophq_db_url(store: SecretStore, database: str, driver: str = "postgresql") -> str:
+    password = quote(store.get(OPHQ_DB_PASSWORD), safe="")
+    return f"{driver}://{OPHQ_DB_USER}:{password}@{OPHQ_DB_HOST}:5432/{database}"
+
+
+def _ophq_control_env(plan: Plan) -> dict[str, str]:
+    env = {
+        "PORT": str(OPHQ_CONTROL_PORT),
+        "OPHQ_PUBLIC_URL": f"https://{plan.hostnames['openprinthq']}",
+        # Single-tenant mode (decision 122): one engine and one Spoolman, by address, and no Docker socket.
+        "OPHQ_ENGINE_URL": f"http://{OPHQ_ENGINE_HOST}:8000",
+        "OPHQ_SLICER_URL": f"http://{OPHQ_SLICER_HOST}:3000",
+        "OPHQ_GO2RTC_URL": f"http://{OPHQ_GO2RTC_HOST}:1984",
+        "OPHQ_OWNER_GROUP": "openprinthq-owners",
+        "OPHQ_USER_GROUP": "openprinthq-users",
+        "OPHQ_TZ": "Etc/UTC",
+    }
+    # The hub's Spoolman, so filament on hand has one record (decision 123).
+    spoolman = spoolman_url(plan)
+    if spoolman:
+        env["OPHQ_SPOOLMAN_URL"] = spoolman
+    return env
+
+
+def _ophq_control_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    return {
+        "DATABASE_URL": _ophq_db_url(store, OPHQ_CONTROL_DB),
+        "SESSION_SECRET": store.get(OPHQ_SESSION_SECRET),
+        "OPHQ_GATEWAY_SECRET": store.get(OPHQ_GATEWAY_SECRET),
+    }
+
+
+def _ophq_engine_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    return {"DATABASE_URL": _ophq_db_url(store, OPHQ_ENGINE_DB, "postgresql+asyncpg")}
+
+
+def _router_conf_digest(plan: Plan) -> str:
+    import hashlib
+
+    from manager.ophq import router_template
+
+    return hashlib.sha256(router_template(plan).encode()).hexdigest()[:16]
+
+
+def _ophq_router_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+    # As with the hub: only an existing proxy needs the router on a host port.
+    if proxy_mode(plan) is Mode.CONNECT:
+        return ((int(proxy_option(plan, "ophq_port", str(DEFAULT_OPHQ_HOST_PORT))), OPHQ_ROUTER_PORT),)
+    return ()
+
+
 CATALOGUE: dict[str, ComponentTemplate] = {
+    # OpenPrintHQ in single-tenant mode. Its router signs people in through Authentik's forward-auth
+    # itself (manager.ophq), so whatever proxy is in front only forwards to it, as for the hub. No service
+    # here gets the Docker socket (invariant 5, decision 122).
+    "openprinthq": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=OPHQ_DB_HOST,
+                image=POSTGRES_IMAGE,
+                env=lambda plan: {"POSTGRES_DB": OPHQ_CONTROL_DB, "POSTGRES_USER": OPHQ_DB_USER},
+                secret_env=lambda plan, store: {"POSTGRES_PASSWORD": store.get(OPHQ_DB_PASSWORD)},
+                # The engine's database is made by the script in "db-init" on the first start.
+                volumes=(("db", "/var/lib/postgresql/data"), ("db-init", "/docker-entrypoint-initdb.d")),
+            ),
+            ServiceTemplate(
+                name=OPHQ_SLICER_HOST,
+                image=OPHQ_SLICER_IMAGE,
+                env=lambda plan: {"PORT": "3000"},
+                volumes=(("slicer", "/app/data"),),
+            ),
+            ServiceTemplate(
+                name=OPHQ_ENGINE_HOST,
+                image=OPHQ_ENGINE_IMAGE,
+                env=lambda plan: {
+                    "PORT": "8000",
+                    "TZ": "Etc/UTC",
+                    "SLICER_API_URL": f"http://{OPHQ_SLICER_HOST}:3000",
+                },
+                secret_env=_ophq_engine_secret_env,
+                volumes=(("engine-data", "/app/data"), ("engine-logs", "/app/logs")),
+            ),
+            ServiceTemplate(
+                name=OPHQ_GO2RTC_HOST,
+                image=GO2RTC_IMAGE,
+                # Every printer camera is a stream here, registered by the control-plane (decision 124).
+                volumes=(("go2rtc", "/config"),),
+            ),
+            ServiceTemplate(
+                name=OPHQ_CONTROL_HOST,
+                image=OPHQ_CONTROL_PLANE_IMAGE,
+                env=_ophq_control_env,
+                secret_env=_ophq_control_secret_env,
+            ),
+            ServiceTemplate(
+                name=OPHQ_WEB_HOST,
+                image=OPHQ_WEB_IMAGE,
+                env=lambda plan: {"NODE_ENV": "production"},
+            ),
+            ServiceTemplate(
+                name=OPHQ_ROUTER_HOST,
+                image=OPHQ_ROUTER_IMAGE,
+                # nginx renders /etc/nginx/templates into its configuration at start, filling in the gateway
+                # secret from the environment, so the secret never sits in a file.
+                # Changes with the configuration, so a new one replaces the container and nginx reads it.
+                env=lambda plan: {"OPHQ_ROUTER_CONF": _router_conf_digest(plan)},
+                secret_env=lambda plan, store: {"OPHQ_GATEWAY_SECRET": store.get(OPHQ_GATEWAY_SECRET)},
+                volumes=(("router", "/etc/nginx/templates"),),
+                ports=_ophq_router_ports,
+            ),
+        )
+    ),
     "auth": ComponentTemplate(
         services=(
             ServiceTemplate(
