@@ -415,3 +415,15 @@ test('a hub used only at home shows how to make its names reach this machine @V1
   }
   await accessible(page, 'summary at home');
 });
+
+test('the install screen moves on to the summary when it reads a finished install before the stage changes @V1-MGR-05 @V1-UI-01', async ({
+  page,
+  request,
+}) => {
+  // Found by an intermittent CI failure: the screen stopped following once the journal said done, and
+  // stayed on Install when that read came before the stage became the summary.
+  await scenario(request, 'apply-gap');
+  await page.goto('/');
+  await expect(heading(page)).toHaveText('Install');
+  await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
+});

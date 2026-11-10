@@ -4,8 +4,9 @@ Authentik of the unit tests. The UI is tested against the real state machine wit
     python -m tests.support.uiserver [--port 18368]
 
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
-``fresh`` (nothing answered), ``summary`` (installed, with steps pending) and ``restore`` (a fresh manager
-on a machine holding a backup). It is never part of the manager itself.
+``fresh`` (nothing answered), ``summary`` (installed, with steps pending), ``restore`` (a fresh manager
+on a machine holding a backup) and ``apply-gap`` (installed, read first as an apply just done). It is
+never part of the manager itself.
 """
 
 import argparse
@@ -90,6 +91,22 @@ def scenario(app: FastAPI, name: str) -> dict:
         fresh = all_images_present()
         fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
         installer, _, _ = _installer(root / "m", driver=fresh, hub=FakeHub(complete=True, farm="openprinthq"))
+    elif name == "apply-gap":
+        # Installed, but the first few reads show what a read in the gap between the apply journal saying
+        # done and the stage becoming the summary shows: the screen must keep following, not stop there.
+        installer, _, _ = _installer(root / "m")
+        _to_summary(installer)
+        real = installer.view
+        left = {"reads": 3}
+
+        def view(*args, **kwargs):
+            body = real(*args, **kwargs)
+            if left["reads"] > 0:
+                left["reads"] -= 1
+                body = {**body, "stage": "apply", "apply": {**(body.get("apply") or {}), "state": "done"}}
+            return body
+
+        installer.view = view
     else:
         raise ValueError(name)
     app.state.installer = installer
