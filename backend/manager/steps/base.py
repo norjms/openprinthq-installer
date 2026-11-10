@@ -160,6 +160,9 @@ class Step:
     downloads: tuple[tuple[str, str], ...] = ()
     # How the step reads for a given plan, where that differs from the above.
     variant: Callable[[Plan], Variant | None] | None = None
+    # Shown above the explanation while the step waits to be checked again after a change in rerun_on,
+    # such as a restore onto a new name. Without it the step would read as on a first install.
+    rerun_note: str = ""
 
     def for_plan(self, plan: Plan | None) -> tuple[str, Act, Action | None]:
         """The explanation, deep link and action the screen shows for this plan."""
@@ -194,6 +197,7 @@ def step(
     after_apply: bool = False,
     downloads: tuple[tuple[str, str], ...] = (),
     variant: Callable[[Plan], Variant | None] | None = None,
+    rerun_note: str = "",
 ) -> Callable[[Verify], Verify]:
     def decorate(fn: Verify) -> Verify:
         register(
@@ -210,6 +214,7 @@ def step(
                 after_apply=after_apply,
                 downloads=downloads,
                 variant=variant,
+                rerun_note=rerun_note,
             )
         )
         return fn
