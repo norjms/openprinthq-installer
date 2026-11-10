@@ -74,7 +74,9 @@ def manager():
     finally:
         state = httpx.get(f"{base}/api/v1/install/state", timeout=10).json() if _up(base) else {}
         install_id = state.get("install_id")
-        container.remove(force=True)
+        # By name: the test may have replaced the container, as an upgrade does.
+        for c in client.containers.list(all=True, filters={"name": f"^{name}$"}):
+            c.remove(force=True)
         if install_id:
             selector = {"label": [f"{INSTALL_LABEL}={install_id}"]}
             for c in client.containers.list(all=True, filters=selector):
@@ -171,3 +173,28 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     state = httpx.get(f"{base}/api/v1/install/state", timeout=10).json()
     assert state["stage"] == "summary"
     assert state["secrets"][comp.HUB_API_KEY] is True
+
+    # Upgrading means removing the container and running the documented command with a new image. The
+    # new container must join the stack network again by itself, or it cannot reach Authentik (found in
+    # the hand install on the lab VM).
+    data = next(m["Name"] for m in container.attrs["Mounts"] if m["Destination"] == "/data")
+    image, name, labels = container.image, container.name, container.labels
+    container.remove(force=True)
+    container = client.containers.run(
+        image,
+        name=name,
+        detach=True,
+        labels=labels,
+        network=os.environ["AHI_BUILD_NETWORK"],
+        volumes={
+            data: {"bind": "/data", "mode": "rw"},
+            "/var/run/docker.sock": {"bind": "/var/run/docker.sock"},
+        },
+        environment={"AHI_HOST_COMPOSE_VERSION": "2.29.7"},
+        restart_policy={"Name": "unless-stopped"},
+    )
+    _wait_up(base)
+    container.reload()
+    assert f"ahi-{install_id}-net" in container.attrs["NetworkSettings"]["Networks"]
+    link = httpx.post(f"{base}/api/v1/install/auth/password-link", timeout=60)
+    assert link.status_code == 200, link.text
