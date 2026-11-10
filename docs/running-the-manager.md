@@ -21,7 +21,8 @@ nothing else to start.
 
 The manager can change everything on this machine, so its screens and API need its own sign-in
 (V1-MGR-06). There is no account to create: on its first start the manager makes its own service account,
-`installer`, and writes a one-time sign-in link to its log:
+`installer`. Every time it starts while no browser is signed in, it writes a new one-time sign-in link to
+its log (once a browser is signed in, it writes none):
 
 ```sh
 docker logs artisanhub-manager
