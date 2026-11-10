@@ -166,10 +166,8 @@ def _reason(exc: OSError) -> str:
 
 def _printer(env: PreflightEnv, address: str) -> Verification:
     host, port = split_address(address, default=None)
-    printer = env.identify(host, port)
-    if printer:
-        return _result(env, StepStatus.PASSED, f"{printer.describe()} at {host}, port {printer.port}")
-    # Not a printer it recognises: say whether anything answers at all, and where.
+    # Whether anything answers at all is asked at the same time as what kind of printer it is, so an address
+    # with nothing behind it costs one wait, not two.
     ports = ((port, ""),) if port else PRINTER_PORTS
 
     def attempt(item: tuple[int, str]) -> OSError | None:
@@ -179,8 +177,15 @@ def _printer(env: PreflightEnv, address: str) -> Verification:
             return exc
         return None
 
-    with ThreadPoolExecutor(max_workers=len(ports)) as pool:
-        outcomes = list(pool.map(attempt, ports))
+    pool = ThreadPoolExecutor(max_workers=len(ports))
+    try:
+        pending = [pool.submit(attempt, item) for item in ports]
+        printer = env.identify(host, port)
+        if printer:
+            return _result(env, StepStatus.PASSED, f"{printer.describe()} at {host}, port {printer.port}")
+        outcomes = [future.result() for future in pending]
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     refused, failed = [], []
     for (candidate, kind), exc in zip(ports, outcomes, strict=True):
         if exc is None:
