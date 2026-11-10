@@ -57,6 +57,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | V1-UI-02 | Every guide-and-verify step shows its explanation, deep link, any download, its fields and a verify button. A failure shows the catalogue message and what to check, never a raw error. | ui |
 | V1-UI-03 | Deferred and failed deferrable steps are listed as pending on the summary and can be resumed from there. | ui |
 | V1-UI-04 | Every screen is keyboard operable with labelled fields, and an automated accessibility check reports no serious or critical violations. | ui |
+| V1-UI-05 | The manager serves the installer's screens from its own port, from the source and the compiled build, without catching `/api` or `/health`. | unit, build |
 
 ## PRE: preflight (decision 7)
 
