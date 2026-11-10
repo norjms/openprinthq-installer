@@ -41,6 +41,8 @@ class ServiceTemplate:
     # More names on the stack network beyond the service's own, such as the hub's public host name on the
     # proxy, so that inside the stack that name reaches the proxy just as it does from outside.
     extra_aliases: Callable[[Plan], tuple[str, ...]] = lambda plan: ()
+    # False turns off the health check the image declares (see ContainerSpec.no_healthcheck).
+    image_healthcheck: bool = True
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,7 @@ def desired_stack(
                 labels=tuple(sorted({**labels, COMPONENT_LABEL: comp_name}.items())),
                 restart=DEFAULT_RESTART,
                 ports=service.ports(plan) if callable(service.ports) else service.ports,
+                no_healthcheck=not service.image_healthcheck,
             )
             containers.append(spec.with_spec_label())
     if scope is not None:
