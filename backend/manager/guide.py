@@ -49,8 +49,12 @@ PHASE_MANUAL: dict[str, str] = {
         "worker the Docker socket. The first start runs Authentik's migrations and takes a few minutes."
     ),
     "auth_config": (
-        "In Authentik, open the initial setup page and choose the akadmin password. Then create the groups "
-        "hub-admins and hub-users, an OAuth2/OpenID provider for the hub (confidential, client ID "
+        "Authentik's first start gives akadmin the API token you generated and no password, and with a "
+        "bootstrap token it keeps its initial setup page closed. To choose that password, run "
+        "`docker exec artisanhub-auth-authentik-server ak create_recovery_key 30 akadmin`. Within 30 "
+        f"minutes, open the path it prints on Authentik's address, such as `https://{EXAMPLE_AUTH}"
+        "/recovery/use-token/...`, and set the password under Directory, Users. Then create the "
+        "groups hub-admins and hub-users, an OAuth2/OpenID provider for the hub (confidential, client ID "
         f"`{comp.OIDC_CLIENT_ID}`, the client secret you generated, redirect URI "
         f"`https://{EXAMPLE_HUB}/auth/callback`, the default implicit-consent authorization flow) and an "
         "application using it. Put akadmin in hub-admins: the first person in that group to sign in becomes "

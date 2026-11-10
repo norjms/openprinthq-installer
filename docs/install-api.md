@@ -29,7 +29,7 @@ document after its change:
 | `farm` | The two `choices`, the chosen `value`, the `workspace_name`, whether it is `locked`, and the `notes` to show. |
 | `access` | `away_from_home` and `hub_hostname`. |
 | `components` | The `questions` (with each one's `choices` and `skip_consequence`) and the `answers`. |
-| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), and its `result`. |
+| `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), an optional `action` (`id`, `label`, `path`, `note`: a button that posts to `path` under this API and opens the `link` it answers with), and its `result`. |
 | `tls` | For the managed proxy: `mode` (`acme` or `lan`), and for `lan` whether the install's own authority is ready, its `download`, and `trust_instructions` per operating system. |
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
 | `plan` | The plan, once built. Never contains a secret. |
@@ -60,6 +60,7 @@ document after its change:
 | `POST /backups/folder` | `{"folder": "/mnt/nas/backups", "move": true}` | Changes the backup folder after install, checked by writing to it. `move` says whether the backups already made go with it or stay; the choice is recorded in `backup.folder_changes` (V1-BACK-07). |
 | `POST /restore/check` | `{"folder": "...", "name": "...", "passphrase": "..."}` | Opens and checks a backup without changing anything: when it was made, its tier, install ID and hostnames, and what restoring it would `replace` on this machine. |
 | `POST /restore` | the same, with `"hostnames": {"hub": "...", "auth": "..."}` (optional) and `"confirm": true` | Restores a backup, onto new hostnames if given, then applies it in the background (202). Refused with `RESTORE_CONFIRM_NEEDED`, naming what would be replaced, unless confirmed (V1-BACK-06). |
+| `POST /auth/password-link` | none | For the Authentik the installer runs: a one-time link to Authentik's own page where the owner chooses akadmin's password, `{"link": "https://auth.example.org/if/flow/artisanhub-set-password/?flow_token=...", "expires_in_minutes": 30}`. The installer never sees the password and never keeps the link. Refused with `AUTH_LINK_NOT_MANAGED` for an Authentik you run yourself and `AUTH_LINK_NOT_YET` before it is installed (V1-AUTH-06). |
 | `GET /auth-blueprint` | none | The Authentik blueprint for this install (V1-AUTH-03). It carries the hub's client secret, so it is a download only, never part of the state. |
 
 ## Errors
