@@ -30,7 +30,7 @@ IDs it proves, and CI publishes a traceability report. Implementation choices ar
 | `backend/manager/` | The manager: FastAPI app, plan, apply engine, Docker driver, steps, errors, backup |
 | `backend/tests/` | Unit tests (fake driver), e2e tests (real Docker), build tests (compiled image) |
 | `frontend/` | SvelteKit UI, a placeholder page for now, and its Playwright tests |
-| `tools/` | Traceability report, its pytest plugin, the em dash check |
+| `tools/` | Traceability report, its pytest plugin, the em dash check, the hub contract checks (`hub_contract/`) |
 | `scripts/ci/` | One script per CI stage; each runs the same on the runner or by hand |
 | `compose.yaml` | Development environment |
 
@@ -42,6 +42,7 @@ The only host requirement is Docker with compose v2.
 docker compose up            # manager on 127.0.0.1:18367, UI on 127.0.0.1:5173
 scripts/ci/unit.sh           # unit tests: no Docker socket, no network
 scripts/ci/e2e.sh            # against real Docker; creates and removes labelled containers
+scripts/ci/hub.sh            # the hub's side of the contract, inside the pinned hub image
 scripts/ci/lint.sh           # ruff, svelte-check, prettier, em dash check
 scripts/ci/build.sh          # Nuitka compiled image, compared with the source build
 scripts/ci/trace.sh          # traceability report from reports/
@@ -58,5 +59,5 @@ Golden files live in `backend/tests/golden/`. After an intended change, regenera
 
 Every pull request and every push to `main` runs on the self-hosted homelab runner `ci01`: lint, secret
 scan over the full history, unit tests, the dev environment with Playwright, e2e tests against real
-Docker, the compiled build, and the traceability report, which fails if any requirement lacks a passing
-test.
+Docker, the hub contract checks inside the pinned hub image, the compiled build, and the traceability
+report, which fails if any requirement lacks a passing test.
