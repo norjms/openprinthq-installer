@@ -24,8 +24,8 @@
   <div class="panel">
     <h3 class="panel-title">Find the link in the manager's log</h3>
     <p class="body-2">
-      The first time the manager starts, it writes a line starting with Sign in to the installer. On the
-      machine running the manager:
+      Each time the manager starts while no browser is signed in, it writes a line starting with Sign in to
+      the installer. On the machine running the manager:
     </p>
     <pre data-testid="signin-logs-command">docker logs artisanhub-manager</pre>
     <p class="body-2">
