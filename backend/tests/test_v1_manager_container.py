@@ -129,7 +129,13 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     _post(
         base,
         "components",
-        {"answers": {"database": {"choice": "need"}, "spoolman": {"choice": "need"}}},
+        {
+            "answers": {
+                "database": {"choice": "need"},
+                "spoolman": {"choice": "need"},
+                "proxy": {"choice": "have", "hub_port": 18082},
+            }
+        },
     )
     _post(base, "apply")
 

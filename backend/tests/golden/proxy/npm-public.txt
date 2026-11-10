@@ -1,0 +1,10 @@
+# Nginx Proxy Manager or NPMplus: the hub at hub.example.org
+
+1. Open your proxy manager and go to Hosts, then Proxy Hosts, then Add Proxy Host.
+2. Domain Names: `hub.example.org`.
+3. Scheme `http`, Forward Hostname / IP `127.0.0.1`, Forward Port `8080`.
+   If the proxy manager runs on another machine, use this machine's address instead of 127.0.0.1.
+4. Turn on Websockets Support. Leave Block Common Exploits off: it can refuse model file names.
+5. On the SSL tab, request a new certificate for this name and turn on Force SSL and HTTP/2.
+6. On the Advanced tab, add: `client_max_body_size 0;` so model uploads are never cut short.
+7. Save, then go back to the installer and check the proxy.
