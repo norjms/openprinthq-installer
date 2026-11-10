@@ -34,6 +34,8 @@ document after its change:
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
 | `plan` | The plan, once built. Never contains a secret. |
 | `apply` | The apply journal, once started. |
+| `rerun` | Steps a restore marked to run again because what they checked changed, such as the hostname. They are verified from the summary and listed under `pending.later` until they pass. |
+| `backup` | From the summary on: the backup `folder`, whether backups are `set_up`, the `tiers`, the backup `running` now, the `last` one (with `error` as a catalogue entry if it failed) and the `last_success`. |
 | `secrets` | Which secrets are set, as `{reference: true}`. Never a value (V1-MGR-03). |
 
 ## Calls
@@ -52,11 +54,19 @@ document after its change:
 | `GET /apply` | none | The apply journal: `state` and each phase's `status`, `started`, `finished` and `error`. |
 | `GET /proxy-config/{kind}` | none | For an existing proxy, its configuration: `caddy`, `nginx`, `traefik`, or `npm` for written steps (V1-PROXY-02). |
 | `GET /ca.crt` | none | The install's own certificate authority, for a hub used at home (V1-PROXY-05). The certificate only. |
+| `GET /backups` | none | The `backup` part of the state. |
+| `GET /backups/list` | `?folder=/srv/backups` (optional; the backup folder by default) | The backups in a folder: `name`, `size` and `modified`, newest first. |
+| `POST /backups` | `{"tier": "full", "include_library": false}` | Starts a backup in the background (202). `databases` or `full`; the model library only when asked. |
+| `POST /backups/folder` | `{"folder": "/mnt/nas/backups", "move": true}` | Changes the backup folder after install, checked by writing to it. `move` says whether the backups already made go with it or stay; the choice is recorded in `backup.folder_changes` (V1-BACK-07). |
+| `POST /restore/check` | `{"folder": "...", "name": "...", "passphrase": "..."}` | Opens and checks a backup without changing anything: when it was made, its tier, install ID and hostnames, and what restoring it would `replace` on this machine. |
+| `POST /restore` | the same, with `"hostnames": {"hub": "...", "auth": "..."}` (optional) and `"confirm": true` | Restores a backup, onto new hostnames if given, then applies it in the background (202). Refused with `RESTORE_CONFIRM_NEEDED`, naming what would be replaced, unless confirmed (V1-BACK-06). |
 | `GET /auth-blueprint` | none | The Authentik blueprint for this install (V1-AUTH-03). It carries the hub's client secret, so it is a download only, never part of the state. |
 
 ## Errors
 
-A refused call answers `400` (or `422` for a malformed body) with:
+A refused call answers `400` (or `422` for a malformed body, `404` for a path that does not exist, `405`
+for the wrong method, and `500` for an unexpected problem) with a catalogue entry, never free text
+(V1-DOC-02):
 
 ```json
 {"error": {"code": "PRE_BLOCKED", "message": "...", "check": ["..."], "detail": "..."}}

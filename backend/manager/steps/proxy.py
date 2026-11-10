@@ -22,6 +22,7 @@ def _hub_ready(ctx: StepContext) -> StepResult | None:
 
 @step(
     id="proxy.adopt",
+    rerun_on=("hostname",),
     title="Point your reverse proxy at the hub",
     explain=(
         "You chose to keep the reverse proxy you already run. Add the hub to it with the configuration "
@@ -95,6 +96,7 @@ def _live(previous: dict[str, str], now: datetime) -> bool:
 
 @step(
     id="reach.outside",
+    rerun_on=("hostname",),
     title="Check the hub from outside your network",
     explain=(
         "The hub is meant to be used away from home, so check that it can be reached from the internet. "

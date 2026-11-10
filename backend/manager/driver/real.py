@@ -6,6 +6,7 @@ codes so the rest of the installer never sees a Docker exception.
 """
 
 import uuid
+from typing import BinaryIO
 
 import docker
 from docker import errors as docker_errors
@@ -130,7 +131,9 @@ class DockerDriver(Driver):
         try:
             host_config = api.create_host_config(
                 restart_policy={"Name": spec.restart},
-                binds={m.volume: {"bind": m.target, "mode": "rw"} for m in spec.mounts},
+                binds={
+                    m.volume: {"bind": m.target, "mode": "ro" if m.read_only else "rw"} for m in spec.mounts
+                },
                 network_mode=spec.network,
                 port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
             )
@@ -231,6 +234,26 @@ class DockerDriver(Driver):
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"waiting for container {name}") from exc
         return int(result.get("StatusCode", -1))
+
+    def copy_from(self, name: str, path: str, dest: BinaryIO) -> None:
+        try:
+            stream, _ = self._api.get_archive(name, path, chunk_size=1 << 20)
+            for chunk in stream:
+                dest.write(chunk)
+        except docker_errors.NotFound as exc:
+            raise InstallerError("DRIVER_NOT_FOUND", f"{name}:{path}") from exc
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"copying from {name}") from exc
+
+    def copy_to(self, name: str, path: str, source: BinaryIO) -> None:
+        try:
+            ok = self._api.put_archive(name, path, source)
+        except docker_errors.NotFound as exc:
+            raise InstallerError("DRIVER_NOT_FOUND", f"{name}:{path}") from exc
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"copying to {name}") from exc
+        if not ok:
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"copying to {name}:{path}")
 
     # Volumes
     def create_volume(self, name: str, labels: dict[str, str]) -> None:

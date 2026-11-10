@@ -33,6 +33,7 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.spoolman",
     "manager.steps.proxy",
     "manager.steps.auth",
+    "manager.steps.backup",
 )
 
 FieldKind = Literal["text", "url", "secret", "bool"]
@@ -113,6 +114,8 @@ class StepContext:
     authentik: Callable[..., object] | None = None
     previous: dict[str, str] = field(default_factory=dict)
     https: Callable[[bool], httpx.Client] = _default_https
+    # The Docker driver, for steps that run a helper container, such as checking the backup folder.
+    driver: Callable[[], object] | None = None
 
 
 Verify = Callable[[StepContext, dict[str, str]], StepResult]
