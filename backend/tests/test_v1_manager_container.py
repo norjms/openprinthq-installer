@@ -39,6 +39,8 @@ def test_the_documented_command_mounts_only_the_data_volume_and_the_docker_socke
     assert "-p 18367:18367" in command
     assert "--privileged" not in command and "--network host" not in command
     assert "AHI_HOST_COMPOSE_VERSION" in command
+    # B2: the machine's address goes into the sign-in link, so the link opens as printed.
+    assert 'AHI_HOST_ADDRESS="$(hostname -I | cut -d" " -f1)"' in command
 
 
 @pytest.fixture

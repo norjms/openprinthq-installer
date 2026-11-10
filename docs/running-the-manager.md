@@ -11,6 +11,7 @@ docker run -d --name artisanhub-manager --restart unless-stopped \
   -v artisanhub-manager:/data \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -e AHI_HOST_COMPOSE_VERSION="$(docker compose version --short)" \
+  -e AHI_HOST_ADDRESS="$(hostname -I | cut -d" " -f1)" \
   ghcr.io/norjms/artisan-hub-installer:latest
 ```
 
@@ -29,12 +30,12 @@ docker logs artisanhub-manager
 ```
 
 ```text
-Sign in to the installer: open http://<this machine>:18367/signin#... (replace <this machine> with ...)
+Sign in to the installer: open http://192.0.2.20:18367/signin#... (the link works once, within 24 hours)
 ```
 
-Replace `<this machine>` with this computer's name or address on your network (the manager runs in a
-container and cannot know it), and open the link in a browser. That browser is then signed in for 30 days,
-renewed while it is used. Each link works once, within 24 hours.
+The address is the one the start command passed in `AHI_HOST_ADDRESS`. A manager started without it prints
+`<this machine>` instead: replace that with this computer's name or address on your network. Open the link in
+a browser. That browser is then signed in for 30 days, renewed while it is used. Each link works once, within 24 hours.
 
 These commands run on the host, inside the running manager's container (V1-MGR-07):
 
@@ -56,6 +57,9 @@ HTTP on your network.
   the hub, its worker and its database never do (invariant 5).
 - **`AHI_HOST_COMPOSE_VERSION`** tells the manager which Docker Compose the host has, which it cannot see
   from inside its container. Preflight checks it against the supported floor (decision 83).
+- **`AHI_HOST_ADDRESS`** is this machine's address on your network, which the manager cannot see from inside
+  its container either. It goes into the sign-in link, so the link opens as printed. `hostname -I` gives the
+  first address; if browsers reach this machine by another address or name, put that instead.
 - **Port 18367** is for your own network only. Never publish it through a public reverse proxy
   (invariant 5, decision 74). To keep it on this machine alone, use `-p 127.0.0.1:18367:18367`.
 
@@ -99,6 +103,7 @@ itself as it starts, so it can reach the hub, Authentik and the databases as bef
 | `AHI_PORT` | `18367` | The port the manager listens on inside its container. |
 | `AHI_BIND` | `0.0.0.0` | The address it listens on inside its container. |
 | `AHI_HOST_COMPOSE_VERSION` | none | The host's Compose version, for preflight. |
+| `AHI_HOST_ADDRESS` | none | This machine's address or name on your network, for the sign-in link. Without it the link says `<this machine>`. |
 | `AHI_SELF_CONTAINER` | the container's own ID | The container to join to the stack network. |
 | `AHI_RESUME_APPLY` | `1` | Set to `0` to stop an interrupted installation resuming on start. |
 | `AHI_ACME_SERVER` | Let's Encrypt | Another ACME server for the managed proxy's public certificates. |
