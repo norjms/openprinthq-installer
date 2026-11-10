@@ -181,8 +181,8 @@ def test_the_farm_question_offers_exactly_one_farm_and_says_what_it_means(tmp_pa
     installer, *_ = make_installer(tmp_path)
     farm = installer.view()["farm"]
     assert farm["choices"] == ["legacy_farm", "openprinthq"]
-    assert "effectively permanent" in farm["notes"]["permanent"]
-    assert "files, print jobs or spools" in farm["notes"]["permanent"]
+    assert "You can change it until you install" in farm["notes"]["permanent"]
+    assert "Once the hub is set up the farm is fixed" in farm["notes"]["permanent"]
     assert "Only OpenPrintHQ can ever move to hosting" in farm["notes"]["hosting"]
 
 
