@@ -1,6 +1,10 @@
 <script>
+  import '$lib/theme.css';
   import { onMount } from 'svelte';
+  import { page } from '$app/state';
   import { PRODUCT_NAME } from '$lib/product.js';
+  import { shell } from '$lib/shell.svelte.js';
+  import Icon from '$lib/Icon.svelte';
 
   let { children } = $props();
 
@@ -17,6 +21,8 @@
       error = e instanceof Error ? e.message : String(e);
     }
   });
+
+  const restoring = $derived(page.url.pathname.startsWith('/restore'));
 </script>
 
 <svelte:head>
@@ -24,150 +30,130 @@
 </svelte:head>
 
 <a class="skip" href="#content">Skip to the installation</a>
-<header>
-  <h1>{PRODUCT_NAME}</h1>
-  {#if health}
-    <p data-testid="health-status">
-      Manager {health.status}, version {health.version}, {health.build} build
-    </p>
-  {:else if error}
-    <p data-testid="health-error" role="alert">Cannot reach the manager: {error}</p>
-  {:else}
-    <p>Checking the manager...</p>
-  {/if}
-</header>
-<main id="content">
-  {@render children()}
-</main>
+<div class="shell">
+  <aside class="card rail">
+    <header class="brand">
+      <span class="tile" aria-hidden="true">AH</span>
+      <div>
+        <h1>{PRODUCT_NAME}</h1>
+        <p class="muted">Sets up the hub on this machine</p>
+      </div>
+    </header>
+    <div class="rail-body scroll">
+      {@render shell.rail?.()}
+    </div>
+    <footer class="rail-foot">
+      {#if health}
+        <p class="chip ok" data-testid="health-status">
+          <Icon name="dot" size={10} />Manager {health.status}, version {health.version}, {health.build} build
+        </p>
+      {:else if error}
+        <p class="chip bad" data-testid="health-error" role="alert">
+          <Icon name="alert" size={14} />Cannot reach the manager: {error}
+        </p>
+      {:else}
+        <p class="muted">Checking the manager...</p>
+      {/if}
+      {#if restoring}
+        <a class="btn secondary sm" href="/"><Icon name="back" size={14} />Back to the installation</a>
+      {:else}
+        <a class="btn secondary sm" href="/restore"><Icon name="restore" size={14} />Restore from a backup</a>
+      {/if}
+    </footer>
+  </aside>
+  <main id="content" class="card main">
+    {@render children()}
+  </main>
+</div>
 
 <style>
-  :global(:root) {
-    --text: #1d232a;
-    --muted: #4d5966;
-    --line: #c9d1d9;
-    --card: #ffffff;
-    --page: #f5f7f9;
-    --accent: #0b5cad;
-    --good: #1a6b35;
-    --good-bg: #e3f4e8;
-    --bad: #a3221b;
-    --bad-bg: #fbe9e7;
-    --warn: #8a5a00;
-    --warn-bg: #fff4dc;
-    --muted-bg: #eceff2;
-  }
   :global(body) {
-    margin: 0;
-    font-family: system-ui, sans-serif;
-    color: var(--text);
-    background: var(--page);
-    line-height: 1.5;
+    background: var(--page-gradient) fixed;
+    background-color: var(--page);
   }
-  :global(a) {
-    color: var(--accent);
-  }
-  :global(button) {
-    font: inherit;
-    padding: 0.45rem 1rem;
-    margin: 0.5rem 0.5rem 0.5rem 0;
-    border-radius: 4px;
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: #fff;
-    cursor: pointer;
-  }
-  :global(button.secondary),
-  :global(button.link) {
-    background: transparent;
-    color: var(--accent);
-  }
-  :global(button.link) {
-    border: none;
-    padding: 0;
-    margin: 0;
-    text-decoration: underline;
-  }
-  :global(button:disabled) {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  :global(:focus-visible) {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
-  :global(input[type='text']),
-  :global(input[type='url']),
-  :global(input[type='password']),
-  :global(input:not([type])) {
-    font: inherit;
-    display: block;
-    width: 100%;
-    max-width: 32rem;
+  .shell {
     box-sizing: border-box;
-    padding: 0.4rem 0.5rem;
-    border: 1px solid var(--muted);
-    border-radius: 4px;
+    min-height: 100vh;
+    padding: 28px 36px;
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 24px;
   }
-  :global(fieldset) {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    margin: 1rem 0;
-    padding: 0.75rem 1rem;
+  .rail {
+    gap: 16px;
+    padding: 22px;
   }
-  :global(.field) {
-    margin: 0.75rem 0;
-  }
-  :global(.help) {
-    font-size: 0.9rem;
-    color: var(--muted);
-    margin: 0.25rem 0;
-  }
-  :global(.status) {
-    font-size: 0.85rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--muted-bg);
-  }
-  :global(.status.passed),
-  :global(.status.done) {
-    background: var(--good-bg);
-  }
-  :global(.status.failed) {
-    background: var(--bad-bg);
-  }
-  :global(ol.stages) {
-    list-style: none;
+  .brand {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    padding: 0;
-    margin: 0 0 1rem;
-    font-size: 0.95rem;
+    align-items: center;
+    gap: 12px;
   }
-  :global(ol.stages li[aria-current='step']) {
-    font-weight: 700;
+  .tile {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    font-size: 15px;
+    background: var(--accent);
+    color: var(--on-accent);
   }
-  :global(ol.stages li.done) {
-    color: var(--good);
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 22px;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
   }
-  header,
-  main {
-    max-width: 48rem;
-    margin: 0 auto;
-    padding: 0 1rem;
+  .rail-body {
+    flex: 1 1 auto;
+    margin: 0 -4px;
+    padding: 0 4px;
   }
-  header p {
-    color: var(--muted);
-    margin-top: 0;
+  .rail-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .rail-foot .chip {
+    white-space: normal;
+    font-size: 12px;
+  }
+  .main {
+    gap: 18px;
+    padding: 32px 36px;
   }
   .skip {
     position: absolute;
     left: -9999px;
+    z-index: 10;
   }
   .skip:focus {
-    left: 1rem;
-    top: 1rem;
-    background: var(--card);
-    padding: 0.5rem;
+    left: 16px;
+    top: 16px;
+    background: var(--page);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 10px;
+  }
+  /* On a desktop the page fits the window and only the cards' insides scroll. */
+  @media (min-width: 1101px) {
+    .shell {
+      height: 100vh;
+      overflow: hidden;
+    }
+  }
+  @media (max-width: 1100px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 16px;
+      gap: 16px;
+    }
+    .rail-body {
+      flex: none;
+    }
   }
 </style>
