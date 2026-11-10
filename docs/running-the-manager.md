@@ -46,6 +46,18 @@ Restarting the manager container is always safe. The interview resumes where it 
 installation that was running when the manager stopped resumes on its own as soon as the manager starts,
 skipping every phase already finished (V1-MGR-05). The hub's one-time setup is never attempted twice.
 
+## Upgrading
+
+Remove the manager container and start it again with the command above and the new image. Keep the
+`artisanhub-manager` volume: everything the manager knows is in it.
+
+```sh
+docker rm -f artisanhub-manager
+```
+
+A new container is not on the installation's private network at first. The manager joins it again by
+itself as it starts, so it can reach the hub, Authentik and the databases as before.
+
 ## Environment
 
 | Variable | Default | Meaning |
