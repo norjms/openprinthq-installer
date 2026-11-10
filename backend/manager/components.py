@@ -384,6 +384,9 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 env=_hub_env,
                 secret_env=_hub_secret_env,
                 volumes=(("data", "/data"), ("library", "/srv/library")),
+                # The hub image's check asks the web server on 8080, which the worker does not run. The
+                # hub's own compose file turns it off for the worker too.
+                image_healthcheck=False,
             ),
         )
     ),
