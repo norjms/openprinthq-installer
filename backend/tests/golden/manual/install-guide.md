@@ -23,7 +23,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 4. **Start the database.** Start PostgreSQL with its volume and wait until it accepts connections. If you bring your own PostgreSQL instead, create a role and database for the hub owned by that role.
 5. **Start Spoolman.** Start Spoolman with its volume and wait until /api/v1/info answers.
 6. **Start Authentik.** Start Authentik's database, then its server and worker, with the settings below. Never give the worker the Docker socket. The first start runs Authentik's migrations and takes a few minutes.
-7. **Set up sign-in for the hub in Authentik.** In Authentik, open the initial setup page and choose the akadmin password. Then create the groups hub-admins and hub-users, an OAuth2/OpenID provider for the hub (confidential, client ID `artisanhub`, the client secret you generated, redirect URI `https://hub.example.org/auth/callback`, the default implicit-consent authorization flow) and an application using it. Put akadmin in hub-admins: the first person in that group to sign in becomes the hub's owner. The blueprint the installer offers for an existing Authentik does the same.
+7. **Set up sign-in for the hub in Authentik.** Authentik's first start gives akadmin the API token you generated and no password, and with a bootstrap token it keeps its initial setup page closed. To choose that password, run `docker exec artisanhub-auth-authentik-server ak create_recovery_key 30 akadmin`. Within 30 minutes, open the path it prints on Authentik's address, such as `https://auth.example.org/recovery/use-token/...`, and set the password under Directory, Users. Then create the groups hub-admins and hub-users, an OAuth2/OpenID provider for the hub (confidential, client ID `artisanhub`, the client secret you generated, redirect URI `https://hub.example.org/auth/callback`, the default implicit-consent authorization flow) and an application using it. Put akadmin in hub-admins: the first person in that group to sign in becomes the hub's owner. The blueprint the installer offers for an existing Authentik does the same.
 8. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
 9. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated, the print farm (Watchtower or OpenPrintHQ, fixed from then on) and the workspace name. The hub's setup API, POST /api/setup/v1/initialize, does the same.
 10. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it.
@@ -165,7 +165,7 @@ This step must pass before the installation can finish.
 
 Step ID: `auth.signin`
 
-Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner. With the Authentik the installer runs, first choose the administrator's password at its initial setup page, then sign in to the hub as akadmin.
+Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner.
 
 **How it is checked:** Asks the hub whether its workspace has an owner who signed in through Authentik.
 

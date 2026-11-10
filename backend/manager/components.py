@@ -285,7 +285,8 @@ def _authentik_env(plan: Plan) -> dict[str, str]:
         "AUTHENTIK_POSTGRESQL__NAME": "authentik",
         "AUTHENTIK_POSTGRESQL__USER": "authentik",
         # The first administrator, akadmin, gets this address and an API token for the installer. Its
-        # password is chosen by the owner in Authentik's own initial setup, so the installer never holds it.
+        # password is chosen by the owner on Authentik's own page, from a one-time link the installer asks
+        # Authentik for (V1-AUTH-06), so the installer never holds it.
         "AUTHENTIK_BOOTSTRAP_EMAIL": f"admin@{plan.hostnames['hub']}",
     }
 
