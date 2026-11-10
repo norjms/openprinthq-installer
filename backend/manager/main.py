@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
 
 from manager import __version__
 from manager.api import health, install, meta, plans
@@ -16,6 +17,7 @@ from manager.entitlement import check_entitlement
 from manager.errors import InstallerError
 from manager.installer import Installer
 from manager.steps.base import load_steps
+from manager.ui import UiFiles, is_ui_path
 
 log = logging.getLogger("manager.api")
 
@@ -50,13 +52,26 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
     app.include_router(meta.router)
     app.include_router(plans.router)
     app.include_router(install.router)
+    ui = UiFiles.load(settings.ui_dir)
 
     @app.exception_handler(InstallerError)
     async def installer_error(request: Request, exc: InstallerError) -> JSONResponse:
         return JSONResponse(status_code=400, content={"error": exc.to_dict()})
 
     @app.exception_handler(StarletteHTTPException)
-    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+        # No route matched: a GET outside /api and /health is a screen of the built UI (V1-UI-05).
+        # Serving it from here, not from a route or a mount at "/", leaves every API refusal as it was.
+        path = request.scope["path"]
+        if (
+            exc.status_code == 404
+            and ui is not None
+            and request.method in ("GET", "HEAD")
+            and is_ui_path(path)
+        ):
+            served = ui.response(path)
+            if served is not None:
+                return served
         # Starlette's own refusals (no such path, wrong method) answer from the catalogue too.
         code = {404: "API_NOT_FOUND", 405: "API_METHOD_NOT_ALLOWED"}.get(exc.status_code, "REQUEST_REFUSED")
         error = InstallerError(code, f"{request.method} {request.url.path}")
