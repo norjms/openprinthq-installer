@@ -21,6 +21,7 @@ from manager.driver.base import INSTALL_LABEL
 pytestmark = pytest.mark.build
 
 DOCS = Path(__file__).resolve().parents[2] / "docs" / "running-the-manager.md"
+AUTH: dict[str, str] = {}
 
 
 def _documented_command() -> str:
@@ -69,10 +70,16 @@ def manager():
     )
     base = f"http://{name}:18367"
     _wait_up(base)
+    # The manager needs its sign-in (V1-MGR-06): a script uses the API token from the host command.
+    made = container.exec_run(["python", "-m", "manager", "api-token"], demux=True)
+    assert made.exit_code == 0
+    AUTH["Authorization"] = f"Bearer {made.output[0].decode().strip()}"
     try:
         yield client, container, base
     finally:
-        state = httpx.get(f"{base}/api/v1/install/state", timeout=10).json() if _up(base) else {}
+        state = (
+            httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json() if _up(base) else {}
+        )
         install_id = state.get("install_id")
         # By name: the test may have replaced the container, as an upgrade does.
         for c in client.containers.list(all=True, filters={"name": f"^{name}$"}):
@@ -103,7 +110,7 @@ def _wait_up(base: str, timeout: float = 60) -> None:
 
 
 def _post(base: str, path: str, body: dict | None = None) -> dict:
-    response = httpx.post(f"{base}/api/v1/install/{path}", json=body or {}, timeout=120)
+    response = httpx.post(f"{base}/api/v1/install/{path}", json=body or {}, headers=AUTH, timeout=120)
     assert response.status_code in (200, 202), response.text
     return response.json()
 
@@ -123,7 +130,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
 
     # V1-MGR-02: a restart in the middle of the interview loses nothing.
     _restart(container, base)
-    state = httpx.get(f"{base}/api/v1/install/state", timeout=10).json()
+    state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
     assert (state["install_id"], state["stage"]) == (first["install_id"], "access")
     assert state["farm"]["workspace_name"] == "Container workshop"
 
@@ -145,7 +152,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     # V1-MGR-05: restart while the hub is starting, after the database and Spoolman are done.
     deadline = time.monotonic() + 600
     while True:
-        journal = httpx.get(f"{base}/api/v1/install/apply", timeout=10).json()
+        journal = httpx.get(f"{base}/api/v1/install/apply", headers=AUTH, timeout=10).json()
         phases = {p["id"]: p for p in journal.get("phases", [])}
         if phases.get("hub", {}).get("status") in ("running", "done"):
             break
@@ -160,7 +167,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
 
     deadline = time.monotonic() + 600
     while True:
-        journal = httpx.get(f"{base}/api/v1/install/apply", timeout=10).json()
+        journal = httpx.get(f"{base}/api/v1/install/apply", headers=AUTH, timeout=10).json()
         if journal.get("state") in ("done", "failed"):
             break
         assert time.monotonic() < deadline, journal
@@ -170,7 +177,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     for pid, finished in done_before.items():
         assert phases[pid]["finished"] == finished, f"{pid} ran again after the restart"
     assert client.containers.get(db_name).id == db_id
-    state = httpx.get(f"{base}/api/v1/install/state", timeout=10).json()
+    state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
     assert state["stage"] == "summary"
     assert state["secrets"][comp.HUB_API_KEY] is True
 
@@ -196,5 +203,6 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     _wait_up(base)
     container.reload()
     assert f"ahi-{install_id}-net" in container.attrs["NetworkSettings"]["Networks"]
-    link = httpx.post(f"{base}/api/v1/install/auth/password-link", timeout=60)
+    # The sign-in is kept in the data volume, so the token still works in the new container.
+    link = httpx.post(f"{base}/api/v1/install/auth/password-link", headers=AUTH, timeout=60)
     assert link.status_code == 200, link.text

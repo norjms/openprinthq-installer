@@ -6,6 +6,7 @@ Runs only in the build stage, against both images running side by side (scripts/
 import os
 import re
 
+import docker
 import httpx
 import pytest
 
@@ -16,15 +17,38 @@ pytestmark = pytest.mark.build
 STEPS = {"local.data_dir_writable", "example.service_health", "example.api_token"}
 
 
+# The host commands, as the owner runs them with docker exec, in each image (V1-MGR-07).
+ENTRY = {"source": ["python", "-m", "manager"], "compiled": ["/app/artisanhub-manager"]}
+CONTAINER = {"source": "AHI_SOURCE_CONTAINER", "compiled": "AHI_COMPILED_CONTAINER"}
+URL = {"source": "AHI_SOURCE_URL", "compiled": "AHI_COMPILED_URL"}
+LINK = re.compile(
+    r"^Sign in to the installer: open http://<this machine>:18367/signin#([A-Za-z0-9_-]{40,}) ", re.M
+)
+
+
+def host_command(build: str, command: str) -> tuple[int, str, str]:
+    container = docker.from_env().containers.get(os.environ[CONTAINER[build]])
+    result = container.exec_run([*ENTRY[build], command], demux=True)
+    out, err = result.output
+    return result.exit_code, (out or b"").decode(), (err or b"").decode()
+
+
+def _client(build: str):
+    code, token, _ = host_command(build, "api-token")
+    assert code == 0
+    headers = {"Authorization": f"Bearer {token.strip()}"}
+    return httpx.Client(base_url=os.environ[URL[build]], timeout=10, headers=headers)
+
+
 @pytest.fixture(scope="module")
 def source():
-    with httpx.Client(base_url=os.environ["AHI_SOURCE_URL"], timeout=10) as client:
+    with _client("source") as client:
         yield client
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    with httpx.Client(base_url=os.environ["AHI_COMPILED_URL"], timeout=10) as client:
+    with _client("compiled") as client:
         yield client
 
 
@@ -106,3 +130,46 @@ def test_both_images_serve_the_installer_screens_without_catching_the_api(build,
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "API_NOT_FOUND"
     assert client.get("/health").json()["build"] == build
+
+
+@pytest.mark.req("V1-MGR-06", "V1-MGR-07")
+@pytest.mark.parametrize("build", ["source", "compiled"])
+def test_both_images_need_the_sign_in_and_their_host_commands_make_links_and_tokens(build, source, compiled):
+    signed_in = {"source": source, "compiled": compiled}[build]
+    base = os.environ[URL[build]]
+    with httpx.Client(base_url=base, timeout=10) as anonymous:
+        for method, path in (("GET", "/api/v1/install/state"), ("GET", "/api/openapi.json"),
+                             ("POST", "/api/v1/install/preflight")):  # fmt: skip
+            refused = anonymous.request(method, path, json={})
+            assert refused.status_code == 401, (method, path)
+            assert refused.json()["error"]["code"] == "AUTH_REQUIRED"
+        assert anonymous.get("/health").status_code == 200
+        assert anonymous.get("/api/v1/auth/status").json() == {"signed_in": False}
+        assert anonymous.get("/").status_code == 200  # the screens load, so the sign-in screen can show
+
+    # The first start wrote a link in the log.
+    logs = docker.from_env().containers.get(os.environ[CONTAINER[build]]).logs().decode()
+    assert LINK.search(logs), "no sign-in link in the manager's log"
+
+    # signin-link: a new one-time link that signs a browser in, once.
+    status, out, _ = host_command(build, "signin-link")
+    assert status == 0
+    code = LINK.search(out).group(1)
+    with httpx.Client(base_url=base, timeout=10) as browser:
+        answer = browser.post("/api/v1/auth/signin", json={"code": code})
+        assert answer.status_code == 200, answer.text
+        assert "httponly" in answer.headers["set-cookie"].lower()
+        assert browser.get("/api/v1/auth/status").json() == {"signed_in": True}
+        assert browser.get("/api/v1/install/state").status_code == 200
+        again = httpx.post(f"{base}/api/v1/auth/signin", json={"code": code}, timeout=10)
+        assert again.status_code == 401 and again.json()["error"]["code"] == "AUTH_CODE_INVALID"
+
+        # api-token: a new token works and the one before stops; signout-all ends the browser's session.
+        status, token, err = host_command(build, "api-token")
+        assert status == 0 and "Authorization: Bearer" in err
+        assert signed_in.get("/api/v1/install/state").status_code == 401
+        fresh = {"Authorization": f"Bearer {token.strip()}"}
+        assert httpx.get(f"{base}/api/v1/install/state", headers=fresh, timeout=10).status_code == 200
+        signed_in.headers.update(fresh)
+        assert host_command(build, "signout-all")[0] == 0
+        assert browser.get("/api/v1/install/state").status_code == 401
