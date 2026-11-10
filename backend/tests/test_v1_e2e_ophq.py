@@ -1,4 +1,5 @@
-"""v1 end to end: OpenPrintHQ installed as the farm (decisions 121 to 125, V1-OPHQ-02 to 04).
+"""v1 end to end: ArtisanHub Farm installed as the farm at /farm of the hub's name (decisions 121 to 124 and
+128 to 131, V1-OPHQ-02 to 04).
 
 A managed install with OpenPrintHQ, Authentik, the proxy, Postgres and Spoolman, on real Docker. Then, from
 outside, through the proxy: a person who has not signed in is sent to Authentik; identity headers a client
@@ -62,7 +63,8 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
         view = installer.start_apply(background=False)
         assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))
         plan = installer.load().plan
-        farm = f"https://{plan.hostnames['openprinthq']}"
+        farm = comp.ophq_public_url(plan)
+        hub_url = f"https://{plan.hostnames['hub']}"
         trusting = ssl.create_default_context(cadata=installer.ca_certificate())
         key = installer.store.load_secrets().get(comp.OPHQ_API_KEY)
 
@@ -72,6 +74,10 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
                 answer = http.get(farm + path)
                 assert answer.status_code == 302, (path, answer.status_code)
                 assert answer.headers["location"].startswith("/outpost.goauthentik.io/start?rd="), path
+            # The farm's path without its slash, and the hub, which is not behind forward-auth, beside it.
+            bare = http.get(farm)
+            assert bare.status_code == 301 and bare.headers["location"] == "/farm/", bare.headers
+            assert http.get(hub_url + "/healthz").status_code == 200
             # Identity a client sends itself is not believed.
             owner = "admin@" + plan.hostnames["hub"]
             forged = http.get(farm + "/api/me", headers={"X-authentik-email": owner})

@@ -432,6 +432,18 @@ def test_the_npmplus_client_signs_in_and_creates_the_proxy_host_once(tmp_path):
     assert body["advanced_config"] == "client_max_body_size 0;"
 
 
+@pytest.mark.req("V1-OPHQ-06")
+def test_the_npmplus_client_sends_paths_of_a_name_elsewhere_with_what_npmplus_requires(tmp_path):
+    state, client = _npm_server()
+    with NPMplus("npmplus", "admin@hub.example.lan", "pw", client=client) as npm:
+        npm.proxy_host(["hub.example.lan"], "hub", 8080, 3, [("/farm", "openprinthq-router", 80)])
+    (location,) = state["posts"][0]["locations"]
+    assert location["path"] == "/farm" and location["location_type"] == "^~ "
+    assert (location["forward_host"], location["forward_port"]) == ("openprinthq-router", 80)
+    # NPMplus refuses a location without these (found by the end-to-end install).
+    assert location["npmplus_access_list_ids"] == [] and location["npmplus_access_list_type"] == "global"
+
+
 @pytest.mark.req("V1-PROXY-03")
 def test_the_npmplus_client_turns_refusals_into_catalogue_codes():
     def handler(request):

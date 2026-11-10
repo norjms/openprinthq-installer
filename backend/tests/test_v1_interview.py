@@ -408,7 +408,7 @@ def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
     # connects to one you run (decision 121).
     assert "The installer does not install" in descriptions["legacy_farm"]
     assert "you run" in descriptions["legacy_farm"]
-    assert "The installer can install OpenPrintHQ" in descriptions["openprinthq"]
+    assert "The installer can install ArtisanHub Farm" in descriptions["openprinthq"]
     assert "you already run" in descriptions["openprinthq"]
     assert "Self-hosted only" in descriptions["legacy_farm"]
     assert "hosting later" in descriptions["openprinthq"]
