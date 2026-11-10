@@ -857,3 +857,37 @@ check = [
   "Finish the installation first. The button is on the summary, in the step Sign in to the hub.",
 ]
 telemetry = true
+
+# v1: the installer's own sign-in, its service account (V1-MGR-06, V1-MGR-07)
+
+[codes.AUTH_REQUIRED]
+message = "Sign in to the installer first."
+check = [
+  "Open the sign-in link from the manager's log: docker logs artisanhub-manager shows it after the first start.",
+  "Or make a new link on the host: docker exec artisanhub-manager python -m manager signin-link, or with the compiled image docker exec artisanhub-manager /app/artisanhub-manager signin-link.",
+  "Scripts send the API token as Authorization: Bearer, made with the same command and api-token.",
+]
+telemetry = true
+
+[codes.AUTH_CODE_INVALID]
+message = "That sign-in link does not work. Each link works once, within 24 hours."
+check = [
+  "Make a new link on the host: docker exec artisanhub-manager python -m manager signin-link, or with the compiled image docker exec artisanhub-manager /app/artisanhub-manager signin-link.",
+  "Copy the whole link, including everything after the # sign.",
+]
+telemetry = true
+
+[codes.AUTH_TOO_MANY_TRIES]
+message = "Too many sign-in attempts that did not work. Wait a minute and try again."
+check = [
+  "Make a new link on the host with signin-link and open it once.",
+]
+telemetry = true
+
+[codes.AUTH_NOT_FROM_SCREENS]
+message = "The installer refused a change that did not come from its own screens."
+check = [
+  "Make the change from the installer's screens.",
+  "Scripts send the API token as Authorization: Bearer instead of a browser's sign-in.",
+]
+telemetry = true

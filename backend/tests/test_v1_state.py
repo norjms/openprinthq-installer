@@ -6,7 +6,6 @@ import logging
 import stat
 
 import pytest
-from fastapi.testclient import TestClient
 
 from manager import components as comp
 from manager.interview import ComponentChoice
@@ -14,6 +13,7 @@ from manager.main import create_app
 from manager.plan import Farm, load_plan
 from manager.secrets import SecretStore
 from manager.state import SECRETS_FILE, StateStore
+from tests.support.api import signed_in
 from tests.support.v1 import make_installer
 
 
@@ -92,7 +92,7 @@ def test_secrets_never_reach_the_plan_the_state_or_api_responses(tmp_path):
 
     plan_text = (tmp_path / "data" / "interview.json").read_text()
     journal_text = (tmp_path / "data" / "apply.json").read_text()
-    client = TestClient(create_app(installer.settings, installer))
+    client = signed_in(create_app(installer.settings, installer))
     responses = [
         client.get("/api/v1/install/state").text,
         client.get("/api/v1/install/apply").text,

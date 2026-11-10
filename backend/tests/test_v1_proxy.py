@@ -7,7 +7,6 @@ import json
 import httpx
 import pytest
 from cryptography import x509
-from fastapi.testclient import TestClient
 
 from manager import components as comp
 from manager import proxyconf, tls
@@ -16,6 +15,7 @@ from manager.interview import ComponentChoice, Stage
 from manager.main import create_app
 from manager.npmplus import NPMplus
 from manager.plan import Farm, Mode
+from tests.support.api import signed_in
 from tests.support.samples import check_golden
 from tests.support.v1 import FakeNPMplus, make_installer
 
@@ -158,7 +158,7 @@ def test_an_existing_proxy_reaches_the_hub_on_its_published_port_or_the_upstream
     assert hub.ports == ((18080, 8080),)
     assert not any("-proxy-" in name for name in driver.containers)
     assert proxyconf.upstream(installer.load().plan) == "http://127.0.0.1:18080"
-    client = TestClient(create_app(installer.settings, installer))
+    client = signed_in(create_app(installer.settings, installer))
     text = client.get("/api/v1/install/proxy-config/caddy").text
     assert "reverse_proxy http://127.0.0.1:18080" in text and "tls internal" in text
     assert client.get("/api/v1/install/proxy-config/apache").json()["error"]["code"] == "PROXY_CONFIG_UNKNOWN"
@@ -344,7 +344,7 @@ def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(t
 def test_the_authority_is_offered_for_download_with_instructions_and_its_key_never_is(tmp_path):
     installer, *_ = make_installer(tmp_path)
     _answer(installer)
-    client = TestClient(create_app(installer.settings, installer))
+    client = signed_in(create_app(installer.settings, installer))
     assert client.get("/api/v1/install/ca.crt").json()["error"]["code"] == "TLS_NO_AUTHORITY"
     installer.start_apply(background=False)
     response = client.get("/api/v1/install/ca.crt")
