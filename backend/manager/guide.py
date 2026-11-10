@@ -21,7 +21,6 @@ from manager.steps.manual import render_step
 
 EXAMPLE_HUB = "hub.example.org"
 EXAMPLE_AUTH = "auth.example.org"
-EXAMPLE_OPHQ = "openprinthq.example.org"
 
 # How to do each apply phase by hand. Every phase must have one (the test checks), so a new phase cannot
 # ship without its manual counterpart.
@@ -62,12 +61,14 @@ PHASE_MANUAL: dict[str, str] = {
         "the hub's owner. The blueprint the installer offers for an existing Authentik does the same."
     ),
     "openprinthq": (
-        "Only when OpenPrintHQ is the farm and you want it installed too. In Authentik, create the groups "
-        "openprinthq-owners and openprinthq-users and put akadmin in openprinthq-owners, then a proxy "
-        f"provider in forward-auth (single application) mode for `https://{EXAMPLE_OPHQ}`, an application "
-        "using it, and add that provider to the embedded outpost, whose Authentik address is "
+        "Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at "
+        f"`https://{EXAMPLE_HUB}/farm`. In Authentik, create the groups openprinthq-owners and "
+        "openprinthq-users and put akadmin in openprinthq-owners, then a proxy provider in forward-auth "
+        f"(single application) mode for `https://{EXAMPLE_HUB}`, an application using it with the launch URL "
+        f"`https://{EXAMPLE_HUB}/farm/`, and add that provider to the embedded outpost, whose Authentik "
+        "address is "
         f"`https://{EXAMPLE_AUTH}/`. Put the router configuration below in the router's template volume and "
-        "the engine's database script in the database's init volume, then start OpenPrintHQ's containers. "
+        "the engine's database script in the database's init volume, then start the farm's containers. "
         "Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network "
         "with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (akadmin's "
         "address), and an API key for the hub with `POST /api/api-keys` and the scope control."
@@ -80,15 +81,15 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "connections": (
         "In the hub's settings, connect Spoolman at its address on the stack network and test it. With "
-        f"OpenPrintHQ installed, connect it too: address `{comp.ophq_internal_url()}`, public address "
-        f"`https://{EXAMPLE_OPHQ}`, use as farm on, and the API key; then test it."
+        f"ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `{comp.ophq_internal_url()}`, "
+        f"public address `https://{EXAMPLE_HUB}/farm`, use as farm on, and the API key; then test it."
     ),
     "proxy": "Start the reverse proxy, publishing ports 80 and 443 only.",
     "proxy_host": (
-        "Route the hub's name to the hub on port 8080, Authentik's name to Authentik on port 9000, and "
-        "OpenPrintHQ's name to its router on port 80, each with its certificate: from Let's Encrypt for a "
-        "hub used away from home, or from your own authority for one used at home. Allow uploads of any "
-        "size to the hub and to OpenPrintHQ."
+        "Route the hub's name to the hub on port 8080 and Authentik's name to Authentik on port 9000, each "
+        "with its certificate: from Let's Encrypt for a hub used away from home, or from your own authority "
+        "for one used at home. With ArtisanHub Farm, also send the paths /farm and /outpost.goauthentik.io "
+        "of the hub's name to the farm's router on port 80. Allow uploads of any size."
     ),
 }
 
@@ -109,7 +110,7 @@ def example_plan() -> Plan:
         install_id="example",
         farm=Farm.OPENPRINTHQ,
         workspace_name="My workshop",
-        hostnames={"hub": EXAMPLE_HUB, "auth": EXAMPLE_AUTH, "openprinthq": EXAMPLE_OPHQ},
+        hostnames={"hub": EXAMPLE_HUB, "auth": EXAMPLE_AUTH},
         components={
             "hub": Component(mode=Mode.MANAGED),
             "database": Component(mode=Mode.MANAGED),
@@ -192,11 +193,11 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
                 )
             lines.append(f"| `{key}` | {_cell(value)} |")
         lines.append("")
-    if "openprinthq" in plan.hostnames:
+    if comp.ophq_mode(plan) is Mode.MANAGED:
         from manager import ophq
 
         lines += [
-            "## OpenPrintHQ's router configuration",
+            "## ArtisanHub Farm's router configuration",
             "",
             f"Put this in the router's template volume as `{ophq.ROUTER_TEMPLATE}`. nginx fills in the "
             "gateway secret from the router's settings when it starts. It sends everyone through "

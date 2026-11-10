@@ -182,12 +182,20 @@ class Authentik:
         return list(self.changes)
 
     def configure_forward_auth(
-        self, name: str, slug: str, external_host: str, groups: tuple[str, ...], public_url: str
+        self,
+        name: str,
+        slug: str,
+        external_host: str,
+        groups: tuple[str, ...],
+        public_url: str,
+        launch_url: str | None = None,
     ) -> list[str]:
         """Forward-auth for an application behind a router that asks Authentik's embedded outpost, such as
         OpenPrintHQ (decision 121): its groups, a proxy provider in forward-auth mode for its address, an
         application, and that provider on the embedded outpost. ``public_url`` is Authentik's own public
-        address, where the outpost sends people to sign in. Returns what changed."""
+        address, where the outpost sends people to sign in. ``launch_url`` is where Authentik's library
+        opens the application, when that is not ``external_host`` itself (ArtisanHub Farm, at a path of the
+        hub's name). Returns what changed."""
         self.changes = []
         for group in groups:
             self.group(group)
@@ -207,7 +215,8 @@ class Authentik:
         self._ensure(
             "/core/applications/",
             {**found, "pk": slug} if found else None,
-            {"name": name, "slug": slug, "provider": provider["pk"]},
+            {"name": name, "slug": slug, "provider": provider["pk"]}
+            | ({"meta_launch_url": launch_url} if launch_url else {}),
             f"{name} application",
         )
         outpost = self._one("/outposts/instances/", managed="goauthentik.io/outposts/embedded")

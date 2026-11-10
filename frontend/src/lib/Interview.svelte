@@ -171,7 +171,6 @@
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'auth' && a.choice === 'have') body.method = a.method || 'token';
       if (name === 'auth' && a.choice === 'need' && a.hostname) body.hostname = a.hostname;
-      if (name === 'openprinthq' && a.choice === 'need' && a.hostname) body.hostname = a.hostname;
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
       out[name] = body;
@@ -254,11 +253,8 @@
   );
 
   const ophqHelp = $derived(
-    st?.access.ophq_default_hostname
-      ? `OpenPrintHQ's name. Leave it empty to use ${st.access.ophq_default_hostname}.` +
-          (st.access.ophq_default_hostname.startsWith('openprinthq-')
-            ? ` The usual name, ${st.access.ophq_default_hostname.replace(/^openprinthq-[^.]+/, 'openprinthq')}, is already in use.`
-            : '') +
+    st?.access.farm_url
+      ? `Installed as ArtisanHub Farm, part of ArtisanHub, at ${st.access.farm_url}.` +
           ' It signs people in through the Authentik the installer runs, so choose "Install it for me" for Authentik too.'
       : '',
   );
@@ -603,16 +599,7 @@
                   </div>
                 {/if}
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'need'}
-                  <div class="field sub">
-                    <label for="ophq-hostname">OpenPrintHQ's name (optional)</label>
-                    <input
-                      id="ophq-hostname"
-                      bind:value={answers.openprinthq.hostname}
-                      placeholder={st.access.ophq_default_hostname ?? ''}
-                      aria-describedby="ophq-hostname-help"
-                    />
-                    <p class="help" id="ophq-hostname-help" data-testid="ophq-default">{ophqHelp}</p>
-                  </div>
+                  <p class="help sub" data-testid="ophq-default">{ophqHelp}</p>
                 {/if}
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'have'}
                   <p class="help sub">
@@ -634,7 +621,7 @@
                   {#if answers.openprinthq?.choice === 'need'}
                     <div class="field sub">
                       <label for="ophq-port"
-                        >Port on this machine your proxy reaches OpenPrintHQ at (optional)</label
+                        >Port on this machine your proxy reaches ArtisanHub Farm at (optional)</label
                       >
                       <input
                         id="ophq-port"
@@ -697,10 +684,10 @@
               <dd data-review="auth-name">{st.access.hostnames.auth}</dd>
             </div>
           {/if}
-          {#if st.access.hostnames?.openprinthq}
+          {#if st.access.farm_url && st.components.answers.openprinthq?.choice === 'need'}
             <div>
-              <dt>OpenPrintHQ's name</dt>
-              <dd data-review="ophq-name">{st.access.hostnames.openprinthq}</dd>
+              <dt>ArtisanHub Farm</dt>
+              <dd data-review="farm-url">{st.access.farm_url}</dd>
             </div>
           {/if}
           <div>

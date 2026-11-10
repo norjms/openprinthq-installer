@@ -102,7 +102,7 @@ class FakeHub:
     health_calls: int = 0
     connections: dict[str, dict[str, str]] = field(default_factory=dict)
     reachable: set[str] = field(
-        default_factory=lambda: {"http://spoolman:8000", "http://openprinthq-router:80"}
+        default_factory=lambda: {"http://spoolman:8000", "http://openprinthq-router:80/farm"}
     )
     connection_secrets: dict[str, dict[str, str]] = field(default_factory=dict)
     fail_status_once: bool = False
@@ -215,10 +215,18 @@ class FakeAuthentik:
     def add_to_group(self, username: str, group: str) -> None:
         self.groups.setdefault(group, set()).add(username)
 
-    def configure_forward_auth(self, name, slug, external_host, groups, public_url) -> list[str]:
+    def configure_forward_auth(
+        self, name, slug, external_host, groups, public_url, launch_url=None
+    ) -> list[str]:
         for group in groups:
             self.groups.setdefault(group, set())
-        wanted = {"name": name, "slug": slug, "external_host": external_host, "authentik_host": public_url}
+        wanted = {
+            "name": name,
+            "slug": slug,
+            "external_host": external_host,
+            "authentik_host": public_url,
+            "launch_url": launch_url,
+        }
         changes = [] if self.forward_auth.get(slug) == wanted else [f"{name} forward-auth"]
         self.forward_auth[slug] = wanted
         return changes
@@ -294,8 +302,10 @@ class FakeNPMplus:
         self.changes.append(f"acme {cid}")
         return cid
 
-    def proxy_host(self, names, forward_host, forward_port, certificate_id) -> int:
+    def proxy_host(self, names, forward_host, forward_port, certificate_id, locations=None) -> int:
         body = {"forward": (forward_host, forward_port), "certificate_id": certificate_id}
+        if locations:
+            body["locations"] = [tuple(loc) for loc in locations]
         for hid, host in self.hosts.items():
             if host["names"] == names:
                 if host["body"] != body:

@@ -8,7 +8,7 @@ get written steps. None of them limits request size, so model uploads reach the 
 
 from manager import components as comp
 from manager.errors import InstallerError
-from manager.plan import Plan
+from manager.plan import Mode, Plan
 
 KINDS = {
     "caddy": ("Caddyfile for Caddy", "Caddyfile"),
@@ -34,25 +34,22 @@ def auth_site(plan: Plan) -> tuple[str, str] | None:
     return plan.hostnames["auth"], (explicit.rstrip("/") if explicit else f"http://127.0.0.1:{port}")
 
 
-def ophq_site(plan: Plan) -> tuple[str, str] | None:
-    """OpenPrintHQ's public name and where the proxy reaches its router, when the installer runs it. The
-    router signs people in itself, so the proxy only forwards to it."""
-    if "openprinthq" not in plan.hostnames:
+def farm_upstream(plan: Plan) -> str | None:
+    """Where the proxy reaches ArtisanHub Farm's router, when the installer runs it. The farm is served under
+    the hub's name (decision 129): the proxy sends it the farm's path and Authentik's outpost path, and the
+    router signs people in itself, so the proxy only forwards."""
+    if comp.ophq_mode(plan) is not Mode.MANAGED:
         return None
     port = comp.proxy_option(plan, "ophq_port", str(comp.DEFAULT_OPHQ_HOST_PORT))
-    return plan.hostnames["openprinthq"], f"http://127.0.0.1:{port}"
+    return f"http://127.0.0.1:{port}"
 
 
 def sites(plan: Plan) -> list[tuple[str, str, str]]:
-    """(router name, public name, upstream) for each name the proxy serves: the hub, Authentik, then
-    OpenPrintHQ."""
+    """(router name, public name, upstream) for each name the proxy serves: the hub, then Authentik."""
     out = [("artisanhub", plan.hostnames["hub"], upstream(plan))]
     auth = auth_site(plan)
     if auth:
         out.append(("artisanhub-auth", *auth))
-    ophq = ophq_site(plan)
-    if ophq:
-        out.append(("artisanhub-openprinthq", *ophq))
     return out
 
 
@@ -66,9 +63,12 @@ def _header(plan: Plan, comment: str) -> str:
     auth = auth_site(plan)
     if auth:
         text += f"{comment} Authentik, for signing in, is at {auth[0]} and listens at {auth[1]}.\n"
-    ophq = ophq_site(plan)
-    if ophq:
-        text += f"{comment} OpenPrintHQ, the print farm, is at {ophq[0]} and listens at {ophq[1]}.\n"
+    farm = farm_upstream(plan)
+    if farm:
+        text += (
+            f"{comment} ArtisanHub Farm, the print farm, is at {comp.ophq_public_url(plan)} and listens at"
+            f" {farm}.\n{comment} The hub's name sends it {' and '.join(comp.OPHQ_PROXY_PATHS)}.\n"
+        )
     return text
 
 
@@ -81,7 +81,14 @@ def caddy(plan: Plan) -> str:
             "\ttls internal\n"
         )
     )
-    blocks = [f"{host} {{\n{tls}\treverse_proxy {up}\n}}\n" for _, host, up in sites(plan)]
+    farm = farm_upstream(plan)
+    blocks = []
+    for name, host, up in sites(plan):
+        routes = ""
+        if farm and name == "artisanhub":
+            # Caddy tries a path before the catch-all, whatever the order here.
+            routes = "".join(f"\treverse_proxy {path}* {farm}\n" for path in comp.OPHQ_PROXY_PATHS)
+        blocks.append(f"{host} {{\n{tls}{routes}\treverse_proxy {up}\n}}\n")
     return (
         _header(plan, "#")
         + "# Add to your Caddyfile, then reload Caddy. Caddy sets no limit on upload size.\n\n"
@@ -89,7 +96,24 @@ def caddy(plan: Plan) -> str:
     )
 
 
-def _nginx_servers(host: str, up: str, cert_note: str) -> str:
+def _nginx_location(path: str, up: str) -> str:
+    return (
+        f"    location {path} {{\n"
+        f"        proxy_pass {up};\n"
+        "        proxy_http_version 1.1;\n"
+        "        proxy_set_header Host $host;\n"
+        "        proxy_set_header X-Real-IP $remote_addr;\n"
+        "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
+        "        proxy_set_header X-Forwarded-Proto $scheme;\n"
+        "        proxy_set_header Upgrade $http_upgrade;\n"
+        "        proxy_set_header Connection $http_connection;\n"
+        "        proxy_request_buffering off;\n"
+        "        proxy_read_timeout 300s;\n"
+        "    }\n"
+    )
+
+
+def _nginx_servers(host: str, up: str, cert_note: str, extra: tuple[tuple[str, str], ...] = ()) -> str:
     return (
         "server {\n"
         "    listen 80;\n"
@@ -105,20 +129,18 @@ def _nginx_servers(host: str, up: str, cert_note: str) -> str:
         "    ssl_certificate_key /etc/ssl/artisanhub/privkey.pem;\n\n"
         "    # No limit on upload size: model files go to the hub whole, and the hub sets its own limit.\n"
         "    client_max_body_size 0;\n\n"
-        "    location / {\n"
-        f"        proxy_pass {up};\n"
-        "        proxy_http_version 1.1;\n"
-        "        proxy_set_header Host $host;\n"
-        "        proxy_set_header X-Real-IP $remote_addr;\n"
-        "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n"
-        "        proxy_set_header X-Forwarded-Proto $scheme;\n"
-        "        proxy_set_header Upgrade $http_upgrade;\n"
-        "        proxy_set_header Connection $http_connection;\n"
-        "        proxy_request_buffering off;\n"
-        "        proxy_read_timeout 300s;\n"
-        "    }\n"
-        "}\n"
+        + "".join(_nginx_location(path, target) + "\n" for path, target in extra)
+        + _nginx_location("/", up)
+        + "}\n"
     )
+
+
+def _farm_paths(plan: Plan, site: str) -> tuple[tuple[str, str], ...]:
+    """The farm's paths of the hub's name, each with the farm's router."""
+    farm = farm_upstream(plan)
+    if not farm or site != "artisanhub":
+        return ()
+    return tuple((path, farm) for path in comp.OPHQ_PROXY_PATHS)
 
 
 def nginx(plan: Plan) -> str:
@@ -130,7 +152,9 @@ def nginx(plan: Plan) -> str:
     return (
         _header(plan, "#")
         + "# Put in /etc/nginx/conf.d/, set the certificate paths, then: nginx -t && nginx -s reload\n\n"
-        + "\n".join(_nginx_servers(host, up, cert_note) for _, host, up in sites(plan))
+        + "\n".join(
+            _nginx_servers(host, up, cert_note, _farm_paths(plan, name)) for name, host, up in sites(plan)
+        )
     )
 
 
@@ -152,6 +176,20 @@ def traefik(plan: Plan) -> str:
         f'    {name}:\n      loadBalancer:\n        servers:\n          - url: "{up}"\n'
         for name, _, up in sites(plan)
     )
+    farm = farm_upstream(plan)
+    if farm:
+        # A longer rule wins in Traefik, so these paths go to the farm before the hub's catch-all.
+        paths = " || ".join(f"PathPrefix(`{path}`)" for path in comp.OPHQ_PROXY_PATHS)
+        routers += (
+            "    artisanhub-farm:\n"
+            f'      rule: "Host(`{plan.hostnames["hub"]}`) && ({paths})"\n'
+            "      entryPoints: [websecure]\n"
+            "      service: artisanhub-farm\n"
+            f"{tls}"
+        )
+        services += (
+            f'    artisanhub-farm:\n      loadBalancer:\n        servers:\n          - url: "{farm}"\n'
+        )
     return (
         _header(plan, "#")
         + "# A file for Traefik's file provider. Traefik sets no limit on upload size unless a buffering\n"
@@ -194,16 +232,20 @@ def npm(plan: Plan) -> str:
             f"Forward Hostname / IP `{a_fh}`, Forward Port `{a_fp or '80'}`, Websockets Support on,\n"
             "and a certificate for this name.\n"
         )
-    ophq = ophq_site(plan)
-    if ophq:
-        o_host, o_up = ophq
-        o_fh, _, o_fp = o_up.removeprefix("http://").partition(":")
+    farm = farm_upstream(plan)
+    if farm:
+        f_fh, _, f_fp = farm.removeprefix("http://").partition(":")
+        rows = "".join(
+            f"   - Location `{path}`, Scheme `http`, Forward Hostname / IP `{f_fh}`,"
+            f" Forward Port `{f_fp or '80'}`\n"
+            for path in comp.OPHQ_PROXY_PATHS
+        )
         text += (
-            f"\n## OpenPrintHQ at {o_host}\n\n"
-            f"And a third: Domain Names `{o_host}`, Scheme `http`, Forward Hostname / IP `{o_fh}`,\n"
-            f"Forward Port `{o_fp or '80'}`, Websockets Support on, a certificate for this name, and on the\n"
-            "Advanced tab `client_max_body_size 0;`. OpenPrintHQ signs people in through Authentik itself,\n"
-            "so add no access list or forward-auth here.\n"
+            f"\n## ArtisanHub Farm at {comp.ophq_public_url(plan)}\n\n"
+            f"The farm is part of the hub's name. Open the proxy host for `{host}` again, and on its Custom\n"
+            "Locations tab add two locations:\n\n"
+            f"{rows}\n"
+            "The farm signs people in through Authentik itself, so add no access list or forward-auth here.\n"
         )
     return text
 

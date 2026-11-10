@@ -36,7 +36,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("spoolman", "Start Spoolman"),
     ("auth", "Start Authentik"),
     ("auth_config", "Set up sign-in for the hub in Authentik"),
-    ("openprinthq", "Start OpenPrintHQ and set up its owner"),
+    ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
@@ -242,14 +242,14 @@ def _connections(plan: Plan, env: ApplyEnv) -> None:
         env.hub.set_connection(key, "spoolman", {"url": url})
         tested("spoolman")
     if comp.ophq_mode(plan) is Mode.MANAGED:
-        # The hub reaches OpenPrintHQ's router on the stack network with its key, and sends people to its
-        # public name. It is this installation's farm (decision 121).
+        # The hub reaches the farm's router on the stack network with its key, and sends people to the
+        # farm's path of its own name (decision 129). It is this installation's farm (decision 121).
         env.hub.set_connection(
             key,
             "openprinthq",
             {
                 "url": comp.ophq_internal_url(),
-                "public_url": f"https://{plan.hostnames['openprinthq']}",
+                "public_url": comp.ophq_public_url(plan),
                 "use_as_farm": True,
             },
             secrets={"api_key": env.secrets.get(comp.OPHQ_API_KEY)},
@@ -342,13 +342,17 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     client = _proxy_client(env, plan)
     try:
         client.sign_in()
-        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT)]
+        # The farm is two paths of the hub's name, sent to its router (decision 129).
+        hub_locations = (
+            [(path, comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT) for path in comp.OPHQ_PROXY_PATHS]
+            if comp.ophq_mode(plan) is Mode.MANAGED
+            else []
+        )
+        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, hub_locations)]
         if comp.auth_mode(plan) is Mode.MANAGED:
-            routes.append((plan.hostnames["auth"], comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT))
-        if comp.ophq_mode(plan) is Mode.MANAGED:
-            routes.append((plan.hostnames["openprinthq"], comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT))
+            routes.append((plan.hostnames["auth"], comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT, []))
         lan_cert = None
-        for name, target, port in routes:
+        for name, target, port, locations in routes:
             if comp.proxy_option(plan, "tls") == "acme":
                 cert_id = client.acme_certificate([name])
             else:
@@ -363,7 +367,7 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
                         env.secrets.get(tls.HUB_KEY),
                     )
                 cert_id = lan_cert
-            client.proxy_host([name], target, port, cert_id)
+            client.proxy_host([name], target, port, cert_id, locations)
     finally:
         client.close()
     # The route works when the hub's own health answers at its public name, through the proxy. Inside the
@@ -374,9 +378,9 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
         # The hub signs people in through Authentik's public name, so that route has to work too.
         checks.append(f"https://{plan.hostnames['auth']}/-/health/live/")
     if comp.ophq_mode(plan) is Mode.MANAGED:
-        # Through the proxy, OpenPrintHQ's router and on to Authentik's outpost, which answers without a
-        # sign-in: the whole way a person signing in to OpenPrintHQ goes.
-        checks.append(f"https://{plan.hostnames['openprinthq']}/outpost.goauthentik.io/ping")
+        # Through the proxy, the farm's router and on to Authentik's outpost, which answers without a
+        # sign-in: the whole way a person signing in to the farm goes.
+        checks.append(f"https://{hub_name}/outpost.goauthentik.io/ping")
 
     def routed() -> None:
         for url in checks:
@@ -432,14 +436,16 @@ def _auth_config(plan: Plan, env: ApplyEnv) -> None:
         if comp.ophq_mode(plan) is Mode.MANAGED:
             from manager import ophq
 
-            # OpenPrintHQ's router signs people in by forward-auth through the embedded outpost, and
-            # OpenPrintHQ reads its roles from these groups. akadmin, the owner, is in the owners' group.
+            # The farm's router signs people in by forward-auth through the embedded outpost, for the hub's
+            # name, where the farm is served (decision 129), and the farm reads its roles from these groups.
+            # akadmin, the owner, is in the owners' group.
             client.configure_forward_auth(
                 ophq.PROVIDER_NAME,
                 ophq.APP_SLUG,
-                f"https://{plan.hostnames['openprinthq']}",
+                f"https://{plan.hostnames['hub']}",
                 (ophq.OWNER_GROUP, ophq.USER_GROUP),
                 f"https://{plan.hostnames['auth']}",
+                launch_url=comp.ophq_public_url(plan) + "/",
             )
             client.add_to_group("akadmin", ophq.OWNER_GROUP)
     finally:
