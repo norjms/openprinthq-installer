@@ -293,6 +293,10 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   await expect(rows.getByTestId('check-detail')).toHaveCount(7);
   await expect(rows.nth(0).getByTestId('check-detail')).toContainText(', needs 24.0 or newer');
   await expect(rows.nth(3).getByTestId('check-detail')).toContainText('GB free, needs 20 GB');
+  // B3: a check that passed with a warning says Warning on its chip, not Passed. Nothing answers at the
+  // documentation address, so the printer check warns.
+  await expect(rows.nth(6).getByTestId('check-status')).toHaveText('Warning');
+  await expect(rows.nth(0).getByTestId('check-status')).toHaveText('Passed');
   await accessible(page, 'preflight with details');
 });
 

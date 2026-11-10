@@ -338,6 +338,7 @@
       {#if st.preflight.checks.length}
         <ul class="rows panel checks" aria-label="Checks">
           {#each st.preflight.checks as check (check.id)}
+            {@const shown = check.status === 'passed' && check.warning ? 'warning' : check.status}
             <li data-check={check.id}>
               <div class="row-line">
                 <div class="row-text">
@@ -346,13 +347,14 @@
                       >{check.detail}{check.requirement ? `, ${check.requirement}` : ''}</span
                     >{/if}
                 </div>
-                <span class="chip {tone(check.status)}"
-                  >{#if check.status === 'passed'}<Icon name="check" size={12} />{/if}{check.status ===
-                  'passed'
+                <span class="chip {tone(shown)}" data-testid="check-status"
+                  >{#if shown === 'passed'}<Icon name="check" size={12} />{/if}{shown === 'passed'
                     ? 'Passed'
-                    : check.status === 'failed'
-                      ? 'Failed'
-                      : check.status}</span
+                    : shown === 'warning'
+                      ? 'Warning'
+                      : shown === 'failed'
+                        ? 'Failed'
+                        : shown}</span
                 >
               </div>
               {#if check.error}<ErrorBox error={{ ...check.error, detail: check.detail }} />{/if}

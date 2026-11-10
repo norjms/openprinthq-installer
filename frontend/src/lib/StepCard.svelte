@@ -68,8 +68,17 @@
     }
   }
 
-  const status = $derived(step.result?.status ?? 'pending');
-  const label = { passed: 'Passed', failed: 'Not yet', deferred: 'Left for later', pending: 'To do' };
+  // A step that passed with a warning says so on its chip too, not only in the box below it (B3).
+  const status = $derived(
+    step.result?.status === 'passed' && step.result?.warning ? 'warning' : (step.result?.status ?? 'pending'),
+  );
+  const label = {
+    passed: 'Passed',
+    warning: 'Warning',
+    failed: 'Not yet',
+    deferred: 'Left for later',
+    pending: 'To do',
+  };
 </script>
 
 <section class="panel step" aria-labelledby={id('title')} data-step={step.id}>
