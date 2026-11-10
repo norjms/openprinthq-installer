@@ -18,15 +18,37 @@ def _executor(base: str, slug: str, query: str) -> str:
     return f"{base}/api/v3/flows/executor/{slug}/?query={quote(query)}"
 
 
-def _run_flow(client: httpx.Client, base: str, slug: str, query: str, username: str, password: str) -> str:
-    """Answer one Authentik flow; return where it sends the browser when done."""
+def _run_flow(
+    client: httpx.Client,
+    base: str,
+    slug: str,
+    query: str,
+    username: str = "",
+    password: str = "",
+    prompt: dict[str, str] | None = None,
+    seen: list[str] | None = None,
+) -> str:
+    """Answer one Authentik flow; return where it sends the browser when done. ``prompt`` answers a prompt
+    stage, such as the password flow's (V1-AUTH-06)."""
     url = _executor(base, slug, query)
     response = client.get(url)
     for _ in range(12):
         if response.is_redirect:
-            return urljoin(base + "/", response.headers["location"])
+            target = urljoin(base + "/", response.headers["location"])
+            if urlsplit(target).path == f"/api/v3/flows/executor/{slug}/":
+                # A stage passed and the executor sends the browser back to itself for the next one.
+                url = target
+                response = client.get(url)
+                continue
+            return target
         challenge = response.json()
         component = challenge.get("component")
+        if seen is not None:
+            seen.append(str(component))
+        if challenge.get("response_errors"):
+            raise AssertionError(
+                f"Authentik refused the answer to {component}: {challenge['response_errors']}"
+            )
         if component == "xak-flow-redirect":
             target = challenge["to"]
             if target.startswith("/api/v3/flows/executor/"):
@@ -39,6 +61,8 @@ def _run_flow(client: httpx.Client, base: str, slug: str, query: str, username: 
             response = client.post(url, json={"component": component, "password": password})
         elif component == "ak-stage-consent":
             response = client.post(url, json={"component": component, "token": challenge.get("token", "")})
+        elif component == "ak-stage-prompt" and prompt is not None:
+            response = client.post(url, json={"component": component, **prompt})
         elif component == "ak-stage-access-denied":
             raise AssertionError(f"Authentik denied access: {challenge.get('error_message')}")
         else:
@@ -75,6 +99,28 @@ def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Cl
         assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
         location = urljoin(location, response.headers["location"])
     raise AssertionError("sign-in did not reach the hub's callback")
+
+
+def choose_password(link: str, password: str, verify: Any) -> str:
+    """Follow a one-time password link from Authentik, as the owner does in a browser: Authentik's page asks
+    for the new password twice, writes it and signs the person in. Returns where Authentik sends them."""
+    parts = urlsplit(link)
+    assert parts.path.startswith("/if/flow/"), link
+    slug = parts.path.split("/")[3]
+    seen: list[str] = []
+    with httpx.Client(verify=verify, follow_redirects=False, timeout=60) as client:
+        page = client.get(link)
+        assert page.status_code == 200, f"{parts.path} answered {page.status_code}"
+        done = _run_flow(
+            client,
+            f"{parts.scheme}://{parts.netloc}",
+            slug,
+            parts.query,
+            prompt={"password": password, "password_repeat": password},
+            seen=seen,
+        )
+    assert "ak-stage-prompt" in seen, f"Authentik's page never asked for the password: {seen}, then {done}"
+    return done
 
 
 def create_person(

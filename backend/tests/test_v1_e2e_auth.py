@@ -154,7 +154,9 @@ def _signs_in(installer, username):
 
 def _provider() -> dict:
     with ak.Authentik(BASE, TOKEN) as api:
-        return api._one("/providers/oauth2/", name=ak.PROVIDER_NAME) or {}  # noqa: SLF001
+        found = api._one("/providers/oauth2/", name=ak.PROVIDER_NAME) or {}  # noqa: SLF001
+    # Authentik lists a provider's mappings in no fixed order.
+    return {**found, "property_mappings": sorted(found.get("property_mappings", []))}
 
 
 @pytest.mark.req("V1-AUTH-01", "V1-AUTH-02")
