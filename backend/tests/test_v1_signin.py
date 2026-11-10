@@ -119,7 +119,8 @@ def test_every_start_with_no_browser_signed_in_logs_a_new_link_and_none_once_one
 def test_a_code_works_once_and_for_24_hours_and_a_refusal_says_not_which(tmp_path):
     clock = Clock()
     signin = SignIn(tmp_path / "data", clock=clock)
-    used, old = signin.new_code(), signin.new_code()
+    old = signin.new_code()
+    used = signin.new_code()
     assert signin.redeem(used)
     clock.now += CODE_LIFETIME + 1
     app = _app(tmp_path)
@@ -449,3 +450,33 @@ def test_without_an_address_the_link_still_says_to_fill_it_in():
     assert link_line("abc", 18367, "192.0.2.20").startswith(
         "Sign in to the installer: open http://192.0.2.20:18367/"
     )
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_only_the_newest_link_signs_in(tmp_path, capsys):
+    """B4: every start while no browser is signed in, and every signin-link, prints a new link. The older ones
+    stop working, so links left in an old log or a snapshot rolled back to sign nobody in."""
+    app = _app(tmp_path)
+    signin = app.state.signin
+    with TestClient(app):
+        pass
+    first = _code(capsys.readouterr().out)
+    with TestClient(app):
+        pass
+    second = _code(capsys.readouterr().out)
+    third = signin.new_code()
+    assert len({first, second, third}) == 3
+    browser = TestClient(app)
+    for old in (first, second):
+        _error(_sign_in(browser, old), 401, "AUTH_CODE_INVALID")
+    assert _sign_in(browser, third).status_code == 200
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_a_new_link_leaves_browsers_already_signed_in_alone(tmp_path):
+    app = _app(tmp_path)
+    signin = app.state.signin
+    browser = TestClient(app)
+    assert _sign_in(browser, signin.new_code()).status_code == 200
+    signin.new_code()
+    assert browser.get("/api/v1/install/state").status_code == 200
