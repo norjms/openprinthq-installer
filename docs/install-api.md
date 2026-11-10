@@ -4,6 +4,29 @@ The interview is a state machine over one document, exposed under `/api/v1/insta
 manager's own interface is a client of this API and nothing else, so anything the interface does, a
 script can do too.
 
+## Signing in
+
+Every call under `/api/` needs the installer's sign-in (V1-MGR-06), except `GET /health`,
+`POST /api/v1/auth/signin` and `GET /api/v1/auth/status`. Without it the answer is `401` with
+`AUTH_REQUIRED`. There are two ways to be signed in:
+
+- **A script** sends the service account's API token: `Authorization: Bearer <token>`. The token is made
+  on the host with `api-token` (see `running-the-manager.md`), shown once, and replaced by the next one.
+- **A browser** opens a one-time sign-in link and holds a session cookie (HttpOnly, SameSite=Strict, 30
+  days, renewed on use). A request that changes something with only the cookie must also carry the header
+  `X-Installer: 1` or a JSON body (`Content-Type: application/json`), or it is refused with `403`
+  `AUTH_NOT_FROM_SCREENS`. Requests with the token are exempt.
+
+| Call | Body | Does |
+|---|---|---|
+| `POST /api/v1/auth/signin` | `{"code": "..."}` (JSON) | Spends a one-time code and sets the session cookie. A wrong, used or expired code is `401` `AUTH_CODE_INVALID`, without saying which. After 10 failures in a minute from one client, every attempt from it is `429` `AUTH_TOO_MANY_TRIES` until the minute has passed. |
+| `GET /api/v1/auth/status` | none | `{"signed_in": true or false}` for this browser's cookie, and nothing more. |
+| `POST /api/v1/auth/signout` | none | Ends this browser's session. |
+| `POST /api/v1/auth/signout-all` | none | Ends every session and cancels links not used yet. The API token keeps working. |
+
+The paths under `/api/v1/auth/` carry the same guarantee as the install API, and are pinned in the same
+golden file.
+
 ## Stability guarantee
 
 Within version 1:
