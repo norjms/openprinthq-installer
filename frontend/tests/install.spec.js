@@ -195,6 +195,10 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await page.getByRole('button', { name: 'Check the backup' }).click();
   const checked = page.getByTestId('restore-check');
   await expect(checked).toBeVisible();
+  // A date people read, not an ISO timestamp, and the hub's name asked first (found in the hand restore).
+  await expect(checked).not.toContainText(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+  const names = await checked.locator('label[for^="host-"]').allInnerTexts();
+  expect(names[0]).toBe("The hub's name");
   // A fresh manager replaces nothing.
   await expect(page.getByTestId('replaces')).toHaveCount(0);
   await checked.getByLabel("The hub's name").fill('hub.newshop.lan');
@@ -203,6 +207,7 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await checked.getByRole('button', { name: 'Restore' }).click();
   await expect(heading(page)).toHaveText('Summary', { timeout: 30000 });
   await expect(page.getByTestId('installed')).toContainText('https://hub.newshop.lan');
+  await expect(page.getByTestId('step-rerun-note').first()).toContainText('new name');
   // Restoring the same backup again would replace what now runs: it says what, and needs confirming.
   await page.goto('/restore');
   await page.getByLabel('Folder on this machine holding the backup').fill(FOLDER);
