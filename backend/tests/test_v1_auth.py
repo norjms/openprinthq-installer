@@ -227,7 +227,7 @@ def _discovery(issuer_url, status=200):
 def test_the_connect_step_configures_authentik_and_checks_its_discovery_document(tmp_path, monkeypatch):
     installer, *_ = make_installer(tmp_path)
     view = _answer(installer, auth=ComponentChoice(choice="have", method="token"))
-    assert [s["id"] for s in view["steps"]] == ["auth.connect", "auth.signin"]
+    assert [s["id"] for s in view["steps"]] == ["auth.connect", "auth.signin", "backup.setup"]
     db, client = _authentik_server()
     original = installer._ctx
 
@@ -313,10 +313,10 @@ def test_the_sign_in_check_passes_once_the_hub_has_an_owner_who_signed_in(tmp_pa
     installer, driver, hub, pg = make_installer(tmp_path)
     _answer(installer)
     view = installer.start_apply(background=False)
-    assert view["pending"]["later"] == ["auth.signin"]
+    assert view["pending"]["later"] == ["auth.signin", "backup.setup"]
     result = _step(installer.verify_step("auth.signin", {}), "auth.signin")["result"]
     assert result["error"]["code"] == "AUTH_NOT_SIGNED_IN"
     hub.members = [{"name": "Test Owner", "role": "owner"}]
     view = installer.verify_step("auth.signin", {})
     assert _step(view, "auth.signin")["result"]["detail"] == "Test Owner signed in as the hub's owner"
-    assert view["pending"]["later"] == []
+    assert view["pending"]["later"] == ["backup.setup"]

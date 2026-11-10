@@ -51,6 +51,27 @@ class BackIn(_Body):
     stage: Stage
 
 
+class BackupIn(_Body):
+    tier: str = Field(default="full", max_length=20)
+    include_library: bool = False
+
+
+class BackupFolderIn(_Body):
+    folder: str = Field(min_length=1, max_length=1024)
+    move: bool
+
+
+class RestoreSourceIn(_Body):
+    folder: str = Field(min_length=1, max_length=1024)
+    name: str = Field(min_length=1, max_length=255)
+    passphrase: str = Field(min_length=1, max_length=1024)
+
+
+class RestoreIn(RestoreSourceIn):
+    hostnames: dict[str, str] = Field(default_factory=dict)
+    confirm: bool = False
+
+
 def _installer(request: Request) -> Installer:
     return request.app.state.installer
 
@@ -140,3 +161,36 @@ def ca_certificate(request: Request) -> Response:
         media_type="application/x-x509-ca-cert",
         headers={"Content-Disposition": 'attachment; filename="artisanhub-ca.crt"'},
     )
+
+
+# Backups and restores (V1-BACK-01 to V1-BACK-07)
+
+
+@router.get("/backups")
+def backup_status(request: Request) -> dict[str, Any]:
+    return _installer(request).backup_view()
+
+
+@router.get("/backups/list")
+def list_backups(request: Request, folder: str | None = None) -> dict[str, Any]:
+    return _installer(request).list_backups(folder)
+
+
+@router.post("/backups", status_code=202)
+def start_backup(body: BackupIn, request: Request) -> dict[str, Any]:
+    return _installer(request).start_backup(body.tier, body.include_library)
+
+
+@router.post("/backups/folder")
+def change_backup_folder(body: BackupFolderIn, request: Request) -> dict[str, Any]:
+    return _installer(request).change_backup_folder(body.folder, body.move)
+
+
+@router.post("/restore/check")
+def restore_check(body: RestoreSourceIn, request: Request) -> dict[str, Any]:
+    return _installer(request).restore_check(body.folder, body.name, body.passphrase)
+
+
+@router.post("/restore", status_code=202)
+def restore(body: RestoreIn, request: Request) -> dict[str, Any]:
+    return _installer(request).restore(body.folder, body.name, body.passphrase, body.hostnames, body.confirm)

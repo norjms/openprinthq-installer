@@ -6,8 +6,12 @@ tests check them: an image must be present before create, names are unique, a vo
 cannot be removed, and creating an existing volume is not an error.
 """
 
+import io
+import posixpath
+import tarfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
+from typing import BinaryIO
 
 from manager.driver.base import (
     ContainerSpec,
@@ -41,6 +45,16 @@ class _Container:
     exit_code: int | None = None
     logs: str = ""
     networks: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Files in the container's own filesystem, by absolute path.
+    files: dict[str, "FakeFile"] = field(default_factory=dict)
+
+
+@dataclass
+class FakeFile:
+    data: bytes
+    mode: int = 0o644
+    uid: int = 0
+    gid: int = 0
 
 
 class FakeDriver(Driver):
@@ -61,6 +75,12 @@ class FakeDriver(Driver):
         self.containers: dict[str, _Container] = {}
         self.volumes: dict[str, dict[str, str]] = {}
         self.networks: dict[str, dict[str, str]] = {}
+        # What is stored in each volume, and in each host folder a container has bound: path inside it to
+        # file. Host folders exist when a test creates them, or when bound to a container.
+        self.volume_files: dict[str, dict[str, FakeFile]] = {}
+        self.host_files: dict[str, dict[str, FakeFile]] = {}
+        # Host folders a container may not write to, as for a folder the user cannot write.
+        self.read_only_hosts: set[str] = set()
         self._failures: dict[tuple[str, str], list[str]] = {}
 
     # Scripting
@@ -91,6 +111,7 @@ class FakeDriver(Driver):
             "logs",
             "host_info",
             "port_free",
+            "copy_from",
         }
         return [c for c in self.calls if c[0] not in reads]
 
@@ -127,6 +148,10 @@ class FakeDriver(Driver):
         if spec.network is not None and spec.network not in self.networks:
             raise InstallerError("DRIVER_NOT_FOUND", f"network {spec.network}")
         for mount in spec.mounts:
+            if mount.bind:
+                # Docker creates a missing host folder too, owned by root.
+                self.host_files.setdefault(mount.volume, {})
+                continue
             # Docker creates a missing named volume, unlabelled, when a container mounts it.
             self.volumes.setdefault(mount.volume, {})
         container = _Container(spec=spec)
@@ -199,6 +224,113 @@ class FakeDriver(Driver):
             raise InstallerError("DRIVER_OPERATION_FAILED", f"timed out waiting for {name} to exit")
         return container.exit_code
 
+    # Files
+    def _locate(self, container: _Container, path: str) -> tuple[dict[str, FakeFile] | None, str, bool]:
+        """Where ``path`` lives: the mount holding it (its file table, the path inside it, read-only) or the
+        container's own files (None, the absolute path, False)."""
+        path = posixpath.normpath(path)
+        best = None
+        for mount in container.spec.mounts:
+            target = posixpath.normpath(mount.target)
+            if path == target or path.startswith(target + "/"):
+                if best is None or len(target) > len(posixpath.normpath(best.target)):
+                    best = mount
+        if best is None:
+            return None, path, False
+        inner = posixpath.relpath(path, posixpath.normpath(best.target))
+        inner = "" if inner == "." else inner
+        if best.bind:
+            table = self.host_files.setdefault(best.volume, {})
+            read_only = best.read_only or best.volume in self.read_only_hosts
+        else:
+            table = self.volume_files.setdefault(best.volume, {})
+            read_only = best.read_only
+        return table, inner, read_only
+
+    def _entries(self, container: _Container, path: str) -> list[tuple[str, FakeFile]]:
+        """Every file under ``path`` (or the file itself), as (absolute path, file)."""
+        path = posixpath.normpath(path)
+        found: dict[str, FakeFile] = {}
+        for local, item in container.files.items():
+            if local == path or local.startswith(path.rstrip("/") + "/"):
+                found[local] = item
+        for mount in container.spec.mounts:
+            table = (self.host_files if mount.bind else self.volume_files).get(mount.volume, {})
+            base = posixpath.normpath(mount.target)
+            for inner, item in table.items():
+                full = posixpath.join(base, inner)
+                if full == path or full.startswith(path.rstrip("/") + "/"):
+                    found[full] = item
+        return sorted(found.items())
+
+    def write_file(
+        self, name: str, path: str, data: bytes, mode: int = 0o644, uid: int = 0, gid: int = 0
+    ) -> None:
+        """Helper for behaviours: write a file into a container, landing in a volume if one is mounted."""
+        container = self._get(name)
+        table, inner, read_only = self._locate(container, path)
+        if read_only:
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"read-only file system: {path}")
+        item = FakeFile(data, mode, uid, gid)
+        if table is None:
+            container.files[posixpath.normpath(path)] = item
+        else:
+            table[inner] = item
+
+    def read_files(self, name: str, path: str) -> dict[str, bytes]:
+        """Helper for behaviours: the files under ``path`` in a container, by absolute path."""
+        return {p: f.data for p, f in self._entries(self._get(name), path)}
+
+    def remove_file(self, name: str, path: str) -> None:
+        container = self._get(name)
+        table, inner, read_only = self._locate(container, path)
+        if read_only:
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"read-only file system: {path}")
+        if table is None:
+            container.files.pop(posixpath.normpath(path), None)
+        else:
+            table.pop(inner, None)
+
+    def copy_from(self, name: str, path: str, dest: BinaryIO) -> None:
+        self._call("copy_from", f"{name}:{path}")
+        container = self._get(name)
+        entries = self._entries(container, path)
+        path = posixpath.normpath(path)
+        is_mount = any(posixpath.normpath(m.target) == path for m in container.spec.mounts)
+        if not entries and not is_mount:
+            raise InstallerError("DRIVER_NOT_FOUND", f"{name}:{path}")
+        parent = posixpath.dirname(path)
+        with tarfile.open(fileobj=dest, mode="w|") as tar:
+            if is_mount:
+                folder = tarfile.TarInfo(posixpath.basename(path))
+                folder.type, folder.mode = tarfile.DIRTYPE, 0o755
+                tar.addfile(folder)
+            for full, item in entries:
+                info = tarfile.TarInfo(posixpath.relpath(full, parent))
+                info.size, info.mode, info.uid, info.gid = len(item.data), item.mode, item.uid, item.gid
+                tar.addfile(info, io.BytesIO(item.data))
+
+    def copy_to(self, name: str, path: str, source: BinaryIO) -> None:
+        self._call("copy_to", f"{name}:{path}")
+        container = self._get(name)
+        with tarfile.open(fileobj=source, mode="r|") as tar:
+            for info in tar:
+                if info.isdir():
+                    continue
+                if not info.isfile():
+                    raise InstallerError("DRIVER_OPERATION_FAILED", f"unsupported entry {info.name}")
+                handle = tar.extractfile(info)
+                data = handle.read() if handle else b""
+                full = posixpath.normpath(posixpath.join(path, info.name))
+                table, inner, read_only = self._locate(container, full)
+                if read_only:
+                    raise InstallerError("DRIVER_OPERATION_FAILED", f"read-only file system: {full}")
+                item = FakeFile(data, info.mode, info.uid, info.gid)
+                if table is None:
+                    container.files[full] = item
+                else:
+                    table[inner] = item
+
     # Volumes
     def create_volume(self, name: str, labels: dict[str, str]) -> None:
         self._call("create_volume", name)
@@ -218,6 +350,7 @@ class FakeDriver(Driver):
         if users:
             raise InstallerError("DRIVER_OPERATION_FAILED", f"volume {name} is in use by {users}")
         del self.volumes[name]
+        self.volume_files.pop(name, None)
 
     # Networks
     def create_network(self, name: str, labels: dict[str, str]) -> None:

@@ -38,6 +38,10 @@ class Settings:
     acme_server: str = ""
     acme_server_tls_verify: bool = True
     acme_email: str = ""
+    # The hour, in the manager's time zone (TZ, UTC by default), after which the nightly backup runs.
+    backup_hour: int = 3
+    # Run the nightly backup schedule. Off in tests that drive it by hand.
+    backup_schedule: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -52,4 +56,6 @@ class Settings:
             acme_server=env.get("AHI_ACME_SERVER", ""),
             acme_server_tls_verify=env.get("AHI_ACME_SERVER_TLS_VERIFY", "true").lower() != "false",
             acme_email=env.get("AHI_ACME_EMAIL", ""),
+            backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
+            backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
         )
