@@ -79,6 +79,11 @@
       >{#if status === 'passed'}<Icon name="check" size={12} />{/if}{label[status] ?? status}</span
     >
   </header>
+  {#if step.rerun_note}
+    <p class="banner" data-testid="step-rerun-note">
+      <Icon name="warning" size={18} /><span>{step.rerun_note}</span>
+    </p>
+  {/if}
   <p class="explain">{step.explain}</p>
   {#if step.act.link || step.act.download || step.downloads?.length}
     <ul class="links">

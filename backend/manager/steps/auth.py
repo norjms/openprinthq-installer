@@ -143,6 +143,10 @@ def _signin_variant(plan: Plan) -> Variant | None:
         "to sign in becomes the hub's owner."
     ),
     variant=_signin_variant,
+    rerun_note=(
+        "The hub has a new name. Open it at its new name and sign in once more, with the same account and "
+        "password as before, then verify. You do not need a new password."
+    ),
     verify_description="Asks the hub whether its workspace has an owner who signed in through Authentik.",
     after_apply=True,
 )
