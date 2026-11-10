@@ -2,6 +2,8 @@
   // One guide-and-verify step: what to do and why, where, any download, the fields it needs, and a verify
   // button. A failed check shows the catalogue message and what to check (V1-UI-02).
   import ErrorBox from './ErrorBox.svelte';
+  import Icon from './Icon.svelte';
+  import { tone } from './shell.svelte.js';
 
   /**
    * @type {{
@@ -34,65 +36,81 @@
   const label = { passed: 'Passed', failed: 'Not yet', deferred: 'Left for later', pending: 'To do' };
 </script>
 
-<section class="step" aria-labelledby={id('title')} data-step={step.id}>
+<section class="panel step" aria-labelledby={id('title')} data-step={step.id}>
   <header>
-    <h3 id={id('title')}>{step.title}</h3>
-    <span class="status {status}" data-testid="step-status">{label[status] ?? status}</span>
+    <h3 class="panel-title" id={id('title')}>{step.title}</h3>
+    <span class="chip {tone(status)}" data-testid="step-status"
+      >{#if status === 'passed'}<Icon name="check" size={12} />{/if}{label[status] ?? status}</span
+    >
   </header>
   <p class="explain">{step.explain}</p>
-  {#if step.act.link}
-    <p>
-      <a href={step.act.link} target="_blank" rel="noopener noreferrer"
-        >{step.act.link_label || step.act.link}</a
-      >
-    </p>
-  {/if}
-  {#if step.act.download}
-    <p>
-      <a href={`/api/v1/install/${step.act.download}`} download>{step.act.download_label || 'Download'}</a>
-    </p>
-  {/if}
-  {#if step.downloads?.length}
-    <ul class="downloads">
-      {#each step.downloads as d (d.path)}
+  {#if step.act.link || step.act.download || step.downloads?.length}
+    <ul class="links">
+      {#if step.act.link}
+        <li>
+          <a href={step.act.link} target="_blank" rel="noopener noreferrer"
+            >{step.act.link_label || step.act.link}</a
+          >
+        </li>
+      {/if}
+      {#if step.act.download}
+        <li>
+          <a href={`/api/v1/install/${step.act.download}`} download>{step.act.download_label || 'Download'}</a
+          >
+        </li>
+      {/if}
+      {#each step.downloads ?? [] as d (d.path)}
         <li><a href={`/api/v1/install/${d.path}`} download>{d.label}</a></li>
       {/each}
     </ul>
   {/if}
   {#if step.show?.command}
-    <p>Run this from a device outside your network:</p>
+    <p class="body-2">Run this from a device outside your network:</p>
     <pre data-testid="show-command">{step.show.command}</pre>
   {/if}
   <form onsubmit={verify}>
-    {#each step.collect as field (field.name)}
-      <div class="field">
-        <label for={id(field.name)}>{field.label}{field.required ? '' : ' (optional)'}</label>
-        {#if field.kind === 'bool'}
-          <input
-            id={id(field.name)}
-            type="checkbox"
-            checked={values[field.name] === 'true'}
-            onchange={(e) => (values[field.name] = e.currentTarget.checked ? 'true' : 'false')}
-            aria-describedby={field.help ? id(`${field.name}-help`) : undefined}
-          />
-        {:else}
-          <input
-            id={id(field.name)}
-            type={field.kind === 'secret' ? 'password' : field.kind === 'url' ? 'url' : 'text'}
-            autocomplete={field.kind === 'secret' ? 'new-password' : 'off'}
-            required={field.required}
-            bind:value={values[field.name]}
-            aria-describedby={field.help ? id(`${field.name}-help`) : undefined}
-          />
-        {/if}
-        {#if field.help}<p class="help" id={id(`${field.name}-help`)}>{field.help}</p>{/if}
+    {#if step.collect.length}
+      <div class="fields">
+        {#each step.collect as field (field.name)}
+          {#if field.kind === 'bool'}
+            <div class="field bool">
+              <div class="bool-line">
+                <input
+                  id={id(field.name)}
+                  class="toggle"
+                  type="checkbox"
+                  checked={values[field.name] === 'true'}
+                  onchange={(e) => (values[field.name] = e.currentTarget.checked ? 'true' : 'false')}
+                  aria-describedby={field.help ? id(`${field.name}-help`) : undefined}
+                />
+                <label for={id(field.name)}>{field.label}{field.required ? '' : ' (optional)'}</label>
+              </div>
+              {#if field.help}<p class="help" id={id(`${field.name}-help`)}>{field.help}</p>{/if}
+            </div>
+          {:else}
+            <div class="field">
+              <label for={id(field.name)}>{field.label}{field.required ? '' : ' (optional)'}</label>
+              <input
+                id={id(field.name)}
+                type={field.kind === 'secret' ? 'password' : field.kind === 'url' ? 'url' : 'text'}
+                autocomplete={field.kind === 'secret' ? 'new-password' : 'off'}
+                required={field.required}
+                bind:value={values[field.name]}
+                aria-describedby={field.help ? id(`${field.name}-help`) : undefined}
+              />
+              {#if field.help}<p class="help" id={id(`${field.name}-help`)}>{field.help}</p>{/if}
+            </div>
+          {/if}
+        {/each}
       </div>
-    {/each}
+    {/if}
     <p class="how">How it is checked: {step.verify_description}</p>
     <div class="actions">
-      <button type="submit" disabled={busy}>{status === 'passed' ? 'Check again' : 'Verify'}</button>
+      <button type="submit" class="sm" disabled={busy}
+        >{status === 'passed' ? 'Check again' : 'Verify'}</button
+      >
       {#if ondefer && step.deferrable && status !== 'passed'}
-        <button type="button" class="secondary" disabled={busy} onclick={() => ondefer(step.id)}
+        <button type="button" class="ghost sm" disabled={busy} onclick={() => ondefer(step.id)}
           >Do this later</button
         >
       {/if}
@@ -103,58 +121,64 @@
   {:else if step.result?.warning}
     <ErrorBox error={{ ...step.result.warning, detail: step.result.detail }} kind="warning" />
   {:else if status === 'passed' && step.result.detail}
-    <p class="ok" role="status">{step.result.detail}</p>
+    <p class="ok" role="status"><Icon name="check" size={14} />{step.result.detail}</p>
   {/if}
 </section>
 
 <style>
   .step {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 1rem 1.25rem;
-    margin: 1rem 0;
-    background: var(--card);
+    flex: none;
   }
   header {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-  }
-  h3 {
-    margin: 0 0 0.5rem;
+    align-items: center;
+    gap: 12px;
   }
   .explain {
     white-space: pre-line;
+    font-size: 14px;
+    color: var(--text-2);
+    max-width: 900px;
   }
-  .status {
-    font-size: 0.85rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--muted-bg);
+  .links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 14px;
   }
-  .status.passed {
-    background: var(--good-bg);
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
-  .status.failed {
-    background: var(--bad-bg);
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px 16px;
   }
-  .field {
-    margin: 0.75rem 0;
+  .bool-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
   }
-  .help,
+  .bool-line label {
+    font-size: 14px;
+    color: var(--text);
+  }
   .how {
-    font-size: 0.9rem;
-    color: var(--muted);
-    margin: 0.25rem 0;
+    font-size: 12px;
+    color: var(--text-2);
   }
   .ok {
-    color: var(--good);
-  }
-  pre {
-    white-space: pre-wrap;
-    word-break: break-all;
-    background: var(--muted-bg);
-    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--success-2);
   }
 </style>
