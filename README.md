@@ -39,7 +39,7 @@ IDs it proves, and CI publishes a traceability report. Implementation choices ar
 The only host requirement is Docker with compose v2.
 
 ```sh
-docker compose up            # manager on 127.0.0.1:18367, UI on 127.0.0.1:5173
+docker compose up            # manager API on 127.0.0.1:18367, UI dev server on 127.0.0.1:5173
 scripts/ci/unit.sh           # unit tests: no Docker socket, no network
 scripts/ci/e2e.sh            # against real Docker; creates and removes labelled containers
 scripts/ci/lint.sh           # ruff, svelte-check, prettier, em dash check
@@ -47,6 +47,10 @@ scripts/ci/build.sh          # Nuitka compiled image, compared with the source b
 scripts/ci/trace.sh          # traceability report from reports/
 pre-commit install           # secret scan, ruff and the em dash check before each commit
 ```
+
+In development the screens come from the Vite dev server on 5173, which proxies `/api` and `/health` to
+the manager. The release images build the screens in and serve them from the manager's own port, 18367
+(`AHI_UI_DIR`). `scripts/ci/build.sh` builds both images with the frontend as the named build context `ui`.
 
 Tests mark the requirements they prove with `@pytest.mark.req("V0-DRV-01")`; Playwright tests put
 `@V0-...` tags in their titles. An ID that is not in the requirement list fails the run.
