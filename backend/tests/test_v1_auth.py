@@ -76,7 +76,7 @@ def test_the_managed_authentik_runs_with_its_own_database_and_no_docker_socket(t
     env = specs["authentik-server"].env_dict()
     assert env["AUTHENTIK_BOOTSTRAP_TOKEN"] == secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
     assert env["AUTHENTIK_POSTGRESQL__HOST"] == "authentik-db"
-    # The administrator's password is the owner's to choose in Authentik's initial setup.
+    # The administrator's password is the owner's to choose on Authentik's own page (V1-AUTH-06).
     assert "AUTHENTIK_BOOTSTRAP_PASSWORD" not in env
     assert fake.token == secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
     assert fake.provider == {
@@ -137,11 +137,21 @@ def _authentik_server():
         "providers": [],
         "apps": [],
         "users": [{"pk": 7, "username": "akadmin", "groups": []}],
+        "policies": [{"pk": "pol-default", "name": ak.PASSWORD_POLICY}],
+        "prompts": [],
+        "prompt_stages": [],
+        "write_stages": [],
+        "login_stages": [],
+        "bindings": [],
+        "brands": [{"brand_uuid": "brand-1", "domain": "authentik-default", "default": True}],
+        "recoveries": [],
         "writes": [],
     }
 
     def match(items, params):
-        return [i for i in items if all(str(i.get(k)) == v for k, v in params.items() if k in i)]
+        return [
+            i for i in items if all(str(i.get(k)).lower() == v.lower() for k, v in params.items() if k in i)
+        ]
 
     def handler(request):
         assert request.headers["Authorization"] == "Bearer good-token"
@@ -156,7 +166,24 @@ def _authentik_server():
             "/providers/oauth2/": "providers",
             "/core/applications/": "apps",
             "/core/users/": "users",
+            "/policies/password/": "policies",
+            "/stages/prompt/prompts/": "prompts",
+            "/stages/prompt/stages/": "prompt_stages",
+            "/stages/user_write/": "write_stages",
+            "/stages/user_login/": "login_stages",
+            "/flows/bindings/": "bindings",
+            "/core/brands/": "brands",
         }
+        if request.method == "POST" and path.endswith("/recovery/"):
+            # Authentik builds the link from the address the request came to: an internal one here.
+            db["recoveries"].append(body)
+            brand = next(b for b in db["brands"] if b["default"])
+            flow = next((f for f in db["flows"] if f["pk"] == brand.get("flow_recovery")), None)
+            if flow is None:
+                return httpx.Response(400, json={"non_field_errors": ["No recovery flow set."]})
+            return httpx.Response(
+                200, json={"link": f"http://authentik:9000/if/flow/{flow['slug']}/?flow_token=one-time-abc"}
+            )
         if request.method == "GET" and path in table:
             return httpx.Response(200, json={"results": match(db[table[path]], params)})
         if request.method == "POST" and path in table:
@@ -170,7 +197,12 @@ def _authentik_server():
             return httpx.Response(201, json=item)
         if request.method == "PATCH":
             db["writes"].append(f"PATCH {path}")
-            return httpx.Response(200, json={"pk": path.rstrip("/").rsplit("/", 1)[-1], **body})
+            base, key = path.rstrip("/").rsplit("/", 1)
+            for item in db.get(table.get(base + "/", ""), []):
+                if key in (str(item.get("pk")), item.get("slug"), item.get("brand_uuid")):
+                    item.update(body)
+                    return httpx.Response(200, json=item)
+            return httpx.Response(200, json={"pk": key, **body})
         if request.method == "POST" and path.endswith("/add_user/"):
             db["writes"].append(f"add {body['pk']}")
             return httpx.Response(204)
@@ -320,3 +352,143 @@ def test_the_sign_in_check_passes_once_the_hub_has_an_owner_who_signed_in(tmp_pa
     view = installer.verify_step("auth.signin", {})
     assert _step(view, "auth.signin")["result"]["detail"] == "Test Owner signed in as the hub's owner"
     assert view["pending"]["later"] == ["backup.setup"]
+
+
+# V1-AUTH-06: the owner chooses akadmin's password on Authentik's own page
+
+
+@pytest.mark.req("V1-AUTH-06")
+def test_the_password_flow_is_made_once_and_the_default_brand_recovers_with_it():
+    db, client = _authentik_server()
+    with ak.Authentik("http://authentik:9000", "good-token", client=client) as api:
+        first = api.ensure_password_flow()
+        assert first == [
+            "create prompt password",
+            "create prompt password_repeat",
+            "create prompt stage",
+            "create user write stage",
+            "create user login stage",
+            "create password flow",
+            "create password flow binding 0",
+            "create password flow binding 1",
+            "create password flow binding 2",
+            "update brand: flow_recovery",
+        ]
+        writes = list(db["writes"])
+        assert api.ensure_password_flow() == []
+        assert db["writes"] == writes
+    flow = next(f for f in db["flows"] if f["slug"] == ak.PASSWORD_FLOW)
+    assert flow["designation"] == "recovery" and flow["authentication"] == "none"
+    prompt = db["prompt_stages"][0]
+    assert prompt["validation_policies"] == ["pol-default"]
+    assert [p["field_key"] for p in db["prompts"]] == ["password", "password_repeat"]
+    assert prompt["fields"] == [p["pk"] for p in db["prompts"]]
+    assert db["write_stages"][0]["user_creation_mode"] == "never_create"
+    bound = sorted((b["order"], b["stage"], b["target"]) for b in db["bindings"])
+    assert bound == [
+        (0, prompt["pk"], flow["pk"]),
+        (1, db["write_stages"][0]["pk"], flow["pk"]),
+        (2, db["login_stages"][0]["pk"], flow["pk"]),
+    ]
+    assert db["brands"][0]["flow_recovery"] == flow["pk"]
+
+
+@pytest.mark.req("V1-AUTH-06")
+def test_without_authentiks_default_password_policy_the_flow_brings_an_equivalent_one():
+    db, client = _authentik_server()
+    db["policies"] = []
+    with ak.Authentik("http://authentik:9000", "good-token", client=client) as api:
+        assert api.ensure_password_flow()[0] == "create password policy"
+        assert api.ensure_password_flow() == []
+    policy = db["policies"][0]
+    assert policy["name"] == ak.OWN_PASSWORD_POLICY and policy["length_min"] == 8 and policy["check_zxcvbn"]
+    assert db["prompt_stages"][0]["validation_policies"] == [policy["pk"]]
+
+
+@pytest.mark.req("V1-AUTH-06")
+def test_the_password_link_is_on_authentiks_public_name_and_short_lived():
+    db, client = _authentik_server()
+    with ak.Authentik("http://authentik:9000", "good-token", client=client) as api:
+        api.ensure_password_flow()
+        link = api.password_link("akadmin", "https://auth.workshop.lan")
+    assert link == f"https://auth.workshop.lan/if/flow/{ak.PASSWORD_FLOW}/?flow_token=one-time-abc"
+    assert db["recoveries"] == [{"token_duration": "minutes=30"}]
+
+
+def _all_files(root):
+    return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.req("V1-AUTH-06")
+def test_a_managed_authentik_gets_the_password_flow_and_the_owner_a_link_the_installer_keeps_nowhere(
+    tmp_path, caplog
+):
+    fake = FakeAuthentik()
+    installer, *_ = make_installer(tmp_path, auth=fake)
+    _answer(installer)
+    client = TestClient(create_app(installer.settings, installer))
+    refused = client.post("/api/v1/install/auth/password-link")
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "AUTH_LINK_NOT_YET"
+    view = installer.start_apply(background=False)
+    assert fake.password_flow
+    step = _step(view, "auth.signin")
+    assert "initial setup" not in step["explain"]
+    assert step["explain"].startswith("First choose the administrator's password.")
+    assert step["act"]["link"] == "https://auth.workshop.lan/"
+    assert step["action"] == {
+        "id": "auth-password-link",
+        "label": "Choose the administrator's password",
+        "path": "auth/password-link",
+        "note": "Forgot the password later? Use the same button again.",
+    }
+    caplog.set_level("DEBUG")
+    for n in (1, 2):
+        answer = client.post("/api/v1/install/auth/password-link")
+        assert answer.status_code == 200
+        body = answer.json()
+        assert body == {
+            "link": f"https://auth.workshop.lan/if/flow/artisanhub-set-password/?flow_token=fake-one-time-{n}-akadmin",
+            "expires_in_minutes": 30,
+        }
+        token = f"fake-one-time-{n}"
+        assert not [
+            p for p, data in _all_files(installer.settings.data_dir).items() if token.encode() in data
+        ]
+        assert token not in caplog.text
+    assert "fake-one-time" not in json.dumps(client.get("/api/v1/install/state").json())
+    # Running the apply again changes nothing in Authentik.
+    assert fake.ensure_password_flow() == []
+
+
+@pytest.mark.req("V1-AUTH-06")
+def test_an_adopted_authentik_gets_no_password_flow_and_no_link(tmp_path, monkeypatch):
+    fake = FakeAuthentik()
+    installer, *_ = make_installer(tmp_path, auth=fake)
+    _answer(installer, auth=ComponentChoice(choice="have", method="token"))
+    db, client = _authentik_server()
+    original = installer._ctx
+
+    def ctx(state=None, step_id=None):
+        made = original(state, step_id)
+        made.authentik = lambda base, token: ak.Authentik(base, token, client=client)
+        made.http = _discovery("https://auth.example.org/application/o/artisanhub/")
+        return made
+
+    monkeypatch.setattr(installer, "_ctx", ctx)
+    values = {"url": "https://auth.example.org/", "token": "good-token"}
+    assert (
+        _step(installer.verify_step("auth.connect", values), "auth.connect")["result"]["status"] == "passed"
+    )
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "done"
+    assert not fake.password_flow and db["flows"][-1]["slug"] != ak.PASSWORD_FLOW
+    step = _step(view, "auth.signin")
+    assert step["action"] is None and step["act"]["link"] is None
+    assert step["explain"] == (
+        "Open the hub and sign in with an Authentik account in the hub-admins group. The first such person "
+        "to sign in becomes the hub's owner."
+    )
+    answer = TestClient(create_app(installer.settings, installer)).post("/api/v1/install/auth/password-link")
+    assert answer.status_code == 400
+    assert answer.json()["error"]["code"] == "AUTH_LINK_NOT_MANAGED"
+    assert fake.links == 0

@@ -61,6 +61,27 @@ class Act:
 
 
 @dataclass(frozen=True)
+class Action:
+    """A button the screen shows on a step. It posts to a path under the install API, and what comes back
+    carries a ``link`` the screen opens in a new tab and also shows, since a browser can block the tab."""
+
+    id: str
+    label: str
+    path: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Variant:
+    """How a step reads for one plan, where it differs from its definition, such as the sign-in step for
+    the Authentik the installer runs. Anything left as None keeps the definition's own."""
+
+    explain: str | None = None
+    act: Act | None = None
+    action: Action | None = None
+
+
+@dataclass(frozen=True)
 class StepResult:
     ok: bool
     error_code: str | None = None
@@ -137,6 +158,15 @@ class Step:
     after_apply: bool = False
     # Files the installer generates for this step, as (label, path under the install API).
     downloads: tuple[tuple[str, str], ...] = ()
+    # How the step reads for a given plan, where that differs from the above.
+    variant: Callable[[Plan], Variant | None] | None = None
+
+    def for_plan(self, plan: Plan | None) -> tuple[str, Act, Action | None]:
+        """The explanation, deep link and action the screen shows for this plan."""
+        found = self.variant(plan) if self.variant is not None and plan is not None else None
+        if found is None:
+            return self.explain, self.act, None
+        return found.explain or self.explain, found.act or self.act, found.action
 
 
 NO_ACT = Act()
@@ -163,6 +193,7 @@ def step(
     rerun_on: tuple[str, ...] = (),
     after_apply: bool = False,
     downloads: tuple[tuple[str, str], ...] = (),
+    variant: Callable[[Plan], Variant | None] | None = None,
 ) -> Callable[[Verify], Verify]:
     def decorate(fn: Verify) -> Verify:
         register(
@@ -178,6 +209,7 @@ def step(
                 rerun_on=frozenset(rerun_on),
                 after_apply=after_apply,
                 downloads=downloads,
+                variant=variant,
             )
         )
         return fn
