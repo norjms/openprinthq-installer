@@ -14,7 +14,8 @@ docker run -d --name artisanhub-manager --restart unless-stopped \
   ghcr.io/norjms/artisan-hub-installer:latest
 ```
 
-Then open `http://<this machine>:18367` from a browser on your network.
+Then open `http://<this machine>:18367` from a browser on your network. The manager serves the installer's
+screens itself, on the same port as its API (V1-UI-05). There is nothing else to start.
 
 - **`artisanhub-manager:/data`** is the manager's data volume: the interview's progress, the plan, the
   apply journal and the secret store. Keep it; it is what lets the manager pick up where it left off after
@@ -60,4 +61,5 @@ skipping every phase already finished (V1-MGR-05). The hub's one-time setup is n
 | `AHI_ACME_EMAIL` | none | The contact address the ACME server is given, required by some, such as ZeroSSL. |
 | `AHI_BACKUP_HOUR` | `3` | The hour after which the nightly backup runs, in the manager's time zone. |
 | `AHI_BACKUP_SCHEDULE` | `1` | Set to `0` to stop nightly backups; backups can still be started by hand. |
+| `AHI_UI_DIR` | `/app/ui` in the image | The built installer screens. Set in the image. Unset means the API only. |
 | `TZ` | `UTC` | The manager's time zone, for the nightly backup's hour. |
