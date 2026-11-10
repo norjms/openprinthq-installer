@@ -128,7 +128,16 @@ class NPMplus:
         self.sign_in()
         return self._call("GET", "/nginx/proxy-hosts") or []
 
-    def proxy_host(self, names: list[str], forward_host: str, forward_port: int, certificate_id: int) -> int:
+    def proxy_host(
+        self,
+        names: list[str],
+        forward_host: str,
+        forward_port: int,
+        certificate_id: int,
+        locations: list[tuple[str, str, int]] | None = None,
+    ) -> int:
+        """A proxy host for these names. ``locations`` are (path, host, port) sent somewhere else, such as
+        the farm's paths of the hub's name (decision 129); NPMplus passes their requests on whole."""
         body = {
             "domain_names": names,
             "forward_scheme": "http",
@@ -144,6 +153,24 @@ class NPMplus:
             # sets no limit by default; this keeps it so if that default ever changes.
             "advanced_config": "client_max_body_size 0;",
             "enabled": True,
+            "locations": [
+                {
+                    # A prefix that wins over any pattern location the host has.
+                    "location_type": "^~ ",
+                    "path": path,
+                    "forward_scheme": "http",
+                    "forward_host": target,
+                    "forward_port": target_port,
+                    "allow_websocket_upgrade": True,
+                    "block_exploits": False,
+                    "caching_enabled": False,
+                    # As the host's own: no access list of NPMplus's ("global" follows the host's, public).
+                    "npmplus_access_list_ids": [],
+                    "npmplus_access_list_type": "global",
+                    "advanced_config": "",
+                }
+                for path, target, target_port in (locations or [])
+            ],
         }
         for host in self.proxy_hosts():
             if sorted(host.get("domain_names") or []) == sorted(names):

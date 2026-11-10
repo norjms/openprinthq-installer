@@ -94,7 +94,6 @@ class Installer:
         self._preflight_overrides = preflight_overrides or {}
         self._name_taken = name_taken or name_exists
         self._auth_defaults: dict[str, str] = {}
-        self._ophq_defaults: dict[str, str] = {}
         self._thread: threading.Thread | None = None
         self._backup_thread: threading.Thread | None = None
         self._restorer: backups.Restorer | None = None
@@ -189,12 +188,6 @@ class Installer:
             self._auth_defaults[hub_hostname] = iv.default_auth_hostname(hub_hostname, self._name_taken)
         return self._auth_defaults[hub_hostname]
 
-    def ophq_default(self, hub_hostname: str) -> str:
-        """OpenPrintHQ's suggested name, avoiding a name already in use, as for Authentik (decision 125)."""
-        if hub_hostname not in self._ophq_defaults:
-            self._ophq_defaults[hub_hostname] = iv.default_ophq_hostname(hub_hostname, self._name_taken)
-        return self._ophq_defaults[hub_hostname]
-
     def answer_components(self, answers: dict[str, iv.ComponentChoice]) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
             auth = answers.get("auth")
@@ -202,11 +195,6 @@ class Installer:
                 # The suggestion shown is the name kept: written into the answer, so it cannot change later
                 # if DNS does (B1).
                 answers["auth"] = auth.model_copy(update={"hostname": self.auth_default(state.hub_hostname)})
-            ophq = answers.get("openprinthq")
-            if ophq and ophq.choice == "need" and not (ophq.hostname or "").strip() and state.hub_hostname:
-                answers["openprinthq"] = ophq.model_copy(
-                    update={"hostname": self.ophq_default(state.hub_hostname)}
-                )
             iv.answer_components(state, answers)
 
         return self._change(change)
@@ -592,11 +580,6 @@ class Installer:
             auth = state.components.get("auth")
             if auth is not None and auth.choice == "need" and "auth" in state.plan.hostnames:
                 state.components["auth"] = auth.model_copy(update={"hostname": state.plan.hostnames["auth"]})
-            ophq = state.components.get("openprinthq")
-            if ophq is not None and ophq.choice == "need" and "openprinthq" in state.plan.hostnames:
-                state.components["openprinthq"] = ophq.model_copy(
-                    update={"hostname": state.plan.hostnames["openprinthq"]}
-                )
             for step_id in rerun:
                 state.verifications[step_id] = Verification(status=StepStatus.PENDING)
             state.rerun = sorted(set(state.rerun) | rerun)
@@ -793,8 +776,10 @@ class Installer:
                 "auth_default_hostname": (
                     self.auth_default(state.hub_hostname) if state.hub_hostname else None
                 ),
-                "ophq_default_hostname": (
-                    self.ophq_default(state.hub_hostname)
+                # ArtisanHub Farm's address when the installer runs it: the hub's name, at /farm
+                # (decision 129).
+                "farm_url": (
+                    f"https://{state.hub_hostname}{comp.OPHQ_PATH}"
                     if state.hub_hostname and state.farm is Farm.OPENPRINTHQ
                     else None
                 ),
