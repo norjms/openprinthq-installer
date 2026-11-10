@@ -17,7 +17,7 @@ from manager import backups, proxyconf, tls
 from manager import components as comp
 from manager import interview as iv
 from manager.apply.engine import teardown
-from manager.apply.runner import ApplyEnv, run_apply
+from manager.apply.runner import ApplyEnv, join_network, run_apply
 from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
@@ -234,6 +234,30 @@ class Installer:
             self.save(state)
             if journal.get("state") == "done":
                 self._finish_restore()
+
+    def rejoin_stack_network(self) -> bool:
+        """Called at startup. The manager joins its install's network during apply, so a manager
+        container replaced since then, by an upgrade or the documented `docker run` after a removal, is not
+        on it and cannot reach the hub, Authentik or the databases by name. Join it again once the network
+        exists. A plain `docker restart` keeps the network, so this matters only for a new container."""
+        if not self.settings.self_container:
+            return False
+        state = self.load()
+        journal = self.store.load_apply() or {}
+        done = {p.get("id") for p in journal.get("phases", []) if p.get("status") == "done"}
+        if state.plan is None or "network" not in done:
+            return False
+        env = self.apply_env()
+        me = env.driver.inspect(self.settings.self_container)
+        if me is None:
+            return False
+        before = set(me.networks)
+        join_network(state.plan, env)
+        after = env.driver.inspect(self.settings.self_container)
+        joined = after is not None and set(after.networks) != before
+        if joined:
+            log.info("joined the stack network again after the manager container was replaced")
+        return joined
 
     def resume_if_interrupted(self) -> bool:
         """Called at startup: an apply the last run did not finish carries on (V1-MGR-05)."""
