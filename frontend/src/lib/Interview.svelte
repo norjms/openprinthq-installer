@@ -86,7 +86,9 @@
     pageHost = window.location.hostname.replace(/^\[|\]$/g, '');
     act(getState);
     timer = setInterval(async () => {
-      const applying = st?.stage === 'apply' && !['failed', 'done'].includes(st?.apply?.state);
+      // Follow until the stage itself moves on. The apply journal reads done a moment before the stage
+      // becomes the summary, and stopping on that alone left the screen on Install for good.
+      const applying = st?.stage === 'apply' && st?.apply?.state !== 'failed';
       const backingUp = st?.backup?.running;
       if ((applying || backingUp) && !busy) {
         try {
@@ -103,6 +105,26 @@
     }, 1000);
   });
   onDestroy(() => clearInterval(timer));
+
+  // The content scrolls inside the card. While it overflows, a keyboard must be able to reach and scroll it
+  // even when nothing in it takes focus, such as the install's progress list. While it fits, it is no tab
+  // stop, so the keyboard goes straight to the first control.
+  /** @type {HTMLElement | undefined} */
+  let bodyEl = $state();
+  let overflows = $state(false);
+  const measure = () => {
+    if (bodyEl) overflows = bodyEl.scrollHeight > bodyEl.clientHeight + 1;
+  };
+  $effect(() => {
+    void st;
+    tick().then(measure);
+  });
+  $effect(() => {
+    if (!bodyEl) return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(bodyEl);
+    return () => watch.disconnect();
+  });
 
   // The stage list goes in the page's left rail.
   $effect(() => {
@@ -259,7 +281,7 @@
 {#if st}
   <div class="head">
     <p class="eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
-    <h2 class="title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
+    <h2 class="title" id="stage-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
       {STAGE_TITLES[st.stage]}
     </h2>
     {#if st.stage === 'preflight'}
@@ -286,7 +308,15 @@
     {/if}
   </div>
 
-  <div class="body scroll">
+  <!-- Focusable only while it overflows (see `overflows`). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    class="body scroll"
+    role="region"
+    aria-labelledby="stage-title"
+    tabindex={overflows ? 0 : undefined}
+    bind:this={bodyEl}
+  >
     {#if error}
       <ErrorBox {error} />
     {/if}
