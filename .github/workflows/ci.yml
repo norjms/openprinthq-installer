@@ -7,7 +7,8 @@ on:
 
 permissions:
   contents: read
-  # Pulling the hub's image from GitHub Container Registry for the end to end tests (V1-HUB-01).
+  # Pulling the hub's image from GitHub Container Registry for the end to end tests (V1-HUB-01) and the
+  # hub contract checks run inside it (V1-HUB-02, V1-HUB-04).
   packages: read
 
 concurrency:
@@ -39,6 +40,12 @@ jobs:
 
       - name: End to end tests against real Docker
         run: scripts/ci/e2e.sh
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+
+      - name: Hub contract inside the pinned hub image
+        run: scripts/ci/hub.sh
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
