@@ -26,7 +26,7 @@ The manager can change everything on this machine, so its screens and API need i
 its log (once a browser is signed in, it writes none):
 
 ```sh
-docker logs artisanhub-manager
+docker logs artisanhub-manager 2>&1 | grep "Sign in" | tail -1
 ```
 
 ```text
@@ -35,7 +35,9 @@ Sign in to the installer: open http://192.0.2.20:18367/signin#... (the link work
 
 The address is the one the start command passed in `AHI_HOST_ADDRESS`. A manager started without it prints
 `<this machine>` instead: replace that with this computer's name or address on your network. Open the link in
-a browser. That browser is then signed in for 30 days, renewed while it is used. Each link works once, within 24 hours.
+a browser. That browser is then signed in for 30 days, renewed while it is used. Only the newest link works:
+the log keeps the lines of earlier starts, but each new link cancels the ones before it, which is why the
+command above takes the last line. Each link works once, within 24 hours.
 
 These commands run on the host, inside the running manager's container (V1-MGR-07):
 
