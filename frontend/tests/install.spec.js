@@ -313,7 +313,7 @@ test('the farm cards say what each farm is and the workspace name is explained @
     /Self-hosted only\. The installer does not install Watchtower/,
   );
   await expect(page.getByRole('radio', { name: 'OpenPrintHQ' })).toHaveAccessibleDescription(
-    /can move to hosting later\. The installer can install OpenPrintHQ for you/,
+    /can move to hosting later\. The installer can install ArtisanHub Farm/,
   );
   await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveAccessibleDescription(
     /first team/,
@@ -440,7 +440,7 @@ test('the install screen moves on to the summary when it reads a finished instal
   await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
 });
 
-test('OpenPrintHQ can be installed too, with its own name, and the review says so @V1-OPHQ-01', async ({
+test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /farm, and the review says so @V1-OPHQ-01', async ({
   page,
 }) => {
   await toComponents(page);
@@ -452,13 +452,13 @@ test('OpenPrintHQ can be installed too, with its own name, and the review says s
   }
   await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
   const help = page.getByTestId('ophq-default');
-  await expect(help).toContainText("OpenPrintHQ's name. Leave it empty to use openprinthq.");
-  await expect(page.getByLabel("OpenPrintHQ's name (optional)")).toBeVisible();
+  await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
+  await expect(help).toContainText('/farm.');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page)).toHaveText('Guide and verify');
   const review = page.getByRole('region', { name: 'What will be installed' });
   await expect(review.locator('[data-review="farm"]')).toContainText('Installed for you');
-  await expect(review.locator('[data-review="ophq-name"]')).toContainText('openprinthq.');
+  await expect(review.locator('[data-review="farm-url"]')).toHaveText(/^https:\/\/[^/]+\/farm$/);
   await expect(review.locator('[data-review="openprinthq"]')).toHaveText('Installed for you');
-  await expect(page.getByText('Add your printers to OpenPrintHQ')).toBeVisible();
+  await expect(page.getByText('Add your printers to ArtisanHub Farm')).toBeVisible();
 });

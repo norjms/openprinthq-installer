@@ -48,15 +48,17 @@ FARM_NOTES = {
 }
 
 # One line for each farm's card (decisions 8 and 10). The installer records the choice in the hub at its
-# first setup. It can install OpenPrintHQ (decision 121); Watchtower stays one you run (decision 126).
+# first setup. It can install OpenPrintHQ, as ArtisanHub Farm (decisions 121 and 128); Watchtower stays one
+# you run (decision 126).
 FARM_DESCRIPTIONS = {
     "watchtower": (
         "Self-hosted only. The installer does not install Watchtower: the hub connects to the Watchtower "
         "you run."
     ),
     "openprinthq": (
-        "Self-hosted now, and can move to hosting later. The installer can install OpenPrintHQ for you, or "
-        "the hub connects to an OpenPrintHQ you already run."
+        "Self-hosted now, and can move to hosting later. The installer can install ArtisanHub Farm, "
+        "OpenPrintHQ as part of ArtisanHub at /farm of the hub's name, or the hub connects to an "
+        "OpenPrintHQ you already run."
     ),
 }
 
@@ -82,7 +84,8 @@ class ComponentChoice(_Model):
     # The same for the Authentik the installer runs, when an existing proxy serves it too.
     auth_port: int | None = Field(default=None, ge=1, le=65535)
     auth_upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
-    # And for the OpenPrintHQ the installer runs (decision 121).
+    # And for ArtisanHub Farm, when the installer runs it (decision 121): its router, which the proxy sends
+    # the farm's paths of the hub's name (decision 129).
     ophq_port: int | None = Field(default=None, ge=1, le=65535)
 
 
@@ -243,14 +246,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         # Its router signs people in through the Authentik the installer runs (decision 127).
         if not auth or auth.choice != "need":
             raise InstallerError("OPHQ_NEEDS_MANAGED_AUTH")
-        host = (ophq.hostname or default_ophq_hostname(state.hub_hostname or "")).strip().lower().rstrip(".")
-        taken = {state.hub_hostname, (auth.hostname or "").strip().lower().rstrip(".")}
-        if not valid_hostname(host) or "." not in host or host in taken:
-            raise InstallerError(
-                "INTERVIEW_ANSWER_INVALID", f"openprinthq: {host!r} is not a separate full host name"
-            )
-        if state.away_from_home and host.endswith(LOCAL_SUFFIXES):
-            raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+        # Served at /farm of the hub's name (decision 129), so there is no name of its own to ask for.
+        if ophq.hostname:
+            raise InstallerError("INTERVIEW_ANSWER_INVALID", "openprinthq: the farm uses the hub's name")
     proxy = answers.get("proxy")
     if proxy and proxy.choice == "need":
         busy = [
@@ -391,10 +389,6 @@ def default_auth_hostname(hub_hostname: str, taken: Callable[[str], bool] | None
     return default_hostname("auth", hub_hostname, taken)
 
 
-def default_ophq_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
-    return default_hostname("openprinthq", hub_hostname, taken)
-
-
 def hostnames(state: InterviewState) -> dict[str, str]:
     """The names this installation serves: the hub's, and Authentik's when the installer runs it."""
     if not state.hub_hostname:
@@ -404,11 +398,6 @@ def hostnames(state: InterviewState) -> dict[str, str]:
     if auth and auth.choice == "need":
         names["auth"] = (
             (auth.hostname or default_auth_hostname(state.hub_hostname)).strip().lower().rstrip(".")
-        )
-    ophq = state.components.get("openprinthq")
-    if ophq and ophq.choice == "need":
-        names["openprinthq"] = (
-            (ophq.hostname or default_ophq_hostname(state.hub_hostname)).strip().lower().rstrip(".")
         )
     return names
 

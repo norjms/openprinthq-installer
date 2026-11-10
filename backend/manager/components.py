@@ -28,11 +28,12 @@ NPMPLUS_IMAGE = (
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
-# OpenPrintHQ in single-tenant mode (decisions 121 and 122): its own images, built from the public
-# openprinthq repository, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-control-plane:sha-bba4128"
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-web:sha-bba4128"
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-router:sha-bba4128"
+# ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
+# mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
+# is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-e0ead04@sha256:f85a92196d1bfdec40c1a5ad0e7f745ae685c6d9ad40832940c02fa2d0214f42"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-e0ead04@sha256:f8ad641de99959f8612f5be7c738b949bee98274fa47ba5abfa484aafd94b2df"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-e0ead04@sha256:860d945cd707b06e1344330640d4355903e28e0753357852eea241458a841645"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 OPHQ_SLICER_IMAGE = "ghcr.io/maziggy/orca-slicer-api:latest@sha256:cbe114741495e873d3723888edc48df6e3961e766ccd38986c4384cdd8423990"  # noqa: E501
 GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d"
@@ -112,7 +113,7 @@ COMPONENTS: dict[str, ComponentInfo] = {
     ),
     "openprinthq": ComponentInfo(
         name="openprinthq",
-        title="OpenPrintHQ, the print farm",
+        title="OpenPrintHQ, the print farm: install ArtisanHub Farm, or connect the one you run",
         # Asked only when OpenPrintHQ is the farm (components_for). Watchtower is never installed
         # (decision 126), and the farm itself is never skipped (invariant 1).
         choices=("have", "need"),
@@ -348,9 +349,20 @@ def ophq_mode(plan: Plan) -> Mode | None:
     return component.mode if component else None
 
 
+# ArtisanHub Farm is served under the hub's own name, at this path (decision 129). The proxy in front sends
+# the router this path and Authentik's outpost, which forward-auth signs people in through.
+OPHQ_PATH = "/farm"
+OPHQ_PROXY_PATHS = (OPHQ_PATH, "/outpost.goauthentik.io")
+
+
 def ophq_internal_url() -> str:
-    """OpenPrintHQ as the hub and the manager reach it: its router, on the stack network."""
-    return f"http://{OPHQ_ROUTER_HOST}:{OPHQ_ROUTER_PORT}"
+    """The farm as the hub and the manager reach it: its router, on the stack network, at its path."""
+    return f"http://{OPHQ_ROUTER_HOST}:{OPHQ_ROUTER_PORT}{OPHQ_PATH}"
+
+
+def ophq_public_url(plan: Plan) -> str:
+    """The farm as people open it: under the hub's name."""
+    return f"https://{plan.hostnames['hub']}{OPHQ_PATH}"
 
 
 def ophq_control_url() -> str:
@@ -372,7 +384,7 @@ def _ophq_db_url(store: SecretStore, database: str, driver: str = "postgresql") 
 def _ophq_control_env(plan: Plan) -> dict[str, str]:
     env = {
         "PORT": str(OPHQ_CONTROL_PORT),
-        "OPHQ_PUBLIC_URL": f"https://{plan.hostnames['openprinthq']}",
+        "OPHQ_PUBLIC_URL": ophq_public_url(plan),
         # Single-tenant mode (decision 122): one engine and one Spoolman, by address, and no Docker socket.
         "OPHQ_ENGINE_URL": f"http://{OPHQ_ENGINE_HOST}:8000",
         "OPHQ_SLICER_URL": f"http://{OPHQ_SLICER_HOST}:3000",
