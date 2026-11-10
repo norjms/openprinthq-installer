@@ -68,9 +68,8 @@ volumes, where the installer keeps data, are never touched by this.
 
 ### Which hub image
 
-The hub image is pinned by digest. Until artisan-hub PR #8 merges, the pin is that PR's own build. It is
-private until the hub repository goes public, so CI pulls it with the job's own short-lived token
-(`packages: read`), which needs the package to grant this repository read access.
+The hub image is pinned by digest, to a build of the public hub repository from GitHub Container Registry. The
+package is public, so CI and installs pull it without signing in.
 
 ### Traceability while v1 is built
 
