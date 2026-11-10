@@ -76,3 +76,61 @@ private until the hub repository goes public, so CI pulls it with the job's own 
 
 The report covers v0 and v1 together. `--require` gates on the requirements done so far, by ID or prefix,
 alongside v0 in full; it becomes `--require-all` when slice 3 lands.
+
+## Slice 2a: reverse proxy and TLS
+
+### The proxy is a question, with no skip
+
+The hub's public address is always HTTPS, so something has to terminate TLS: the managed NPMplus
+(`need`) or the user's own proxy (`have`). There is no third answer. Choosing the managed proxy while
+preflight found ports 80 or 443 busy is refused (`PROXY_PORTS_BUSY`), pointing at keeping the existing
+proxy instead.
+
+### NPMplus runs on the stack network, not the host network
+
+NPMplus's own compose file uses the host network, which it needs only for CrowdSec. Here it runs on the
+stack network with ports 80 and 443 published and nothing else, so it reaches the hub by name and its admin
+interface on 81 is never on the host (V1-PROXY-03). The manager drives that interface over the stack
+network. Sign-in sets a signed cookie rather than returning a token. The hub's public name is also an
+alias of the proxy on the stack network, so inside the stack the name reaches the proxy without DNS. Apply
+uses that to check the route by asking for the hub's health through it.
+
+### Certificates
+
+- **Away from home**: NPMplus obtains the certificate by ACME. `AHI_ACME_SERVER`,
+  `AHI_ACME_SERVER_TLS_VERIFY` and `AHI_ACME_EMAIL` on the manager choose another ACME server, such as
+  ZeroSSL; the tests use them to point at Pebble, Let's Encrypt's test server. A failed certificate stops
+  apply at that phase with what to check (DNS, port 80), and a rerun carries on from there.
+- **At home only** (decision 87): the install's own authority, created once, its key in the secret store.
+  It carries a critical name constraint limiting it to the install's names: the hub's parent domain, or a
+  private top-level name such as `lan`. A leaked key therefore cannot impersonate any other site. The hub's
+  certificate lasts 397 days, under Apple's limit, and is reissued when its names change. The authority's
+  certificate (never its key) is downloadable at `/api/v1/install/ca.crt`, with trust instructions for
+  Windows, macOS, Linux, iOS and Android.
+
+### Steps after apply
+
+Checks that need the running hub are steps marked `after_apply`. They appear on the summary as pending
+until they pass, and never block finishing (V1-UI-03):
+
+- `proxy.adopt` (V1-PROXY-02) for an existing proxy. The hub is published on a host port (8080 unless
+  answered otherwise) and the proxy's configuration is generated for Caddy, nginx and Traefik, with written
+  steps for Nginx Proxy Manager and NPMplus.
+- `reach.outside` (V1-PROXY-07) for a hub used away from home. It shows a one-line `curl` with a one-time
+  token and passes when the hub says the token arrived.
+
+Both rely on the hub's reachability checks, added in artisan-hub PR #9. An answer to a token only this hub
+issued proves the request reached this hub, and the hub records whether it came through a proxy.
+
+### Uploads
+
+NPMplus sets no request size limit by default; the proxy host also says so explicitly. The generated nginx
+configuration sets none, and Caddy and Traefik have none unless a buffering middleware is added. The e2e
+test sends 150 MB through the managed proxy to the hub's model-file endpoint and checks that the hub itself
+answered (the hub reads the whole upload before answering), not the proxy with a 413.
+
+### Pebble's challenges
+
+The e2e Pebble is told to treat every challenge as passed (`PEBBLE_VA_ALWAYS_VALID`), because a test
+machine is not reachable from the internet. NPMplus's request, the order, and the issued certificate are all
+real, and the test checks the hub is served a certificate from Pebble's authority.

@@ -90,6 +90,28 @@ The installer keeps its plan, backups and logs in its data folder. This checks t
 
 This step must pass before the installation can finish.
 
+## Point your reverse proxy at the hub
+
+Step ID: `proxy.adopt`
+
+You chose to keep the reverse proxy you already run. Add the hub to it with the configuration below for your proxy, or follow the steps for Nginx Proxy Manager or NPMplus, then check it here. The hub is listening on this machine's port shown in the configuration.
+
+**Where:** [Reverse proxy basics](https://caddyserver.com/docs/quick-starts/reverse-proxy)
+
+**How it is checked:** Asks the hub for a one-time token, requests it at the hub's public address through your proxy, and checks that this hub received it and that it came through a proxy.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
+## Check the hub from outside your network
+
+Step ID: `reach.outside`
+
+The hub is meant to be used away from home, so check that it can be reached from the internet. From a device that is not on your network (a phone with Wi-Fi off works), run the command shown, or open its address in a browser, then check here. The command carries a one-time code that expires after 30 minutes.
+
+**How it is checked:** Asks the hub whether the one-time code arrived. Until it has, checking again shows the command.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ## Connect your Spoolman
 
 Step ID: `spoolman.connect`

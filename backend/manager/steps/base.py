@@ -31,6 +31,7 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.examples",
     "manager.steps.database",
     "manager.steps.spoolman",
+    "manager.steps.proxy",
 )
 
 FieldKind = Literal["text", "url", "secret", "bool"]
@@ -65,15 +66,19 @@ class StepResult:
     # Non-secret facts a step established, such as the address of a database it set up. The interview
     # writes them into the plan's component.
     outputs: tuple[tuple[str, str], ...] = ()
+    # Passed, but short of the best result, such as a proxy whose certificate this machine does not trust.
+    warning_code: str | None = None
 
     @classmethod
-    def passed(cls, detail: str = "", **outputs: str) -> "StepResult":
-        return cls(ok=True, detail=detail, outputs=tuple(sorted(outputs.items())))
+    def passed(cls, detail: str = "", warning: str | None = None, **outputs: str) -> "StepResult":
+        if warning is not None:
+            lookup(warning)
+        return cls(ok=True, detail=detail, outputs=tuple(sorted(outputs.items())), warning_code=warning)
 
     @classmethod
-    def fail(cls, code: str, detail: str = "") -> "StepResult":
+    def fail(cls, code: str, detail: str = "", **outputs: str) -> "StepResult":
         lookup(code)  # an unknown code fails loudly here, not silently in the plan
-        return cls(ok=False, error_code=code, detail=detail)
+        return cls(ok=False, error_code=code, detail=detail, outputs=tuple(sorted(outputs.items())))
 
 
 def _default_http() -> httpx.Client:
@@ -86,6 +91,10 @@ def _default_pg(**kwargs: object) -> object:
     return connect(**kwargs)
 
 
+def _default_https(verify: bool) -> httpx.Client:
+    return httpx.Client(timeout=15, follow_redirects=False, verify=verify)
+
+
 @dataclass
 class StepContext:
     data_dir: Path
@@ -93,6 +102,12 @@ class StepContext:
     http: Callable[[], httpx.Client] = _default_http
     pg: Callable[..., object] = _default_pg
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    # For steps that run after apply: the plan, the hub's API as the installer reaches it, and what this
+    # step recorded last time it ran (such as a check token it is waiting on).
+    plan: Plan | None = None
+    hub: object | None = None
+    previous: dict[str, str] = field(default_factory=dict)
+    https: Callable[[bool], httpx.Client] = _default_https
 
 
 Verify = Callable[[StepContext, dict[str, str]], StepResult]
@@ -110,6 +125,10 @@ class Step:
     deferrable: bool = True
     # Changes after which the step must be verified again, such as "hostname" on restore (decision 38).
     rerun_on: frozenset[str] = frozenset()
+    # Checked once the hub is running, from the summary, rather than before apply.
+    after_apply: bool = False
+    # Files the installer generates for this step, as (label, path under the install API).
+    downloads: tuple[tuple[str, str], ...] = ()
 
 
 NO_ACT = Act()
@@ -134,6 +153,8 @@ def step(
     collect: tuple[Field, ...] = (),
     deferrable: bool = True,
     rerun_on: tuple[str, ...] = (),
+    after_apply: bool = False,
+    downloads: tuple[tuple[str, str], ...] = (),
 ) -> Callable[[Verify], Verify]:
     def decorate(fn: Verify) -> Verify:
         register(
@@ -147,6 +168,8 @@ def step(
                 collect=collect,
                 deferrable=deferrable,
                 rerun_on=frozenset(rerun_on),
+                after_apply=after_apply,
+                downloads=downloads,
             )
         )
         return fn
