@@ -142,3 +142,35 @@ def create_person(
                 },
             )
         api._call("POST", f"/core/users/{found['pk']}/set_password/", json={"password": password})  # noqa: SLF001
+
+
+def sign_in_forward(app_url: str, username: str, password: str, verify: Any) -> httpx.Client:
+    """Sign in to an application behind Authentik's forward-auth, such as OpenPrintHQ: start at its page,
+    follow the outpost's redirect to Authentik, answer the flows, follow the outpost's callback, and end with
+    the outpost's session cookie for the application's own address."""
+    client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
+    app = urlsplit(app_url).netloc
+    location = f"{app_url}/"
+    for _ in range(14):
+        parts = urlsplit(location)
+        if parts.netloc == app and not parts.path.startswith("/outpost.goauthentik.io"):
+            response = client.get(location)
+            if response.status_code == 200:
+                return client
+            assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
+            location = urljoin(location, response.headers["location"])
+            continue
+        base = f"{parts.scheme}://{parts.netloc}"
+        if parts.path.startswith("/if/flow/"):
+            slug = parts.path.split("/")[3]
+            location = _run_flow(client, base, slug, parts.query, username, password)
+            continue
+        if parts.path.startswith("/api/v3/flows/executor/"):
+            slug = parts.path.split("/")[5]
+            query = parse_qs(parts.query).get("query", [""])[0]
+            location = _run_flow(client, base, slug, query, username, password)
+            continue
+        response = client.get(location)
+        assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
+        location = urljoin(location, response.headers["location"])
+    raise AssertionError(f"forward-auth sign-in did not reach {app_url}")
