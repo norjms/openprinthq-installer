@@ -5,21 +5,11 @@
 # reports/trace-hub.json for the traceability report.
 source "$(dirname "$0")/lib.sh"
 
-# The hub image is private until the hub repository goes public: pulled as in e2e.sh, when it is not already
-# here, with the job's own short-lived token in a throwaway Docker config.
+# The hub image is public, so it is pulled anonymously when it is not already here.
 img="$(dev_image)"
 hub_image="$(in_dev "$img" python -c 'from manager.components import HUB_IMAGE; print(HUB_IMAGE)')"
 if ! docker image inspect "$hub_image" >/dev/null 2>&1; then
-  if [ -n "${GHCR_TOKEN:-}" ]; then
-    cfg="$(mktemp -d)"
-    trap 'rm -rf "$cfg"' EXIT
-    echo "$GHCR_TOKEN" | DOCKER_CONFIG="$cfg" docker login ghcr.io -u "${GHCR_USER:-x-access-token}" --password-stdin >/dev/null 2>&1
-    DOCKER_CONFIG="$cfg" docker pull -q "$hub_image" >/dev/null
-    DOCKER_CONFIG="$cfg" docker logout ghcr.io >/dev/null 2>&1
-  else
-    echo "hub image $hub_image is not present and no GHCR_TOKEN was given" >&2
-    exit 1
-  fi
+  docker pull -q "$hub_image" >/dev/null || { echo "could not pull $hub_image" >&2; exit 1; }
 fi
 
 # The image runs as its own user, so it writes its results to a scratch folder it can write, copied after.
