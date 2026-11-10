@@ -22,6 +22,7 @@ from manager.secrets import SecretStore
 INTERVIEW_FILE = "interview.json"
 APPLY_FILE = "apply.json"
 SECRETS_FILE = "secrets.json"
+BACKUP_FILE = "backup.json"
 SECRETS_MODE = 0o600
 
 
@@ -87,6 +88,13 @@ class StateStore:
         self._write_json(APPLY_FILE, data)
 
     # Secrets
+    def load_backup(self) -> dict[str, Any]:
+        """The backup journal: the one running, the last one and the last that worked."""
+        return self._read_json(BACKUP_FILE) or {}
+
+    def save_backup(self, data: dict[str, Any]) -> None:
+        self._write_json(BACKUP_FILE, data)
+
     def load_secrets(self) -> SecretStore:
         path = self._path(SECRETS_FILE)
         if path.exists() and path.stat().st_mode & 0o077:
