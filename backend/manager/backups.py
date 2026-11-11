@@ -6,8 +6,9 @@ What a backup holds, by tier (decision 37):
   the hub's (or the user's own Postgres, when the hub's database is theirs), Authelia's and LLDAP's (the
   logins), and, when the installer runs OpenPrintHQ, its two, the control-plane's and the engine's; Spoolman's
   data volume when the installer runs Spoolman; the store's MariaDB when it runs the store.
-- full: the above, plus the hub's data volume, the store's files, and when the installer runs OpenPrintHQ, the
-  engine's files (uploads, archives, timelapses). The model library only when asked for.
+- full: the above, plus the hub's data volume, the store's files, when the installer runs OpenPrintHQ the
+  engine's files (uploads, archives, timelapses), and the OrcaSlicer desktop's settings when it runs that.
+  The model library only when asked for.
 
 Every backup also holds the plan (plain), and the secrets and interview state (encrypted). The file format
 is in ``manager.archive``.
@@ -99,6 +100,9 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
         if "openprinthq" in managed:
             out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
+        if "orcaslicer" in managed:
+            # The OrcaSlicer desktop's settings: its printers, filaments and processes (round 30).
+            out.append(Item("data/orcaslicer-config.tar", "volume", "orcaslicer", "config"))
     if include_library:
         out.append(Item("data/hub-library.tar", "volume", "hub", "library"))
     return out

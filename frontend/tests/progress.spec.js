@@ -23,7 +23,7 @@ test('every install phase has its own progress bar @V1-UI-06 @V1-UI-04', async (
     'Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB',
   );
   await expect(bar('network')).toHaveAttribute('aria-valuenow', '0');
-  await expect(phases.getByRole('progressbar')).toHaveCount(16);
+  await expect(phases.getByRole('progressbar')).toHaveCount(17);
 
   const bad = (await new AxeBuilder({ page }).analyze()).violations.filter((v) =>
     ['serious', 'critical'].includes(v.impact ?? ''),

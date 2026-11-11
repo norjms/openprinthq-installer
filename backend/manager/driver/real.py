@@ -164,6 +164,7 @@ class DockerDriver(Driver):
                 port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
                 # Logs are capped per container (round 29), so a chatty service cannot fill a small disk.
                 log_config=LogConfig(type=LogConfig.types.JSON, config=LOG_LIMITS),
+                shm_size=spec.shm_size,
             )
             networking_config = None
             if spec.network is not None:

@@ -123,9 +123,9 @@ def test_compose_floor_is_2_20_and_an_unreported_version_warns(compose, status, 
     [
         ("x86_64", True, "amd64", None),
         ("amd64", True, "amd64", None),
-        # 64-bit ARM runs everything but the farm (round 29).
-        ("aarch64", True, "arm64", "PRE_ARCH_ARM_NO_FARM"),
-        ("arm64", True, "arm64", "PRE_ARCH_ARM_NO_FARM"),
+        # 64-bit ARM runs everything, the farm included since round 30.
+        ("aarch64", True, "arm64", None),
+        ("arm64", True, "arm64", None),
         ("armv7l", False, "armv7l", None),
     ],
 )
@@ -156,34 +156,6 @@ def test_memory_floor_is_1_gb_and_2_gb_is_recommended(memory, status, error, war
     )
     result = run_preflight(_env(driver=FakeDriver(host=host)))["preflight.memory"]
     assert (result.status, result.error_code, result.warning_code) == (status, error, warning)
-
-
-@pytest.mark.req("V1-PRE-02", "V1-OPHQ-01")
-def test_on_arm_the_farm_is_refused_and_the_rest_installs(tmp_path):
-    from manager.errors import InstallerError
-    from manager.interview import ComponentChoice
-    from manager.plan import Farm
-
-    arm = HostInfo(engine_version="27.3.1", arch="aarch64", os="Linux", root_dir="/var/lib/docker",
-                   memory_bytes=4 * GB)  # fmt: skip
-    from tests.support.v1 import all_images_present
-
-    driver = all_images_present()
-    driver.host = arm
-    installer, *_ = make_installer(tmp_path, driver=driver)
-    installer.preflight(None)
-    installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "ARM workshop")
-    installer.answer_access(False, "hub.workshop.lan")
-    need = ComponentChoice(choice="need")
-    with pytest.raises(InstallerError) as excinfo:
-        installer.answer_components({"database": need, "proxy": need, "spoolman": need, "openprinthq": need})
-    assert excinfo.value.code == "OPHQ_NOT_ON_ARM"
-    # The farm the user runs elsewhere is fine, and everything else installs.
-    installer.answer_components(
-        {"database": need, "proxy": need, "spoolman": need, "openprinthq": ComponentChoice(choice="have")}
-    )
-    assert installer.start_apply(background=False)["apply"]["state"] == "done"
 
 
 @pytest.mark.req("V1-PRE-02")
