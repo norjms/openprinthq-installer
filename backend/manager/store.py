@@ -37,6 +37,7 @@ WEBHOOK_PREFIX = "ArtisanHub"
 WEBHOOK_TOPICS = ("order.created", "order.updated")
 LINK_MINUTES = 60 * 24  # WordPress's own lifetime for a password reset key
 CONNECTOR_FILE = "artisanhub-connector.php"
+MAIL_FILE = "artisanhub-mail.php"
 CA_BUNDLE_FILE = "artisanhub-ca-bundle.crt"
 COUNTRY_RE = r"^[A-Z]{2}(:[A-Z0-9]{1,3})?$"
 CURRENCY_RE = r"^[A-Z]{3}$"
@@ -110,8 +111,14 @@ HTACCESS = _data("htaccess")
 
 # Each line is idempotent: running the whole script again changes nothing that is already right.
 SETUP_SCRIPT = (
-    _data("setup.sh").replace("__CONNECTOR__", CONNECTOR_FILE).replace("__CA_BUNDLE__", CA_BUNDLE_FILE)
+    _data("setup.sh")
+    .replace("__CONNECTOR__", CONNECTOR_FILE)
+    .replace("__CA_BUNDLE__", CA_BUNDLE_FILE)
+    .replace("__MAIL__", MAIL_FILE)
 )
+
+# Sends the store's email through the installation's mail service, from the container's environment.
+MAIL_PLUGIN = _data("mail.php")
 
 READY_SCRIPT = _data("ready.sh")
 
@@ -126,7 +133,7 @@ class CliResult:
 WpCli = Callable[[str, dict[str, str]], CliResult]
 
 
-def wp_cli(plan: Plan, driver: Any) -> WpCli:
+def wp_cli(plan: Plan, driver: Any, snapshots: bool = False) -> WpCli:
     """WP-CLI in a short-lived container on the stack network, with WordPress's files and database
     settings."""
     from manager.apply.engine import network_name
@@ -134,10 +141,9 @@ def wp_cli(plan: Plan, driver: Any) -> WpCli:
 
     labels = install_labels(plan.install_id)
     name = f"ahi-{plan.install_id}-store-cli"
+    prepared: list[bool] = []
 
-    def run(script: str, env: dict[str, str]) -> CliResult:
-        if not driver.image_present(comp.WP_CLI_IMAGE):
-            driver.pull(comp.WP_CLI_IMAGE)
+    def _run_once(command: tuple[str, ...], env: dict[str, str], mounts: tuple, user: str) -> CliResult:
         if driver.inspect(name) is not None:
             driver.remove(name)
         base = {"HOME": "/tmp", "WP_CLI_CACHE_DIR": "/tmp/wp-cli-cache", **comp.store_wordpress_db_env()}
@@ -145,14 +151,13 @@ def wp_cli(plan: Plan, driver: Any) -> WpCli:
             ContainerSpec(
                 name=name,
                 image=comp.WP_CLI_IMAGE,
-                command=("sh", "-c", script),
+                command=command,
                 env=tuple({**base, **env}.items()),
                 network=network_name(plan),
-                mounts=(Mount(volume=f"ahi-{plan.install_id}-store-html", target="/var/www/html"),),
+                mounts=mounts,
                 labels=tuple(labels.items()),
                 restart="no",
-                # WordPress's own image runs as www-data, 33; WP-CLI's would write files as its 82.
-                user="33:33",
+                user=user,
             )
         )
         try:
@@ -162,6 +167,22 @@ def wp_cli(plan: Plan, driver: Any) -> WpCli:
         finally:
             driver.remove(name)
         return CliResult(code, output)
+
+    def run(script: str, env: dict[str, str]) -> CliResult:
+        if not driver.image_present(comp.WP_CLI_IMAGE):
+            driver.pull(comp.WP_CLI_IMAGE)
+        mounts = (Mount(volume=f"ahi-{plan.install_id}-store-html", target="/var/www/html"),)
+        if snapshots:
+            # The store's update snapshots (V2-UPD-02), in a volume of their own, labelled with the install.
+            volume = f"ahi-{plan.install_id}-store-snapshots"
+            driver.create_volume(volume, labels)
+            mounts += (Mount(volume=volume, target="/snapshots"),)
+            if not prepared:
+                # A new volume belongs to root; WP-CLI runs as WordPress's user, 33.
+                _run_once(("chown", "33:33", "/snapshots"), {}, mounts, "0:0")
+                prepared.append(True)
+        # WordPress's own image runs as www-data, 33; WP-CLI's would write files as its 82.
+        return _run_once(("sh", "-c", script), env, mounts, "33:33")
 
     return run
 
@@ -196,6 +217,7 @@ def setup(plan: Plan, cli: WpCli, store: Any, hub_key: str) -> list[str]:
         "AHI_TAXES": "yes" if option(plan, "taxes") == "true" else "no",
         "AHI_HTACCESS": HTACCESS,
         "AHI_CONNECTOR": connector(plan.hostnames["hub"], comp.hub_url()),
+        "AHI_MAIL_PLUGIN": MAIL_PLUGIN,
         # A hub used only at home: WordPress trusts the installation's authority for it.
         "AHI_CA": store.get(tls.CA_CERT)
         if comp.proxy_option(plan, "tls") == "lan" and store.has(tls.CA_CERT)

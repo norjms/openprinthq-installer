@@ -60,6 +60,8 @@ class Settings:
     acme_server: str = ""
     acme_server_tls_verify: bool = True
     acme_email: str = ""
+    # A public reachability checker's address (V2-CF-05). Unset: reach.outside shows a command to run.
+    reach_checker: str = ""
     # The hour, in the manager's time zone (TZ, UTC by default), after which the nightly backup runs.
     backup_hour: int = 3
     # Run the nightly backup schedule. Off in tests that drive it by hand.
@@ -81,6 +83,7 @@ class Settings:
             acme_server=env.get("AHI_ACME_SERVER", ""),
             acme_server_tls_verify=env.get("AHI_ACME_SERVER_TLS_VERIFY", "true").lower() != "false",
             acme_email=env.get("AHI_ACME_EMAIL", ""),
+            reach_checker=env.get("AHI_REACH_CHECKER", ""),
             backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
             backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
             ui_dir=Path(env["AHI_UI_DIR"]) if env.get("AHI_UI_DIR") else None,

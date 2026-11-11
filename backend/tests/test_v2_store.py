@@ -158,6 +158,7 @@ def test_the_store_has_its_own_name_its_settings_and_needs_the_proxy_the_install
             "dimension_unit": "in",
             "taxes": "true",
             "public": "false",
+            "tunnel": "false",
         },
         "secret_refs": {},
     }
@@ -173,7 +174,7 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
     _answer(installer, shop())
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"].get("error")
-    assert [p["id"] for p in view["apply"]["phases"]][-1] == "store"
+    assert "store" in [p["id"] for p in view["apply"]["phases"]]
 
     # MariaDB and WordPress, on the stack network, nothing published.
     plan = installer.load().plan
@@ -266,7 +267,7 @@ def test_a_failed_setup_says_what_wp_cli_said_last_and_carries_on_when_run_again
     _answer(installer, shop())
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "failed"
-    failed = view["apply"]["phases"][-1]
+    failed = next(p for p in view["apply"]["phases"] if p["status"] == "failed")
     assert failed["id"] == "store" and failed["error"]["code"] == "STORE_SETUP_FAILED"
     assert failed["error"]["detail"] == "Warning: something / Error: Could not reach wordpress.org"
     cli.fail_setup = False

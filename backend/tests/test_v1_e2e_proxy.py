@@ -71,11 +71,13 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     return installer
 
 
-def _served_certificate(host: str) -> x509.Certificate:
+def _served_certificate(host: str, address: str | None = None) -> x509.Certificate:
+    """The certificate served for ``host``, asking ``address`` (the managed proxy itself) when given, so a
+    public name is not answered by whatever its public address leads to."""
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((host, 443), timeout=10) as raw:
+    with socket.create_connection((address or host, 443), timeout=10) as raw:
         with context.wrap_socket(raw, server_hostname=host) as wrapped:
             der = wrapped.getpeercert(binary_form=True)
     return x509.load_der_x509_certificate(der)

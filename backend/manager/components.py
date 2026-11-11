@@ -44,6 +44,10 @@ WORDPRESS_IMAGE = (
 WP_CLI_IMAGE = (
     "wordpress:cli-2.12.0-php8.4@sha256:37b7e3ed9b537788756f9b5c6dd8ec7c3f3053ee707abc67c776e453ba8f9e55"  # noqa: E501
 )
+# Cloudflare Tunnel's connector, for a store behind a router that cannot forward ports (V2-CF-04).
+CLOUDFLARED_IMAGE = (
+    "cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba"  # noqa: E501
+)
 # The WooCommerce WP-CLI installs from wordpress.org, pinned like the images.
 WOOCOMMERCE_VERSION = "11.2.2"
 GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d"
@@ -109,6 +113,11 @@ STORE_WOO_KEY = "secret:store.woo_key"
 STORE_WOO_SECRET = "secret:store.woo_secret"
 STORE_WEBHOOK_SECRET = "secret:store.webhook_secret"
 STORE_HUB_KEY = "secret:store.hub_key"
+# Cloudflare (V2-CF): the API token that may edit DNS, and a tunnel's token, as their steps keep them.
+CLOUDFLARE_TOKEN = "secret:dns.cloudflare.token"
+MAIL_RESEND_KEY = "secret:mail.resend.api_key"
+MAIL_SMTP_PASSWORD = "secret:mail.smtp.password"
+TUNNEL_TOKEN = "secret:cloudflare.tunnel.token"
 # An existing store's REST keys, as its step keeps them.
 STORE_CONNECT_KEY = "secret:store.connect.key"
 STORE_CONNECT_SECRET = "secret:store.connect.secret"
@@ -120,6 +129,8 @@ class ComponentInfo:
     title: str
     choices: tuple[str, ...]  # of "have", "need", "skip" (decision 4)
     skip_consequence: str = ""
+    # Labels for the choices where the usual ones do not fit, such as email's (V2-MAIL-01).
+    labels: tuple[tuple[str, str], ...] = ()
 
 
 COMPONENTS: dict[str, ComponentInfo] = {
@@ -164,6 +175,16 @@ COMPONENTS: dict[str, ComponentInfo] = {
             "reach the print queue. Shopify and Etsy stay the way to sell without a site of your own. You "
             "can add a store later."
         ),
+    ),
+    "mail": ComponentInfo(
+        name="mail",
+        title="Email, for the hub's alerts and invitations and the store's orders",
+        choices=("need", "have", "skip"),
+        skip_consequence=(
+            "Without email the hub cannot send alerts or invitations by email, and the store's order emails "
+            "may not arrive. You can set it up later."
+        ),
+        labels=(("need", "Send with Resend"), ("have", "My own mail server"), ("skip", "Not yet")),
     ),
 }
 
@@ -293,10 +314,18 @@ def store_mode(plan: Plan) -> Mode | None:
 
 
 def store_public(plan: Plan) -> bool:
-    """The store the installer runs, reached by customers from the internet: its certificate is public."""
-    return (
-        store_mode(plan) is Mode.MANAGED and plan.components["store"].options.get("public", "true") == "true"
-    )
+    """The store the installer runs, reached by customers from the internet through the proxy: its certificate
+    is public. A tunnelled store is reached through Cloudflare, and the proxy keeps only the stack's route."""
+    if store_mode(plan) is not Mode.MANAGED:
+        return False
+    options = plan.components["store"].options
+    return options.get("public", "true") == "true" and options.get("tunnel", "false") != "true"
+
+
+def dns_cloudflare(plan: Plan) -> bool:
+    """Whether the installer manages this installation's DNS at Cloudflare (V2-CF)."""
+    component = plan.components.get("dns")
+    return component is not None and component.options.get("provider") == "cloudflare"
 
 
 def needs_acme(plan: Plan) -> bool:
@@ -365,8 +394,60 @@ def oidc_issuer(plan: Plan) -> str | None:
     return None
 
 
+def mail_settings(plan: Plan) -> dict[str, str] | None:
+    """How the hub and the store send email (V2-MAIL-04): host, port, user and from, or None."""
+    component = plan.components.get("mail")
+    if component is None or component.mode is Mode.SKIP:
+        return None
+    o = component.options
+    return {
+        "host": o.get("host", ""),
+        "port": o.get("port", "587"),
+        "user": o.get("user", ""),
+        "from": o.get("from", ""),
+    }
+
+
+def mail_password(plan: Plan, store: SecretStore) -> str:
+    ref = plan.components["mail"].secret_refs.get("password")
+    return store.get(ref) if ref and store.has(ref) else ""
+
+
+def _store_mail_env(plan: Plan) -> dict[str, str]:
+    settings = mail_settings(plan)
+    if settings is None:
+        return {}
+    from email.utils import parseaddr
+
+    name, address = parseaddr(settings["from"])
+    env = {
+        "AHI_SMTP_HOST": settings["host"],
+        "AHI_SMTP_PORT": settings["port"],
+        "AHI_SMTP_USER": settings["user"],
+        "AHI_SMTP_FROM": address,
+    }
+    if name:
+        env["AHI_SMTP_FROM_NAME"] = name
+    return env
+
+
+def _store_wp_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    env = {"WORDPRESS_DB_PASSWORD": store.get(STORE_DB_PASSWORD)}
+    if mail_settings(plan) is not None and mail_password(plan, store):
+        env["AHI_SMTP_PASSWORD"] = mail_password(plan, store)
+    return env
+
+
 def _hub_env(plan: Plan) -> dict[str, str]:
     env = {"HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}"}
+    settings = mail_settings(plan)
+    if settings is not None:
+        env.update(
+            HUB_SMTP_HOST=settings["host"],
+            HUB_SMTP_PORT=settings["port"],
+            HUB_SMTP_USER=settings["user"],
+            HUB_SMTP_FROM=settings["from"],
+        )
     issuer_url = oidc_issuer(plan)
     if issuer_url:
         env.update(
@@ -386,6 +467,8 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     }
     if oidc_issuer(plan):
         env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
+    if mail_settings(plan) is not None and mail_password(plan, store):
+        env["HUB_SMTP_PASSWORD"] = mail_password(plan, store)
     # A managed Authentik behind the managed proxy at home carries a certificate from the install's own
     # authority, which the hub must trust to talk to it (V1-PROXY-05).
     from manager.tls import CA_CERT
@@ -538,6 +621,16 @@ def _ophq_router_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
 
 
 CATALOGUE: dict[str, ComponentTemplate] = {
+    "tunnel": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name="cloudflared",
+                image=CLOUDFLARED_IMAGE,
+                command=("tunnel", "--no-autoupdate", "run"),
+                secret_env=lambda plan, store: {"TUNNEL_TOKEN": store.get(TUNNEL_TOKEN)},
+            ),
+        )
+    ),
     "store": ComponentTemplate(
         services=(
             ServiceTemplate(
@@ -555,8 +648,8 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ServiceTemplate(
                 name=STORE_WP_HOST,
                 image=WORDPRESS_IMAGE,
-                env=lambda plan: store_wordpress_db_env(),
-                secret_env=lambda plan, store: {"WORDPRESS_DB_PASSWORD": store.get(STORE_DB_PASSWORD)},
+                env=lambda plan: {**store_wordpress_db_env(), **_store_mail_env(plan)},
+                secret_env=_store_wp_secret_env,
                 volumes=(("html", "/var/www/html"),),
             ),
         )

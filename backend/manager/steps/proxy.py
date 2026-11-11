@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import httpx
 
 from manager import components as comp
+from manager import reach
 from manager.plan import Mode
 from manager.proxyconf import KINDS
 from manager.steps.base import Act, StepContext, StepResult, step
@@ -121,12 +122,27 @@ def outside(ctx: StepContext, values: dict[str, str]) -> StepResult:
         if status["seen"]:
             return StepResult.passed(detail="the hub received the check from outside", **previous)
         if not status.get("expired"):
-            return StepResult.fail("REACH_NOT_SEEN", "run the command from outside your network", **previous)
+            detail = "run the command from outside your network"
+            if ctx.reach_checker is not None and previous.get("url"):
+                report = ctx.reach_checker(previous["url"])
+                if report.get("answered") and ctx.hub.reach_status(key, previous["token"])["seen"]:  # type: ignore[union-attr]
+                    warning = None if report.get("tls_valid") else "PROXY_TLS_UNTRUSTED"
+                    return StepResult.passed(detail=reach.describe(report), warning=warning, **previous)
+                detail = f"{reach.describe(report)}; or run the command from outside your network"
+            return StepResult.fail("REACH_NOT_SEEN", detail, **previous)
     check = ctx.hub.reach_new(key)  # type: ignore[union-attr]
     url = f"https://{ctx.plan.hostnames['hub']}{check['path']}"  # type: ignore[union-attr]
+    detail = "run the command from outside your network"
+    if ctx.reach_checker is not None:
+        report = ctx.reach_checker(url)
+        status = ctx.hub.reach_status(key, check["token"])  # type: ignore[union-attr]
+        if report.get("answered") and status["seen"]:
+            warning = None if report.get("tls_valid") else "PROXY_TLS_UNTRUSTED"
+            return StepResult.passed(detail=reach.describe(report), warning=warning)
+        detail = f"{reach.describe(report)}; or run the command from outside your network"
     return StepResult.fail(
         "REACH_NOT_SEEN",
-        "run the command from outside your network",
+        detail,
         token=check["token"],
         expires_at=check["expires_at"],
         command=f"curl -fsS {url}",

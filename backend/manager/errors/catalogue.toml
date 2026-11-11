@@ -1055,3 +1055,229 @@ check = [
   "Check the REST key has Read/Write permission.",
 ]
 telemetry = true
+
+[codes.CF_UNREACHABLE]
+message = "The installer cannot reach Cloudflare."
+check = [
+  "Check this machine can reach api.cloudflare.com.",
+  "Try again in a minute.",
+]
+telemetry = true
+
+[codes.CF_TOKEN_INVALID]
+message = "Cloudflare does not accept the API token."
+check = [
+  "Copy the token again: Cloudflare shows it once, when it is made.",
+  "Check the token is active and has not expired.",
+]
+telemetry = true
+
+[codes.CF_API_REFUSED]
+message = "Cloudflare refused a change the installer asked for."
+check = [
+  "Check the token has Zone, DNS, Edit for the zone of each name.",
+  "Read the detail for the call and Cloudflare's error code.",
+]
+telemetry = true
+
+[codes.CF_ZONE_NOT_FOUND]
+message = "The token cannot see a Cloudflare zone for this name."
+check = [
+  "Check the name's domain is on Cloudflare, in the account the token belongs to.",
+  "Check the token's zone resources include that domain.",
+]
+telemetry = true
+
+[codes.CF_ZONE_NOT_ACTIVE]
+message = "The name's Cloudflare zone is not active yet."
+check = [
+  "Finish adding the domain in Cloudflare: its nameservers have to be Cloudflare's.",
+]
+telemetry = true
+
+[codes.CF_NO_PUBLIC_NAMES]
+message = "Nothing in this installation is reached from the internet, so there is no DNS to manage."
+check = [
+  "Skip this step.",
+]
+telemetry = true
+
+[codes.CF_TUNNEL_TOKEN_INVALID]
+message = "That is not a Cloudflare Tunnel token."
+check = [
+  "Copy the long value after --token in the command Cloudflare shows for the tunnel.",
+]
+telemetry = true
+
+[codes.CF_TUNNEL_NOT_FOUND]
+message = "Cloudflare has no tunnel with that token's ID in this account."
+check = [
+  "Check the tunnel still exists in Cloudflare Zero Trust, Networks, Tunnels.",
+]
+telemetry = true
+
+[codes.PUBLIC_IP_UNKNOWN]
+message = "The installer could not find this network's public address."
+check = [
+  "Check this machine can reach cloudflare.com.",
+  "Run the installation again; it carries on from this step.",
+]
+telemetry = true
+
+[codes.TUNNEL_NOT_CONNECTED]
+message = "cloudflared has not connected to Cloudflare."
+check = [
+  "Check the tunnel's token, and that this machine can reach Cloudflare on port 7844.",
+  "Check the tunnel in Cloudflare Zero Trust shows it as healthy.",
+]
+telemetry = true
+
+[codes.MAIL_RESEND_UNREACHABLE]
+message = "The installer cannot reach Resend's API."
+check = [
+  "Check this machine can reach api.resend.com on port 443.",
+  "Check Resend's status page, then try again.",
+]
+telemetry = true
+
+[codes.MAIL_RESEND_KEY_INVALID]
+message = "Resend refused the API key."
+check = [
+  "Copy the key again from Resend: it starts with re_ and is shown only once.",
+  "Use a key with full access: a sending-only key cannot add the domain.",
+]
+telemetry = true
+
+[codes.MAIL_RESEND_REFUSED]
+message = "Resend refused a request."
+check = [
+  "Read the detail: it carries Resend's own message.",
+  "Check the address to send from belongs to a domain you control.",
+]
+telemetry = true
+
+[codes.MAIL_DOMAIN_NOT_VERIFIED]
+message = "Resend has not verified the sending domain yet."
+check = [
+  "Add the records listed, exactly, at your domain's DNS provider, or let the installer manage DNS at Cloudflare.",
+  "DNS can take a few minutes to an hour to be seen; check again later.",
+]
+telemetry = true
+
+[codes.MAIL_DMARC_MISSING]
+message = "The sending domain has no DMARC record."
+check = [
+  "Add the DMARC record listed: monitor only, so nothing is rejected.",
+  "Mailbox providers trust mail from a domain with DMARC more.",
+]
+telemetry = true
+
+[codes.MAIL_SMTP_AUTH_FAILED]
+message = "The mail server refused the user name or password."
+check = [
+  "Check the user name, often the full email address.",
+  "With Gmail or Microsoft 365, use an app password, not the account's own password.",
+]
+telemetry = true
+
+[codes.MAIL_SMTP_FAILED]
+message = "The installer could not send through the mail server."
+check = [
+  "Check the server's name and its STARTTLS port, usually 587.",
+  "Check this machine may connect out to that port: some internet providers block mail ports.",
+]
+telemetry = true
+
+[codes.MAIL_CONFIRM_CODE]
+message = "Enter the code from the test message."
+check = [
+  "Open the mailbox the test message went to, and enter the six-digit code.",
+  "Nothing arrived after a few minutes? Check the spam folder, then send it again with the code left empty.",
+]
+telemetry = true
+
+[codes.MAIL_CODE_WRONG]
+message = "That is not the code in the test message."
+check = [
+  "Enter the code from the latest test message.",
+  "Leave the code empty and check again to send a new message.",
+]
+telemetry = true
+
+[codes.MAIL_PROVIDER_THROTTLES]
+message = "This provider limits how much mail an app password can send."
+check = [
+  "Gmail and Microsoft 365 throttle and can block a busy shop's mail.",
+  "Consider Resend, or your domain's own mail service, as the shop grows.",
+]
+telemetry = true
+
+[codes.MAIL_AUTH_RECORDS_MISSING]
+message = "The sending domain is missing SPF, DKIM or DMARC."
+check = [
+  "Add the records your mail provider gives for the domain: without them, mail can land in spam.",
+  "Add the DMARC record listed, at monitor only.",
+]
+telemetry = true
+
+[codes.ADDON_KEY_NOT_MADE]
+message = "The companion has no key yet."
+check = [
+  "Make the key with the step's button, or for the browser add-on on the hub's Add-on page.",
+]
+telemetry = true
+
+[codes.ADDON_NOT_USED_YET]
+message = "The companion has not used its key yet."
+check = [
+  "Enter the hub's address and the key in the companion, then let it connect.",
+  "Lost the key? Make another: the old one stops working.",
+]
+telemetry = true
+
+[codes.ADDON_UNKNOWN]
+message = "There is no such companion."
+check = ["The companions with a key made here are the OrcaSlicer add-on and the phone app."]
+telemetry = true
+
+[codes.STORE_NOT_MANAGED]
+message = "The installer updates only a store it installed."
+check = ["Update a store you run yourself from its own WordPress admin."]
+telemetry = true
+
+[codes.STORE_UPDATE_CHECK_FAILED]
+message = "The installer could not check the store for updates."
+check = [
+  "Check the store is running and this machine can reach wordpress.org.",
+  "Read the detail for WP-CLI's own message.",
+]
+telemetry = true
+
+[codes.STORE_SNAPSHOT_FAILED]
+message = "The installer could not snapshot the store, so it did not update it."
+check = [
+  "Check there is free disk space for a copy of the store's files and database.",
+  "Read the detail for WP-CLI's own message.",
+]
+telemetry = true
+
+[codes.STORE_UPDATE_FAILED]
+message = "The store's update failed, so the store was put back as it was."
+check = [
+  "The store runs as before the update. Try again later, or read the detail.",
+  "A plugin of your own may not work with the new version yet.",
+]
+telemetry = true
+
+[codes.STORE_ROLLBACK_FAILED]
+message = "The installer could not put the store back to its snapshot."
+check = [
+  "Restore last night's backup, which holds the store's database and files.",
+  "Read the detail for WP-CLI's own message.",
+]
+telemetry = true
+
+[codes.STORE_NO_SNAPSHOT]
+message = "There is no snapshot to roll the store back to."
+check = ["A snapshot is taken before each update; none has been taken since the last rollback."]
+telemetry = true
