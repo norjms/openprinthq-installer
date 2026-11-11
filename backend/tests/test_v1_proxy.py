@@ -488,3 +488,43 @@ def test_an_expired_check_is_replaced_with_a_new_command(tmp_path):
     hub.reach.clear()  # the hub forgot it: expired
     second = _step(installer.verify_step("reach.outside", {}), "reach.outside")["show"]["command"]
     assert second != first
+
+
+# B11: the hub's name and public DNS, before Let's Encrypt is asked
+
+
+@pytest.mark.req("V1-PROXY-08")
+def test_a_name_with_no_dns_record_is_said_at_the_access_step_and_not_for_use_at_home(tmp_path):
+    installer, *_ = make_installer(tmp_path)  # no DNS in unit tests: no name resolves
+    _answer(installer, away=True, host="hub.example.org")
+    warning = installer.view()["access"]["name_warning"]
+    assert warning.startswith("hub.example.org has no DNS record yet.")
+    assert "port 80" in warning
+
+    installer.go_back(Stage.ACCESS)
+    installer.answer_access(False, "hub.example.lan")
+    assert installer.view()["access"]["name_warning"] is None
+
+    installer._name_taken = lambda name: True  # noqa: SLF001
+    installer.answer_access(True, "hub.example.org")
+    assert installer.view()["access"]["name_warning"] is None
+
+
+@pytest.mark.req("V1-PROXY-04", "V1-PROXY-08")
+def test_lets_encrypt_is_not_asked_for_a_name_with_no_dns_record(tmp_path):
+    proxy = FakeNPMplus()
+    installer, *_ = make_installer(tmp_path, proxy=proxy)
+    installer._apply_overrides["name_resolves"] = lambda name: False  # noqa: SLF001
+    _answer(installer, away=True, host="hub.example.org")
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "failed"
+    failed = next(p for p in view["apply"]["phases"] if p["status"] == "failed")
+    assert failed["id"] == "proxy_host"
+    assert failed["error"]["code"] == "PROXY_NAME_NOT_FOUND"
+    assert failed["error"]["detail"] == "hub.example.org: no DNS record (A or AAAA)"
+    assert not proxy.certificates, "a certificate was requested anyway"
+
+    # Once the record exists, trying again carries on and gets the certificate.
+    installer._apply_overrides["name_resolves"] = lambda name: True  # noqa: SLF001
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    assert proxy.certificates
