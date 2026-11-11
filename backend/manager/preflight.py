@@ -40,6 +40,20 @@ CHECK_TITLES = {
     "preflight.port_443": "Port 443 is free",
     "preflight.printer": "A printer is reachable from this machine",
 }
+# The order checks are shown in: Docker first, then the machine, then the ports, then the optional printer.
+CHECK_ORDER = tuple(CHECK_TITLES)
+
+# What each check looks for, shown beside its result. Made from the thresholds above, so they cannot drift.
+CHECK_REQUIREMENTS = {
+    "preflight.docker_engine": f"needs {DOCKER_FLOOR[0]}.{DOCKER_FLOOR[1]} or newer",
+    "preflight.compose": f"needs {COMPOSE_FLOOR[0]}.{COMPOSE_FLOOR[1]} or newer",
+    "preflight.arch": "needs amd64 (x86_64)",
+    "preflight.disk": f"needs {DISK_FLOOR // GB} GB, {DISK_RECOMMENDED // GB} GB or more recommended",
+    **{
+        f"preflight.port_{port}": "needed only if the installer runs the reverse proxy"
+        for port in PROXY_PORTS
+    },
+}
 
 VERSION_RE = re.compile(r"(\d+)\.(\d+)")
 
@@ -154,6 +168,12 @@ def run_preflight(env: PreflightEnv, printer_address: str | None = None) -> dict
     if printer_address and printer_address.strip():
         results["preflight.printer"] = _printer(env, printer_address)
     return results
+
+
+def ordered(results: dict[str, Verification]) -> list[tuple[str, Verification]]:
+    """The checks in the order they are shown (CHECK_ORDER); any other check comes last, by name."""
+    rank = {cid: i for i, cid in enumerate(CHECK_ORDER)}
+    return sorted(results.items(), key=lambda item: (rank.get(item[0], len(rank)), item[0]))
 
 
 def blocking(results: dict[str, Verification]) -> list[str]:

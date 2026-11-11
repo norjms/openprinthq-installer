@@ -17,13 +17,14 @@ from manager import backups, proxyconf, tls
 from manager import components as comp
 from manager import interview as iv
 from manager.apply.engine import teardown
-from manager.apply.runner import ApplyEnv, run_apply
+from manager.apply.runner import ApplyEnv, join_network, run_apply
 from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
 from manager.plan import Farm, Mode, StepStatus, Verification
-from manager.preflight import CHECK_TITLES, PreflightEnv, run_preflight
+from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, run_preflight
+from manager.preflight import ordered as ordered_checks
 from manager.state import StateStore, write_atomic
 from manager.steps.base import StepContext, get_step
 
@@ -233,6 +234,30 @@ class Installer:
             self.save(state)
             if journal.get("state") == "done":
                 self._finish_restore()
+
+    def rejoin_stack_network(self) -> bool:
+        """Called at startup. The manager joins its install's network during apply, so a manager
+        container replaced since then, by an upgrade or the documented `docker run` after a removal, is not
+        on it and cannot reach the hub, Authentik or the databases by name. Join it again once the network
+        exists. A plain `docker restart` keeps the network, so this matters only for a new container."""
+        if not self.settings.self_container:
+            return False
+        state = self.load()
+        journal = self.store.load_apply() or {}
+        done = {p.get("id") for p in journal.get("phases", []) if p.get("status") == "done"}
+        if state.plan is None or "network" not in done:
+            return False
+        env = self.apply_env()
+        me = env.driver.inspect(self.settings.self_container)
+        if me is None:
+            return False
+        before = set(me.networks)
+        join_network(state.plan, env)
+        after = env.driver.inspect(self.settings.self_container)
+        joined = after is not None and set(after.networks) != before
+        if joined:
+            log.info("joined the stack network again after the manager container was replaced")
+        return joined
 
     def resume_if_interrupted(self) -> bool:
         """Called at startup: an apply the last run did not finish carries on (V1-MGR-05)."""
@@ -583,6 +608,33 @@ class Installer:
             self.store.save_secrets(ctx.secrets)
         return blueprint.render(state.install_id, state.hub_hostname, comp.OIDC_CLIENT_ID, secret)
 
+    def password_link(self) -> dict[str, Any]:
+        """A one-time link to Authentik's own page where the owner chooses akadmin's password (V1-AUTH-06).
+        Only for the Authentik the installer runs. The link is handed back and never stored or logged."""
+        from manager import authentik as ak
+        from manager.apply.runner import authentik_client
+
+        state = self.load()
+        plan = state.plan
+        if plan is None:
+            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
+        if comp.auth_mode(plan) is not Mode.MANAGED:
+            raise InstallerError(
+                "AUTH_LINK_NOT_MANAGED", "this installation uses an Authentik it does not run"
+            )
+        secrets = self.store.load_secrets()
+        phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
+        if not secrets.has(comp.AUTH_BOOTSTRAP_TOKEN) or phases.get("auth_config") != "done":
+            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
+        client = authentik_client(secrets, self._apply_overrides.get("auth_client"))
+        try:
+            # Made here too, so an installation made before the flow existed gets it on first use.
+            client.ensure_password_flow()
+            link = client.password_link("akadmin", f"https://{plan.hostnames['auth']}", ak.LINK_MINUTES)
+        finally:
+            client.close()
+        return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
+
     def ca_certificate(self) -> str:
         secrets = self.store.load_secrets()
         if not secrets.has(tls.CA_CERT):
@@ -610,17 +662,30 @@ class Installer:
         steps = []
         for step_id in iv.required_steps(state):
             definition = get_step(step_id)
+            explain, act, action = definition.for_plan(state.plan)
             steps.append(
                 {
                     "id": step_id,
                     "title": definition.title,
-                    "explain": definition.explain,
+                    "explain": explain,
+                    # Why the step is pending again, after a restore onto a new name (decision 102).
+                    "rerun_note": (
+                        (definition.rerun_note or "The hub has a new name, so this is checked again.")
+                        if step_id in state.rerun
+                        else ""
+                    ),
                     "act": {
-                        "link": definition.act.link,
-                        "link_label": definition.act.link_label,
-                        "download": definition.act.download,
-                        "download_label": definition.act.download_label,
+                        "link": act.link,
+                        "link_label": act.link_label,
+                        "download": act.download,
+                        "download_label": act.download_label,
                     },
+                    # A button the screen offers, which posts to `path` under the install API (V1-AUTH-06).
+                    "action": (
+                        {"id": action.id, "label": action.label, "path": action.path, "note": action.note}
+                        if action
+                        else None
+                    ),
                     "collect": [
                         {
                             "name": f.name,
@@ -653,8 +718,13 @@ class Installer:
             "preflight": {
                 "printer_address": state.printer_address,
                 "checks": [
-                    {"id": cid, "title": CHECK_TITLES.get(cid, cid), **_verification_view(v)}
-                    for cid, v in sorted(iv.preflight_results(state).items())
+                    {
+                        "id": cid,
+                        "title": CHECK_TITLES.get(cid, cid),
+                        "requirement": CHECK_REQUIREMENTS.get(cid),
+                        **_verification_view(v),
+                    }
+                    for cid, v in ordered_checks(iv.preflight_results(state))
                 ],
             },
             "farm": {
@@ -663,8 +733,18 @@ class Installer:
                 "workspace_name": state.workspace_name,
                 "locked": state.hub_setup_done,
                 "notes": iv.FARM_NOTES,
+                "descriptions": iv.FARM_DESCRIPTIONS,
+                "workspace_help": iv.WORKSPACE_HELP,
             },
-            "access": {"away_from_home": state.away_from_home, "hub_hostname": state.hub_hostname},
+            "access": {
+                "away_from_home": state.away_from_home,
+                "hub_hostname": state.hub_hostname,
+                # Authentik's name when left empty (decision 98), and every name this install serves.
+                "auth_default_hostname": (
+                    iv.default_auth_hostname(state.hub_hostname) if state.hub_hostname else None
+                ),
+                "hostnames": iv.hostnames(state),
+            },
             "components": {
                 "questions": [
                     {

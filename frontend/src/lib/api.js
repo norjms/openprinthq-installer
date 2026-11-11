@@ -56,3 +56,12 @@ export async function call(method, path, body) {
 export const getState = () => call('GET', '/state');
 export const post = (/** @type {string} */ path, /** @type {unknown} */ body) =>
   call('POST', path, body ?? {});
+
+/**
+ * A step's action (V1-AUTH-06): a POST to its path under the install API. The answer carries a `link` to
+ * open, such as the one-time page where the owner chooses Authentik's administrator password. The link is
+ * only handed to the screen, never kept.
+ * @param {string} path
+ * @returns {Promise<{ link: string, expires_in_minutes?: number }>}
+ */
+export const runAction = (path) => post(`/${path.replace(/^\/+/, '')}`);
