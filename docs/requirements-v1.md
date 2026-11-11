@@ -128,6 +128,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-AUTH-03 | Blueprint fallback for anyone who will not give a token: a generated Authentik blueprint, verified by the same sign-in. | e2e-docker |
 | V1-AUTH-04 | Managed: the installer pulls Authentik with its own database, sets the first admin at start, then configures it as in V1-AUTH-01. | e2e-docker |
 | V1-AUTH-05 | Authentik cannot be skipped while the hub signs in only through OIDC (decision 80). | unit |
+| V1-AUTH-06 | The owner of a managed Authentik chooses akadmin's password on Authentik's own page from a one-time link the installer asks Authentik for; the installer never sees the password. Verified by the owner signing in to the hub as akadmin. | unit, e2e-docker, ui |
 
 ## BACK: backup and restore (decisions 36 to 38)
 

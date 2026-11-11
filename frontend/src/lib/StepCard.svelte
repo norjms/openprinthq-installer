@@ -3,6 +3,7 @@
   // button. A failed check shows the catalogue message and what to check (V1-UI-02).
   import ErrorBox from './ErrorBox.svelte';
   import Icon from './Icon.svelte';
+  import { ApiError, runAction } from './api.js';
   import { tone } from './shell.svelte.js';
 
   /**
@@ -32,6 +33,41 @@
     for (const field of step.collect) if (field.kind === 'secret') values[field.name] = '';
   }
 
+  // A step's action, such as asking for the one-time link where the owner chooses Authentik's password. The
+  // link opens in a new tab and is also shown with a copy button, since a browser can block the tab.
+  /** @type {{ link: string, expires_in_minutes?: number } | null} */
+  let actionResult = $state(null);
+  /** @type {any} */
+  let actionError = $state(null);
+  let actionBusy = $state(false);
+  let copied = $state(false);
+
+  async function act() {
+    actionBusy = true;
+    actionError = null;
+    copied = false;
+    try {
+      actionResult = await runAction(step.action.path);
+      if (actionResult?.link) window.open(actionResult.link, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      actionResult = null;
+      actionError = e instanceof ApiError ? e.error : { code: 'MANAGER_UNREACHABLE', message: String(e) };
+    } finally {
+      actionBusy = false;
+    }
+  }
+
+  async function copyLink() {
+    if (!actionResult?.link) return;
+    try {
+      await navigator.clipboard.writeText(actionResult.link);
+      copied = true;
+    } catch {
+      // Without clipboard access the link stays selectable in the field.
+      copied = false;
+    }
+  }
+
   const status = $derived(step.result?.status ?? 'pending');
   const label = { passed: 'Passed', failed: 'Not yet', deferred: 'Left for later', pending: 'To do' };
 </script>
@@ -43,6 +79,11 @@
       >{#if status === 'passed'}<Icon name="check" size={12} />{/if}{label[status] ?? status}</span
     >
   </header>
+  {#if step.rerun_note}
+    <p class="banner" data-testid="step-rerun-note">
+      <Icon name="warning" size={18} /><span>{step.rerun_note}</span>
+    </p>
+  {/if}
   <p class="explain">{step.explain}</p>
   {#if step.act.link || step.act.download || step.downloads?.length}
     <ul class="links">
@@ -63,6 +104,43 @@
         <li><a href={`/api/v1/install/${d.path}`} download>{d.label}</a></li>
       {/each}
     </ul>
+  {/if}
+  {#if step.action}
+    <div class="step-action" data-testid="step-action">
+      <div class="actions">
+        <button
+          type="button"
+          class="secondary sm"
+          data-testid="step-action-button"
+          disabled={actionBusy}
+          onclick={act}>{step.action.label}</button
+        >
+      </div>
+      {#if actionResult?.link}
+        <div class="field">
+          <label for={id('action-link')}
+            >If no new tab opened, open this link{actionResult.expires_in_minutes
+              ? `. It works once, for ${actionResult.expires_in_minutes} minutes.`
+              : '.'}</label
+          >
+          <div class="link-line">
+            <input
+              id={id('action-link')}
+              data-testid="step-action-link"
+              type="text"
+              readonly
+              value={actionResult.link}
+              onfocus={(e) => e.currentTarget.select()}
+            />
+            <button type="button" class="ghost sm" data-testid="step-action-copy" onclick={copyLink}
+              >{copied ? 'Copied' : 'Copy link'}</button
+            >
+          </div>
+        </div>
+      {/if}
+      {#if step.action.note}<p class="help">{step.action.note}</p>{/if}
+      {#if actionError}<ErrorBox error={actionError} />{/if}
+    </div>
   {/if}
   {#if step.show?.command}
     <p class="body-2">Run this from a device outside your network:</p>
@@ -169,6 +247,20 @@
   .bool-line label {
     font-size: 14px;
     color: var(--text);
+  }
+  .step-action {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .link-line {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .link-line input {
+    flex: 1;
+    min-width: 0;
   }
   .how {
     font-size: 12px;

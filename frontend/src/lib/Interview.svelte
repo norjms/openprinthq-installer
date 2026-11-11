@@ -30,7 +30,7 @@
     farm: 'Choose the print farm the hub works with, and name the workspace.',
     access: 'Where people use the hub, and the name they type to open it.',
     components:
-      'For each part the hub needs, choose whether you already run it or the installer installs it.',
+      'For each part the hub needs, choose whether you already run it or the installer installs it. If you are not sure, choose Install it for me.',
     apply: 'The installer is setting up the hub. This page follows along.',
   };
   const CHOICE_LABELS = {
@@ -38,6 +38,25 @@
     need: 'Install it for me',
     skip: 'Skip it',
   };
+  /** @type {Record<string, string>} */
+  const FARM_TITLES = { watchtower: 'Watchtower', openprinthq: 'OpenPrintHQ' };
+  /** @type {Record<string, string>} */
+  const REVIEW_CHOICES = {
+    need: 'Installed for you',
+    have: 'Yours, already running',
+    skip: 'Skipped',
+  };
+  /** @type {Record<string, string>} */
+  const OS_LABELS = {
+    windows: 'Windows',
+    macos: 'macOS',
+    linux: 'Linux',
+    ios: 'iPhone and iPad',
+    android: 'Android',
+  };
+
+  /** @param {number} n @param {string} one @param {string} many */
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   /** @param {() => Promise<any>} fn */
   async function act(fn) {
@@ -57,12 +76,19 @@
     }
   }
 
+  // The address the browser used to open the manager. The manager runs in a container and cannot see this
+  // machine's address on the network, but the browser just reached it.
+  let pageHost = $state('');
+
   /** @type {ReturnType<typeof setInterval> | undefined} */
   let timer;
   onMount(() => {
+    pageHost = window.location.hostname.replace(/^\[|\]$/g, '');
     act(getState);
     timer = setInterval(async () => {
-      const applying = st?.stage === 'apply' && !['failed', 'done'].includes(st?.apply?.state);
+      // Follow until the stage itself moves on. The apply journal reads done a moment before the stage
+      // becomes the summary, and stopping on that alone left the screen on Install for good.
+      const applying = st?.stage === 'apply' && st?.apply?.state !== 'failed';
       const backingUp = st?.backup?.running;
       if ((applying || backingUp) && !busy) {
         try {
@@ -79,6 +105,26 @@
     }, 1000);
   });
   onDestroy(() => clearInterval(timer));
+
+  // The content scrolls inside the card. While it overflows, a keyboard must be able to reach and scroll it
+  // even when nothing in it takes focus, such as the install's progress list. While it fits, it is no tab
+  // stop, so the keyboard goes straight to the first control.
+  /** @type {HTMLElement | undefined} */
+  let bodyEl = $state();
+  let overflows = $state(false);
+  const measure = () => {
+    if (bodyEl) overflows = bodyEl.scrollHeight > bodyEl.clientHeight + 1;
+  };
+  $effect(() => {
+    void st;
+    tick().then(measure);
+  });
+  $effect(() => {
+    if (!bodyEl) return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(bodyEl);
+    return () => watch.disconnect();
+  });
 
   // The stage list goes in the page's left rail.
   $effect(() => {
@@ -144,6 +190,60 @@
     st?.apply ? st.apply.phases.filter((/** @type {any} */ p) => p.status === 'done').length : 0,
   );
 
+  // A hub used only at home: the names it serves and the address devices must find them at.
+  const servedNames = $derived.by(() => {
+    /** @type {Record<string, string>} */
+    const names = st ? (st.plan?.hostnames ?? st.access.hostnames ?? {}) : {};
+    return [
+      names.hub,
+      ...Object.entries(names)
+        .filter(([k]) => k !== 'hub')
+        .map(([, v]) => v),
+    ].filter(Boolean);
+  });
+  const proxyHere = $derived(st?.plan?.components?.proxy?.mode !== 'connect');
+  const loopback = $derived(
+    pageHost === 'localhost' || pageHost.startsWith('127.') || pageHost === '::1' || pageHost === '',
+  );
+  const hostIsIp = $derived(/^\d{1,3}(\.\d{1,3}){3}$/.test(pageHost) || pageHost.includes(':'));
+  const address = $derived(proxyHere && hostIsIp && !loopback ? pageHost : 'ADDRESS');
+  const hostsLines = $derived(servedNames.map((n) => `${address} ${n}`).join('\n'));
+
+  let copied = $state(false);
+  /** @param {string} text */
+  async function copy(text) {
+    const back = /** @type {HTMLElement | null} */ (document.activeElement);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        // The manager is often opened over plain http on the network, where the clipboard API is missing.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      copied = true;
+    } catch {
+      copied = false;
+    }
+    back?.focus();
+  }
+
+  const authHelp = $derived(
+    st
+      ? `The name for signing in. Leave it empty to use ${st.access.auth_default_hostname}.` +
+          (st.access.away_from_home === false
+            ? " Devices must find this name at this machine too, like the hub's."
+            : '')
+      : '',
+  );
+
   const verify = (/** @type {string} */ id, /** @type {Record<string, string>} */ values) =>
     act(() => post(`/steps/${encodeURIComponent(id)}/verify`, { values }));
   const defer = (/** @type {string} */ id) => act(() => post(`/steps/${encodeURIComponent(id)}/defer`));
@@ -181,13 +281,14 @@
 {#if st}
   <div class="head">
     <p class="eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
-    <h2 class="title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
+    <h2 class="title" id="stage-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
       {STAGE_TITLES[st.stage]}
     </h2>
     {#if st.stage === 'preflight'}
-      <p class="lede">
-        The installer checks this machine first: Docker, disk space, memory, ports. Nothing is changed. <a
-          href="/restore">Restoring from a backup instead?</a
+      <p class="lede" data-testid="preflight-lede">
+        The installer checks this machine first: the Docker Engine and Docker Compose versions, the processor
+        type, free disk space, and that ports 80 and 443 are free. Nothing is changed. <a href="/restore"
+          >Restoring from a backup instead?</a
         >
       </p>
     {:else if st.stage === 'steps'}
@@ -207,7 +308,15 @@
     {/if}
   </div>
 
-  <div class="body scroll">
+  <!-- Focusable only while it overflows (see `overflows`). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    class="body scroll"
+    role="region"
+    aria-labelledby="stage-title"
+    tabindex={overflows ? 0 : undefined}
+    bind:this={bodyEl}
+  >
     {#if error}
       <ErrorBox {error} />
     {/if}
@@ -231,7 +340,12 @@
           {#each st.preflight.checks as check (check.id)}
             <li data-check={check.id}>
               <div class="row-line">
-                <span class="row-title">{check.title}</span>
+                <div class="row-text">
+                  <span class="row-title">{check.title}</span>
+                  {#if check.detail}<span class="row-detail" data-testid="check-detail"
+                      >{check.detail}{check.requirement ? `, ${check.requirement}` : ''}</span
+                    >{/if}
+                </div>
                 <span class="chip {tone(check.status)}"
                   >{#if check.status === 'passed'}<Icon name="check" size={12} />{/if}{check.status ===
                   'passed'
@@ -271,13 +385,17 @@
                   value={choice}
                   bind:group={farm}
                   required
+                  aria-describedby={st.farm.descriptions?.[choice] ? `farm-${choice}-about` : undefined}
                 />
                 <div class="choice-head">
-                  <label for={`farm-${choice}`}
-                    >{choice === 'openprinthq' ? 'OpenPrintHQ' : 'Watchtower'}</label
-                  >
+                  <label for={`farm-${choice}`}>{FARM_TITLES[choice] ?? choice}</label>
                   <span class="dot" aria-hidden="true"></span>
                 </div>
+                {#if st.farm.descriptions?.[choice]}
+                  <p class="body-2" id={`farm-${choice}-about`} data-testid="farm-about">
+                    {st.farm.descriptions[choice]}
+                  </p>
+                {/if}
               </div>
             {/each}
           </div>
@@ -289,7 +407,14 @@
         <p class="body-2">{st.farm.notes.hosting}</p>
         <div class="field">
           <label for="workspace">Workspace name</label>
-          <input id="workspace" bind:value={workspace} required maxlength="120" />
+          <input
+            id="workspace"
+            bind:value={workspace}
+            required
+            maxlength="120"
+            aria-describedby="workspace-help"
+          />
+          <p class="help" id="workspace-help">{st.farm.workspace_help}</p>
         </div>
       </form>
     {:else if st.stage === 'access'}
@@ -326,14 +451,24 @@
             id="hostname"
             bind:value={hostname}
             required
-            placeholder="hub.example.org"
-            aria-describedby="hostname-help"
+            placeholder={away === 'false' ? 'hub.home.arpa' : 'hub.example.org'}
+            aria-describedby={away === 'false' ? 'hostname-help hostname-home' : 'hostname-help'}
           />
           <p class="help" id="hostname-help">
             The name people type to open the hub. Away from home it must be a public name that points at this
             machine.
           </p>
         </div>
+        {#if away === 'false'}
+          <div class="panel hint" data-testid="home-name-hint">
+            <Icon name="alert" size={20} />
+            <p class="body-2" id="hostname-home">
+              Use a private name, such as hub.home.arpa or a name under a domain you own. No public DNS knows
+              it, so each device that opens the hub must find this name at this machine. The summary shows
+              how: a DNS entry on your router, or a line in each device's hosts file.
+            </p>
+          </div>
+        {/if}
       </form>
     {:else if st.stage === 'components'}
       <form
@@ -347,110 +482,118 @@
         {#each st.components.questions as q (q.name)}
           {#if answers[q.name]}
             <fieldset class="component" data-component={q.name}>
-              <legend class="sr-only">{q.title}</legend>
-              <div class="component-line">
-                <span class="component-title" aria-hidden="true">{q.title}</span>
-                <div class="seg">
-                  {#each q.choices as choice (choice)}
-                    <div class="seg-opt">
-                      <input
-                        type="radio"
-                        id={`${q.name}-${choice}`}
-                        name={q.name}
-                        value={choice}
-                        bind:group={answers[q.name].choice}
-                        required
-                      />
-                      <label for={`${q.name}-${choice}`}>{CHOICE_LABELS[choice]}</label>
-                    </div>
-                  {/each}
-                </div>
+              <legend class="component-title">{q.title}</legend>
+              <div class="seg">
+                {#each q.choices as choice (choice)}
+                  <div class="seg-opt">
+                    <input
+                      type="radio"
+                      id={`${q.name}-${choice}`}
+                      name={q.name}
+                      value={choice}
+                      bind:group={answers[q.name].choice}
+                      required
+                    />
+                    <label for={`${q.name}-${choice}`}
+                      >{CHOICE_LABELS[choice]}{#if choice === 'need'}<span class="chip live rec"
+                          >Recommended</span
+                        >{/if}</label
+                    >
+                  </div>
+                {/each}
               </div>
-              {#if answers[q.name].choice === 'skip' && q.skip_consequence}
-                <div class="banner">
-                  <Icon name="warning" size={20} />
-                  <p class="note">{q.skip_consequence}</p>
-                </div>
-              {/if}
-              {#if q.name === 'database' && answers.database.choice === 'have'}
-                <fieldset class="sub">
-                  <legend class="label">How should the hub's database be made?</legend>
-                  <div class="options">
-                    <div class="option">
-                      <input
-                        type="radio"
-                        id="db-adopt"
-                        name="db-method"
-                        value="adopt"
-                        bind:group={answers.database.method}
-                        required
-                      />
-                      <label for="db-adopt"
-                        >Give the installer an administrator login, used once and not kept</label
-                      >
-                    </div>
-                    <div class="option">
-                      <input
-                        type="radio"
-                        id="db-manual"
-                        name="db-method"
-                        value="manual"
-                        bind:group={answers.database.method}
-                      />
-                      <label for="db-manual">I will create the database myself</label>
-                    </div>
+              <div class="component-more">
+                {#if answers[q.name].choice === 'skip' && q.skip_consequence}
+                  <div class="banner">
+                    <Icon name="warning" size={20} />
+                    <p class="note">{q.skip_consequence}</p>
                   </div>
-                </fieldset>
-              {/if}
-              {#if q.name === 'auth' && answers.auth.choice === 'have'}
-                <fieldset class="sub">
-                  <legend class="label">How should the hub's sign-in be set up in your Authentik?</legend>
-                  <div class="options">
-                    <div class="option">
-                      <input
-                        type="radio"
-                        id="auth-token"
-                        name="auth-method"
-                        value="token"
-                        bind:group={answers.auth.method}
-                        required
-                      />
-                      <label for="auth-token">With an API token, used once and not kept</label>
+                {/if}
+                {#if q.name === 'database' && answers.database.choice === 'have'}
+                  <fieldset class="sub">
+                    <legend class="label">How should the hub's database be made?</legend>
+                    <div class="options">
+                      <div class="option">
+                        <input
+                          type="radio"
+                          id="db-adopt"
+                          name="db-method"
+                          value="adopt"
+                          bind:group={answers.database.method}
+                          required
+                        />
+                        <label for="db-adopt"
+                          >Give the installer an administrator login, used once and not kept</label
+                        >
+                      </div>
+                      <div class="option">
+                        <input
+                          type="radio"
+                          id="db-manual"
+                          name="db-method"
+                          value="manual"
+                          bind:group={answers.database.method}
+                        />
+                        <label for="db-manual">I will create the database myself</label>
+                      </div>
                     </div>
-                    <div class="option">
-                      <input
-                        type="radio"
-                        id="auth-blueprint"
-                        name="auth-method"
-                        value="blueprint"
-                        bind:group={answers.auth.method}
-                      />
-                      <label for="auth-blueprint">I will import a blueprint myself</label>
+                  </fieldset>
+                {/if}
+                {#if q.name === 'auth' && answers.auth.choice === 'have'}
+                  <fieldset class="sub">
+                    <legend class="label">How should the hub's sign-in be set up in your Authentik?</legend>
+                    <div class="options">
+                      <div class="option">
+                        <input
+                          type="radio"
+                          id="auth-token"
+                          name="auth-method"
+                          value="token"
+                          bind:group={answers.auth.method}
+                          required
+                        />
+                        <label for="auth-token">With an API token, used once and not kept</label>
+                      </div>
+                      <div class="option">
+                        <input
+                          type="radio"
+                          id="auth-blueprint"
+                          name="auth-method"
+                          value="blueprint"
+                          bind:group={answers.auth.method}
+                        />
+                        <label for="auth-blueprint">I will import a blueprint myself</label>
+                      </div>
                     </div>
+                  </fieldset>
+                {/if}
+                {#if q.name === 'auth' && answers.auth.choice === 'need'}
+                  <div class="field sub">
+                    <label for="auth-hostname">Authentik's name (optional)</label>
+                    <input
+                      id="auth-hostname"
+                      bind:value={answers.auth.hostname}
+                      placeholder={st.access.auth_default_hostname ?? ''}
+                      aria-describedby="auth-hostname-help"
+                    />
+                    <p class="help" id="auth-hostname-help" data-testid="auth-default">
+                      {authHelp}
+                    </p>
                   </div>
-                </fieldset>
-              {/if}
-              {#if q.name === 'auth' && answers.auth.choice === 'need'}
-                <div class="field sub">
-                  <label for="auth-hostname">Authentik's name (optional)</label>
-                  <input
-                    id="auth-hostname"
-                    bind:value={answers.auth.hostname}
-                    placeholder="auth.example.org"
-                  />
-                </div>
-              {/if}
-              {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
-                <div class="field sub">
-                  <label for="hub-port">Port on this machine your proxy reaches the hub at (optional)</label>
-                  <input
-                    id="hub-port"
-                    inputmode="numeric"
-                    bind:value={answers.proxy.hub_port}
-                    placeholder="8080"
-                  />
-                </div>
-              {/if}
+                {/if}
+                {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
+                  <div class="field sub">
+                    <label for="hub-port">Port on this machine your proxy reaches the hub at (optional)</label
+                    >
+                    <input
+                      id="hub-port"
+                      inputmode="numeric"
+                      bind:value={answers.proxy.hub_port}
+                      placeholder="8080"
+                    />
+                  </div>
+                {/if}
+              </div>
             </fieldset>
           {/if}
         {/each}
@@ -469,6 +612,55 @@
           </ul>
         </div>
       {/if}
+      <!-- Focusable, so a keyboard reaches the review and scrolls it into view before Install, even when
+           nothing else on this screen takes focus. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <section class="panel" aria-labelledby="review-title" data-testid="review" tabindex="0">
+        <h3 class="panel-title" id="review-title">What will be installed</h3>
+        <dl class="facts">
+          <div>
+            <dt>Print farm</dt>
+            <dd data-review="farm">
+              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for the workspace {st.farm.workspace_name}. The
+              hub connects to the farm you run.
+            </dd>
+          </div>
+          <div>
+            <dt>Where the hub is used</dt>
+            <dd data-review="access">
+              {st.access.away_from_home
+                ? 'Away from home too, over the internet'
+                : 'Only at home or in the workshop'}
+            </dd>
+          </div>
+          <div>
+            <dt>The hub's name</dt>
+            <dd data-review="hub-name">{st.access.hub_hostname}</dd>
+          </div>
+          {#if st.access.hostnames?.auth}
+            <div>
+              <dt>Authentik's name</dt>
+              <dd data-review="auth-name">{st.access.hostnames.auth}</dd>
+            </div>
+          {/if}
+          <div>
+            <dt>The hub</dt>
+            <dd data-review="hub">Installed for you</dd>
+          </div>
+          {#each st.components.questions as q (q.name)}
+            <div>
+              <dt>{q.title}</dt>
+              <dd data-review={q.name}>
+                {REVIEW_CHOICES[st.components.answers[q.name]?.choice] ?? 'Not answered'}
+              </dd>
+            </div>
+          {/each}
+        </dl>
+        <p class="body-2">
+          The installer downloads each part it installs, pinned to the exact version it was tested with, and
+          runs it on this machine. Parts you already run are connected, not changed.
+        </p>
+      </section>
     {:else if st.stage === 'apply'}
       {#if st.apply}
         <div class="panel">
@@ -493,6 +685,57 @@
         <p class="body-2">Starting...</p>
       {/if}
     {:else if st.stage === 'summary'}
+      {#if st.access.away_from_home === false && servedNames.length}
+        <section class="panel" aria-labelledby="names-title" data-testid="names-panel">
+          <h3 class="panel-title" id="names-title">Make the names reach this machine</h3>
+          <p class="body-2">
+            This hub is used only at home, so no public DNS knows its names. Each device that opens it must
+            find these names at {proxyHere ? 'this machine' : 'the machine that runs your reverse proxy'}, or
+            the browser says the server is not found.
+          </p>
+          <ul class="rows names" aria-label="Names this installation serves">
+            {#each servedNames as name (name)}
+              <li><code>{name}</code><span class="body-2">points to</span><code>{address}</code></li>
+            {/each}
+          </ul>
+          <p class="body-2" data-testid="address-note">
+            {#if !proxyHere}
+              Use the address of the machine that runs your reverse proxy in place of ADDRESS.
+            {:else if address !== 'ADDRESS'}
+              {address} is this machine's address: it is the one you opened this page at.
+            {:else if loopback}
+              You opened this page on this machine itself. Use its address on your network in place of
+              ADDRESS.
+            {:else}
+              You opened this page as {pageHost}. Use this machine's address in place of ADDRESS, the address
+              {pageHost} has on your network.
+            {/if}
+          </p>
+          <div class="ways">
+            <div class="way">
+              <h4 class="way-title">On your router, for every device</h4>
+              <p class="body-2">
+                In your router's settings, add a local DNS entry for each name above, pointing to {address}.
+                Routers call it a static DNS entry, a local hostname or a host override.
+              </p>
+            </div>
+            <div class="way">
+              <h4 class="way-title">Or in each device's hosts file</h4>
+              <p class="body-2">
+                Add these lines to C:\Windows\System32\drivers\etc\hosts on Windows, or /etc/hosts on macOS
+                and Linux. iPhone, iPad and Android have no hosts file you can edit: use the router.
+              </p>
+              <pre data-testid="hosts-lines">{hostsLines}</pre>
+              <div class="actions">
+                <button type="button" class="secondary sm" onclick={() => copy(hostsLines)}
+                  ><Icon name="copy" size={14} />Copy the lines</button
+                >
+                <span class="help" aria-live="polite">{copied ? 'Copied.' : ''}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      {/if}
       {#if st.tls?.mode === 'lan'}
         <section class="panel" aria-labelledby="trust-title">
           <h3 class="panel-title" id="trust-title">Trust this installation on your devices</h3>
@@ -504,7 +747,7 @@
           </p>
           {#each Object.entries(st.tls.trust_instructions) as [os, text] (os)}
             <details>
-              <summary>{os}</summary>
+              <summary>{OS_LABELS[os] ?? os}</summary>
               <p class="body-2">{text}</p>
             </details>
           {/each}
@@ -515,7 +758,7 @@
           <h3 class="panel-title" id="pending-title">Still to do</h3>
           {#if later.length}
             <p class="chip warn" data-testid="pending-count">
-              {later.length} step(s) left. Each can be done now or later.
+              {plural(later.length, 'step', 'steps')} left. Each can be done now or later.
             </p>
           {:else}
             <p class="chip ok" data-testid="pending-count">Nothing. Everything is checked.</p>
@@ -570,7 +813,7 @@
         {:else if st.stage === 'steps'}
           {#if st.pending.blocking.length}
             <p class="chip warn" data-testid="blocking">
-              Still to do before installing: {st.pending.blocking.length} step(s).
+              Still to do before installing: {plural(st.pending.blocking.length, 'step', 'steps')}.
             </p>
           {/if}
           <button
@@ -644,6 +887,91 @@
   .row-title {
     font-size: 14px;
   }
+  .row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .row-detail {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .choice .body-2 {
+    max-width: 46ch;
+  }
+  .hint {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .hint p {
+    max-width: 900px;
+  }
+  .hint > :global(svg) {
+    flex: none;
+    color: var(--accent);
+    margin-top: 1px;
+  }
+  .facts {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .facts > div {
+    display: grid;
+    grid-template-columns: minmax(180px, 320px) 1fr;
+    gap: 4px 16px;
+    padding: 8px 0;
+    border-top: 1px solid var(--row-line);
+  }
+  .facts > div:first-child {
+    border-top: 0;
+  }
+  .facts dt {
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .facts dd {
+    margin: 0;
+    font-size: 14px;
+  }
+  .names {
+    gap: 0;
+  }
+  .names > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 0;
+  }
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+  }
+  .way {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .way-title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .rec {
+    margin-left: 8px;
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .seg-opt input:checked + label .rec {
+    background: rgba(29, 42, 52, 0.08);
+    border-color: var(--on-accent);
+    color: var(--on-accent);
+  }
   .checks {
     padding: 4px 18px;
     gap: 0;
@@ -662,26 +990,37 @@
     padding-bottom: 4px;
     gap: 0;
   }
+  /* The legend is the visible title, floated so the choices can sit beside it on the same line; a floated
+     legend still names its fieldset. */
   .component {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: flow-root;
     padding: 14px 0;
     border-top: 1px solid var(--row-line);
   }
   .component:first-of-type {
     border-top: 0;
   }
-  .component-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-  }
-  .component-title {
+  legend.component-title {
+    float: left;
+    /* Long titles wrap beside the choices rather than pushing them to a line of their own. */
+    max-width: 45%;
+    margin: 0 16px 0 0;
+    padding: 9px 0;
     font-size: 16px;
     font-weight: 600;
+    line-height: 1.4;
+  }
+  .component > .seg {
+    float: right;
+  }
+  .component-more {
+    clear: both;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .component-more:has(> *) {
+    padding-top: 10px;
   }
   .sub {
     display: flex;

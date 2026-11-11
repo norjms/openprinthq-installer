@@ -15,6 +15,18 @@
   let checked = $state(null);
   /** @type {Record<string, string>} */
   let hostnames = $state({});
+
+  // The backup's date in the browser's own words and time zone, not the raw ISO timestamp.
+  const made = (/** @type {string} */ iso) => {
+    const when = new Date(iso);
+    return Number.isNaN(when.getTime())
+      ? iso
+      : when.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
+  };
+  // The hub's own name first: it is the one people type; Authentik's follows from it.
+  const order = ['hub', 'auth'];
+  const hubFirst = (/** @type {string} */ a, /** @type {string} */ b) =>
+    (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
   let confirm = $state(false);
   /** @type {any} */
   let error = $state(null);
@@ -121,7 +133,7 @@
     <section class="panel" aria-labelledby="checked-title" data-testid="restore-check">
       <h3 class="panel-title" id="checked-title">This backup</h3>
       <p class="body-2">
-        Made {checked.created}, {checked.tier === 'full' ? "with the hub's files" : 'databases only'}.
+        Made {made(checked.created)}, {checked.tier === 'full' ? "with the hub's files" : 'databases only'}.
       </p>
       <form
         onsubmit={(e) => {
@@ -131,7 +143,7 @@
       >
         {#if Object.keys(hostnames).length}
           <div class="fields">
-            {#each Object.keys(hostnames) as role (role)}
+            {#each Object.keys(hostnames).sort(hubFirst) as role (role)}
               <div class="field">
                 <label for={`host-${role}`}
                   >{role === 'hub' ? "The hub's name" : role === 'auth' ? "Authentik's name" : role}</label
