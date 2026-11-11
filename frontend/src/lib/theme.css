@@ -1,0 +1,663 @@
+/*
+ * The installer's look: glass cards over a dark blue gradient. Every colour, radius and size the screens
+ * use is a token here, and the shared classes (cards, buttons, chips, fields, segmented controls, choice
+ * cards, banners) live here too, so the components only lay things out.
+ *
+ * Fonts are named, never downloaded: the manager may run on a LAN with no internet. Inter and Space
+ * Grotesk are used when the machine has them, the system font otherwise.
+ */
+
+:root {
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
+
+  --page: #172028;
+  --page-gradient: radial-gradient(80% 75% at 55% 35%, #3f566a 0%, #273642 50%, #172028 100%);
+
+  --text: #f1f6fa;
+  --text-2: rgba(236, 243, 248, 0.85);
+  --text-3: rgba(236, 243, 248, 0.8);
+  --text-upcoming: rgba(241, 246, 250, 0.72);
+  --link: #bfe6ff;
+  --link-hover: #ffffff;
+
+  --accent: #8fd3ff;
+  --on-accent: #1d2a34;
+  --attention: #ffb38a;
+  --failure: #e66767;
+  --success: #9be28f;
+  --success-2: #a8e6b0;
+
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-line: rgba(255, 255, 255, 0.16);
+  /* Panels inside a card sit a little darker than the card, so secondary text on them keeps 4.5:1. */
+  --panel: rgba(12, 20, 26, 0.24);
+  --panel-line: rgba(255, 255, 255, 0.12);
+  --row-line: rgba(255, 255, 255, 0.08);
+  --field: rgba(20, 30, 38, 0.5);
+  --field-line: rgba(255, 255, 255, 0.2);
+
+  --radius-card: 22px;
+  --radius-choice: 18px;
+  --radius-btn: 12px;
+  --radius-btn-sm: 10px;
+  --radius-field: 10px;
+  --card-pad: clamp(12px, 1.6vh, 20px);
+  --blur: blur(24px);
+
+  --focus: 0 0 0 2px var(--page), 0 0 0 4px var(--accent);
+
+  color-scheme: dark;
+}
+
+/* Page */
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--page);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  color: var(--text);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--link-hover);
+}
+
+code,
+pre {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--field);
+  border: 1px solid var(--panel-line);
+  word-break: break-all;
+}
+
+pre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-field);
+  background: var(--field);
+  border: 1px solid var(--panel-line);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+/* Cards and panels */
+
+.card {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--card-pad);
+  border-radius: var(--radius-card);
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+
+.panel {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--radius-choice);
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+}
+
+.panel-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.scroll {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* Type */
+
+.eyebrow {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-size: clamp(24px, 3vh, 40px);
+  line-height: 1.1;
+}
+
+.lede {
+  font-size: 16px;
+  color: var(--text-2);
+  max-width: 900px;
+}
+
+.muted,
+.help {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.body-2 {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* Buttons */
+
+button,
+.btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  margin: 0;
+  border-radius: var(--radius-btn);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+}
+
+button:hover:not(:disabled),
+.btn:hover {
+  filter: brightness(1.06);
+  color: var(--on-accent);
+}
+
+button.secondary,
+.btn.secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text);
+  font-weight: 500;
+}
+
+button.ghost,
+.btn.ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.25);
+  color: var(--text);
+  font-weight: 500;
+}
+
+button.danger,
+.btn.danger {
+  background: rgba(230, 103, 103, 0.14);
+  border-color: rgba(230, 103, 103, 0.55);
+  color: #ffd0d0;
+}
+
+button.secondary:hover:not(:disabled),
+button.ghost:hover:not(:disabled),
+.btn.secondary:hover,
+.btn.ghost:hover {
+  filter: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+
+button.sm,
+.btn.sm {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-btn-sm);
+  font-size: 13px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Chips */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--text);
+}
+
+.chip.ok {
+  background: rgba(155, 226, 143, 0.16);
+  border-color: rgba(155, 226, 143, 0.55);
+  color: #d3f5cc;
+}
+
+.chip.warn {
+  background: rgba(255, 179, 138, 0.16);
+  border-color: rgba(255, 179, 138, 0.55);
+  color: #ffd9c4;
+}
+
+.chip.bad {
+  background: rgba(230, 103, 103, 0.18);
+  border-color: rgba(230, 103, 103, 0.55);
+  color: #ffd0d0;
+}
+
+.chip.live {
+  background: rgba(143, 211, 255, 0.16);
+  border-color: rgba(143, 211, 255, 0.6);
+  color: #d4efff;
+}
+
+/* Fields */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > label,
+.label {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+input[type='text'],
+input[type='url'],
+input[type='password'],
+input:not([type]),
+select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 34rem;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-field);
+  background: var(--field);
+  border: 1px solid var(--field-line);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+input::placeholder {
+  color: rgba(236, 243, 248, 0.55);
+}
+
+input:focus-visible,
+select:focus-visible {
+  border-color: var(--accent);
+}
+
+input[type='radio'],
+input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+/* A plain list of radio options: one per line, the input before its label. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+/* A toggle, from a real checkbox. */
+input[type='checkbox'].toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  transition: background 0.15s;
+}
+
+input[type='checkbox'].toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--text);
+  transition: left 0.15s;
+}
+
+input[type='checkbox'].toggle:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox'].toggle:checked::after {
+  left: 22px;
+  background: var(--on-accent);
+}
+
+/*
+ * Segmented control, from real radio inputs. Each input covers its option and is transparent, so a click
+ * or a key lands on the input itself and the label beside it shows the state.
+ */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.seg-opt {
+  position: relative;
+  display: flex;
+}
+
+.seg-opt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.seg-opt label {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.seg-opt input:checked + label {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.seg-opt input:hover:not(:checked) + label {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.seg-opt input:focus-visible + label {
+  box-shadow: var(--focus);
+}
+
+/* Choice cards, from real radio inputs laid over the whole card. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.choice {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: var(--radius-choice);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.choice:has(input:checked) {
+  background: rgba(143, 211, 255, 0.16);
+  border-color: var(--accent);
+}
+
+.choice:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.choice:has(input:disabled) {
+  opacity: 0.7;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.choice input:disabled {
+  cursor: not-allowed;
+}
+
+.choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.choice label {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.choice .dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-sizing: border-box;
+}
+
+.choice:has(input:checked) .dot {
+  border: 5px solid var(--accent);
+  background: var(--on-accent);
+}
+
+/* Attention banner */
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: var(--radius-choice);
+  background: rgba(255, 179, 138, 0.1);
+  border: 1px solid rgba(255, 179, 138, 0.45);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.banner > svg {
+  flex: none;
+  color: var(--attention);
+  margin-top: 1px;
+}
+
+/* Rows: a list with lines between items */
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rows > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--row-line);
+}
+
+.rows > li:first-child {
+  border-top: 0;
+}
+
+/* Progress */
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.bar.attention > span {
+  background: var(--attention);
+}
+
+/* Folded details */
+
+details > summary {
+  cursor: pointer;
+  color: var(--link);
+  font-size: 13px;
+  width: fit-content;
+  border-radius: 6px;
+}
+
+details > summary:hover {
+  color: var(--link-hover);
+}
+
+details[open] > summary {
+  margin-bottom: 6px;
+}
+
+ul.plain {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
