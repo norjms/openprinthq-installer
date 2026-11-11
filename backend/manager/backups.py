@@ -1,0 +1,687 @@
+"""Backups and restores of a v1 installation (V1-BACK-01 to V1-BACK-07).
+
+What a backup holds, by tier (decision 37):
+
+- databases: the hub's PostgreSQL, dumped from a throwaway container on the stack network, whether the
+  installer runs the database or the user brought it; Authentik's database when the installer runs
+  Authentik; and Spoolman's data volume when the installer runs Spoolman.
+- full: the above, plus the hub's data volume and, when the installer runs Authentik, its data volume.
+  The model library only when asked for.
+
+Every backup also holds the plan (plain), and the secrets and interview state (encrypted). The file format
+is in ``manager.archive``.
+
+Backups are written to a folder on the host (decision 88). The manager never mounts that folder itself: a
+short-lived helper container binds it for each read or write, so the folder can change without restarting
+the manager (V1-BACK-07).
+
+Restore checks the whole backup, including every encrypted chunk, before it changes anything. It then
+writes the secrets and the interview state, refills the data volumes, and runs a normal apply in which the
+database phases load the dumps into empty databases before the hub and Authentik first start. A new
+hostname is written through the plan, and the steps that depend on it are marked to run again (decision 38).
+"""
+
+import base64
+import io
+import json
+import posixpath
+import re
+import shutil
+import tarfile
+import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from secrets import token_hex
+from typing import Any, BinaryIO
+from urllib.parse import urlsplit, urlunsplit
+
+from manager import archive
+from manager import components as comp
+from manager.apply.engine import desired_stack, network_name, prefix
+from manager.driver.base import ContainerSpec, Driver, Mount, install_labels
+from manager.errors import InstallerError
+from manager.plan import Mode, Plan, StepStatus, Verification, dump_plan, load_plan, valid_hostname
+from manager.preflight import PROBE_IMAGE
+from manager.secrets import SecretStore
+
+EXTENSION = ".ahbackup"
+TIERS = ("databases", "full")
+FOLDER_TARGET = "/backups"
+BACKUP_KEY = "secret:backup.key"
+BACKUP_SALT = "secret:backup.salt"
+MIN_PASSPHRASE = 12
+DUMP_TIMEOUT = 3600
+_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.ahbackup$")
+# Host folders a backup folder may not be, or sit under: the system's own, and Docker's.
+_SYSTEM = ("/proc", "/sys", "/dev", "/etc", "/boot", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/run",
+           "/var/lib/docker")  # fmt: skip
+
+
+# What goes in a backup
+
+
+@dataclass(frozen=True)
+class Item:
+    """One piece of data in a backup: a database dump or a volume's files."""
+
+    name: str
+    kind: str  # "postgres" or "volume"
+    component: str
+    volume: str = ""  # the volume's suffix, for a volume
+
+
+def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
+    if tier not in TIERS:
+        raise InstallerError("BACKUP_TIER_UNSUPPORTED", tier)
+    managed = set(plan.managed())
+    out = [Item("data/hub.pgdump", "postgres", "database")]
+    if "auth" in managed:
+        out.append(Item("data/authentik.pgdump", "postgres", "auth"))
+    if "spoolman" in managed:
+        out.append(Item("data/spoolman-data.tar", "volume", "spoolman", "data"))
+    if tier == "full":
+        out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
+        if "auth" in managed:
+            out.append(Item("data/auth-data.tar", "volume", "auth", "data"))
+    if include_library:
+        out.append(Item("data/hub-library.tar", "volume", "hub", "library"))
+    return out
+
+
+def volume_name(plan: Plan, item: Item) -> str:
+    return f"{prefix(plan)}-{item.component}-{item.volume}"
+
+
+@dataclass(frozen=True)
+class PgTarget:
+    host: str
+    port: int
+    user: str
+    database: str
+    password: str
+
+
+def pg_target(plan: Plan, secrets: SecretStore, component: str) -> PgTarget:
+    if component == "auth":
+        return PgTarget("authentik-db", 5432, "authentik", "authentik", secrets.get(comp.AUTH_DB_PASSWORD))
+    database = plan.components["database"]
+    password = secrets.get(comp.DATABASE_PASSWORD)
+    if database.mode is Mode.MANAGED:
+        return PgTarget(comp.POSTGRES_HOST, 5432, comp.MANAGED_DB_USER, comp.MANAGED_DB_NAME, password)
+    parts = urlsplit(database.url or "")
+    return PgTarget(parts.hostname or "", parts.port or 5432, parts.username or "", parts.path.lstrip("/"),
+                    password)  # fmt: skip
+
+
+# The backup folder
+
+
+def check_folder_path(folder: str) -> str:
+    folder = (folder or "").strip()
+    clean = posixpath.normpath(folder) if folder else ""
+    if not clean.startswith("/") or clean == "/" or any(c in clean for c in ":,\n\0"):
+        raise InstallerError("BACKUP_FOLDER_INVALID", folder)
+    if any(clean == s or clean.startswith(s + "/") for s in _SYSTEM):
+        raise InstallerError("BACKUP_FOLDER_INVALID", f"{clean} is a system folder")
+    return clean
+
+
+def check_filename(name: str) -> str:
+    if not _FILENAME.match(name or ""):
+        raise InstallerError("BACKUP_NOT_FOUND", name)
+    return name
+
+
+def _last_line(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1][:300] if lines else ""
+
+
+@contextmanager
+def helper(
+    driver: Driver,
+    install_id: str,
+    suffix: str,
+    image: str = PROBE_IMAGE,
+    command: tuple[str, ...] = ("true",),
+    env: dict[str, str] | None = None,
+    mounts: tuple[Mount, ...] = (),
+    network: str | None = None,
+) -> Iterator[str]:
+    """A one-shot container, created but not started, removed afterwards whatever happens."""
+    name = f"ahi-{install_id}-{suffix}"
+    if not driver.image_present(image):
+        driver.pull(image)
+    if driver.inspect(name) is not None:
+        driver.remove(name)
+    labels = install_labels(install_id)
+    driver.create_container(
+        ContainerSpec(
+            name=name,
+            image=image,
+            command=command,
+            env=tuple(sorted((env or {}).items())),
+            network=network,
+            mounts=mounts,
+            labels=tuple(sorted(labels.items())),
+            restart="no",
+        )
+    )
+    try:
+        yield name
+    finally:
+        driver.remove(name)
+
+
+def _run(driver: Driver, name: str, code: str, timeout: float = DUMP_TIMEOUT) -> None:
+    driver.start(name)
+    status = driver.wait(name, timeout=timeout)
+    if status != 0:
+        raise InstallerError(code, f"exited {status}: {_last_line(driver.logs(name, tail=20))}")
+
+
+def check_folder(driver: Driver, install_id: str, folder: str) -> str:
+    """Prove the folder can be written, by writing and removing a file there (V1-BACK-07)."""
+    folder = check_folder_path(folder)
+    probe = f"{FOLDER_TARGET}/.artisanhub-write-check"
+    with helper(
+        driver,
+        install_id,
+        "backup-check",
+        command=("sh", "-c", f"echo ok > {probe} && rm {probe}"),
+        mounts=(Mount(folder, FOLDER_TARGET, bind=True),),
+    ) as name:
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=60)
+    return folder
+
+
+def list_folder(driver: Driver, install_id: str, folder: str) -> list[dict[str, Any]]:
+    folder = check_folder_path(folder)
+    script = f'for f in {FOLDER_TARGET}/*{EXTENSION}; do [ -f "$f" ] && stat -c "%n|%s|%Y" "$f"; done; true'
+    with helper(
+        driver,
+        install_id,
+        "backup-list",
+        command=("sh", "-c", script),
+        mounts=(Mount(folder, FOLDER_TARGET, read_only=True, bind=True),),
+    ) as name:
+        _run(driver, name, "BACKUP_FOLDER_UNREADABLE", timeout=60)
+        out = driver.logs(name, tail=10000)
+    found = []
+    for line in out.splitlines():
+        parts = line.strip().rsplit("|", 2)
+        if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+            continue
+        filename = posixpath.basename(parts[0])
+        if _FILENAME.match(filename):
+            modified = datetime.fromtimestamp(int(parts[2]), UTC).isoformat()
+            found.append({"name": filename, "size": int(parts[1]), "modified": modified})
+    return sorted(found, key=lambda f: f["name"], reverse=True)
+
+
+def fetch(driver: Driver, install_id: str, folder: str, filename: str, dest: Path) -> None:
+    """Copy a backup out of the folder into ``dest`` on the manager's own volume."""
+    folder = check_folder_path(folder)
+    filename = check_filename(filename)
+    partial = dest.with_name(dest.name + ".partial")
+    mounts = (Mount(folder, FOLDER_TARGET, read_only=True, bind=True),)
+    with helper(driver, install_id, "backup-read", mounts=mounts) as name:
+        with tempfile.TemporaryFile(dir=dest.parent) as raw:
+            try:
+                driver.copy_from(name, f"{FOLDER_TARGET}/{filename}", raw)
+            except InstallerError as exc:
+                if exc.code == "DRIVER_NOT_FOUND":
+                    raise InstallerError("BACKUP_NOT_FOUND", filename) from None
+                raise
+            raw.seek(0)
+            try:
+                with tarfile.open(fileobj=raw, mode="r:") as tar:
+                    files = [m for m in tar.getmembers() if m.isfile()]
+                    handle = tar.extractfile(files[0]) if len(files) == 1 else None
+                    if handle is None:
+                        raise InstallerError("BACKUP_CORRUPT", "the copy holds no single file")
+                    with partial.open("wb") as out:
+                        shutil.copyfileobj(handle, out, 1 << 20)
+                partial.replace(dest)
+            finally:
+                partial.unlink(missing_ok=True)
+
+
+def write_to_folder(driver: Driver, install_id: str, folder: str, local: Path, filename: str) -> None:
+    """Put a finished backup in the folder under a hidden name, then rename it, so the folder never shows
+    a half-written backup."""
+    folder = check_folder_path(folder)
+    filename = check_filename(filename)
+    partial = f".{filename}.partial"
+    script = f'mv "{FOLDER_TARGET}/{partial}" "{FOLDER_TARGET}/{filename}"'
+    with helper(
+        driver,
+        install_id,
+        "backup-write",
+        command=("sh", "-c", script),
+        mounts=(Mount(folder, FOLDER_TARGET, bind=True),),
+    ) as name:
+        try:
+            driver.copy_to(name, FOLDER_TARGET, archive.TarWrap(local, partial))
+        except InstallerError as exc:
+            raise InstallerError("BACKUP_FOLDER_NOT_WRITABLE", exc.detail) from None
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=120)
+
+
+def remove_from_folder(driver: Driver, install_id: str, folder: str, filenames: list[str]) -> None:
+    if not filenames:
+        return
+    folder = check_folder_path(folder)
+    names = " ".join(f'"{FOLDER_TARGET}/{check_filename(n)}"' for n in filenames)
+    with helper(
+        driver,
+        install_id,
+        "backup-prune",
+        command=("sh", "-c", f"rm -f {names}"),
+        mounts=(Mount(folder, FOLDER_TARGET, bind=True),),
+    ) as name:
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=60)
+
+
+def move_folder(driver: Driver, install_id: str, old: str, new: str) -> None:
+    """Move every backup from one folder to another (V1-BACK-07). Across disks, mv copies then removes."""
+    old, new = check_folder_path(old), check_folder_path(new)
+    script = f'for f in /old/*{EXTENSION}; do [ -f "$f" ] || continue; mv "$f" /new/ || exit 1; done'
+    with helper(
+        driver,
+        install_id,
+        "backup-move",
+        command=("sh", "-c", script),
+        mounts=(Mount(old, "/old", bind=True), Mount(new, "/new", bind=True)),
+    ) as name:
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=DUMP_TIMEOUT)
+
+
+# Keeping 7 daily and 4 weekly (decision 88)
+
+_STAMP = re.compile(r"^artisanhub-(?P<id>.+)-(?P<when>\d{8}-\d{6})-(?P<tier>[a-z]+)-[0-9a-f]{6}\.ahbackup$")
+
+
+def made_at(name: str, install_id: str) -> datetime | None:
+    """When a backup of this installation was made, from its name; None for anything else."""
+    match = _STAMP.match(name)
+    if not match or match.group("id") != install_id:
+        return None
+    return datetime.strptime(match.group("when"), "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
+
+
+def to_remove(names: list[str], install_id: str, daily: int = 7, weekly: int = 4) -> list[str]:
+    """The backups retention drops. Kept: the newest backup of each of the last ``daily`` days that have
+    one, and the newest of each of the last ``weekly`` weeks. Files of other installations, and anything not
+    named as the installer names backups, are never touched."""
+    dated = sorted(((made_at(n, install_id), n) for n in names if made_at(n, install_id)), reverse=True)
+    keep: set[str] = set()
+    days: list[object] = []
+    weeks: list[object] = []
+    for when, name in dated:
+        day = when.date()
+        week = tuple(when.isocalendar())[:2]
+        if day not in days and len(days) < daily:
+            days.append(day)
+            keep.add(name)
+        if week not in weeks and len(weeks) < weekly:
+            weeks.append(week)
+            keep.add(name)
+    return sorted(n for _, n in dated if n not in keep)
+
+
+# Making a backup
+
+
+def _dump(driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch: Path, add: Callable) -> None:
+    t = pg_target(plan, secrets, item.component)
+    command = (
+        "pg_dump", "--format=custom", "--no-owner", "--no-privileges", "--file=/tmp/out.pgdump",
+        "--host", t.host, "--port", str(t.port), "--username", t.user, "--dbname", t.database,
+    )  # fmt: skip
+    with helper(
+        driver,
+        plan.install_id,
+        "backup-dump",
+        image=comp.POSTGRES_IMAGE,
+        command=command,
+        env={"PGPASSWORD": t.password, "PGCONNECT_TIMEOUT": "15"},
+        network=network_name(plan),
+    ) as name:
+        _run(driver, name, "BACKUP_DUMP_FAILED")
+        with tempfile.TemporaryFile(dir=scratch) as raw:
+            driver.copy_from(name, "/tmp/out.pgdump", raw)
+            raw.seek(0)
+            with tarfile.open(fileobj=raw, mode="r:") as tar:
+                member = next((m for m in tar.getmembers() if m.isfile()), None)
+                handle = tar.extractfile(member) if member else None
+                if handle is None:
+                    raise InstallerError("BACKUP_DUMP_FAILED", "the dump is missing")
+                add(handle)
+
+
+def _service_names(plan: Plan, component: str, secrets: SecretStore) -> list[str]:
+    stack = desired_stack(plan, comp.CATALOGUE, secrets, scope=frozenset({component}))
+    return [c.name for c in stack.containers]
+
+
+def _volume(
+    driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch: Path, add: Callable
+) -> None:
+    # Spoolman keeps a SQLite file, which is only safe to copy while Spoolman is stopped.
+    pause = []
+    if item.component == "spoolman":
+        for name in _service_names(plan, "spoolman", secrets):
+            state = driver.inspect(name)
+            if state is not None and state.running:
+                driver.stop(name)
+                pause.append(name)
+    try:
+        with helper(
+            driver,
+            plan.install_id,
+            "backup-volume",
+            mounts=(Mount(volume_name(plan, item), "/v", read_only=True),),
+        ) as name, tempfile.TemporaryFile(dir=scratch) as raw:  # fmt: skip
+            driver.copy_from(name, "/v", raw)
+            raw.seek(0)
+            add(raw)
+    finally:
+        for name in pause:
+            driver.start(name)
+
+
+def backup_filename(install_id: str, tier: str, when: datetime) -> str:
+    """Sorts by time; the random end keeps two backups in the same second apart."""
+    return f"artisanhub-{install_id}-{when.strftime('%Y%m%d-%H%M%S')}-{tier}-{token_hex(3)}{EXTENSION}"
+
+
+@dataclass
+class BackupResult:
+    name: str
+    size: int
+    tier: str
+    created: str
+    members: list[dict[str, Any]] = field(default_factory=list)
+
+
+def create_backup(
+    driver: Driver,
+    plan: Plan,
+    secrets: SecretStore,
+    interview: dict[str, Any],
+    folder: str,
+    scratch: Path,
+    tier: str = "full",
+    include_library: bool = False,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> BackupResult:
+    if not secrets.has(BACKUP_KEY) or not secrets.has(BACKUP_SALT):
+        raise InstallerError("BACKUP_NOT_SET_UP")
+    key = base64.b64decode(secrets.get(BACKUP_KEY))
+    salt = base64.b64decode(secrets.get(BACKUP_SALT))
+    when = clock()
+    filename = backup_filename(plan.install_id, tier, when)
+    scratch.mkdir(parents=True, exist_ok=True)
+    local = scratch / filename
+    writer = archive.Writer(local, key, salt, scratch / "members")
+    try:
+        writer.add_plain(archive.PLAN, dump_plan(plan).encode("utf-8"))
+        writer.add_encrypted(
+            "secrets.json", io.BytesIO(json.dumps(secrets.to_dict()).encode()), kind="secrets"
+        )
+        writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
+        for item in items(plan, tier, include_library):
+            about = {"kind": item.kind, "component": item.component, "volume": item.volume}
+
+            def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:
+                writer.add_encrypted(item.name, source, **about)
+
+            collect = _dump if item.kind == "postgres" else _volume
+            collect(driver, plan, secrets, item, scratch, add)
+        writer.close(
+            {
+                "tier": tier,
+                "install_id": plan.install_id,
+                "created": when.isoformat(),
+                "hostnames": dict(plan.hostnames),
+                "include_library": include_library,
+            }
+        )
+    except BaseException:
+        writer.abort()
+        raise
+    try:
+        size = local.stat().st_size
+        write_to_folder(driver, plan.install_id, folder, local, filename)
+    finally:
+        local.unlink(missing_ok=True)
+    return BackupResult(name=filename, size=size, tier=tier, created=when.isoformat(), members=writer.members)
+
+
+# Restoring
+
+
+@dataclass
+class Opened:
+    """A backup that has passed every check, decrypted into a staging folder on the manager's volume."""
+
+    manifest: dict[str, Any]
+    plan: Plan
+    secrets: SecretStore
+    interview: dict[str, Any]
+    data: dict[str, Path]
+    members: list[dict[str, Any]]
+    staging: Path
+
+    def item(self, component: str, kind: str, volume: str = "") -> Path | None:
+        for member in self.members:
+            if (member.get("component"), member.get("kind"), member.get("volume", "")) == (
+                component,
+                kind,
+                volume,
+            ):
+                return self.data.get(member["name"])
+        return None
+
+
+def open_backup(path: Path, passphrase: str, staging: Path) -> Opened:
+    reader = archive.Reader(path, passphrase)
+    try:
+        plan = load_plan(reader.plain(archive.PLAN))
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True)
+        secrets = SecretStore(json.loads(reader.decrypt("secrets.json")))
+        interview = json.loads(reader.decrypt("interview.json"))
+        data: dict[str, Path] = {}
+        members = [m for m in reader.manifest.get("members", []) if m.get("kind") in ("postgres", "volume")]
+        for member in members:
+            target = staging / member["name"].replace("/", "_")
+            with target.open("wb") as out:
+                reader.decrypt_to(member["name"], out)
+            data[member["name"]] = target
+    except (ValueError, KeyError, TypeError) as exc:
+        raise InstallerError("BACKUP_CORRUPT", type(exc).__name__) from None
+    finally:
+        reader.close()
+    if plan.install_id != reader.manifest.get("install_id"):
+        raise InstallerError("BACKUP_CORRUPT", "the plan belongs to another installation")
+    return Opened(reader.manifest, plan, secrets, interview, data, members, staging)
+
+
+def _rewrite_url(url: str, mapping: dict[str, str]) -> str:
+    parts = urlsplit(url)
+    host = parts.hostname
+    if host is None or host not in mapping:
+        return url
+    netloc = mapping[host] + (f":{parts.port}" if parts.port else "")
+    if parts.username:
+        netloc = f"{parts.username}@{netloc}"
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
+def hostname_changes(plan: Plan, wanted: dict[str, str]) -> dict[str, str]:
+    """Old hostname to new, from the roles the user changed. Unchanged roles are left out."""
+    mapping = {}
+    for role, new in (wanted or {}).items():
+        if role not in plan.hostnames:
+            raise InstallerError("RESTORE_UNKNOWN_ROLE", role)
+        new = (new or "").strip().lower().rstrip(".")
+        if not new:
+            continue
+        if not valid_hostname(new):
+            raise InstallerError("RESTORE_HOSTNAME_INVALID", new)
+        if plan.hostnames[role] != new:
+            mapping[plan.hostnames[role]] = new
+    if len(set(mapping.values())) != len(mapping) or set(mapping.values()) & (
+        set(plan.hostnames.values()) - set(mapping)
+    ):
+        raise InstallerError("RESTORE_HOSTNAME_INVALID", "two roles cannot share a hostname")
+    return mapping
+
+
+def rewrite_plan(plan: Plan, mapping: dict[str, str], rerun: set[str]) -> Plan:
+    if not mapping:
+        return plan
+    hostnames = {role: mapping.get(host, host) for role, host in plan.hostnames.items()}
+    components = {
+        name: c.model_copy(update={"url": _rewrite_url(c.url, mapping)}) if c.url else c
+        for name, c in plan.components.items()
+    }
+    verifications = {
+        step_id: Verification(status=StepStatus.PENDING) if step_id in rerun else record
+        for step_id, record in plan.verifications.items()
+    }
+    return plan.model_copy(
+        update={"hostnames": hostnames, "components": components, "verifications": verifications}
+    )
+
+
+def restore_volumes(driver: Driver, plan: Plan, opened: Opened) -> list[str]:
+    """Fill the data volumes from the backup, before anything that uses them starts."""
+    labels = install_labels(plan.install_id)
+    restored = []
+    for member in opened.members:
+        if member.get("kind") != "volume":
+            continue
+        item = Item(member["name"], "volume", member["component"], member.get("volume", ""))
+        volume = volume_name(plan, item)
+        driver.create_volume(volume, labels)
+        with helper(driver, plan.install_id, "restore-volume", mounts=(Mount(volume, "/v"),)) as name:
+            with opened.data[member["name"]].open("rb") as source:
+                driver.copy_to(name, "/", source)
+        restored.append(volume)
+    return restored
+
+
+class Restorer:
+    """Loads the database dumps during a restore's apply: into the hub's database once it answers, and
+    into Authentik's before Authentik first starts. Each load is recorded, so a resumed apply does not
+    load twice."""
+
+    def __init__(self, opened: Opened, record: Path) -> None:
+        self.opened = opened
+        self.record = record
+
+    def describe(self) -> dict[str, Any]:
+        """What a resumed manager needs to carry on: the dumps' places, never the secrets."""
+        return {
+            "members": self.opened.members,
+            "data": {k: str(v) for k, v in self.opened.data.items()},
+            "staging": str(self.opened.staging),
+        }
+
+    @classmethod
+    def load(cls, saved: dict[str, Any], record: Path) -> "Restorer":
+        data = {k: Path(v) for k, v in saved["data"].items()}
+        opened = Opened({}, None, SecretStore(), {}, data, saved["members"], Path(saved["staging"]))  # type: ignore[arg-type]
+        return cls(opened, record)
+
+    def _done(self) -> set[str]:
+        try:
+            return set(json.loads(self.record.read_text()))
+        except (OSError, ValueError):
+            return set()
+
+    def _mark(self, what: str) -> None:
+        self.record.write_text(json.dumps(sorted(self._done() | {what})))
+
+    def has(self, component: str) -> bool:
+        return self.opened.item(component, "postgres") is not None
+
+    def _empty(self, env: Any, t: PgTarget) -> None:
+        connect = env.pg
+        if connect is None:
+            from manager.pg import connect
+        conn = connect(
+            host=t.host, port=t.port, user=t.user, password=t.password, database=t.database, timeout=5
+        )
+        try:
+            rows = conn.run("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
+        finally:
+            conn.close()
+        if rows and rows[0][0]:
+            raise InstallerError("RESTORE_DATABASE_NOT_EMPTY", f"{t.database} on {t.host}")
+
+    def _load(self, plan: Plan, env: Any, component: str) -> None:
+        dump = self.opened.item(component, "postgres")
+        if dump is None or component in self._done():
+            return
+        t = pg_target(plan, env.secrets, component)
+        self._empty(env, t)
+        command = (
+            "pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "--single-transaction",
+            "--host", t.host, "--port", str(t.port), "--username", t.user, "--dbname", t.database,
+            "/tmp/in.pgdump",
+        )  # fmt: skip
+        with helper(
+            env.driver,
+            plan.install_id,
+            "restore-db",
+            image=comp.POSTGRES_IMAGE,
+            command=command,
+            env={"PGPASSWORD": t.password, "PGCONNECT_TIMEOUT": "15"},
+            network=network_name(plan),
+        ) as name:
+            env.driver.copy_to(name, "/tmp", archive.TarWrap(dump, "in.pgdump"))
+            _run(env.driver, name, "RESTORE_DATABASE_FAILED")
+        self._mark(component)
+
+    def database(self, plan: Plan, env: Any) -> None:
+        self._load(plan, env, "database")
+
+    def authentik_db(self, plan: Plan, env: Any) -> None:
+        """Start Authentik's database alone and load it, so Authentik's first start finds its data."""
+        if not self.has("auth") or "auth" in self._done():
+            return
+        from manager.apply.runner import _wait
+
+        stack = desired_stack(plan, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
+        spec = next(c for c in stack.containers if c.name.endswith("-auth-authentik-db"))
+        state = env.driver.inspect(spec.name)
+        if state is None:
+            for volume in stack.volumes:
+                env.driver.create_volume(volume, install_labels(plan.install_id))
+            env.driver.create_container(spec)
+        if state is None or not state.running:
+            env.driver.start(spec.name)
+        t = pg_target(plan, env.secrets, "auth")
+        connect = env.pg
+        if connect is None:
+            from manager.pg import connect
+
+        def ready() -> None:
+            conn = connect(
+                host=t.host, port=t.port, user=t.user, password=t.password, database=t.database, timeout=5
+            )
+            try:
+                conn.run("SELECT 1")
+            finally:
+                conn.close()
+
+        _wait(env, "Authentik's database", ready)
+        self._load(plan, env, "auth")
