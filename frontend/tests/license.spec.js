@@ -50,3 +50,30 @@ test('restoring a backup also waits for the agreement @V1-LIC-02', async ({ page
   await page.goto('/restore');
   await expect(page.getByTestId('stage-heading')).toHaveText('License agreement');
 });
+
+test('the agreement cannot be accepted while the installer cannot record it @V2-LIC-05', async ({
+  page,
+  request,
+}) => {
+  expect((await request.post(`${FAKE}/__test/scenario/offline`)).ok()).toBeTruthy();
+  await signIn(page);
+  await page.goto('/');
+  const heading = page.getByTestId('stage-heading');
+  await expect(page.getByTestId('license-notice')).toContainText('must reach our service to accept');
+  const box = page.getByLabel(
+    /I have read the ArtisanHub Installer License Agreement, version \d+, and accept it/,
+  );
+  const accept = page.getByRole('button', { name: 'Accept and continue' });
+  await box.check();
+  await accept.click();
+  // Nothing is accepted offline: the error says why, and the installer stays on the agreement.
+  await expect(page.getByText('could not record your acceptance')).toBeVisible();
+  await page.reload();
+  await expect(heading).toHaveText('License agreement');
+
+  // Once the service can be reached, accepting goes through.
+  expect((await request.post(`${FAKE}/__test/record-service/up`)).ok()).toBeTruthy();
+  await box.check();
+  await accept.click();
+  await expect(heading).toHaveText('Check this machine');
+});

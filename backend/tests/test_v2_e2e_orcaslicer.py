@@ -23,6 +23,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from tests.support.api import signed_in
+from tests.support.records import attach
 from tests.support.signin import choose_password, sign_in_forward
 
 pytestmark = pytest.mark.e2e_docker
@@ -47,6 +48,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")
     try:
         installer.preflight(None)
