@@ -9,6 +9,7 @@
         "-c",
         "echo \"$PUBLIC_HOST\" > /usr/share/nginx/html/index.html && exec nginx -g \"daemon off;\""
       ],
+      "entrypoint": null,
       "env": [
         [
           "PUBLIC_HOST",
@@ -51,6 +52,7 @@
         "--appendonly",
         "yes"
       ],
+      "entrypoint": null,
       "env": [],
       "image": "redis:7-alpine",
       "labels": [

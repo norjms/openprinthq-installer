@@ -21,18 +21,14 @@ from manager.interview import ComponentChoice
 from manager.plan import Farm, Mode
 from tests.support.backup import put_files
 from tests.support.samples import FIXED_TIME
-from tests.support.v1 import FakeAuthentik, FakeHub, FakeNPMplus, all_images_present, make_installer
+from tests.support.v1 import FakeHub, FakeLldap, all_images_present, make_installer, seeded
 
 PASS = "correct horse battery staple"
 FOLDER = "/srv/artisanhub-backups"
 
 
-def _install(
-    tmp_path, name="one", hub=None, auth=None, proxy=None, driver=None, pg=None, hostname="hub.workshop.lan"
-):
-    installer, driver, hub, pg = make_installer(
-        tmp_path / name, driver=driver, hub=hub, pg=pg, auth=auth, proxy=proxy
-    )
+def _install(tmp_path, name="one", hub=None, auth=None, driver=None, pg=None, hostname="hub.workshop.lan"):
+    installer, driver, hub, pg = make_installer(tmp_path / name, driver=driver, hub=hub, pg=pg, auth=auth)
     installer.preflight(None)
     installer.continue_preflight()
     installer.answer_farm(Farm.OPENPRINTHQ, "Backup workshop")
@@ -41,7 +37,6 @@ def _install(
         {
             "database": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
         }
     )
@@ -53,12 +48,11 @@ def _install(
 def _with_data(installer, driver, pg):
     plan = installer.load().plan
     pg.tables["hub"] = {"products": ["benchy", "planter"]}
-    pg.tables["authentik"] = {"users": ["akadmin", "maker"]}
+    pg.tables["lldap"] = {"users": ["owner", "maker"]}
     prefix = f"ahi-{plan.install_id}"
     put_files(driver, f"{prefix}-spoolman-data", {"spoolman.db": b"SQLite spools"})
     put_files(driver, f"{prefix}-hub-data", {"uploads/benchy.3mf": b"model bytes"})
     put_files(driver, f"{prefix}-hub-library", {"library/huge.stl": b"x" * 64})
-    put_files(driver, f"{prefix}-auth-data", {"media/logo.png": b"png"})
     return plan
 
 
@@ -144,19 +138,25 @@ def test_the_tiers_hold_the_databases_then_the_files_and_the_library_only_when_a
     installer, driver, hub, pg = _install(tmp_path)
     plan = installer.load().plan
     names = lambda tier, lib=False: [i.name for i in backups.items(plan, tier, lib)]  # noqa: E731
-    assert names("databases") == ["data/hub.pgdump", "data/authentik.pgdump", "data/spoolman-data.tar"]
-    assert names("full") == names("databases") + ["data/hub-data.tar", "data/auth-data.tar"]
+    assert names("databases") == [
+        "data/hub.pgdump",
+        "data/authelia.pgdump",
+        "data/lldap.pgdump",
+        "data/spoolman-data.tar",
+    ]
+    assert names("full") == names("databases") + ["data/hub-data.tar"]
     assert names("full", True)[-1] == "data/hub-library.tar"
     connected = plan.model_copy(
         update={
             "components": {
                 **plan.components,
                 "auth": plan.components["auth"].model_copy(update={"mode": Mode.SKIP}),
+                "directory": plan.components["directory"].model_copy(update={"mode": Mode.SKIP}),
                 "spoolman": plan.components["spoolman"].model_copy(update={"mode": Mode.SKIP}),
             }
         }
     )
-    # The hub's database is always in it, even one the user runs; Authentik and Spoolman only when managed.
+    # The hub's database is always in it, even one the user runs; the rest only when managed.
     assert [i.name for i in backups.items(connected, "databases")] == ["data/hub.pgdump"]
     with pytest.raises(InstallerError) as exc:
         backups.items(plan, "config")
@@ -180,7 +180,8 @@ def test_a_databases_backup_dumps_each_database_from_a_throwaway_container_and_k
         "secrets.json",
         "interview.json",
         "data/hub.pgdump",
-        "data/authentik.pgdump",
+        "data/authelia.pgdump",
+        "data/lldap.pgdump",
         "data/spoolman-data.tar",
     ]
     # The plan is plain; nothing else is.
@@ -193,7 +194,7 @@ def test_a_databases_backup_dumps_each_database_from_a_throwaway_container_and_k
     assert b"benchy" not in data and b"SQLite spools" not in data
     # Each dump ran in a short-lived container on the stack network, which is gone now.
     dumps = [n for op, n in driver.calls if op == "create_container" and n.endswith("-backup-dump")]
-    assert len(dumps) == 2
+    assert len(dumps) == 3
     assert not [c for c in driver.containers if "-backup-" in c]
     # Spoolman's SQLite file was copied with Spoolman stopped, and Spoolman runs again.
     spoolman = f"ahi-{plan.install_id}-spoolman-spoolman"
@@ -203,13 +204,13 @@ def test_a_databases_backup_dumps_each_database_from_a_throwaway_container_and_k
 
 
 @pytest.mark.req("V1-BACK-02")
-def test_a_full_backup_adds_the_hubs_and_authentiks_files_but_never_the_library_unless_asked(tmp_path):
+def test_a_full_backup_adds_the_hubs_files_but_never_the_library_unless_asked(tmp_path):
     installer, driver, hub, pg = _install(tmp_path)
     _with_data(installer, driver, pg)
     _set_up_backups(installer)
     manifest, _, _ = _members(driver, _backup(installer, "full"))
     held = [m["name"] for m in manifest["members"]]
-    assert "data/hub-data.tar" in held and "data/auth-data.tar" in held
+    assert "data/hub-data.tar" in held
     assert "data/hub-library.tar" not in held
     installer._apply_overrides["clock"] = lambda: FIXED_TIME + timedelta(minutes=5)  # noqa: SLF001
     latest = _backup(installer, "full", include_library=True)
@@ -275,11 +276,9 @@ def _new_machine(tmp_path, old_driver, hub_key, name="two"):
     driver = all_images_present()
     driver.host_files[FOLDER] = dict(old_driver.host_files[FOLDER])
     hub = FakeHub(complete=True, farm="openprinthq", key=hub_key)
-    auth, proxy = FakeAuthentik(), FakeNPMplus()
-    installer, driver, hub, pg = make_installer(
-        tmp_path / name, driver=driver, hub=hub, auth=auth, proxy=proxy
-    )
-    return installer, driver, hub, pg, auth, proxy
+    auth = FakeLldap()
+    installer, driver, hub, pg = make_installer(tmp_path / name, driver=driver, hub=hub, auth=auth)
+    return installer, driver, hub, pg, auth
 
 
 @pytest.mark.req("V1-BACK-04")
@@ -292,7 +291,7 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     name = _backup(installer, "full")
     old_secrets = installer.store.load_secrets()
 
-    target, d2, hub2, pg2, auth2, proxy2 = _new_machine(tmp_path, driver, hub.key)
+    target, d2, hub2, pg2, auth2 = _new_machine(tmp_path, driver, hub.key)
     listing = target.list_backups(FOLDER)
     assert [b["name"] for b in listing["backups"]] == [name]
     check = target.restore_check(FOLDER, name, PASS)
@@ -301,29 +300,29 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     view = target.restore(FOLDER, name, PASS, {"hub": "hub.newshop.lan"}, background=False)
     assert view["apply"]["state"] == "done", view["apply"]
     assert view["stage"] == "summary" and view["install_id"] == plan.install_id
-    # The data is back: both databases, loaded before the hub and Authentik first started.
+    # The data is back: the databases, loaded before the hub, LLDAP and Authelia first started.
     assert pg2.tables["hub"] == {"products": ["benchy", "planter"]}
-    assert pg2.tables["authentik"] == {"users": ["akadmin", "maker"]}
-    assert pg2.restored == ["authentik", "hub"] or pg2.restored == ["hub", "authentik"]
+    assert pg2.tables["lldap"] == {"users": ["owner", "maker"]}
+    assert {"hub", "lldap"} <= set(pg2.restored)
     starts = [n for op, n in d2.calls if op == "start"]
     hub_name = f"ahi-{plan.install_id}-hub-hub"
-    server = f"ahi-{plan.install_id}-auth-authentik-server"
     restores = [i for i, n in enumerate(starts) if n.endswith("-restore-db")]
-    assert len(restores) == 2 and max(restores) < starts.index(hub_name)
-    assert min(restores) < starts.index(server)
+    assert len(restores) == 3 and max(restores) < starts.index(hub_name)
+    assert max(restores) < starts.index(f"ahi-{plan.install_id}-directory-lldap")
+    assert max(restores) < starts.index(f"ahi-{plan.install_id}-auth-authelia")
     # Files are back with their owners, and the library was not in this backup.
     prefix = f"ahi-{plan.install_id}"
     spools = d2.volume_files[f"{prefix}-spoolman-data"]["spoolman.db"]
     assert (spools.data, spools.uid, spools.mode) == (b"SQLite spools", 1000, 0o640)
     assert d2.volume_files[f"{prefix}-hub-data"]["uploads/benchy.3mf"].data == b"model bytes"
-    assert d2.volume_files[f"{prefix}-auth-data"]["media/logo.png"].data == b"png"
     assert not d2.volume_files.get(f"{prefix}-hub-library")
     # The new name is everywhere it matters.
     hub_env = d2.containers[hub_name].spec.env_dict()
     assert hub_env["HUB_PUBLIC_URL"] == "https://hub.newshop.lan"
-    assert hub_env["HUB_OIDC_ISSUER"].startswith("https://hub.newshop.lan/apps/auth/")
-    assert auth2.provider["callback"] == "https://hub.newshop.lan/auth/callback"
-    assert {tuple(h["names"]) for h in proxy2.hosts.values()} == {("hub.newshop.lan",)}
+    assert hub_env["HUB_OIDC_ISSUER"] == "https://hub.newshop.lan/authelia"
+    assert "https://hub.newshop.lan/auth/callback" in "".join(seeded(d2, "auth-config").values())
+    caddyfile = seeded(d2, "proxy-config")["Caddyfile"]
+    assert "https://hub.newshop.lan {" in caddyfile and "hub.workshop.lan" not in caddyfile
     # The secrets came back, so the hub's key still works; the authority was remade for the new domain.
     secrets = target.store.load_secrets()
     assert secrets.get(comp.HUB_API_KEY) == old_secrets.get(comp.HUB_API_KEY)
@@ -335,7 +334,7 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     assert view["rerun"] == ["auth.signin"]
     # It says why it is pending again, not as on a first install (found in the hand restore).
     rerun_signin = next(s for s in view["steps"] if s["id"] == "auth.signin")
-    assert "new name" in rerun_signin["rerun_note"] and "same account" in rerun_signin["rerun_note"]
+    assert "new name" in rerun_signin["rerun_note"] and "same login" in rerun_signin["rerun_note"]
     assert "auth.signin" in view["pending"]["later"]
     signin = next(s for s in view["steps"] if s["id"] == "auth.signin")
     assert signin["result"]["status"] == "pending"
@@ -406,9 +405,9 @@ def test_a_restore_over_a_running_stack_needs_confirming_and_says_what_it_replac
     def remove_volume(volume):
         original(volume)
         if volume.endswith("-database-data"):
-            pg.tables.pop("hub", None)
-        if volume.endswith("-auth-db"):
-            pg.tables.pop("authentik", None)
+            # The one Postgres holds them all (round 29).
+            for database in ("hub", "authelia", "lldap"):
+                pg.tables.pop(database, None)
 
     driver.remove_volume = remove_volume
     hub.reach.clear()

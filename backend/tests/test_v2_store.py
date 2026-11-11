@@ -11,7 +11,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm, Mode
 from tests.support.api import signed_in
-from tests.support.v1 import FakeNPMplus, make_installer
+from tests.support.v1 import make_installer, seeded
 
 NEED = ComponentChoice(choice="need")
 SHOP = "shop.workshop.example"
@@ -75,16 +75,15 @@ def _answer(installer, store_choice, proxy=NEED, away=False):
     return installer.answer_components(
         {
             "database": NEED,
-            "auth": NEED,
             "proxy": proxy,
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
             "store": store_choice,
         }
     )
 
 
-def _installer(tmp_path, cli=None, proxy=None):
-    installer, driver, hub, pg = make_installer(tmp_path, proxy=proxy or FakeNPMplus())
+def _installer(tmp_path, cli=None):
+    installer, driver, hub, pg = make_installer(tmp_path)
     installer._apply_overrides["wp_cli"] = cli or FakeWpCli()  # noqa: SLF001
     hub.reachable.add(f"https://{SHOP}")
     return installer, driver, hub
@@ -106,7 +105,7 @@ def test_the_store_is_asked_with_three_answers_and_left_unanswered_there_is_none
     assert "Shopify and Etsy" in question["skip_consequence"]
     # Answered as v1 did, without the store: no store.
     view = installer.answer_components(
-        {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
+        {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     )
     assert view["components"]["answers"]["store"]["choice"] == "skip"
 
@@ -127,9 +126,8 @@ def test_the_store_has_its_own_name_its_settings_and_needs_the_proxy_the_install
             installer.answer_components(
                 {
                     "database": NEED,
-                    "auth": NEED,
                     "proxy": NEED,
-                    "spoolman": ComponentChoice(choice="skip"),
+                    "spoolman": ComponentChoice(choice="need"),
                     "store": shop(**bad),
                 }
             )
@@ -137,9 +135,8 @@ def test_the_store_has_its_own_name_its_settings_and_needs_the_proxy_the_install
     view = installer.answer_components(
         {
             "database": NEED,
-            "auth": NEED,
             "proxy": NEED,
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
             "store": shop(),
         }
     )
@@ -229,35 +226,32 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
 
 @pytest.mark.req("V2-STORE-06")
 def test_the_proxy_serves_the_store_at_its_name_with_a_certificate_for_how_it_is_reached(tmp_path):
-    proxy = FakeNPMplus()
-    installer, *_ = _installer(tmp_path, proxy=proxy)
+    from manager import tls
+
+    installer, driver, *_ = _installer(tmp_path)
     _answer(installer, shop())
     installer.start_apply(background=False)
-    hosts = {tuple(h["names"]): h["body"] for h in proxy.hosts.values()}
-    store_host = hosts[(SHOP,)]
-    assert store_host["forward"] == (comp.STORE_WP_HOST, 80)
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    store_site = text.split(f"https://{SHOP} {{\n")[1]
+    assert store_site.startswith(
+        "\ttls /etc/caddy/lan.crt /etc/caddy/lan.key\n\treverse_proxy store-wordpress:80\n"
+    )
     # At home only: the installation's own certificate, which covers the store's name too.
-    cert = proxy.certificates[store_host["certificate_id"]]
-    assert cert["provider"] == "other" and SHOP in cert["names"]
+    secrets = installer.store.load_secrets()
+    assert SHOP in tls.describe(secrets.get(tls.HUB_CERT)).names
     plan = installer.load().plan
     assert not comp.needs_acme(plan)
 
     # Reached from the internet while the hub stays at home: Let's Encrypt for the store only, after its DNS.
-    proxy = FakeNPMplus()
-    installer, *_ = _installer(tmp_path / "public", proxy=proxy)
+    installer, driver, *_ = _installer(tmp_path / "public")
     installer._apply_overrides["name_resolves"] = lambda name: name == SHOP  # noqa: SLF001
     _answer(installer, shop(store_public=True))
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
     plan = installer.load().plan
     assert comp.needs_acme(plan) and comp.acme_names(plan) == [SHOP]
-    npm = comp.CATALOGUE["proxy"].services[0].env(plan)
-    assert npm.get("ACME_SERVER") != comp.LAN_ACME_SERVER
-    hosts = {tuple(h["names"]): h["body"] for h in proxy.hosts.values()}
-    assert proxy.certificates[hosts[(SHOP,)]["certificate_id"]] == {
-        "provider": "letsencrypt",
-        "names": [SHOP],
-    }
-    assert proxy.certificates[hosts[("hub.workshop.lan",)]["certificate_id"]]["provider"] == "other"
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    assert f"https://{SHOP} {{\n\treverse_proxy store-wordpress:80\n}}" in text
+    assert "https://hub.workshop.lan {\n\ttls /etc/caddy/lan.crt" in text and "auto_https" not in text
 
 
 @pytest.mark.req("V2-STORE-04")
@@ -377,7 +371,7 @@ def test_a_backup_holds_the_store_and_a_restore_onto_a_new_name_brings_it_back_f
     from tests.support.v1 import FakeHub, all_images_present
 
     passphrase, folder = "correct horse battery staple", "/srv/artisanhub-backups"
-    installer, driver, hub, pg = make_installer(tmp_path / "one", proxy=FakeNPMplus())
+    installer, driver, hub, pg = make_installer(tmp_path / "one")
     installer._apply_overrides["wp_cli"] = FakeWpCli()  # noqa: SLF001
     hub.reachable.add(f"https://{SHOP}")
     _answer(installer, shop())
@@ -401,7 +395,6 @@ def test_a_backup_holds_the_store_and_a_restore_onto_a_new_name_brings_it_back_f
         tmp_path / "two",
         driver=target_driver,
         hub=FakeHub(complete=True, farm="watchtower", key=hub.key),
-        proxy=FakeNPMplus(),
     )
     cli = FakeWpCli()
     target._apply_overrides["wp_cli"] = cli  # noqa: SLF001

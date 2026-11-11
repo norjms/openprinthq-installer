@@ -29,7 +29,7 @@ def test_the_install_guide_covers_every_v1_step_and_phase_and_matches_the_golden
     steps = _v1_steps()
     assert {s.id for s in steps} >= {
         "database.adopt", "database.manual", "spoolman.connect", "proxy.adopt", "reach.outside",
-        "auth.connect", "auth.blueprint", "auth.signin", "backup.setup",
+        "auth.signin", "backup.setup",
     }  # fmt: skip
     guide = render_install_guide(steps)
     check_golden("manual/install-guide.md", guide)
@@ -44,8 +44,9 @@ def test_the_install_guide_covers_every_v1_step_and_phase_and_matches_the_golden
         comp.HUB_IMAGE,
         comp.POSTGRES_IMAGE,
         comp.SPOOLMAN_IMAGE,
-        comp.NPMPLUS_IMAGE,
-        comp.AUTHENTIK_IMAGE,
+        comp.CADDY_IMAGE,
+        comp.AUTHELIA_IMAGE,
+        comp.LLDAP_IMAGE,
     ):
         assert f"`{image}`" in guide
     # Secrets are described, never given.

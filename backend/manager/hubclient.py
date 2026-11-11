@@ -142,6 +142,24 @@ class HubClient:
             raise InstallerError("HUB_BAD_RESPONSE", f"/api/mobile/v1/keys answered {response.status_code}")
         return {"key": str(body["key"]), "id": body.get("id")}
 
+    def password_link(self, api_key: str, email: str) -> dict[str, Any]:
+        """A one-time link to the hub's page where the person with this login chooses its password (round 29):
+        ``{"link": ..., "expires_in_minutes": ..., "user": ...}``. Only the key setup minted may ask."""
+        response = self._request(
+            "POST",
+            "/api/setup/v1/password-link",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"email": email},
+        )
+        body = self._json(response, "/api/setup/v1/password-link")
+        if response.status_code == 404:
+            raise InstallerError("AUTH_LINK_NOT_YET", "the owner's login is not in the directory yet")
+        if response.status_code != 200 or not body.get("link"):
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"/api/setup/v1/password-link answered {response.status_code}"
+            )
+        return body
+
     def keys(self, api_key: str) -> list[dict[str, Any]]:
         """The team's keys, with their scopes, whether revoked, and when first and last used."""
         response = self._request("GET", "/api/mobile/v1/keys", headers={"Authorization": f"Bearer {api_key}"})

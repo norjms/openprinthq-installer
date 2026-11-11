@@ -79,7 +79,6 @@ def installed(docker_driver, tmp_path_factory):
                 "database": ComponentChoice(choice="need"),
                 "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "auth": ComponentChoice(choice="need"),
             }
         )
         view = installer.start_apply(background=False)
@@ -247,7 +246,6 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
             "database": database,
             "spoolman": spoolman,
             "proxy": ComponentChoice(choice="have"),
-            "auth": ComponentChoice(choice="have", method="blueprint"),
         }
     )
     return installer
@@ -261,7 +259,7 @@ def test_adopting_an_existing_postgres_creates_the_hubs_database_and_forgets_the
         tmp_path,
         docker_driver,
         ComponentChoice(choice="have", method="adopt"),
-        ComponentChoice(choice="skip"),
+        ComponentChoice(choice="need"),
     )
     values = {"host": "existing-db", "admin_user": "postgres", "admin_password": "throwaway-admin"}
 
@@ -329,15 +327,16 @@ def _hub_https(installer) -> str:
 
 
 @pytest.mark.req("V1-PROXY-03")
-def test_the_managed_proxy_serves_the_hub_and_keeps_its_admin_interface_unpublished(installed):
+def test_the_managed_proxy_serves_the_hub_and_has_no_admin_interface(installed):
     installer, driver = installed
     install_id = installer.load().install_id
-    name = f"ahi-{install_id}-proxy-npmplus"
+    name = f"ahi-{install_id}-proxy-{comp.CADDY_HOST}"
     raw = driver._api.inspect_container(name)  # noqa: SLF001
     published = sorted(p.split("/")[0] for p, b in (raw["HostConfig"]["PortBindings"] or {}).items() if b)
     assert published == ["443", "80"]
-    # The admin interface answers on the stack network, where only the manager uses it.
-    assert httpx.get(f"https://{comp.NPMPLUS_HOST}:81/api/", verify=False, timeout=10).status_code == 200
+    # Caddy's admin API is off: nothing on the stack network can change its configuration.
+    with pytest.raises(httpx.HTTPError):
+        httpx.get(f"http://{comp.CADDY_HOST}:2019/config/", timeout=5)
     response = httpx.get(f"{_hub_https(installer)}/healthz", verify=False, timeout=10)
     assert response.status_code == 200 and response.json()["setup_complete"] is True
 
@@ -376,19 +375,24 @@ def test_a_150_mb_upload_reaches_the_hub_through_the_proxy(installed):
     assert response.status_code == 404
 
 
-# Signing in, with the Authentik the installer runs (V1-AUTH-04) and for real (V1-AUTH-02).
+# Signing in, through the Authelia and LLDAP the installer runs (V1-AUTH-04), for real (V1-AUTH-02).
 
 
 @pytest.mark.req("V1-AUTH-02", "V1-AUTH-04")
-def test_a_person_signs_in_through_the_managed_authentik_and_the_hub_knows_their_role(installed):
+def test_a_person_signs_in_through_authelia_and_the_hub_knows_their_role(installed):
     import ssl
 
+    from manager import authelia
+    from manager.apply.runner import directory_client
     from tests.support.signin import create_person, sign_in
 
     installer, driver = installed
     secrets = installer.store.load_secrets()
-    internal = comp.auth_internal_url()
-    create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), "tester", "Tester-password-1!")
+    directory = directory_client(secrets)
+    try:
+        create_person(directory, "tester", "Tester-password-1!", (authelia.ADMIN_GROUP, authelia.USER_GROUP))
+    finally:
+        directory.close()
     trusting = ssl.create_default_context(cadata=installer.ca_certificate())
     session = sign_in(_hub_https(installer), "tester", "Tester-password-1!", trusting)
     me = session.get(f"{_hub_https(installer)}/api/me").json()

@@ -35,7 +35,11 @@ def _default_behaviour(spec: ContainerSpec, driver: "FakeDriver") -> tuple[int, 
 
 
 DEFAULT_HOST = HostInfo(
-    engine_version="27.3.1", arch="x86_64", os="Ubuntu 24.04 LTS", root_dir="/var/lib/docker"
+    engine_version="27.3.1",
+    arch="x86_64",
+    os="Ubuntu 24.04 LTS",
+    root_dir="/var/lib/docker",
+    memory_bytes=8 * 1000**3,
 )
 
 

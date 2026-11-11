@@ -72,9 +72,8 @@ def _installed(tmp_path, cli: FakeUpdates, store_choice=None):
     installer.answer_components(
         {
             "database": need,
-            "auth": need,
             "proxy": need,
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
             "store": store_choice or shop(hostname="shop.workshop.lan", store_public=False),
         }
     )
