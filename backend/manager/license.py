@@ -51,10 +51,22 @@ COMPONENTS: tuple[Component, ...] = (
         "https://github.com/norjms/openprinthq",
     ),
     Component(
+        "OrcaSlicer",
+        "The slicer: the farm's slicing service, and the desktop in your browser when you install it",
+        "GNU AGPL-3.0",
+        "https://github.com/OrcaSlicer/OrcaSlicer",
+    ),
+    Component(
         "Orca Slicer API",
-        "The farm's slicing service",
+        "The HTTP service around OrcaSlicer's command line, in the farm's slicing service",
         "GNU AGPL-3.0",
         "https://github.com/maziggy/orca-slicer-api",
+    ),
+    Component(
+        "linuxserver.io OrcaSlicer",
+        "The web desktop OrcaSlicer runs in, when you install it",
+        "GNU GPL-3.0",
+        "https://github.com/linuxserver/docker-orcaslicer",
     ),
     Component("go2rtc", "Printer cameras for the farm", "MIT", "https://github.com/AlexxIT/go2rtc"),
     Component(
