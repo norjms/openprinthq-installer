@@ -39,7 +39,8 @@
       "network": "ahi-golden-ophq-net",
       "no_healthcheck": false,
       "ports": [],
-      "restart": "unless-stopped"
+      "restart": "unless-stopped",
+      "user": null
     },
     {
       "aliases": [
@@ -82,7 +83,8 @@
       "network": "ahi-golden-ophq-net",
       "no_healthcheck": false,
       "ports": [],
-      "restart": "unless-stopped"
+      "restart": "unless-stopped",
+      "user": null
     }
   ],
   "network": "ahi-golden-ophq-net",

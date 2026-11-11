@@ -16,7 +16,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from typing import Any
 
-from manager import backups, proxyconf, tls
+from manager import backups, proxyconf, reach, tls
 from manager import components as comp
 from manager import interview as iv
 from manager import license as lic
@@ -135,7 +135,10 @@ class Installer:
             ctx.hub_hostname = state.hub_hostname
             ctx.hub = self._hub or HubClient(comp.hub_url())
             ctx.previous = dict(state.outputs.get(step_id or "", {}))
+            ctx.public_names = iv.public_names(state)
         ctx.driver = self.driver
+        if ctx.reach_checker is None and self.settings.reach_checker:
+            ctx.reach_checker = reach.client(self.settings.reach_checker)
         return ctx
 
     def proxy_settings(self) -> dict[str, str]:
@@ -442,6 +445,7 @@ class Installer:
             while not self._stop.wait(interval):
                 try:
                     self.run_schedule_once()
+                    self.run_store_updates_once()
                 except Exception:  # noqa: BLE001 - the schedule must outlive any one failure
                     log.exception("scheduled backup check failed")
 
@@ -664,6 +668,179 @@ class Installer:
             client.close()
         return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
 
+    def store_password_link(self) -> dict[str, Any]:
+        """A one-time link to WordPress's own page where the owner chooses the store administrator's password
+        (V2-STORE-07). Handed back only, never stored or logged."""
+        from manager import store
+
+        plan = self.load().plan
+        if plan is None or comp.store_mode(plan) is not Mode.MANAGED:
+            raise InstallerError("STORE_LINK_NOT_YET", "the installer does not run a store here")
+        phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
+        if phases.get("store") != "done":
+            raise InstallerError("STORE_LINK_NOT_YET", "the store is not set up yet")
+        cli = (self._apply_overrides.get("wp_cli") or store.wp_cli)(plan, self.driver())
+        link = store.password_link(plan, cli, self.store.load_secrets())
+        return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.ADMIN_USER}
+
+    def addon_key(self, companion: str) -> dict[str, Any]:
+        """A key in the hub for one of its companions, shown once with the hub's address (V2-ADD-01). Making
+        another revokes the one the installer made before (V2-ADD-02). The key is handed back only; the step
+        keeps the key's id, to ask the hub about its first use."""
+        from manager.steps import addons
+
+        found = addons.COMPANIONS.get(companion)
+        if found is None:
+            raise InstallerError("ADDON_UNKNOWN", companion)
+        step_id = f"addon.{companion}"
+        with self.lock:
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or not state.hub_hostname:
+                raise InstallerError("STEP_NOT_YET", "the hub has to be installed and set up first")
+            secrets = self.store.load_secrets()
+            hub = self._hub or HubClient(comp.hub_url())
+            api_key = secrets.get(comp.HUB_API_KEY)
+            previous = state.outputs.get(step_id, {}).get("key_id")
+            if previous:
+                try:
+                    hub.revoke_key(api_key, previous)
+                except InstallerError:
+                    log.warning("could not revoke the previous %s key", companion)
+            made = hub.mobile_key(api_key, found.key_name, list(found.scopes), found.bind_instance)
+            state.outputs[step_id] = {"key_id": str(made["id"])}
+            state.verifications.pop(step_id, None)
+            self.save(state)
+        return {"key": made["key"], "hub": f"https://{state.hub_hostname}", "name": found.key_name}
+
+    # The store's updates (V2-UPD-01 to V2-UPD-03)
+
+    def _store_updates_file(self) -> Any:
+        return self.settings.data_dir / "store-updates.json"
+
+    def _store_updates_journal(self) -> dict[str, Any]:
+        path = self._store_updates_file()
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_store_updates_journal(self, journal: dict[str, Any]) -> None:
+        path = self._store_updates_file()
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(journal, indent=2), encoding="utf-8")
+        tmp.replace(path)
+
+    def _store_cli(self, plan: Any) -> Any:
+        from manager import store
+
+        override = self._apply_overrides.get("wp_cli")
+        if override is not None:
+            return override(plan, self.driver())
+        return store.wp_cli(plan, self.driver(), snapshots=True)
+
+    def _store_ready_plan(self) -> Any:
+        from manager import store_updates
+
+        state = self.load()
+        plan = store_updates.managed(state.plan)
+        phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
+        if state.stage is not iv.Stage.SUMMARY or phases.get("store") != "done":
+            raise InstallerError("STORE_LINK_NOT_YET", "the store is not set up yet")
+        return plan
+
+    def store_updates_view(self) -> dict[str, Any] | None:
+        state = self.load()
+        if state.plan is None or comp.store_mode(state.plan) is not Mode.MANAGED:
+            return None
+        return self._store_updates_journal()
+
+    def store_update(self, include_major: bool = False, by: str = "owner") -> dict[str, Any]:
+        """Checks the store and applies what is due, major releases too when asked (V2-UPD-01). Snapshotted
+        first and rolled back on failure (V2-UPD-02); only a store the installer runs (V2-UPD-03)."""
+        from manager import store_updates
+
+        with self.lock:
+            self._busy()
+            plan = self._store_ready_plan()
+            journal = self._store_updates_journal()
+            if journal.get("running"):
+                raise InstallerError("APPLY_RUNNING", "the store is being updated")
+            journal["running"] = True
+            self._save_store_updates_journal(journal)
+        started = iv.now()
+        try:
+            outcome = store_updates.run(
+                plan,
+                self._store_cli(plan),
+                self.store.load_secrets(),
+                started.strftime("%Y%m%dT%H%M%SZ"),
+                include_major=include_major,
+            )
+        except InstallerError as exc:
+            outcome = {"state": "failed", "error": exc.to_dict()}
+        outcome.update(by=by, at=started.isoformat())
+        with self.lock:
+            journal = self._store_updates_journal()
+            journal["running"] = False
+            journal["last"] = outcome
+            if outcome.get("snapshot") and outcome.get("state") == "updated":
+                journal["snapshot"] = {"name": outcome["snapshot"], "at": started.isoformat()}
+            self._save_store_updates_journal(journal)
+        return journal
+
+    def store_rollback(self) -> dict[str, Any]:
+        """Puts the store back to the snapshot taken before its last update (V2-UPD-02)."""
+        from manager import store_updates
+
+        with self.lock:
+            self._busy()
+            plan = self._store_ready_plan()
+            journal = self._store_updates_journal()
+            snap = (journal.get("snapshot") or {}).get("name")
+            if not snap:
+                raise InstallerError("STORE_NO_SNAPSHOT")
+            store_updates.rollback(plan, self._store_cli(plan), self.store.load_secrets(), snap)
+            journal["snapshot"] = None
+            journal["last"] = {"state": "rolled_back_by_owner", "snapshot": snap, "at": iv.now().isoformat()}
+            self._save_store_updates_journal(journal)
+        return journal
+
+    def store_updates_due(self, now: Any) -> bool:
+        """Tonight's automatic check: the store installed and running, an hour after the backup's hour, once a
+        day."""
+        state = self.load()
+        if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+            return False
+        if comp.store_mode(state.plan) is not Mode.MANAGED or now.hour < self.settings.backup_hour + 1:
+            return False
+        journal = self._store_updates_journal()
+        return journal.get("auto_for") != now.date().isoformat() and not journal.get("running")
+
+    def run_store_updates_once(self, now: Any = None) -> bool:
+        now = now or datetime.now().astimezone()
+        with self.lock:
+            if not self.store_updates_due(now):
+                return False
+            journal = self._store_updates_journal()
+            journal["auto_for"] = now.date().isoformat()
+            self._save_store_updates_journal(journal)
+        try:
+            self.store_update(include_major=False, by="schedule")
+        except InstallerError as exc:
+            log.warning("the store's nightly update did not run: %s", exc.code)
+        return True
+
+    def store_connector(self) -> str:
+        """The hub's connector for an existing WooCommerce, made for this hub (V2-STORE-08). It calls the hub
+        at
+        its own name, from wherever that store runs."""
+        from manager import store
+
+        state = self.load()
+        if not state.hub_hostname:
+            raise InstallerError("INTERVIEW_INCOMPLETE", "the hub's name is not known yet")
+        return store.connector(state.hub_hostname, f"https://{state.hub_hostname}")
+
     def ca_certificate(self) -> str:
         secrets = self.store.load_secrets()
         if not secrets.has(tls.CA_CERT):
@@ -698,61 +875,61 @@ class Installer:
 
     # The view the API and UI read
 
+    def _step_view(self, state: iv.InterviewState, step_id: str) -> dict[str, Any]:
+        definition = get_step(step_id)
+        explain, act, action = definition.for_plan(state.plan)
+        return {
+            "id": step_id,
+            "title": definition.title,
+            "explain": explain,
+            # Why the step is pending again, after a restore onto a new name (decision 102).
+            "rerun_note": (
+                (definition.rerun_note or "The hub has a new name, so this is checked again.")
+                if step_id in state.rerun
+                else ""
+            ),
+            "act": {
+                "link": act.link,
+                "link_label": act.link_label,
+                "download": act.download,
+                "download_label": act.download_label,
+            },
+            # A button the screen offers, which posts to `path` under the install API (V1-AUTH-06).
+            "action": (
+                {"id": action.id, "label": action.label, "path": action.path, "note": action.note}
+                if action
+                else None
+            ),
+            "collect": [
+                {
+                    "name": f.name,
+                    "label": f.label,
+                    "kind": f.kind,
+                    "required": f.required,
+                    "help": f.help,
+                    "default": f.default,
+                }
+                for f in definition.collect
+            ],
+            "verify_description": definition.verify_description,
+            "deferrable": definition.deferrable,
+            "after_apply": definition.after_apply,
+            "optional": definition.optional,
+            "downloads": [{"label": label, "path": path} for label, path in definition.downloads],
+            # What a step waiting on the user shows, such as the command to run from outside.
+            "show": {
+                k: v
+                for k, v in state.outputs.get(step_id, {}).items()
+                if k in ("command", "url", "expires_at", "records")
+            },
+            "result": _verification_view(state.verifications.get(step_id)),
+        }
+
     def view(self, state: iv.InterviewState | None = None) -> dict[str, Any]:
         state = state or self.load()
         secrets = self.store.load_secrets()
         block, later = iv.pending_steps(state)
-        steps = []
-        for step_id in iv.required_steps(state):
-            definition = get_step(step_id)
-            explain, act, action = definition.for_plan(state.plan)
-            steps.append(
-                {
-                    "id": step_id,
-                    "title": definition.title,
-                    "explain": explain,
-                    # Why the step is pending again, after a restore onto a new name (decision 102).
-                    "rerun_note": (
-                        (definition.rerun_note or "The hub has a new name, so this is checked again.")
-                        if step_id in state.rerun
-                        else ""
-                    ),
-                    "act": {
-                        "link": act.link,
-                        "link_label": act.link_label,
-                        "download": act.download,
-                        "download_label": act.download_label,
-                    },
-                    # A button the screen offers, which posts to `path` under the install API (V1-AUTH-06).
-                    "action": (
-                        {"id": action.id, "label": action.label, "path": action.path, "note": action.note}
-                        if action
-                        else None
-                    ),
-                    "collect": [
-                        {
-                            "name": f.name,
-                            "label": f.label,
-                            "kind": f.kind,
-                            "required": f.required,
-                            "help": f.help,
-                            "default": f.default,
-                        }
-                        for f in definition.collect
-                    ],
-                    "verify_description": definition.verify_description,
-                    "deferrable": definition.deferrable,
-                    "after_apply": definition.after_apply,
-                    "downloads": [{"label": label, "path": path} for label, path in definition.downloads],
-                    # What a step waiting on the user shows, such as the command to run from outside.
-                    "show": {
-                        k: v
-                        for k, v in state.outputs.get(step_id, {}).items()
-                        if k in ("command", "url", "expires_at")
-                    },
-                    "result": _verification_view(state.verifications.get(step_id)),
-                }
-            )
+        steps = [self._step_view(state, step_id) for step_id in iv.required_steps(state)]
         return {
             "api_version": 1,
             "install_id": state.install_id,
@@ -806,6 +983,7 @@ class Installer:
                         "title": info.title,
                         "choices": list(info.choices),
                         "skip_consequence": info.skip_consequence,
+                        "labels": dict(info.labels),
                     }
                     for name, info in comp.COMPONENTS.items()
                     if name in comp.components_for(state.farm.value if state.farm else None)
@@ -813,12 +991,20 @@ class Installer:
                 "answers": {k: v.model_dump(exclude_none=True) for k, v in state.components.items()},
             },
             "steps": steps,
+            # The hub's companions, handed off once the hub runs (V2-ADD-01).
+            "companions": (
+                [self._step_view(state, step_id) for step_id in iv.COMPANION_STEPS]
+                if state.stage is iv.Stage.SUMMARY
+                else []
+            ),
             "pending": {"blocking": block, "later": later},
             "tls": self._tls_view(state, secrets),
             "plan": state.plan.model_dump(mode="json") if state.plan else None,
             "apply": self.store.load_apply(),
             "rerun": list(state.rerun),
             "backup": self.backup_view() if state.stage is iv.Stage.SUMMARY else None,
+            # The store's updates, for a store the installer runs (V2-UPD-01).
+            "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # Whether each secret is set. Never a value (V1-MGR-03).
             "secrets": {ref: True for ref in secrets.refs()},
         }

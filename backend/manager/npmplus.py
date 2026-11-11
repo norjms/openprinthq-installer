@@ -105,16 +105,26 @@ class NPMplus:
         )
         return int(cert_id)
 
-    def acme_certificate(self, names: list[str]) -> int:
-        """A certificate NPMplus obtains by ACME, from the server it was started with (V1-PROXY-04)."""
+    def acme_certificate(self, names: list[str], dns: tuple[str, str, int] | None = None) -> int:
+        """A certificate NPMplus obtains by ACME, from the server it was started with (V1-PROXY-04). With
+        ``dns``, (provider, credentials, seconds to wait), the names are proven by a DNS record (V2-CF-03)."""
         found = self._find_certificate("letsencrypt", names)
         if found:
             return int(found["id"])
+        meta: dict[str, Any] = {"dns_challenge": False}
+        if dns is not None:
+            provider, credentials, seconds = dns
+            meta = {
+                "dns_challenge": True,
+                "dns_provider": provider,
+                "dns_provider_credentials": credentials,
+                "propagation_seconds": seconds,
+            }
         try:
             created = self._call(
                 "POST",
                 "/nginx/certificates",
-                json={"provider": "letsencrypt", "domain_names": names, "meta": {"dns_challenge": False}},
+                json={"provider": "letsencrypt", "domain_names": names, "meta": meta},
             )
         except InstallerError as exc:
             if exc.code == "PROXY_API_REFUSED":
