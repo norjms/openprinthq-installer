@@ -37,16 +37,16 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-662890c@sha256:bd17d0e4a1578bbd35860bf4d606d878a878720740d706bd146f2a6dc4f58dde"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-662890c@sha256:b0e2f25b41a0ae7789e4fbf17add22c86035a9e10a0ff509f822f158f5bd0c85"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-662890c@sha256:ace9242649a5537fecc72d96622a13566db546d5c743eab00b76562affe38f31"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-420c666@sha256:a99942f8ab388107aa92c0bcaf9a2667b91d85f40f2bcc036f6b190875af6029"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-420c666@sha256:489f68cbaa7a9cb42ec2bfe84247e355127ff61198794dc11483ef6035ee67af"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-420c666@sha256:0d0ffc22c725ede46398128457daf3483f2aab6f41738319299c8753e47dcc7f"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image). tools/orcaslicer_bump.py moves the version and both digests together, and a test
 # refuses two versions.
 ORCASLICER_VERSION = "2.5.0"
-OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:FARM_SLICER_DIGEST"  # noqa: E501
+OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b"  # noqa: E501
 ORCASLICER_DESKTOP_IMAGE = f"lscr.io/linuxserver/orcaslicer:{ORCASLICER_VERSION}@sha256:4cb6ec5e296898969be71c0a997a375835e268b8cb6bdb59968e7fe3cd6b571b"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
