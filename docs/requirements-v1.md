@@ -78,7 +78,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-PRE-01 | Preflight runs before any question and checks: Docker Engine version, compose v2 version, CPU architecture, free disk where Docker keeps its data, whether ports 80 and 443 are free, and whether a printer address the user gives is reachable from the host. | unit, e2e-docker |
-| V1-PRE-02 | Thresholds (decision 83, round 29): Docker 24.0 or newer, compose 2.20 or newer, amd64 or arm64 (on arm64 a warning that ArtisanHub Farm cannot be installed there), at least 20 GB free to install and 50 GB recommended, and at least 1 GB of memory with 2 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
+| V1-PRE-02 | Thresholds (decision 83, round 29): Docker 24.0 or newer, compose 2.20 or newer, amd64 or arm64 (everything installs on arm64, ArtisanHub Farm included since round 30), at least 20 GB free to install and 50 GB recommended, and at least 1 GB of memory with 2 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
 | V1-PRE-03 | Each check's result and catalogue code is recorded in the plan, shown with what to check, and can be run again. | unit |
 
 ## FARM: farm choice (decisions 8 to 10, invariant 1)

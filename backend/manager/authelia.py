@@ -78,9 +78,22 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             f"        - {_q('group:' + OPHQ_USER_GROUP)}\n"
             "      policy: one_factor"
         )
+    if comp.orcaslicer_mode(plan) is Mode.MANAGED:
+        # The OrcaSlicer desktop (round 30), which the proxy asks about: the owners only. It is one desktop,
+        # with one set of profiles, and can reach everything on the stack network.
+        rules.append(
+            "    - domain: " + _q(hub) + "\n"
+            "      resources:\n"
+            f"        - {_q('^' + comp.ORCASLICER_PATH + '([/?].*)?$')}\n"
+            "      subject:\n"
+            f"        - {_q('group:' + ADMIN_GROUP)}\n"
+            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
+            "      policy: one_factor"
+        )
     access = "\n".join(rules)
-    # Forward-auth is asked only by the farm's router. Without the farm no rule is needed, and Authelia then
-    # wants a default that signs people in rather than one that denies (its own rule).
+    # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop, by the proxy. With neither,
+    # no rule is needed, and Authelia then wants a default that signs people in rather than one that denies
+    # (its own rule).
     default = "deny" if rules else "one_factor"
     if smtp:
         notifier = (

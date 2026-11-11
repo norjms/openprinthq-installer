@@ -41,6 +41,7 @@
       "no_healthcheck": false,
       "ports": [],
       "restart": "unless-stopped",
+      "shm_size": null,
       "user": null
     },
     {
@@ -86,6 +87,7 @@
       "no_healthcheck": false,
       "ports": [],
       "restart": "unless-stopped",
+      "shm_size": null,
       "user": null
     }
   ],

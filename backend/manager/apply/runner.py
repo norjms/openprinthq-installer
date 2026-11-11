@@ -37,6 +37,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("auth", "Start the directory of logins (LLDAP) and set up the owner's"),
     ("auth_config", "Start Authelia, the hub's sign-in"),
     ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
+    ("orcaslicer", "Start OrcaSlicer in the browser"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
@@ -547,6 +548,13 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
         env.save_secrets(env.secrets)
 
 
+def _orcaslicer(plan: Plan, env: ApplyEnv) -> None:
+    """The OrcaSlicer desktop (round 30). It has nothing to set up: the proxy, started later, guards it."""
+    if comp.orcaslicer_mode(plan) is not Mode.MANAGED:
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"orcaslicer"}))
+
+
 def _store(plan: Plan, env: ApplyEnv) -> None:
     """The store the installer runs, set up with WP-CLI and connected to the hub; or an existing WooCommerce,
     given the hub's webhook and connected (V2-STORE-04, V2-STORE-05, V2-STORE-08)."""
@@ -653,6 +661,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "auth": _auth,
     "auth_config": _auth_config,
     "openprinthq": _openprinthq,
+    "orcaslicer": _orcaslicer,
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,
