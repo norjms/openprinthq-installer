@@ -1,5 +1,5 @@
 """The hub's front door: away from home or not (V1-PROXY-01), an existing proxy (V1-PROXY-02), the managed
-NPMplus (V1-PROXY-03), its certificates (V1-PROXY-04, V1-PROXY-05), uploads (V1-PROXY-06) and the check from
+Caddy (V1-PROXY-03), its certificates (V1-PROXY-04, V1-PROXY-05), uploads (V1-PROXY-06) and the check from
 outside (V1-PROXY-07). Unit level, against fakes; the e2e suite runs the real proxies."""
 
 import json
@@ -8,27 +8,26 @@ import httpx
 import pytest
 from cryptography import x509
 
+from manager import caddy, proxyconf, tls
 from manager import components as comp
-from manager import proxyconf, tls
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice, Stage
 from manager.main import create_app
-from manager.npmplus import NPMplus
 from manager.plan import Farm, Mode
 from tests.support.api import signed_in
 from tests.support.samples import check_golden
-from tests.support.v1 import FakeNPMplus, make_installer
+from tests.support.v1 import make_installer, seeded
 
 NEED = ComponentChoice(choice="need")
 
 
-def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman="skip"):
+def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman="need"):
     installer.preflight(None)
     installer.continue_preflight()
     installer.answer_farm(Farm.OPENPRINTHQ, "Proxy workshop")
     installer.answer_access(away, host)
     installer.answer_components(
-        {"database": NEED, "auth": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
+        {"database": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
     )
 
 
@@ -66,7 +65,7 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
         assert excinfo.value.code == "HOSTNAME_NOT_PUBLIC"
     installer.answer_access(True, "hub.example.org")
     view = installer.answer_components(
-        {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
+        {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     )
     # Cloudflare is offered for the public name (V2-CF-01), and being optional it is not pending.
     assert _steps(view) == ["auth.signin", "dns.cloudflare", "reach.outside", "backup.setup"]
@@ -119,15 +118,15 @@ def test_configuration_for_an_existing_proxy_matches_the_golden_files(kind, publ
 
 @pytest.mark.req("V1-PROXY-02", "V1-AUTH-04")
 @pytest.mark.parametrize("kind", sorted(proxyconf.KINDS))
-def test_an_existing_proxy_also_serves_the_managed_authentik(kind):
+def test_an_existing_proxy_also_serves_authelia(kind):
     from manager.plan import Component
 
-    plan = _adopt_plan(False, auth_port="9000")
+    plan = _adopt_plan(False, auth_port="9091")
     plan = plan.model_copy(update={"components": {**plan.components, "auth": Component(mode=Mode.MANAGED)}})
     text = proxyconf.render(kind, plan)
     check_golden(f"proxy/{kind}-lan-auth.txt", text)
     # A path of the hub's name, not a name of its own (decision 133).
-    assert "/apps/auth" in text and "9000" in text and "auth.example.lan" not in text
+    assert "/authelia" in text and "9091" in text and "auth.example.lan" not in text
 
 
 @pytest.mark.req("V1-PROXY-06")
@@ -179,7 +178,7 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     installer, hub = _adopted(tmp_path)
 
     def through_proxy(request):
-        if request.url.path == "/apps/auth/-/health/live/":
+        if request.url.path == "/authelia/api/health":
             assert request.url.host == "hub.example.lan"
             return httpx.Response(200)
         assert request.url.host == "hub.example.lan"
@@ -263,63 +262,88 @@ def test_proxy_checks_wait_for_the_hub(tmp_path):
 # V1-PROXY-03 to 05
 
 
-@pytest.mark.req("V1-PROXY-03")
-def test_the_managed_proxy_publishes_only_web_ports_and_is_set_up_through_its_own_api(tmp_path):
-    proxy = FakeNPMplus(up_after=2)
-    installer, driver, hub, pg = make_installer(tmp_path, proxy=proxy)
+def _caddy(driver):
+    return next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.CADDY_HOST)
+
+
+@pytest.mark.req("V1-PROXY-03", "V1-PROXY-06")
+def test_the_managed_proxy_publishes_only_web_ports_and_reads_a_configuration_the_installer_writes(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
     _answer(installer)
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"]
-    spec = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.NPMPLUS_HOST)
-    assert spec.image == comp.NPMPLUS_IMAGE and "@sha256:" in spec.image
-    assert spec.ports == ((80, 80), (443, 443))  # never 81, the admin interface
+    spec = _caddy(driver)
+    assert spec.image == comp.CADDY_IMAGE and "@sha256:" in spec.image
+    assert spec.ports == ((80, 80), (443, 443))
     assert "hub.example.lan" in spec.aliases
-    env = spec.env_dict()
-    password = installer.store.load_secrets().get(comp.PROXY_ADMIN_PASSWORD)
-    assert env["INITIAL_ADMIN_PASSWORD"] == password and len(password) >= 32
-    assert proxy.credentials == (env["INITIAL_ADMIN_EMAIL"], password)
-    # One proxy host, the hub's name; Authentik is a location of it (decision 133).
-    (host,) = proxy.hosts.values()
-    assert host["body"]["forward"] == (comp.HUB_HOST, comp.HUB_PORT)
-    assert host["body"]["locations"] == [("/apps/auth", comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT)]
-    assert password not in json.dumps(view)
+    assert all("docker.sock" not in m.target for m in spec.mounts)
+    files = seeded(driver, "proxy-config")
+    text = files["Caddyfile"]
+    assert "admin off" in text and "auto_https disable_certs" in text
+    assert "https://hub.example.lan {" in text
+    # One site, the hub's name; Authelia and the farm are paths of it (decision 133).
+    assert "reverse_proxy authelia:9091" in text and "openprinthq" not in text
+    assert text.rstrip().endswith("reverse_proxy hub:8080 {\n\t\t\tflush_interval -1\n\t\t}\n\t}\n}")
+    # No upload limit (V1-PROXY-06): Caddy has none unless told.
+    assert "max_size" not in text and "request_body" not in text
+    assert spec.env_dict()["AHI_CADDY_CONF"] == caddy.digest(
+        installer.load().plan, installer.store.load_secrets()
+    )
 
 
 @pytest.mark.req("V1-PROXY-03")
-def test_applying_again_changes_nothing_in_the_proxy(tmp_path):
-    proxy = FakeNPMplus()
-    installer, driver, hub, pg = make_installer(tmp_path, proxy=proxy)
+def test_applying_again_leaves_the_proxy_as_it_was(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
     _answer(installer)
     installer.start_apply(background=False)
-    before = list(proxy.changes)
+    before = _caddy(driver)
     journal = installer.store.load_apply()
     journal["phases"][-2]["status"] = journal["phases"][-1]["status"] = "pending"
     installer.store.save_apply(journal)
     state = installer.load()
     state.stage = Stage.APPLY
     installer.save(state)
-    installer.start_apply(background=False)
-    assert proxy.changes == before
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    assert _caddy(driver) == before
+
+
+@pytest.mark.req("V1-PROXY-01", "V1-PROXY-04")
+def test_a_public_name_gets_its_certificate_by_acme_from_the_server_the_manager_is_set_to(tmp_path):
+    installer, driver, *_ = make_installer(tmp_path)
+    object.__setattr__(installer.settings, "acme_server", "https://acme.test:14000/dir")
+    object.__setattr__(installer.settings, "acme_server_tls_verify", False)
+    _answer(installer, away=True, host="hub.example.org")
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    files = seeded(driver, "proxy-config")
+    text = files["Caddyfile"]
+    assert "acme_ca https://acme.test:14000/dir" in text and "acme_ca_root /etc/caddy/acme-ca.pem" in text
+    assert "auto_https" not in text and "tls /etc/caddy" not in text
+    assert files["acme-ca.pem"].startswith("-----BEGIN CERTIFICATE-----")
+    assert "lan.key" not in files
 
 
 @pytest.mark.req("V1-PROXY-04")
 def test_a_failed_public_certificate_stops_apply_with_what_to_check_and_resumes_there(tmp_path):
-    proxy = FakeNPMplus(acme_fails=True)
-    installer, driver, hub, pg = make_installer(tmp_path, proxy=proxy)
+    installer, driver, hub, pg = make_installer(tmp_path)
+    refused = json.dumps(
+        {"level": "error", "msg": "could not get certificate from issuer", "error": "challenge failed: 403"}
+    )
+    status = {"code": 502, "log": refused}
+    installer._apply_overrides["https_get"] = lambda url: status["code"]  # noqa: SLF001
+    installer._apply_overrides["logs"] = lambda name: status["log"]  # noqa: SLF001
     _answer(installer, away=True, host="hub.example.org")
     view = installer.start_apply(background=False)
-    assert view["apply"]["error"]["code"] == "PROXY_ACME_FAILED"
+    assert view["apply"]["error"]["code"] == "PROXY_ACME_FAILED", view["apply"]
+    assert "challenge failed" in view["apply"]["error"]["detail"]
     assert any("port 80" in line for line in view["apply"]["error"]["check"])
-    proxy.acme_fails = False
+    status.update(code=200, log="")
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done"
-    assert [c["provider"] for c in proxy.certificates.values()] == ["letsencrypt"]
 
 
 @pytest.mark.req("V1-PROXY-05")
 def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(tmp_path):
-    proxy = FakeNPMplus()
-    installer, *_ = make_installer(tmp_path, proxy=proxy)
+    installer, driver, *_ = make_installer(tmp_path)
     _answer(installer)
     installer.start_apply(background=False)
     secrets = installer.store.load_secrets()
@@ -333,8 +357,10 @@ def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(t
     assert constraints.critical
     assert [n.value for n in constraints.value.permitted_subtrees] == ["example.lan"]
     assert (leaf.not_valid_after_utc - leaf.not_valid_before_utc).days <= 398
-    uploaded = next(iter(proxy.certificates.values()))
-    assert uploaded["provider"] == "other" and uploaded["key"] == secrets.get(tls.HUB_KEY)
+    files = seeded(driver, "proxy-config")
+    assert files["lan.key"] == secrets.get(tls.HUB_KEY)
+    assert files["lan.crt"] == secrets.get(tls.HUB_CERT) + secrets.get(tls.CA_CERT)
+    assert "\ttls /etc/caddy/lan.crt /etc/caddy/lan.key\n" in files["Caddyfile"]
 
 
 @pytest.mark.req("V1-PROXY-05")
@@ -385,76 +411,6 @@ def test_the_hub_certificate_is_reissued_only_when_its_names_change(tmp_path):
 )
 def test_the_authority_covers_only_this_installs_names(host, root):
     assert tls._domain_root(host) == root
-
-
-# NPMplus's own API, as the client speaks it
-
-
-def _npm_server():
-    state = {"hosts": [], "puts": 0, "posts": [], "cookie": False}
-
-    def handler(request):
-        path = request.url.path
-        if path == "/api/tokens" and request.method == "POST":
-            assert json.loads(request.content) == {"identity": "admin@hub.example.lan", "secret": "pw"}
-            return httpx.Response(
-                200,
-                json={"expires": "2026-11-10T00:00:00Z"},
-                headers={"set-cookie": "__Host-Http-token=s%3Aabc; Path=/; Secure; HttpOnly"},
-            )
-        if path == "/api/nginx/proxy-hosts" and request.method == "GET":
-            return httpx.Response(200, json=state["hosts"])
-        if path == "/api/nginx/proxy-hosts" and request.method == "POST":
-            body = json.loads(request.content)
-            state["posts"].append(body)
-            state["hosts"].append({"id": 7, **body})
-            return httpx.Response(201, json={"id": 7, **body})
-        if path.startswith("/api/nginx/proxy-hosts/") and request.method == "PUT":
-            state["puts"] += 1
-            return httpx.Response(200, json={"id": 7})
-        return httpx.Response(404, json={"error": {"message": "Not Found"}})
-
-    return state, lambda base: httpx.Client(base_url=base, transport=httpx.MockTransport(handler))
-
-
-@pytest.mark.req("V1-PROXY-03", "V1-PROXY-06")
-def test_the_npmplus_client_signs_in_and_creates_the_proxy_host_once(tmp_path):
-    state, client = _npm_server()
-    with NPMplus("npmplus", "admin@hub.example.lan", "pw", client=client) as npm:
-        assert npm.proxy_host(["hub.example.lan"], "hub", 8080, 3) == 7
-        assert npm.proxy_host(["hub.example.lan"], "hub", 8080, 3) == 7
-    assert len(state["posts"]) == 1 and state["puts"] == 0
-    body = state["posts"][0]
-    assert body["forward_host"] == "hub" and body["forward_port"] == 8080 and body["ssl_forced"] is True
-    assert body["advanced_config"] == "client_max_body_size 0;"
-
-
-@pytest.mark.req("V1-OPHQ-06")
-def test_the_npmplus_client_sends_paths_of_a_name_elsewhere_with_what_npmplus_requires(tmp_path):
-    state, client = _npm_server()
-    with NPMplus("npmplus", "admin@hub.example.lan", "pw", client=client) as npm:
-        npm.proxy_host(["hub.example.lan"], "hub", 8080, 3, [("/farm", "openprinthq-router", 80)])
-    (location,) = state["posts"][0]["locations"]
-    assert location["path"] == "/farm" and location["location_type"] == "^~ "
-    assert (location["forward_host"], location["forward_port"]) == ("openprinthq-router", 80)
-    # NPMplus refuses a location without these (found by the end-to-end install).
-    assert location["npmplus_access_list_ids"] == [] and location["npmplus_access_list_type"] == "global"
-
-
-@pytest.mark.req("V1-PROXY-03")
-def test_the_npmplus_client_turns_refusals_into_catalogue_codes():
-    def handler(request):
-        return httpx.Response(401, json={"error": {"message": "Invalid email or password"}})
-
-    with NPMplus(
-        "npmplus",
-        "a@b.test",
-        "x",
-        client=lambda b: httpx.Client(base_url=b, transport=httpx.MockTransport(handler)),
-    ) as npm:
-        with pytest.raises(InstallerError) as excinfo:
-            npm.sign_in()
-    assert excinfo.value.code == "PROXY_API_REFUSED" and "Invalid email or password" in excinfo.value.detail
 
 
 # V1-PROXY-07
@@ -513,19 +469,18 @@ def test_a_name_with_no_dns_record_is_said_at_the_access_step_and_not_for_use_at
 
 @pytest.mark.req("V1-PROXY-04", "V1-PROXY-08")
 def test_lets_encrypt_is_not_asked_for_a_name_with_no_dns_record(tmp_path):
-    proxy = FakeNPMplus()
-    installer, *_ = make_installer(tmp_path, proxy=proxy)
+    installer, driver, *_ = make_installer(tmp_path)
     installer._apply_overrides["name_resolves"] = lambda name: False  # noqa: SLF001
     _answer(installer, away=True, host="hub.example.org")
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "failed"
     failed = next(p for p in view["apply"]["phases"] if p["status"] == "failed")
-    assert failed["id"] == "proxy_host"
+    assert failed["id"] == "proxy"
     assert failed["error"]["code"] == "PROXY_NAME_NOT_FOUND"
     assert failed["error"]["detail"] == "hub.example.org: no DNS record (A or AAAA)"
-    assert not proxy.certificates, "a certificate was requested anyway"
+    assert not [n for n in driver.containers if n.endswith("-proxy-caddy")], "Caddy was started anyway"
 
     # Once the record exists, trying again carries on and gets the certificate.
     installer._apply_overrides["name_resolves"] = lambda name: True  # noqa: SLF001
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
-    assert proxy.certificates
+    assert [n for n in driver.containers if n.endswith("-proxy-caddy")]

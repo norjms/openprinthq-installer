@@ -1,8 +1,8 @@
 """The installer's own sign-in: its service account (V1-MGR-06, V1-MGR-07).
 
-The manager holds the Docker socket and can make a one-time administrator link for the Authentik it runs,
-so nothing may drive it without signing in. It cannot use Authentik for this: it is the tool that installs
-and repairs Authentik. So it keeps one service account of its own, ``installer``, made on its first start,
+The manager holds the Docker socket and can ask the hub for a one-time link that sets the owner's password,
+so nothing may drive it without signing in. It cannot use Authelia for this: it is the tool that installs
+and repairs Authelia. So it keeps one service account of its own, ``installer``, made on its first start,
 with nothing for anyone to create by hand.
 
 Three kinds of secret, all random with 256 bits of entropy, and all kept only as SHA-256 hashes (a slow

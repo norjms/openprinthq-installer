@@ -2,7 +2,7 @@
 
 import base64
 
-from manager import archive
+from manager import archive, remote
 from manager.backups import BACKUP_KEY, BACKUP_SALT, MIN_PASSPHRASE, check_folder
 from manager.errors import InstallerError
 from manager.steps.base import Field, StepContext, StepResult, step
@@ -12,16 +12,39 @@ from manager.steps.base import Field, StepContext, StepResult, step
     id="backup.setup",
     title="Choose where backups go",
     explain=(
-        "Every night the installer backs up the hub's database, Spoolman, Authentik and the hub's files to a "
-        "folder on this machine, keeping the last 7 days and 4 weeks. Choose the folder, ideally on another "
-        "disk or a network share mounted here, and a passphrase. Backups are encrypted with the passphrase, "
+        "Every night the installer backs up the hub's database, Spoolman, the logins and the hub's files, "
+        "keeping the last 7 days and 4 weeks. Choose where they go: a folder on this machine, ideally on "
+        "another disk or a network share mounted here, an S3-compatible bucket, or an SFTP server; and a "
+        "passphrase. Backups are encrypted with the passphrase, "
         "and nobody can restore one without it, including us: keep it somewhere safe."
     ),
     collect=(
         Field(
             name="folder",
-            label="Backup folder on this machine",
-            help="A full path such as /srv/artisanhub-backups. It is created if it does not exist.",
+            label="Where backups go",
+            help=(
+                "A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an "
+                "S3-compatible bucket, such as s3://my-bucket/artisanhub, adding "
+                "?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such "
+                "as sftp://user@backup.example.com:22/artisanhub."
+            ),
+        ),
+        Field(
+            name="access_key",
+            label="S3 access key",
+            kind="secret",
+            required=False,
+            help="Only for a bucket: a key that may read, write and delete in it.",
+        ),
+        Field(
+            name="secret_key", label="S3 secret key", kind="secret", required=False, help="Only for a bucket."
+        ),
+        Field(
+            name="password",
+            label="SFTP password",
+            kind="secret",
+            required=False,
+            help="Only for an SFTP server.",
         ),
         Field(
             name="passphrase",
@@ -47,7 +70,12 @@ def setup(ctx: StepContext, values: dict[str, str]) -> StepResult:
     if len(passphrase) < MIN_PASSPHRASE:
         return StepResult.fail("BACKUP_PASSPHRASE_WEAK", f"{len(passphrase)} characters")
     try:
-        folder = check_folder(ctx.driver(), ctx.install_id, values["folder"])  # type: ignore[arg-type]
+        if remote.is_remote(values["folder"]):
+            needed = [r.rsplit(".", 1)[-1] for r in remote.needs(remote.parse(values["folder"]))]
+            missing = [n for n in needed if not values.get(n)]
+            if missing:
+                return StepResult.fail("STEP_FIELD_MISSING", ", ".join(missing))
+        folder = check_folder(ctx.driver(), ctx.install_id, values["folder"], ctx.secrets)  # type: ignore[arg-type]
     except InstallerError as exc:
         return StepResult.fail(exc.code, exc.detail)
     salt = archive.new_salt()

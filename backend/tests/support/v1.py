@@ -180,6 +180,14 @@ class FakeHub:
         return (url in self.reachable, "connected" if url in self.reachable else "unreachable")
 
     members: list[dict] = field(default_factory=list)
+    password_links: list[str] = field(default_factory=list)
+
+    def password_link(self, api_key: str, email: str) -> dict:
+        assert api_key == self.key
+        self.password_links.append(email)
+        n = len(self.password_links)
+        return {"link": f"https://hub.example/account/password/fake-one-time-{n}", "expires_in_minutes": 30,
+                "user": "owner"}  # fmt: skip
 
     def team_members(self, api_key: str) -> list[dict]:
         assert api_key == self.key
@@ -210,94 +218,27 @@ class FakeHub:
 
 
 @dataclass
-class FakeAuthentik:
-    """Authentik's API as the installer uses it: groups, the provider and application, and group members."""
+class FakeLldap:
+    """LLDAP's API as the manager uses it: groups, users, memberships and passwords, made only when "
+    "missing."""
 
     up_after: int = 0
     ready_calls: int = 0
-    token: str | None = None
-    base_url: str | None = None
-    groups: dict[str, set[str]] = field(default_factory=dict)
-    provider: dict | None = None
-    configured: int = 0
-    password_flow: bool = False
-    links: int = 0
-    forward_auth: dict = field(default_factory=dict)
-
-    def client(self, base_url: str, token: str) -> "FakeAuthentik":
-        self.base_url, self.token = base_url, token
-        return self
-
-    def close(self) -> None:
-        pass
-
-    def ready(self) -> None:
-        self.ready_calls += 1
-        if self.ready_calls <= self.up_after:
-            raise InstallerError("AUTH_UNREACHABLE", "ConnectError")
-
-    def configure(self, hub_hostname: str, client_id: str, client_secret: str) -> list[str]:
-        self.configured += 1
-        for name in ("hub-admins", "hub-users"):
-            self.groups.setdefault(name, set())
-        wanted = {
-            "callback": f"https://{hub_hostname}/auth/callback",
-            "client_id": client_id,
-            "secret": client_secret,
+    admin: tuple[str, str] | None = None
+    groups: dict[str, set[str]] = field(
+        default_factory=lambda: {
+            "lldap_admin": {"admin"},
+            "lldap_strict_readonly": set(),
+            "lldap_password_manager": set(),
         }
-        changes = [] if self.provider == wanted else ["provider"]
-        self.provider = wanted
-        return changes
-
-    def add_to_group(self, username: str, group: str) -> None:
-        self.groups.setdefault(group, set()).add(username)
-
-    def configure_forward_auth(
-        self, name, slug, external_host, groups, public_url, launch_url=None
-    ) -> list[str]:
-        for group in groups:
-            self.groups.setdefault(group, set())
-        wanted = {
-            "name": name,
-            "slug": slug,
-            "external_host": external_host,
-            "authentik_host": public_url,
-            "launch_url": launch_url,
-        }
-        changes = [] if self.forward_auth.get(slug) == wanted else [f"{name} forward-auth"]
-        self.forward_auth[slug] = wanted
-        return changes
-
-    def ensure_password_flow(self) -> list[str]:
-        changes = [] if self.password_flow else ["password flow"]
-        self.password_flow = True
-        return changes
-
-    def password_link(self, username: str, public_url: str, minutes: int) -> str:
-        assert self.password_flow, "the password flow has to exist before a link into it"
-        self.links += 1
-        return (
-            f"{public_url}/if/flow/artisanhub-set-password/?flow_token=fake-one-time-{self.links}-{username}"
-        )
-
-
-@dataclass
-class FakeNPMplus:
-    """The managed proxy's admin API: certificates and proxy hosts, found by name and changed in place."""
-
-    up_after: int = 0
-    acme_fails: bool = False
-    acme_requests: list = field(default_factory=list)
-    ready_calls: int = 0
-    sign_ins: int = 0
-    credentials: tuple[str, str] | None = None
-    certificates: dict[int, dict] = field(default_factory=dict)
-    hosts: dict[int, dict] = field(default_factory=dict)
+    )
+    users: dict[str, str] = field(default_factory=lambda: {"admin": "admin@lldap.local"})
+    passwords: dict[str, str] = field(default_factory=dict)
     changes: list[str] = field(default_factory=list)
 
-    def client(self, host: str, email: str, password: str) -> "FakeNPMplus":
-        assert host == comp.NPMPLUS_HOST
-        self.credentials = (email, password)
+    def client(self, url, ldap_url, base_dn, admin, password) -> "FakeLldap":
+        assert url == comp.lldap_url()
+        self.admin = (admin, password)
         return self
 
     def close(self) -> None:
@@ -306,55 +247,60 @@ class FakeNPMplus:
     def ready(self) -> None:
         self.ready_calls += 1
         if self.ready_calls <= self.up_after:
-            raise InstallerError("PROXY_ADMIN_UNREACHABLE", "GET /: ConnectError")
+            raise InstallerError("AUTH_DIRECTORY_UNREACHABLE", "ConnectError")
 
-    def sign_in(self) -> None:
-        self.sign_ins += 1
+    def ensure_group(self, name):
+        if name in self.groups:
+            return 1, False
+        self.groups[name] = set()
+        self.changes.append(f"group {name}")
+        return 1, True
 
-    def custom_certificate(self, nice_name, names, cert_pem, key_pem) -> int:
-        for cid, cert in self.certificates.items():
-            if cert["nice_name"] == nice_name:
-                if cert["cert"] != cert_pem:
-                    cert.update(cert=cert_pem, key=key_pem)
-                    self.changes.append(f"upload {cid}")
-                return cid
-        cid = len(self.certificates) + 1
-        self.certificates[cid] = {
-            "provider": "other",
-            "nice_name": nice_name,
-            "names": names,
-            "cert": cert_pem,
-            "key": key_pem,
-        }
-        self.changes.append(f"certificate {cid}")
-        return cid
+    def ensure_user(self, uid, email, name):
+        if self.users.get(uid) == email:
+            return False
+        self.users[uid] = email
+        self.changes.append(f"user {uid}")
+        return True
 
-    def acme_certificate(self, names, dns=None) -> int:
-        self.acme_requests.append((list(names), dns))
-        if self.acme_fails:
-            raise InstallerError("PROXY_ACME_FAILED", "Some challenges have failed.")
-        for cid, cert in self.certificates.items():
-            if cert["provider"] == "letsencrypt" and cert["names"] == names:
-                return cid
-        cid = len(self.certificates) + 1
-        self.certificates[cid] = {"provider": "letsencrypt", "names": names}
-        self.changes.append(f"acme {cid}")
-        return cid
+    def ensure_member(self, uid, group):
+        if uid in self.groups.setdefault(group, set()):
+            return False
+        self.groups[group].add(uid)
+        self.changes.append(f"{uid} in {group}")
+        return True
 
-    def proxy_host(self, names, forward_host, forward_port, certificate_id, locations=None) -> int:
-        body = {"forward": (forward_host, forward_port), "certificate_id": certificate_id}
-        if locations:
-            body["locations"] = [tuple(loc) for loc in locations]
-        for hid, host in self.hosts.items():
-            if host["names"] == names:
-                if host["body"] != body:
-                    host["body"] = body
-                    self.changes.append(f"update host {hid}")
-                return hid
-        hid = len(self.hosts) + 1
-        self.hosts[hid] = {"names": names, "body": body}
-        self.changes.append(f"host {hid}")
-        return hid
+    def ensure_password(self, uid, password):
+        if self.passwords.get(uid) == password:
+            return False
+        self.passwords[uid] = password
+        self.changes.append(f"password {uid}")
+        return True
+
+
+def _record_seeds(driver: FakeDriver) -> None:
+    """Keep each seed container's spec: the runner removes the container once it has written its files."""
+    if hasattr(driver, "seed_specs"):
+        return
+    driver.seed_specs = []  # type: ignore[attr-defined]
+    create = driver.create_container
+
+    def recording(spec):
+        if spec.name.endswith("-seed"):
+            driver.seed_specs.append(spec)  # type: ignore[attr-defined]
+        return create(spec)
+
+    driver.create_container = recording  # type: ignore[method-assign]
+
+
+def seeded(driver: FakeDriver, volume_suffix: str) -> dict[str, str]:
+    """The files the last seed container wrote into a component's volume (``seed_volume``), by name."""
+    import base64
+
+    (seed, *_) = [s for s in reversed(driver.seed_specs) if s.name.endswith(f"-{volume_suffix}-seed")]
+    script = seed.command[-1]
+    found = re.findall(r"echo (\S+) \| base64 -d > /seed/(\S+)", script)
+    return {name: base64.b64decode(data).decode() for data, name in found}
 
 
 def _behaviour(spec, driver):
@@ -368,8 +314,9 @@ def all_images_present() -> FakeDriver:
             comp.HUB_IMAGE,
             comp.POSTGRES_IMAGE,
             comp.SPOOLMAN_IMAGE,
-            comp.NPMPLUS_IMAGE,
-            comp.AUTHENTIK_IMAGE,
+            comp.CADDY_IMAGE,
+            comp.AUTHELIA_IMAGE,
+            comp.LLDAP_IMAGE,
         ],
         behaviour=_behaviour,
     )
@@ -382,13 +329,13 @@ def make_installer(
     hub: FakeHub | None = None,
     pg: FakePostgres | None = None,
     http_status: int = 200,
-    proxy: "FakeNPMplus | None" = None,
-    auth: "FakeAuthentik | None" = None,
+    auth: "FakeLldap | None" = None,
     compose_version: str | None = "2.29.7",
     free_gb: float = 120,
     license_accepted: bool = True,
 ) -> tuple[Installer, FakeDriver, FakeHub, FakePostgres]:
     driver = driver or all_images_present()
+    _record_seeds(driver)
     hub = hub or FakeHub()
     pg = pg or FakePostgres()
     settings = Settings(
@@ -412,16 +359,17 @@ def make_installer(
     install_simulation(driver, pg)
 
     def apply_pg(**kwargs):
-        # A database the installer runs answers once its container runs, with the password it was started
-        # with: the hub's, and during a restore Authentik's.
-        if kwargs["host"] in (comp.POSTGRES_HOST, "authentik-db"):
+        # The stack's Postgres answers once its container runs, its superuser with the password it was started
+        # with; the manager makes the other roles and databases in it.
+        if kwargs["host"] == comp.POSTGRES_HOST:
             running = [
                 c for c in driver.containers.values() if c.running and kwargs["host"] in c.spec.aliases
             ]
             if not running:
                 raise InstallerError("DB_UNREACHABLE", f"{kwargs['host']}: no such host")
             env = running[0].spec.env_dict()
-            pg.roles[env["POSTGRES_USER"]] = (env["POSTGRES_PASSWORD"], False)
+            if env["POSTGRES_USER"] not in pg.roles or pg.roles[env["POSTGRES_USER"]][1]:
+                pg.roles[env["POSTGRES_USER"]] = (env["POSTGRES_PASSWORD"], True)
             pg.databases.setdefault(env["POSTGRES_DB"], env["POSTGRES_USER"])
         return pg.connect(**kwargs)
 
@@ -435,8 +383,9 @@ def make_installer(
             "pg": apply_pg,
             "http_get": lambda url: http_status,
             "https_get": lambda url: http_status,
-            "proxy_client": (proxy or FakeNPMplus()).client,
-            "auth_client": (auth or FakeAuthentik()).client,
+            "directory_client": (auth or FakeLldap()).client,
+            "logs": lambda name: "",
+            "acme_root": lambda server: "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----\n",
             "sleep": lambda s: None,
             "wait_seconds": 6,
             "name_resolves": None,  # no DNS in unit tests; test_v1_proxy checks it on its own

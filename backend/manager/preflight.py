@@ -23,10 +23,16 @@ from manager.printers import Printer, identify
 
 DOCKER_FLOOR = (24, 0)
 COMPOSE_FLOOR = (2, 20)
-SUPPORTED_ARCH = {"x86_64", "amd64"}
+SUPPORTED_ARCH = {"x86_64", "amd64", "aarch64", "arm64"}
+# 64-bit ARM runs everything but ArtisanHub Farm, whose slicer is built for amd64 only (round 29).
+ARM_ARCH = {"aarch64", "arm64"}
 GB = 1000**3
 DISK_FLOOR = 20 * GB
 DISK_RECOMMENDED = 50 * GB
+# Memory the host reports (round 29): the hub alone fits in 1 GB, the store or the farm want 2 GB. A machine
+# sold as 1 GB reports a little less, so the floor sits below it.
+MEMORY_FLOOR = 900 * 1000**2
+MEMORY_RECOMMENDED = 1900 * 1000**2
 PROXY_PORTS = (80, 443)
 DEFAULT_PRINTER_PORT = 80
 # When the printer is not one manager.printers recognises, these ports show whether anything answers at all
@@ -49,6 +55,7 @@ CHECK_TITLES = {
     "preflight.compose": "Docker Compose version",
     "preflight.arch": "Processor type",
     "preflight.disk": "Free disk space",
+    "preflight.memory": "Memory",
     "preflight.port_80": "Port 80 is free",
     "preflight.port_443": "Port 443 is free",
     "preflight.printer": "A printer is reachable from this machine",
@@ -60,8 +67,9 @@ CHECK_ORDER = tuple(CHECK_TITLES)
 CHECK_REQUIREMENTS = {
     "preflight.docker_engine": f"needs {DOCKER_FLOOR[0]}.{DOCKER_FLOOR[1]} or newer",
     "preflight.compose": f"needs {COMPOSE_FLOOR[0]}.{COMPOSE_FLOOR[1]} or newer",
-    "preflight.arch": "needs amd64 (x86_64)",
+    "preflight.arch": "needs amd64 (x86_64) or arm64 (aarch64)",
     "preflight.disk": f"needs {DISK_FLOOR // GB} GB, {DISK_RECOMMENDED // GB} GB or more recommended",
+    "preflight.memory": "needs 1 GB, 2 GB recommended with the store or the farm",
     **{
         f"preflight.port_{port}": "needed only if the installer runs the reverse proxy"
         for port in PROXY_PORTS
@@ -125,7 +133,25 @@ def _compose(env: PreflightEnv) -> Verification:
 def _arch(env: PreflightEnv, arch: str) -> Verification:
     if arch.lower() not in SUPPORTED_ARCH:
         return _result(env, StepStatus.FAILED, arch or "unknown", "PRE_ARCH_UNSUPPORTED")
+    if arch.lower() in ARM_ARCH:
+        return _result(env, StepStatus.PASSED, "arm64", "PRE_ARCH_ARM_NO_FARM")
     return _result(env, StepStatus.PASSED, "amd64")
+
+
+def is_arm(results: dict[str, Verification]) -> bool:
+    found = results.get("preflight.arch")
+    return found is not None and found.detail == "arm64"
+
+
+def _memory(env: PreflightEnv, total: int) -> Verification:
+    if not total:
+        return _result(env, StepStatus.PASSED, "not reported")
+    detail = f"{total / GB:.1f} GB"
+    if total < MEMORY_FLOOR:
+        return _result(env, StepStatus.FAILED, detail, "PRE_MEMORY_TOO_SMALL")
+    if total < MEMORY_RECOMMENDED:
+        return _result(env, StepStatus.PASSED, detail, "PRE_MEMORY_BELOW_RECOMMENDED")
+    return _result(env, StepStatus.PASSED, detail)
 
 
 def _disk(env: PreflightEnv) -> Verification:
@@ -219,6 +245,7 @@ def run_preflight(env: PreflightEnv, printer_address: str | None = None) -> dict
         "preflight.compose": _compose(env),
         "preflight.arch": _arch(env, host.arch),
         "preflight.disk": _disk(env),
+        "preflight.memory": _memory(env, host.memory_bytes),
     }
     for port in PROXY_PORTS:
         results[f"preflight.port_{port}"] = _port(env, port)
