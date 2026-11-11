@@ -8,8 +8,8 @@ set to, stay in its data volume across those restarts.
 
 Each name the installation serves is a site:
 
-- the hub's name: Authelia at /authelia, ArtisanHub Farm at /apps/farm when installed, the hub everywhere
-  else (decision 133);
+- the hub's name: Authelia at /authelia, ArtisanHub Farm at /apps/farm when installed, the OrcaSlicer
+  desktop at /apps/orcaslicer when installed (round 30), the hub everywhere else (decision 133);
 - the store's name, when the installer runs the store: WordPress.
 
 A name used away from home gets its certificate by ACME, over HTTP on port 80, or by a DNS record at
@@ -60,6 +60,17 @@ def _proxy(target: str, port: int, streaming: bool = False) -> str:
     return f"reverse_proxy {target}:{port}"
 
 
+def _forward_auth() -> str:
+    """Ask Authelia, on the stack network, whether this person may open the path; a person not signed in is
+    sent to Authelia's sign-in page under the hub's name, which brings them back (round 30)."""
+    return (
+        f"forward_auth {comp.AUTHELIA_HOST}:{comp.AUTHELIA_PORT} {{\n"
+        f"\t\t\turi {comp.AUTH_PATH}/api/authz/forward-auth\n"
+        "\t\t\tcopy_headers Remote-User Remote-Groups Remote-Email Remote-Name\n"
+        "\t\t}\n\t\t"
+    )
+
+
 def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     hub = plan.hostnames["hub"]
     globals_ = ["\tadmin off"]
@@ -80,10 +91,12 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         "{\n" + "\n".join(globals_) + "\n}\n",
     ]
     body = ""
+    guarded = comp.guarded_paths(plan)
     for path, target, port in comp.app_paths(plan):
         matcher = path.strip("/").replace("/", "_")
+        auth = _forward_auth() if path in guarded else ""
         body += f"\t@{matcher} path {path} {path}/*\n"
-        body += f"\thandle @{matcher} {{\n\t\t{_proxy(target, port, streaming=True)}\n\t}}\n"
+        body += f"\thandle @{matcher} {{\n\t\t{auth}{_proxy(target, port, streaming=True)}\n\t}}\n"
     body += f"\thandle {{\n\t\t{_proxy(comp.HUB_HOST, comp.HUB_PORT, streaming=True)}\n\t}}\n"
     out.append(_site(hub, _tls(plan, hub), body))
     if comp.store_mode(plan) is Mode.MANAGED:
