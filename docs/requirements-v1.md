@@ -4,7 +4,8 @@ Status: **Confirmed 2026-11-09** by merging pull request #3. IDs are stable: a r
 or withdrawn, never renumbered, and a withdrawn ID is never reused.
 
 Scope (decision 42): preflight, farm choice, the hub and its database, Spoolman, reverse proxy and TLS,
-Authentik, and backup and restore. v0's requirements stay in force; v1 builds on them.
+signing in (Authentik until round 29, then Authelia with LLDAP), and backup and restore. v0's requirements
+stay in force; v1 builds on them.
 
 Sources: `docs/installer-decision-log.md` and `PROJECT_INSTRUCTIONS.md` in `artisan-hub-master`. Decision
 numbers are given where a requirement implements one. The questions asked when this was drafted were
@@ -77,7 +78,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-PRE-01 | Preflight runs before any question and checks: Docker Engine version, compose v2 version, CPU architecture, free disk where Docker keeps its data, whether ports 80 and 443 are free, and whether a printer address the user gives is reachable from the host. | unit, e2e-docker |
-| V1-PRE-02 | Thresholds (decision 83): Docker 24.0 or newer, compose 2.20 or newer, amd64, at least 20 GB free to install and 50 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
+| V1-PRE-02 | Thresholds (decision 83, round 29): Docker 24.0 or newer, compose 2.20 or newer, amd64 or arm64 (on arm64 a warning that ArtisanHub Farm cannot be installed there), at least 20 GB free to install and 50 GB recommended, and at least 1 GB of memory with 2 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
 | V1-PRE-03 | Each check's result and catalogue code is recorded in the plan, shown with what to check, and can be run again. | unit |
 
 ## FARM: farm choice (decisions 8 to 10, invariant 1)
@@ -105,7 +106,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-DB-01 | Managed: the installer pulls a pinned Postgres, owns its volume, generates its password into the secret store, and never publishes it outside the stack network. | e2e-docker |
+| V1-DB-01 | Managed: the installer pulls a pinned Postgres, owns its volume, generates its admin password into the secret store, makes a role and a database in it for each of the hub, Authelia, LLDAP and the farm (round 29), and never publishes it outside the stack network. | e2e-docker |
 | V1-DB-02 | Adopt an existing Postgres: a privileged credential is used once to create the database, user and password, verified by writing and reading a table, then discarded. It is never stored and never backed up. | e2e-docker |
 | V1-DB-03 | Manual fallback: a guide step for creating the database and user by hand, verified the same way. | unit |
 
@@ -115,19 +116,19 @@ e2e suite then tests the same behaviour from outside, against the published imag
 |---|---|---|
 | V1-SPOOL-01 | Managed: a pinned Spoolman image with its own volume. | e2e-docker |
 | V1-SPOOL-02 | Connect an existing Spoolman: the address is verified with a real API call. | e2e-docker |
-| V1-SPOOL-03 | Skip: the installer says what the hub loses without it. | unit |
+| V1-SPOOL-03 | Spoolman is required (round 29): installed by the installer, or the user's own connected; it cannot be skipped. | unit, ui |
 | V1-SPOOL-04 | The chosen Spoolman is registered in the hub through the hub's connection API, and the hub's own connection test passes. | e2e-docker |
 
 ## OPHQ: OpenPrintHQ, installed as the farm (decisions 121 to 127)
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-OPHQ-01 | With OpenPrintHQ as the farm, the interview asks "I already run it" or "Install it for me" for it, and only then. Installed, it is ArtisanHub Farm, the public AGPL fork of OpenPrintHQ, served at `/apps/farm` of the hub's name with no name of its own (decisions 128, 129 and 133); the interview shows that address. Installing it needs the Authentik the installer runs. | unit, ui |
-| V1-OPHQ-02 | Installed: ArtisanHub Farm's router, web app (built for `/apps/farm`), control-plane in single-tenant mode, one engine, the slicing service, go2rtc and its own Postgres, each pinned, with their own volumes. No container gets the Docker socket, and only the router is ever published. The engine uses the installation's Spoolman. | unit, e2e-docker |
-| V1-OPHQ-03 | Sign-in: the router sends people through the managed Authentik's forward-auth, with the farm's provider (for the hub's name), application (opening at `/apps/farm/`) and groups made in Authentik and akadmin in the owners' group; requests carrying an OpenPrintHQ API key skip it and carry no identity. The control-plane gets requests without `/apps/farm`; the rest of the hub's name is never sent to the router. | unit, e2e-docker |
-| V1-OPHQ-04 | The installer makes OpenPrintHQ's owner (akadmin's address), mints a control-scope key for the hub, and connects the hub to OpenPrintHQ as its farm; the hub's own connection test passes. | unit, e2e-docker |
+| V1-OPHQ-01 | With OpenPrintHQ as the farm, the interview asks "I already run it" or "Install it for me" for it, and only then. Installed, it is ArtisanHub Farm, the public AGPL fork of OpenPrintHQ, served at `/apps/farm` of the hub's name with no name of its own (decisions 128, 129 and 133); the interview shows that address. It cannot be installed on arm64 (round 29). | unit, ui |
+| V1-OPHQ-02 | Installed: ArtisanHub Farm's router, web app (built for `/apps/farm`), control-plane in single-tenant mode, one engine, the slicing service and go2rtc, each pinned, with their own volumes, and their databases in the stack's Postgres (round 29). No container gets the Docker socket, and only the router is ever published. The engine uses the installation's Spoolman. | unit, e2e-docker |
+| V1-OPHQ-03 | Sign-in (round 29): the router sends people through Authelia's forward-auth, which lets in the farm's owners' and users' groups, the owner's login in the owners' group; the router hands OpenPrintHQ the person from Authelia's answer under the header names it reads, always set so nothing a client sends gets through. Requests carrying an OpenPrintHQ API key skip it and carry no identity. The control-plane gets requests without `/apps/farm`; the rest of the hub's name is the hub's. | unit, e2e-docker |
+| V1-OPHQ-04 | The installer makes OpenPrintHQ's owner (the owner's login's address), mints a control-scope key for the hub, and connects the hub to OpenPrintHQ as its farm; the hub's own connection test passes. | unit, e2e-docker |
 | V1-OPHQ-05 | A guide-and-verify step after installing: add the printers in OpenPrintHQ, verified by OpenPrintHQ reporting at least one, asked with the hub's key. | unit |
-| V1-OPHQ-06 | The path `/apps/farm` of the hub's name is sent to the farm's router, and `/apps/auth` and `/outpost.goauthentik.io` to Authentik, by the managed proxy (custom locations of the hub's proxy host), or by the configuration generated for an existing proxy (Caddy, nginx, Traefik, Nginx Proxy Manager). | unit |
+| V1-OPHQ-06 | The path `/apps/farm` of the hub's name is sent to the farm's router, and `/authelia` to Authelia, by the managed proxy (Caddy), or by the configuration generated for an existing proxy (Caddy, nginx, Traefik, Nginx Proxy Manager). | unit |
 | V1-OPHQ-07 | Backups hold OpenPrintHQ's two databases, and the full tier its engine's files; a restore loads them before OpenPrintHQ first starts. | unit |
 
 ## PROXY: reverse proxy and TLS (decisions 13 and 16, invariant 9)
@@ -136,33 +137,33 @@ e2e suite then tests the same behaviour from outside, against the published imag
 |---|---|---|
 | V1-PROXY-01 | The interview asks whether the hub will be used away from home. No: the hub stays LAN only and the public DNS and public TLS steps disappear. Yes: a public hostname is required. | unit |
 | V1-PROXY-02 | Adopt an existing proxy: collect the external hostname and generate the configuration for Caddy, nginx and Traefik, plus written steps for Nginx Proxy Manager and NPMplus. Verified by a request through that hostname reaching the hub with a one-time token. | unit (golden), e2e-docker |
-| V1-PROXY-03 | Managed proxy (decision 86): the installer pulls a pinned NPMplus, sets its first admin from the secret store, keeps its admin interface off the public interface, and creates the hub's proxy host through NPMplus's own API. The manager is never routed through it. | e2e-docker |
-| V1-PROXY-04 | Public TLS: NPMplus obtains the hub's certificate by ACME. Tests point NPMplus at a throwaway ACME test server through its ACME server setting, never at a real certificate authority. | e2e-docker |
-| V1-PROXY-05 | LAN-only TLS (decision 87): the installer creates a certificate authority for this install, issues the hub's certificate from it, loads it into NPMplus as a custom certificate, and offers the root certificate for download with trust instructions for each operating system. The authority's key lives in the secret store. | unit, e2e-docker |
+| V1-PROXY-03 | Managed proxy (decision 86, round 29): the installer runs a pinned Caddy, publishing only ports 80 and 443, with its whole configuration written by the installer into its volume and its admin API off. The manager is never routed through it. | unit, e2e-docker |
+| V1-PROXY-04 | Public TLS: Caddy obtains each public name's certificate by ACME, over HTTP or by a DNS record at Cloudflare when the installer manages DNS there; a refused certificate stops apply with the reason from Caddy's log. Tests point Caddy at a throwaway ACME test server, never at a real certificate authority. | unit, e2e-docker |
+| V1-PROXY-05 | LAN-only TLS (decision 87): the installer creates a certificate authority for this install, issues the hub's certificate from it, gives it to Caddy, and offers the root certificate for download with trust instructions for each operating system. The authority's key lives in the secret store. | unit, e2e-docker |
 | V1-PROXY-06 | Model uploads to the hub's own hostname are not limited by the proxy below the hub's own limit. Generated configuration sets it, and a 150 MB upload succeeds through the proxy. | unit (golden), e2e-docker |
 | V1-PROXY-07 | Reachability without a hosted checker (decision 89): a one-line command to run from outside the network, carrying a one-time token; the hub echoing it back marks the step verified. Declaring the hub LAN only skips it. | unit |
 | V1-PROXY-08 | Reached from away (B11): the access step checks the hub's name resolves and says plainly when it has no DNS record yet, without refusing it; with the managed proxy and Let's Encrypt, a name with no record fails its step with `PROXY_NAME_NOT_FOUND` before Let's Encrypt is asked, so failed tries do not count against its limits. | unit |
 
-## AUTH: Authentik (decision 11)
+## AUTH: signing in (decision 11; Authelia and LLDAP from round 29)
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-AUTH-01 | Adopt an existing Authentik with one scoped API token: create the OIDC provider, the application and the user and admin groups, with the hub's callback as redirect URI. Running it again changes nothing. | e2e-docker |
-| V1-AUTH-02 | Verified by a real sign-in: a test person signs in to the hub through Authentik and the hub reports the session and the right team role. | e2e-docker |
-| V1-AUTH-03 | Blueprint fallback for anyone who will not give a token: a generated Authentik blueprint, verified by the same sign-in. | e2e-docker |
-| V1-AUTH-04 | Managed: the installer pulls Authentik with its own database, sets the first admin at start, then configures it as in V1-AUTH-01. | e2e-docker |
-| V1-AUTH-05 | Authentik cannot be skipped while the hub signs in only through OIDC (decision 80). | unit |
-| V1-AUTH-06 | The owner of a managed Authentik chooses akadmin's password on Authentik's own page from a one-time link the installer asks Authentik for; the installer never sees the password. Verified by the owner signing in to the hub as akadmin. | unit, e2e-docker, ui |
+| V1-AUTH-01 | Withdrawn in round 29: the installer no longer connects an Authentik the user runs (decision 148). | none |
+| V1-AUTH-02 | Verified by a real sign-in: a test person signs in to the hub through Authelia and the hub reports the session and the right team role. | unit, e2e-docker |
+| V1-AUTH-03 | Withdrawn in round 29, with V1-AUTH-01. | none |
+| V1-AUTH-04 | Managed (round 29): the installer runs LLDAP and Authelia, their databases in the stack's Postgres, neither published nor given the Docker socket; it makes the groups and the hub's, Authelia's and the owner's logins in LLDAP, and writes Authelia's configuration with the hub as its OpenID Connect client. Running it again changes nothing. | unit, e2e-docker |
+| V1-AUTH-05 | Signing in is always installed and is not a question (decision 80, round 29). | unit, ui |
+| V1-AUTH-06 | The owner chooses the password of their login on the hub's own page, from a one-time link the hub gives the installer; the installer never sees or keeps it. Verified by the owner signing in to the hub. | unit, e2e-docker, ui |
 
 ## BACK: backup and restore (decisions 36 to 38)
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-BACK-01 | The databases tier: the hub's Postgres dumped from a throwaway container on the stack network, plus Spoolman's data and Authentik's database when they are managed. | e2e-docker |
+| V1-BACK-01 | The databases tier: the hub's Postgres dumped from a throwaway container on the stack network, plus Spoolman's data and Authelia's and LLDAP's databases when they are managed (round 29). | e2e-docker |
 | V1-BACK-02 | The full tier adds the hub's data volume. The model library is left out unless chosen (decision 37). | e2e-docker |
-| V1-BACK-03 | Scheduled backups to a host folder chosen at install (decision 88): nightly, keeping 7 daily and 4 weekly. Failures appear in the UI with a catalogue code. | unit, e2e-docker |
+| V1-BACK-03 | Scheduled backups (decision 88): nightly, keeping 7 daily and 4 weekly, to a host folder, an S3-compatible bucket or an SFTP server chosen at install (round 29). Failures appear in the UI with a catalogue code. | unit, e2e-docker |
 | V1-BACK-04 | Restore asks what changed. A new hostname updates the hub's public URL, the proxy configuration and certificates, and Authentik's redirect URIs, and re-runs those verifications. | e2e-docker |
-| V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, NPMplus and Authentik), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
+| V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, the proxy and signing in), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
 | V1-BACK-06 | Restore refuses to overwrite a running stack unless the user confirms in the UI, and says what will be replaced. | unit, ui |
 | V1-BACK-07 | The backup folder can be changed after install from the manager (decision 88). The new folder is checked by writing to it, the schedule continues there, and existing backups are moved or left where they are, as the user chooses, with the choice recorded. | unit, ui, e2e-docker |
 

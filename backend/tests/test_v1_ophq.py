@@ -5,16 +5,16 @@ import re
 import httpx
 import pytest
 
-from manager import backups, ophq, proxyconf
+from manager import authelia, backups, ophq, proxyconf
 from manager import components as comp
 from manager import interview as iv
 from manager.apply.runner import run_apply
 from manager.driver.base import COMPONENT_LABEL
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.plan import Farm, Mode
+from manager.plan import Farm
 from manager.steps.base import StepContext, evaluate_step
-from tests.support.v1 import FakeAuthentik, FakeNPMplus, make_installer
+from tests.support.v1 import FakeLldap, make_installer, seeded
 
 
 class FakeControlPlane:
@@ -46,10 +46,9 @@ class FakeControlPlane:
         return f"ophqk_fake_key_{self.keys}"
 
 
-def _answers(ophq_choice="need", auth="need", proxy="need", hostname=None):
+def _answers(ophq_choice="need", proxy="need", hostname=None):
     return {
         "database": ComponentChoice(choice="need"),
-        "auth": ComponentChoice(choice=auth, method="token" if auth == "have" else None),
         "proxy": ComponentChoice(choice=proxy),
         "spoolman": ComponentChoice(choice="need"),
         "openprinthq": ComponentChoice(choice=ophq_choice, hostname=hostname),
@@ -66,13 +65,12 @@ def _ready(installer, answers=None, farm=Farm.OPENPRINTHQ, away=False, hub="beta
 
 def _install(tmp_path, **kw):
     control = FakeControlPlane()
-    auth = FakeAuthentik()
-    proxy = FakeNPMplus()
-    installer, driver, hub, pg = make_installer(tmp_path, auth=auth, proxy=proxy)
+    auth = FakeLldap()
+    installer, driver, hub, pg = make_installer(tmp_path, auth=auth)
     installer._apply_overrides["ophq_client"] = control.client
     _ready(installer, **kw)
     view = installer.start_apply(background=False)
-    return installer, driver, hub, control, auth, proxy, view
+    return installer, driver, hub, control, auth, view
 
 
 # The interview
@@ -124,11 +122,7 @@ def test_the_farm_is_served_at_apps_farm_of_the_hubs_name_with_no_name_of_its_ow
 
 
 @pytest.mark.req("V1-OPHQ-01")
-def test_installing_openprinthq_needs_the_authentik_the_installer_runs(tmp_path):
-    installer, *_ = make_installer(tmp_path)
-    with pytest.raises(InstallerError) as raised:
-        _ready(installer, _answers(auth="have"))
-    assert raised.value.code == "OPHQ_NEEDS_MANAGED_AUTH"
+def test_the_farm_has_no_name_of_its_own(tmp_path):
     installer2, *_ = make_installer(tmp_path / "two")
     with pytest.raises(InstallerError) as raised:
         _ready(installer2, _answers(hostname="farm.example.test"))
@@ -149,7 +143,7 @@ def test_changing_the_farm_drops_the_openprinthq_answer(tmp_path):
 
 @pytest.mark.req("V1-OPHQ-02")
 def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_nothing(tmp_path):
-    installer, driver, hub, control, auth, proxy, view = _install(tmp_path)
+    installer, driver, hub, control, auth, view = _install(tmp_path)
     assert view["apply"]["state"] == "done", view["apply"]
     ours = [
         c.spec
@@ -159,7 +153,6 @@ def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_n
     names = sorted(s.aliases[0] for s in ours)
     assert names == sorted(
         [
-            "openprinthq-db",
             "openprinthq-slicer",
             "openprinthq-engine",
             "openprinthq-go2rtc",
@@ -173,44 +166,33 @@ def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_n
         assert all("docker.sock" not in m.target for m in spec.mounts), spec.name
         assert "/var/run/docker.sock" not in str(spec.mounts)
     by = {s.aliases[0]: s for s in ours}
-    for third_party in ("openprinthq-engine", "openprinthq-slicer", "openprinthq-go2rtc", "openprinthq-db"):
+    for third_party in ("openprinthq-engine", "openprinthq-slicer", "openprinthq-go2rtc"):
         assert "@sha256:" in by[third_party].image, third_party
     cp = by["openprinthq-control-plane"].env_dict()
     assert cp["OPHQ_ENGINE_URL"] == "http://openprinthq-engine:8000", "single-tenant mode"
     assert cp["OPHQ_SPOOLMAN_URL"] == "http://spoolman:8000", "one Spoolman for the hub and the farm"
     assert cp["OPHQ_PUBLIC_URL"] == "https://beta-hub.example.test/apps/farm"
     assert cp["OPHQ_GATEWAY_SECRET"] == by["openprinthq-router"].env_dict()["OPHQ_GATEWAY_SECRET"]
-    assert by["openprinthq-engine"].env_dict()["DATABASE_URL"].endswith("@openprinthq-db:5432/ophq_engine")
-    # The router's configuration and the engine's database script were put in place first.
+    # Its databases are in the stack's one Postgres (round 29).
+    assert (
+        by["openprinthq-engine"]
+        .env_dict()["DATABASE_URL"]
+        .endswith(f"@{comp.POSTGRES_HOST}:5432/ophq_engine")
+    )
+    # The router's configuration was put in place first.
     assert any(v.endswith("-openprinthq-router") for v in driver.volumes)
-    assert any(v.endswith("-openprinthq-db-init") for v in driver.volumes)
     assert not any(n.endswith("-seed") for n in driver.containers), "seed containers are removed"
 
 
-@pytest.mark.req("V1-OPHQ-02")
-def test_a_skipped_spoolman_leaves_openprinthq_on_its_own_inventory(tmp_path):
-    answers = _answers()
-    answers["spoolman"] = ComponentChoice(choice="skip")
-    installer, driver, *_ = _install(tmp_path, answers=answers)
-    cp = next(
-        c.spec for c in driver.containers.values() if c.spec.name.endswith("-openprinthq-control-plane")
-    )
-    assert "OPHQ_SPOOLMAN_URL" not in cp.env_dict()
-
-
 @pytest.mark.req("V1-OPHQ-03")
-def test_authentik_gets_openprinthqs_forward_auth_and_akadmin_owns_it(tmp_path):
-    *_, auth, _, view = _install(tmp_path)
+def test_authelia_guards_the_farm_and_the_owners_login_owns_it(tmp_path):
+    installer, *_, auth, view = _install(tmp_path)
     assert view["apply"]["state"] == "done"
-    assert auth.forward_auth["artisanhub-farm"] == {
-        "name": "ArtisanHub Farm",
-        "slug": "artisanhub-farm",
-        "external_host": "https://beta-hub.example.test",
-        "authentik_host": "https://beta-hub.example.test/apps/auth",
-        "launch_url": "https://beta-hub.example.test/apps/farm/",
-    }
-    assert "akadmin" in auth.groups["openprinthq-owners"]
+    assert "owner" in auth.groups["openprinthq-owners"]
     assert "openprinthq-users" in auth.groups
+    text = authelia.configuration(installer.load().plan, installer.store.load_secrets())
+    rules = text.split("access_control:")[1]
+    assert "beta-hub.example.test" in rules and '"group:openprinthq-owners"' in rules
 
 
 @pytest.mark.req("V1-OPHQ-03")
@@ -219,13 +201,15 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     text = ophq.router_template(installer.load().plan)
     # The gateway secret is the only thing nginx fills in, from the router's environment.
     assert set(re.findall(r"\$\{[^}]*\}", text)) == {"${OPHQ_GATEWAY_SECRET}"}
-    assert "auth_request /outpost.goauthentik.io/auth/nginx;" in text
-    outpost_block = text.split("    location /outpost.goauthentik.io {")[1].split("\n    }\n")[0]
-    assert "internal;" in outpost_block, "the proxy sends people's outpost requests to Authentik"
-    assert "return 302 /outpost.goauthentik.io/start?rd=https://$host$request_uri;" in text
-    ping = text.split("    location = /apps/farm/__outpost_ping {")[1].split("\n    }\n")[0]
-    assert "rewrite ^ /outpost.goauthentik.io/ping break;" in ping
-    assert "set $authentik http://authentik-server:9000;" in text
+    assert "auth_request /__authelia;" in text
+    check = text.split("    location = /__authelia {")[1].split("\n    }\n")[0]
+    assert (
+        "internal;" in check
+        and "set $authelia http://authelia:9091/authelia/api/authz/auth-request;" in check
+    )
+    assert "return 302 https://$host/authelia/?rd=https://$host$request_uri;" in text
+    ping = text.split("    location = /apps/farm/__auth_ping {")[1].split("\n    }\n")[0]
+    assert "set $authelia_ping http://authelia:9091/authelia/api/health;" in ping
     assert '"~*^Bearer ophqk_" 1;' in text and '"~^ophqk_" 1;' in text
     key_block = text.split("location /__ophq_key/ {")[1].split("\n    }\n")[0]
     assert "internal;" in key_block and "auth_request" not in key_block
@@ -234,7 +218,9 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     assert 'proxy_set_header X-authentik-email "";' in key_block
     assert 'proxy_set_header X-ophq-gateway "";' in key_block, "no gateway secret beside a key"
     ui_block = text.split("    location /apps/farm/ {")[1].split("\n    }\n")[0]
-    assert "auth_request" in ui_block and "proxy_set_header X-authentik-email $ak_email;" in ui_block
+    # The farm reads the person from Authentik-named headers; the router fills them from Authelia's.
+    assert "auth_request" in ui_block and "proxy_set_header X-authentik-email $ah_email;" in ui_block
+    assert "auth_request_set $ah_groups $upstream_http_remote_groups;" in ui_block
     assert "rewrite" not in ui_block, "the web app is built for /apps/farm and gets the path whole"
     assert "location /apps/farm/api/internal/ {\n        return 404;" in text
     # The control-plane gets requests without /apps/farm, set before the rewrite as above.
@@ -247,31 +233,13 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     assert text.rstrip().endswith("location / {\n        return 404;\n    }\n}"), "the rest is the hub's"
 
 
-def test_the_router_template_is_refused_without_the_managed_authentik(tmp_path):
-    installer, *_ = _install(tmp_path)
-    plan = installer.load().plan
-    changed = plan.model_copy(
-        update={
-            "components": {
-                **plan.components,
-                "auth": plan.components["auth"].model_copy(
-                    update={"mode": Mode.CONNECT, "url": "https://a.example.test"}
-                ),
-            }
-        }
-    )
-    with pytest.raises(InstallerError) as raised:
-        ophq.router_template(changed)
-    assert raised.value.code == "OPHQ_NEEDS_MANAGED_AUTH"
-
-
 @pytest.mark.req("V1-OPHQ-04")
 def test_the_owner_is_made_first_and_the_hub_connects_to_openprinthq_as_its_farm(tmp_path):
     installer, driver, hub, control, *_, view = _install(tmp_path)
     assert view["apply"]["state"] == "done"
     base, gateway, email = control.calls[0]
     assert base == "http://openprinthq-control-plane:8080"
-    assert email == "admin@beta-hub.example.test", "akadmin's address"
+    assert email == "admin@beta-hub.example.test", "the owner's login"
     assert control.owner == email
     assert hub.connections["openprinthq"] == {
         "url": "http://openprinthq-router:80/apps/farm",
@@ -328,16 +296,13 @@ def test_the_printers_step_passes_once_openprinthq_reports_a_printer(tmp_path):
 
 @pytest.mark.req("V1-OPHQ-06")
 def test_the_managed_proxy_sends_the_farms_paths_of_the_hubs_name_to_its_router(tmp_path):
-    *_, proxy, view = _install(tmp_path)
+    installer, driver, *_, view = _install(tmp_path)
     assert view["apply"]["state"] == "done"
-    routed = {tuple(h["names"]): h["body"] for h in proxy.hosts.values()}
-    assert set(routed) == {("beta-hub.example.test",)}, "one name for everything (decision 133)"
-    assert routed[("beta-hub.example.test",)]["locations"] == [
-        ("/apps/auth", "authentik-server", 9000),
-        ("/apps/farm", "openprinthq-router", 80),
-        # Authentik serves its outpost at the root of the name, whatever its own path.
-        ("/outpost.goauthentik.io", "authentik-server", 9000),
-    ]
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    assert text.count("https://") == 1, "one name for everything (decision 133)"
+    assert "\t@authelia path /authelia /authelia/*\n" in text
+    assert "\t@apps_farm path /apps/farm /apps/farm/*\n" in text
+    assert "reverse_proxy openprinthq-router:80" in text and "outpost" not in text
 
 
 @pytest.mark.req("V1-OPHQ-06")
@@ -349,18 +314,17 @@ def test_an_existing_proxy_gets_openprinthq_in_its_configuration(tmp_path):
     plan = iv.build_plan(installer.load())
     assert plan.components["proxy"].options["ophq_port"] == "9088"
     assert [(name, path) for name, _, path, _ in proxyconf.apps(plan)] == [
-        ("artisanhub-auth", "/apps/auth"),
+        ("artisanhub-auth", "/authelia"),
         ("artisanhub-farm", "/apps/farm"),
-        ("artisanhub-outpost", "/outpost.goauthentik.io"),
     ]
     assert proxyconf.farm_upstream(plan) == "http://127.0.0.1:9088"
     npm = proxyconf.render("npm", plan)
     assert "ArtisanHub Farm, the print farm: Location `/apps/farm`" in npm
-    assert "Location `/apps/auth`" in npm and "Location `/outpost.goauthentik.io`" in npm
+    assert "Location `/authelia`" in npm and "outpost" not in npm
     caddy = proxyconf.render("caddy", plan)
     assert "\treverse_proxy /apps/farm* http://127.0.0.1:9088\n" in caddy
     nginx = proxyconf.render("nginx", plan)
-    assert nginx.count("location /apps/farm {") == 1 and nginx.count("location /apps/auth {") == 1
+    assert nginx.count("location /apps/farm {") == 1 and nginx.count("location /authelia {") == 1
     assert nginx.count("server_name ") == 2, "one name, its http and https servers"
     traefik = proxyconf.render("traefik", plan)
     assert "Host(`beta-hub.example.test`) && PathPrefix(`/apps/farm`)" in traefik
@@ -381,4 +345,4 @@ def test_backups_hold_openprinthqs_databases_and_the_full_tier_its_files(tmp_pat
     full = [i.name for i in backups.items(plan, "full")]
     assert "data/openprinthq-engine-data.tar" in full
     target = backups.pg_target(plan, installer.store.load_secrets(), backups.OPHQ_ENGINE)
-    assert (target.host, target.database, target.user) == ("openprinthq-db", "ophq_engine", "ophq")
+    assert (target.host, target.database, target.user) == (comp.POSTGRES_HOST, "ophq_engine", "ophq")

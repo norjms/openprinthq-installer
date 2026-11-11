@@ -57,6 +57,8 @@ class ContainerSpec:
     no_healthcheck: bool = False
     # The user the container runs as, when not the image's own, such as WP-CLI sharing WordPress's files.
     user: str | None = None
+    # The program the container runs, when not the image's own: a shell in rclone's image (round 29).
+    entrypoint: tuple[str, ...] | None = None
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -75,6 +77,8 @@ class ContainerSpec:
         if self.user is None:
             # Containers that run as their image's user keep the hash they had before this existed.
             del body["user"]
+        if self.entrypoint is None:
+            del body["entrypoint"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -112,6 +116,7 @@ class HostInfo:
     arch: str  # Docker's spelling, such as x86_64 or aarch64
     os: str
     root_dir: str
+    memory_bytes: int = 0  # what the host reports as its total memory; 0 when it does not say
 
 
 @dataclass(frozen=True)

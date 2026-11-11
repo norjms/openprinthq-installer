@@ -164,7 +164,7 @@ def _answer(installer, mail_choice, store=None, away=True):
     installer.continue_preflight()
     installer.answer_farm(Farm.WATCHTOWER, "Mail workshop")
     installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan")
-    answers = {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
+    answers = {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     if store is not None:
         answers["store"] = store
     if mail_choice is not None:

@@ -26,13 +26,13 @@ test('the store is asked with its own name and settings, and shows on the review
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(heading).toHaveText('Components');
-  for (const name of ['database', 'auth', 'proxy']) {
+  for (const name of ['database', 'proxy']) {
     await page
       .locator(`fieldset[data-component="${name}"]`)
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
   const store = page.locator('fieldset[data-component="store"]');
   await store.getByRole('radio', { name: 'Skip it' }).check();
   await expect(store.getByText('Shopify and Etsy stay the way to sell')).toBeVisible();

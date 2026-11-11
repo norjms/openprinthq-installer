@@ -1,21 +1,20 @@
-"""v1 end to end: the owner path with the Authentik the installer runs (V1-AUTH-06).
+"""v1 end to end: the owner path with the Authelia and LLDAP the installer runs (V1-AUTH-06, round 29).
 
-Authentik starts with a bootstrap token and no password, which keeps its initial setup page closed. After a
-managed install, the owner asks the installer for a one-time link, chooses akadmin's password on Authentik's
-own page, and signs in to the hub as akadmin through the real OpenID Connect flow. The installer never sees
-the password. Everything is labelled with this run's install ID and removed afterwards.
+The installer makes the owner's login in LLDAP without a password. After a managed install, the owner asks
+the installer for a one-time link, which the hub makes, chooses the password on the hub's own page, and signs
+in to the hub as owner through Authelia and the real OpenID Connect flow. The installer never sees the
+password. Everything is labelled with this run's install ID and removed afterwards.
 """
 
 import json
 import socket
 import ssl
 
+import httpx
 import pytest
 
-from manager import components as comp
 from manager import license as lic
 from manager.apply.engine import teardown
-from manager.authentik import PASSWORD_FLOW
 from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
@@ -35,7 +34,7 @@ def _step(view, step_id):
 
 
 @pytest.mark.req("V1-AUTH-06", "V1-AUTH-04", "V1-AUTH-02")
-def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_to_the_hub(
+def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the_hub(
     docker_driver, e2e_install_id, tmp_path
 ):
     data = tmp_path / "data"
@@ -57,9 +56,8 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "auth": ComponentChoice(choice="need"),
             }
         )
         view = installer.start_apply(background=False)
@@ -67,7 +65,7 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         plan = installer.load().plan
         step = _step(view, "auth.signin")
         assert step["action"]["path"] == "auth/password-link"
-        assert step["act"]["link"] == f"{comp.auth_public_url(plan)}/"
+        assert step["act"]["link"] == f"https://{plan.hostnames['hub']}/"
         assert step["result"]["status"] != "passed"
 
         # The owner presses the button: the screen posts to the install API and opens the link it gets.
@@ -77,17 +75,20 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         body = answer.json()
         assert body["expires_in_minutes"] == 30
         link = body["link"]
-        assert link.startswith(f"{comp.auth_public_url(plan)}/if/flow/{PASSWORD_FLOW}/?flow_token=")
+        assert link.startswith(f"https://{plan.hostnames['hub']}/account/password/")
         stored = [p.name for p in data.rglob("*") if p.is_file() and link.encode() in p.read_bytes()]
         assert stored == []
 
         trusting = ssl.create_default_context(cadata=installer.ca_certificate())
-        choose_password(link, PASSWORD, trusting)
+        assert choose_password(link, PASSWORD, trusting) == "/auth/login"
+        # The link works once.
+        with httpx.Client(verify=trusting, timeout=30) as http:
+            assert http.get(link).status_code == 410
 
         hub = f"https://{plan.hostnames['hub']}"
-        session = sign_in(hub, "akadmin", PASSWORD, trusting)
+        session = sign_in(hub, "owner", PASSWORD, trusting)
         me = session.get(f"{hub}/api/me").json()
-        assert me["user"]["username"] == "akadmin" and me["team"]["role"] == "owner", me
+        assert me["user"]["username"] == "owner" and me["team"]["role"] == "owner", me
         result = _step(installer.verify_step("auth.signin", {}), "auth.signin")["result"]
         assert result["status"] == "passed", result
         # The same button works again, for an owner who forgot the password.

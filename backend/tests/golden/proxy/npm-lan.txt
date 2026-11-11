@@ -7,4 +7,7 @@
 4. Turn on Websockets Support. Leave Block Common Exploits off: it can refuse model file names.
 5. On the SSL tab, choose a certificate you have added for this name and turn on Force SSL.
 6. On the Advanced tab, add: `client_max_body_size 0;` so model uploads are never cut short.
-7. Save, then go back to the installer and check the proxy.
+7. On the Custom Locations tab, add one location for each app under the hub's name:
+   - Authelia, for signing in: Location `/authelia`, Scheme `http`, Forward Hostname / IP `127.0.0.1`, Forward Port `9091`
+   Add no access list or forward-auth to them: the apps sign people in themselves.
+8. Save, then go back to the installer and check the proxy.
