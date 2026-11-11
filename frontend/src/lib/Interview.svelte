@@ -155,6 +155,15 @@
     if (!hostname && st.access.hub_hostname) hostname = st.access.hub_hostname;
     for (const q of st.components.questions) {
       if (!answers[q.name]) answers[q.name] = { choice: '', ...(st.components.answers[q.name] ?? {}) };
+      if (q.name === 'store') {
+        // The shop's first settings, as a shop in the United States would have them, until changed.
+        const a = answers.store;
+        a.store_country ??= 'US';
+        a.store_currency ??= 'USD';
+        a.store_weight_unit ??= 'lbs';
+        a.store_dimension_unit ??= 'in';
+        a.store_public ??= true;
+      }
     }
     // A question that is no longer asked (OpenPrintHQ, after the farm changed) is not answered.
     for (const name of Object.keys(answers)) {
@@ -166,12 +175,28 @@
     /** @type {Record<string, any>} */
     const out = {};
     for (const [name, a] of Object.entries(answers)) {
+      // The store left unanswered is no store, as before v2 asked about it.
+      if (name === 'store' && !a.choice) continue;
       /** @type {Record<string, any>} */
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'auth' && a.choice === 'have') body.method = a.method || 'token';
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
+      if (name === 'store' && a.choice === 'need') {
+        // The store the installer runs (V2-STORE-02): its own name and the shop's first settings.
+        Object.assign(body, {
+          hostname: (a.hostname || '').trim(),
+          store_title: (a.store_title || '').trim(),
+          store_email: (a.store_email || '').trim(),
+          store_country: (a.store_country || 'US').trim().toUpperCase(),
+          store_currency: (a.store_currency || 'USD').trim().toUpperCase(),
+          store_weight_unit: a.store_weight_unit || 'lbs',
+          store_dimension_unit: a.store_dimension_unit || 'in',
+          store_taxes: Boolean(a.store_taxes),
+          store_public: a.store_public !== false,
+        });
+      }
       out[name] = body;
     }
     return { answers: out };
@@ -519,7 +544,7 @@
                       name={q.name}
                       value={choice}
                       bind:group={answers[q.name].choice}
-                      required
+                      required={q.name !== 'store'}
                     />
                     <label for={`${q.name}-${choice}`}
                       >{CHOICE_LABELS[choice]}{#if choice === 'need'}<span class="chip live rec"
@@ -606,6 +631,76 @@
                     OpenPrintHQ.
                   </p>
                 {/if}
+                {#if q.name === 'store' && answers.store.choice === 'need'}
+                  <!-- The store the installer runs: its own public name and the shop's first settings (V2-STORE-02). -->
+                  <div class="store-fields sub" data-testid="store-fields">
+                    <p class="help">
+                      Your shop gets a name of its own, the address customers open. It needs the reverse proxy the
+                      installer runs.
+                    </p>
+                    <div class="field">
+                      <label for="store-name">The store's name</label>
+                      <input
+                        id="store-name"
+                        bind:value={answers.store.hostname}
+                        placeholder="shop.example.com"
+                        autocomplete="off"
+                      />
+                    </div>
+                    <div class="field">
+                      <label for="store-title">Shop title</label>
+                      <input id="store-title" bind:value={answers.store.store_title} placeholder="Workshop prints" />
+                    </div>
+                    <div class="field">
+                      <label for="store-email">Shop email, for orders and the administrator</label>
+                      <input id="store-email" type="email" bind:value={answers.store.store_email} />
+                    </div>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="store-country">Country (and state)</label>
+                        <input id="store-country" bind:value={answers.store.store_country} placeholder="US:IA" />
+                      </div>
+                      <div class="field">
+                        <label for="store-currency">Currency</label>
+                        <input id="store-currency" bind:value={answers.store.store_currency} placeholder="USD" />
+                      </div>
+                      <div class="field">
+                        <label for="store-weight">Weight unit</label>
+                        <select id="store-weight" bind:value={answers.store.store_weight_unit}>
+                          <option value="lbs">lbs</option>
+                          <option value="oz">oz</option>
+                          <option value="kg">kg</option>
+                          <option value="g">g</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="store-dimension">Size unit</label>
+                        <select id="store-dimension" bind:value={answers.store.store_dimension_unit}>
+                          <option value="in">in</option>
+                          <option value="cm">cm</option>
+                          <option value="mm">mm</option>
+                          <option value="m">m</option>
+                          <option value="yd">yd</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label class="check">
+                      <input type="checkbox" bind:checked={answers.store.store_taxes} />
+                      Charge sales tax (set the rates in WooCommerce afterwards)
+                    </label>
+                    <label class="check">
+                      <input type="checkbox" bind:checked={answers.store.store_public} />
+                      Customers reach the store from the internet (a public certificate; its name needs a DNS
+                      record)
+                    </label>
+                  </div>
+                {/if}
+                {#if q.name === 'store' && answers.store.choice === 'have'}
+                  <p class="help sub">
+                    Connect your WooCommerce with a REST key in the next step. The installer adds the hub's order
+                    webhook to it.
+                  </p>
+                {/if}
                 {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
                   <div class="field sub">
                     <label for="hub-port">Port on this machine your proxy reaches the hub at (optional)</label
@@ -687,6 +782,12 @@
             <div>
               <dt>ArtisanHub Farm</dt>
               <dd data-review="farm-url">{st.access.farm_url}</dd>
+            </div>
+          {/if}
+          {#if st.components.answers.store?.choice === 'need' && st.components.answers.store.hostname}
+            <div>
+              <dt>The store</dt>
+              <dd data-review="store-url">https://{st.components.answers.store.hostname}</dd>
             </div>
           {/if}
           <div>
@@ -1042,6 +1143,21 @@
   }
   .phases {
     padding: 0;
+  }
+  .store-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .phase-bar {
     height: 4px;

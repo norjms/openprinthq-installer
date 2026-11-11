@@ -42,6 +42,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("connections", "Connect the hub to the other components"),
     ("proxy", "Start the reverse proxy"),
     ("proxy_host", "Route the hub's address through the proxy, with its certificate"),
+    ("store", "Set up the store and connect it to the hub"),
 )
 
 
@@ -72,6 +73,10 @@ class ApplyEnv:
     http_get: Callable[[str], int] | None = None
     # Opens the managed proxy's admin API: (host, email, password) to a client.
     proxy_client: Callable[[str, str, str], Any] | None = None
+    # Runs WP-CLI for the store: (plan, driver) to a runner of scripts (manager.store.wp_cli).
+    wp_cli: Callable[[Plan, Any], Any] | None = None
+    # Makes the WooCommerce REST client for an existing store: (url, key, secret) to a client.
+    woo_client: Callable[[str, str, str], Any] | None = None
     # Opens the managed Authentik's API: (base url, token) to a client.
     auth_client: Callable[[str, str], Any] | None = None
     # Opens OpenPrintHQ's control-plane: (base url, gateway secret, email) to a client.
@@ -257,16 +262,20 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
     env.save_secrets(env.secrets)
 
 
+def _tested(env: ApplyEnv, key: str, kind: str) -> None:
+    def passes() -> None:
+        ok, message = env.hub.test_connection(key, kind)
+        if not ok:
+            raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"{kind}: {message}")
+
+    _wait(env, f"{kind} connection test", passes)
+
+
 def _connections(plan: Plan, env: ApplyEnv) -> None:
     key = env.secrets.get(comp.HUB_API_KEY)
 
     def tested(kind: str) -> None:
-        def passes() -> None:
-            ok, message = env.hub.test_connection(key, kind)
-            if not ok:
-                raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"{kind}: {message}")
-
-        _wait(env, f"{kind} connection test", passes)
+        _tested(env, key, kind)
 
     url = comp.spoolman_url(plan)
     if url is not None:
@@ -343,7 +352,7 @@ def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
 def _proxy(plan: Plan, env: ApplyEnv) -> None:
     if comp.proxy_mode(plan) is not Mode.MANAGED:
         return
-    if comp.proxy_option(plan, "tls", "lan") == "lan":
+    if not comp.needs_acme(plan):
         seed_lan_proxy(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
     client = _proxy_client(env, plan)
@@ -371,13 +380,17 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
 
     hub_name = plan.hostnames["hub"]
     client = _proxy_client(env, plan)
+    acme = set(comp.acme_names(plan))
     try:
         client.sign_in()
-        # One name: the hub at its root and the other apps at their paths (decision 133).
+        # One name: the hub at its root and the other apps at their paths (decision 133). The store is
+        # the business's public site, on a name of its own (round 28).
         routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, comp.app_paths(plan))]
+        if comp.store_mode(plan) is Mode.MANAGED:
+            routes.append((plan.hostnames["store"], comp.STORE_WP_HOST, comp.STORE_WP_PORT, []))
         lan_cert = None
         for name, target, port, locations in routes:
-            if comp.proxy_option(plan, "tls") == "acme":
+            if name in acme:
                 if env.name_resolves is not None and not env.name_resolves(name):
                     raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
                 cert_id = client.acme_certificate([name])
@@ -506,6 +519,62 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
         env.save_secrets(env.secrets)
 
 
+def _store(plan: Plan, env: ApplyEnv) -> None:
+    """The store the installer runs, set up with WP-CLI and connected to the hub; or an existing WooCommerce,
+    given the hub's webhook and connected (V2-STORE-04, V2-STORE-05, V2-STORE-08)."""
+    from manager import store
+
+    shop = comp.store_mode(plan)
+    if shop not in (Mode.MANAGED, Mode.CONNECT):
+        return
+    key = env.secrets.get(comp.HUB_API_KEY)
+    webhook_secret = env.secrets.get(comp.STORE_WEBHOOK_SECRET)
+    if shop is Mode.CONNECT:
+        url = store.public_url(plan)
+        rest_key, rest_secret = (
+            env.secrets.get(comp.STORE_CONNECT_KEY),
+            env.secrets.get(comp.STORE_CONNECT_SECRET),
+        )
+        factory = env.woo_client or (lambda u, k, s: store.Woo(u, k, s, store_http))
+        factory(url, rest_key, rest_secret).ensure_webhooks(store.hub_hook_url_public(plan), webhook_secret)
+        env.hub.set_connection(
+            key,
+            "woo",
+            {"url": url, "verify_tls": True},
+            secrets={"key": rest_key, "secret": rest_secret, "webhook_secret": webhook_secret},
+        )
+        _tested(env, key, "woo")
+        return
+    if env.restore is not None:
+        env.restore.store_db(plan, env)
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"store"}))
+    cli = (env.wp_cli or store.wp_cli)(plan, env.driver)
+    _wait(env, "the store's WordPress", lambda: store.ready(plan, cli, env.secrets))
+    if not env.secrets.has(comp.STORE_HUB_KEY):
+        # The connector asks the hub for supply at checkout with a read-only key of its own.
+        env.secrets.put(comp.STORE_HUB_KEY, env.hub.make_key(key, "WooCommerce store", ["read"]))
+        env.save_secrets(env.secrets)
+    store.setup(plan, cli, env.secrets, env.secrets.get(comp.STORE_HUB_KEY))
+    # The hub reaches the store at its own name, which on the stack network is the proxy (decision 23).
+    env.hub.set_connection(
+        key,
+        "woo",
+        {"url": store.public_url(plan), "verify_tls": comp.store_public(plan)},
+        secrets={
+            "key": env.secrets.get(comp.STORE_WOO_KEY),
+            "secret": env.secrets.get(comp.STORE_WOO_SECRET),
+            "webhook_secret": webhook_secret,
+        },
+    )
+    _tested(env, key, "woo")
+
+
+def store_http() -> Any:
+    import httpx
+
+    return httpx.Client(timeout=30)
+
+
 def _engine_running(control: Any) -> None:
     status = control.instance().get("status")
     if status != "running":
@@ -526,6 +595,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "connections": _connections,
     "proxy": _proxy,
     "proxy_host": _proxy_host,
+    "store": _store,
 }
 
 

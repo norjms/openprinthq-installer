@@ -173,6 +173,7 @@ class DockerDriver(Driver):
                 host_config=host_config,
                 networking_config=networking_config,
                 healthcheck={"test": ["NONE"]} if spec.no_healthcheck else None,
+                user=spec.user,
                 detach=True,
             )
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
