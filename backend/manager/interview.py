@@ -87,6 +87,17 @@ class ComponentChoice(_Model):
     # And for ArtisanHub Farm, when the installer runs it (decision 121): its router, which the proxy sends
     # the farm's paths of the hub's name (decision 129).
     ophq_port: int | None = Field(default=None, ge=1, le=65535)
+    # For the store the installer runs (V2-STORE-02): its own public name goes in ``hostname``; these are the
+    # shop's settings WooCommerce starts with. Whether customers reach it from the internet decides its
+    # certificate (V2-STORE-06).
+    store_title: str | None = Field(default=None, max_length=120)
+    store_email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    store_country: str | None = Field(default=None, pattern=r"^[A-Z]{2}(:[A-Z0-9]{1,3})?$")
+    store_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    store_weight_unit: Literal["kg", "g", "lbs", "oz"] | None = None
+    store_dimension_unit: Literal["m", "cm", "mm", "in", "yd"] | None = None
+    store_taxes: bool | None = None
+    store_public: bool | None = None
 
 
 class InterviewState(_Model):
@@ -227,6 +238,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     if "openprinthq" in wanted and "openprinthq" not in answers:
         # Left unanswered, OpenPrintHQ is one the user runs, as before the installer could install it.
         answers = {**answers, "openprinthq": ComponentChoice(choice="have")}
+    if "store" in wanted and "store" not in answers:
+        # Left unanswered, there is no store, as before the installer had one (v1).
+        answers = {**answers, "store": ComponentChoice(choice="skip")}
     missing = sorted(set(wanted) - set(answers))
     if missing:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"no answer for {', '.join(missing)}")
@@ -255,6 +269,7 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         if ophq.hostname:
             raise InstallerError("INTERVIEW_ANSWER_INVALID", "openprinthq: the farm uses the hub's name")
     proxy = answers.get("proxy")
+    _check_store(state, answers.get("store"), proxy)
     if proxy and proxy.choice == "need":
         busy = [
             k.removeprefix("preflight.port_")
@@ -292,6 +307,13 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     if ophq and ophq.choice == "need":
         # Guide and verify: the printers are added in OpenPrintHQ, then counted (decision 121).
         steps.append("openprinthq.printers")
+    store = answers.get("store")
+    if store and store.choice == "have":
+        # An existing WooCommerce: its REST keys, made by its owner, verified before apply (V2-STORE-08).
+        steps.append("store.connect")
+    if store and store.choice == "need":
+        # The owner chooses the store administrator's password from a one-time link (V2-STORE-07).
+        steps.append("store.owner")
     # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
     if away_from_home:
         steps.append("reach.outside")
@@ -374,10 +396,37 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
 
 
 def hostnames(state: InterviewState) -> dict[str, str]:
-    """The names this installation serves: only the hub's. The other apps are paths of it (decision 133)."""
+    """The names this installation serves: the hub's, with the other apps as paths of it (decision 133), and
+    the store's own, since it is the business's public site (round 28)."""
     if not state.hub_hostname:
         return {}
-    return {"hub": state.hub_hostname}
+    names = {"hub": state.hub_hostname}
+    store = state.components.get("store")
+    if store and store.choice == "need" and store.hostname:
+        names["store"] = store.hostname
+    return names
+
+
+def _check_store(state: InterviewState, store: ComponentChoice | None, proxy: ComponentChoice | None) -> None:
+    """The store the installer runs needs its own name, its settings, and the proxy the installer runs."""
+    if store is None or store.choice != "need":
+        return
+    if not proxy or proxy.choice != "need":
+        raise InstallerError("STORE_NEEDS_MANAGED_PROXY")
+    host = (store.hostname or "").strip().lower().rstrip(".")
+    if not valid_hostname(host) or "." not in host:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"store: {store.hostname!r} is not a full host name")
+    if host == state.hub_hostname:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "store: the store needs a name of its own")
+    if store.store_public is not False and host.endswith(LOCAL_SUFFIXES):
+        raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    missing = [
+        name
+        for name in ("store_title", "store_email", "store_country", "store_currency")
+        if not getattr(store, name)
+    ]
+    if missing:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"store: {', '.join(missing)} needed")
 
 
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
@@ -397,6 +446,30 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                 if found is not None and found.status is StepStatus.PASSED and found.detail:
                     options["printer"] = found.detail
                 components[name] = Component(mode=Mode.MANAGED, options=options)
+            continue
+        if name == "store":
+            if answer.choice == "need":
+                components[name] = Component(
+                    mode=Mode.MANAGED,
+                    options={
+                        "title": answer.store_title or "",
+                        "email": answer.store_email or "",
+                        "country": answer.store_country or "US",
+                        "currency": answer.store_currency or "USD",
+                        "weight_unit": answer.store_weight_unit or "kg",
+                        "dimension_unit": answer.store_dimension_unit or "cm",
+                        "taxes": "true" if answer.store_taxes else "false",
+                        "public": "false" if answer.store_public is False else "true",
+                    },
+                )
+            elif answer.choice == "have":
+                components[name] = Component(
+                    mode=Mode.CONNECT,
+                    url=_output(state, "store.connect", "url"),
+                    secret_refs={"key": comp.STORE_CONNECT_KEY, "secret": comp.STORE_CONNECT_SECRET},
+                )
+            else:
+                components[name] = Component(mode=Mode.SKIP)
             continue
         if answer.choice == "need" and name == "auth":
             components[name] = Component(mode=Mode.MANAGED)

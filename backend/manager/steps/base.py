@@ -35,6 +35,7 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.auth",
     "manager.steps.backup",
     "manager.steps.openprinthq",
+    "manager.steps.store",
 )
 
 FieldKind = Literal["text", "url", "secret", "bool"]
