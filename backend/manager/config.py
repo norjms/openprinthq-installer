@@ -34,6 +34,10 @@ class Settings:
     self_container: str | None = None
     # Resume an apply that a restart interrupted, as soon as the manager starts (V1-MGR-05).
     resume_apply: bool = True
+    # Another ACME server for the managed proxy's public certificates, such as ZeroSSL, or a test server.
+    acme_server: str = ""
+    acme_server_tls_verify: bool = True
+    acme_email: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -45,4 +49,7 @@ class Settings:
             compose_version=env.get("AHI_HOST_COMPOSE_VERSION") or None,
             self_container=env.get("AHI_SELF_CONTAINER") or _own_container(),
             resume_apply=env.get("AHI_RESUME_APPLY", "1") != "0",
+            acme_server=env.get("AHI_ACME_SERVER", ""),
+            acme_server_tls_verify=env.get("AHI_ACME_SERVER_TLS_VERIFY", "true").lower() != "false",
+            acme_email=env.get("AHI_ACME_EMAIL", ""),
         )
