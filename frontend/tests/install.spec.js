@@ -135,7 +135,7 @@ test('steps left for later are listed on the summary and can be finished there @
   await expect(heading(page)).toHaveText('Summary');
   await expect(page.getByTestId('pending-count')).toContainText('2 steps left');
   const backup = page.locator('[data-step="backup.setup"]');
-  await backup.getByLabel('Backup folder on this machine').fill(FOLDER);
+  await backup.getByLabel('Where backups go').fill(FOLDER);
   await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
   await backup.getByLabel('Backup passphrase again').fill('something else entirely');
   await backup.getByRole('button', { name: 'Verify' }).click();
@@ -159,7 +159,7 @@ test('the backup folder can change, moving the backups or leaving them @V1-BACK-
   await scenario(request, 'summary');
   await page.goto('/');
   const backup = page.locator('[data-step="backup.setup"]');
-  await backup.getByLabel('Backup folder on this machine').fill(FOLDER);
+  await backup.getByLabel('Where backups go').fill(FOLDER);
   await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
   await backup.getByLabel('Backup passphrase again').fill(PASSPHRASE);
   await backup.getByRole('button', { name: 'Verify' }).click();
@@ -188,7 +188,7 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await page.getByRole('link', { name: 'Restoring from a backup instead?' }).click();
   await expect(page.getByRole('heading', { name: 'Restore from a backup' })).toBeVisible();
   await accessible(page, 'restore');
-  await page.getByLabel('Folder on this machine holding the backup').fill(FOLDER);
+  await page.getByLabel('Where the backup is').fill(FOLDER);
   await page.getByRole('button', { name: 'List the backups there' }).click();
   await page.getByRole('group', { name: 'Backups in the folder' }).getByRole('radio').first().check();
   await page.getByLabel('Backup passphrase').fill('the wrong passphrase');
@@ -212,7 +212,7 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await expect(page.getByTestId('step-rerun-note').first()).toContainText('new name');
   // Restoring the same backup again would replace what now runs: it says what, and needs confirming.
   await page.goto('/restore');
-  await page.getByLabel('Folder on this machine holding the backup').fill(FOLDER);
+  await page.getByLabel('Where the backup is').fill(FOLDER);
   await page.getByRole('button', { name: 'List the backups there' }).click();
   await page.getByRole('group', { name: 'Backups in the folder' }).getByRole('radio').first().check();
   await page.getByLabel('Backup passphrase').fill(PASSPHRASE);
@@ -274,29 +274,30 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   // The description names only checks that exist.
   const lede = page.getByTestId('preflight-lede');
   await expect(lede).toContainText('Docker Engine and Docker Compose versions');
-  await expect(lede).not.toContainText('memory');
+  await expect(lede).toContainText('memory');
   await page.getByRole('textbox', { name: /printer's address/ }).fill('192.0.2.10:7125');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   const rows = page.getByRole('list', { name: 'Checks' }).locator('li[data-check]');
   // Nothing answers at the documentation address, so the printer check waits out its probes (B3).
-  await expect(rows).toHaveCount(7, { timeout: 15_000 });
+  await expect(rows).toHaveCount(8, { timeout: 15_000 });
   const ids = await rows.evaluateAll((items) => items.map((li) => li.getAttribute('data-check')));
   expect(ids).toEqual([
     'preflight.docker_engine',
     'preflight.compose',
     'preflight.arch',
     'preflight.disk',
+    'preflight.memory',
     'preflight.port_80',
     'preflight.port_443',
     'preflight.printer',
   ]);
   // Every row says what it found; the threshold comes from the manager.
-  await expect(rows.getByTestId('check-detail')).toHaveCount(7);
+  await expect(rows.getByTestId('check-detail')).toHaveCount(8);
   await expect(rows.nth(0).getByTestId('check-detail')).toContainText(', needs 24.0 or newer');
   await expect(rows.nth(3).getByTestId('check-detail')).toContainText('GB free, needs 20 GB');
   // B3: a check that passed with a warning says Warning on its chip, not Passed. Nothing answers at the
   // documentation address, so the printer check warns.
-  await expect(rows.nth(6).getByTestId('check-status')).toHaveText('Warning');
+  await expect(rows.nth(7).getByTestId('check-status')).toHaveText('Warning');
   await expect(rows.nth(0).getByTestId('check-status')).toHaveText('Passed');
   await accessible(page, 'preflight with details');
 });
