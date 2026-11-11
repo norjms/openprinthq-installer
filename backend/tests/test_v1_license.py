@@ -28,7 +28,8 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     assert body["text"].startswith("# ArtisanHub Installer License Agreement")
     assert "GNU Affero General Public License" in body["text"]
     assert body["sha256"] == lic.fingerprint()
-    assert body["accepted"] is None
+    assert body["accepted"] is None and body["updated"] is False
+    assert "fingerprint of this installation" in body["notice"]
     names = {c["name"] for c in body["components"]}
     assert {
         "ArtisanHub",
@@ -79,23 +80,24 @@ def test_accepting_records_which_text_when_and_how_and_then_the_installer_works(
     assert record["sha256"] == lic.fingerprint()
     assert record["by"] == "api token"
     assert record["accepted_at"].endswith("+00:00")
+    assert len(record["install"]) == 64 and record["installer_version"]
     on_disk = json.loads((installer.settings.data_dir / "license.json").read_text())
-    assert on_disk == record
+    assert on_disk == {"acceptances": [record]}
 
     assert client.post("/api/v1/install/preflight", json={}).status_code == 200
     assert client.get("/api/v1/install/state").json()["license"]["accepted"] is True
 
 
 @pytest.mark.req("V1-LIC-03")
-def test_it_is_asked_once_per_installation_even_when_the_text_changes_later(tmp_path):
+def test_it_is_asked_once_per_text_and_a_record_from_before_still_counts(tmp_path):
     installer, client = _client(tmp_path)
     first = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).json()
     again = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).json()
     assert again["accepted"] == first["accepted"]  # the first record stands
+    assert len(json.loads((installer.settings.data_dir / "license.json").read_text())["acceptances"]) == 1
 
-    # An installation that accepted an earlier text is not asked again by a newer installer (decision 134).
-    earlier = {**first["accepted"], "version": "0", "sha256": "0" * 64}
-    (installer.settings.data_dir / "license.json").write_text(json.dumps(earlier))
-    restarted = signed_in(create_app(installer.settings, installer))
-    assert restarted.get("/api/v1/install/license").json()["accepted"]["version"] == "0"
-    assert restarted.post("/api/v1/install/preflight", json={}).status_code == 200
+    # A record kept before B14 (one record, not a list) still counts for the text it accepted.
+    old = {k: first["accepted"][k] for k in ("version", "sha256", "accepted_at", "by")}
+    (installer.settings.data_dir / "license.json").write_text(json.dumps(old))
+    assert installer.license_accepted()
+    assert client.post("/api/v1/install/preflight", json={}).status_code == 200

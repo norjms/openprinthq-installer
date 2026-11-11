@@ -10,6 +10,7 @@ import logging
 import shutil
 import socket
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -98,6 +99,10 @@ class Installer:
         self._backup_thread: threading.Thread | None = None
         self._restorer: backups.Restorer | None = None
         self._stop = threading.Event()
+        # The license agreement's current text, published or shipped (B15), and when an unsent acceptance
+        # may next be sent again (B16).
+        self.terms = lic.Terms(settings.data_dir, settings.license_url)
+        self._license_retry = 0.0
 
     # Plumbing
 
@@ -866,19 +871,58 @@ class Installer:
             view["trust_instructions"] = tls.TRUST_INSTRUCTIONS
         return view
 
-    # The license agreement (B9): accepted once per installation, before the install API changes anything
+    # The license agreement (B9, B12 to B17): its current text accepted before anything else, and every
+    # acceptance recorded here and sent to the record service with the installation's fingerprint
 
     def license_view(self) -> dict[str, Any]:
-        return lic.view(self.store.load_license())
+        body = self.terms.current(refresh=True)
+        self._send_pending_acceptances()
+        return lic.view(body, self.store.load_license(), self.terms.source)
 
     def license_accepted(self) -> bool:
-        return self.store.load_license() is not None
+        """Whether the text in force has been accepted here. A new text is asked again (B14)."""
+        return lic.accepted_for(self.store.load_license(), self.terms.current()) is not None
 
     def accept_license(self, version: str, by: str) -> dict[str, Any]:
-        """Records the acceptance. Asked once: accepting again keeps the first record."""
-        if not self.license_accepted():
-            self.store.save_license(lic.acceptance(version, by))
+        """Records the acceptance of the text in force and sends it. Accepting the same text again keeps the
+        first record."""
+        from manager import __version__
+
+        body = self.terms.current()
+        with self.lock:
+            saved = self.store.load_license()
+            if lic.accepted_for(saved, body) is None:
+                record = lic.acceptance(body, version, by, self.install_fingerprint(), __version__)
+                self.store.save_license(lic.saved_form([*lic.records(saved), record]))
+        self._license_retry = 0.0
+        self._send_pending_acceptances()
         return self.license_view()
+
+    def install_fingerprint(self) -> str:
+        """The installation's fingerprint (B16): its random install ID with the identifier Docker gives this
+        machine, hashed one way."""
+        try:
+            # Without keeping the driver: the license comes before anything else uses Docker.
+            driver = self._driver if self._driver is not None else self._driver_factory()
+            engine = driver.host_info().engine_id
+        except InstallerError:
+            engine = ""
+        return lic.install_fingerprint(self.load().install_id, engine)
+
+    def _send_pending_acceptances(self) -> None:
+        """Send any acceptance not yet recorded by the record service, at most every few minutes."""
+        if time.monotonic() < self._license_retry:
+            return
+        with self.lock:
+            saved = self.store.load_license()
+            items = lic.records(saved)
+            if not any(r.get("sent", {}).get("status") == "pending" for r in items):
+                return
+            self._license_retry = time.monotonic() + lic.RETRY_SECONDS
+            for record in items:
+                if record.get("sent", {}).get("status") == "pending":
+                    record["sent"] = lic.send(self.settings.license_record_url, record)
+            self.store.save_license(lic.saved_form(items))
 
     # The view the API and UI read
 
@@ -940,7 +984,7 @@ class Installer:
         return {
             "api_version": 1,
             "install_id": state.install_id,
-            "license": {"accepted": self.license_accepted(), "version": lic.LICENSE_VERSION},
+            "license": {"accepted": self.license_accepted(), "version": lic.version_of(self.terms.current())},
             "stage": state.stage.value,
             "stages": [s.value for s in iv.ORDER],
             "preflight": {
