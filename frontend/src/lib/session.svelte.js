@@ -4,8 +4,16 @@
 /** @type {{ status: 'unknown' | 'in' | 'out' }} */
 export const session = $state({ status: 'unknown' });
 
-// The host commands that make a new sign-in link, for the two images (docs/running-the-manager.md).
-export const LINK_COMMANDS = [
-  'docker exec artisanhub-manager python -m manager signin-link',
-  'docker exec artisanhub-manager /app/artisanhub-manager signin-link',
-];
+// The host commands for signing in (docs/running-the-manager.md). Docker needs sudo unless the user is in
+// the docker group. Only the newest link works, so the log command keeps the last line (B4, B5).
+export const LOGS_COMMAND = 'sudo docker logs artisanhub-manager 2>&1 | grep "Sign in" | tail -1';
+
+/**
+ * The command that makes a new link, for the build that is running: the compiled image has no Python.
+ * @param {string | undefined} build 'compiled' or 'source', from /health
+ */
+export function linkCommand(build) {
+  return build === 'source'
+    ? 'sudo docker exec artisanhub-manager python -m manager signin-link'
+    : 'sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link';
+}

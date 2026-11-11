@@ -8,8 +8,11 @@ thread and records its progress in the apply journal (V1-MGR-05).
 import json
 import logging
 import shutil
+import socket
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from typing import Any
 
@@ -57,6 +60,18 @@ def _verification_view(v: Verification | None) -> dict[str, Any]:
     return out
 
 
+def name_exists(name: str, timeout: float = 2.0) -> bool:
+    """Whether a host name already resolves, so something else may use it (B1). Asked in a thread, so a slow
+    resolver never holds up a page; no answer in time counts as free."""
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return bool(pool.submit(socket.getaddrinfo, name, None).result(timeout=timeout))
+    except (OSError, FutureTimeout):
+        return False
+    finally:
+        pool.shutdown(wait=False)
+
+
 class Installer:
     def __init__(
         self,
@@ -66,6 +81,7 @@ class Installer:
         step_context: Callable[["Installer"], StepContext] | None = None,
         apply_overrides: dict[str, Any] | None = None,
         preflight_overrides: dict[str, Any] | None = None,
+        name_taken: Callable[[str], bool] | None = None,
     ) -> None:
         self.settings = settings
         self.store = StateStore(settings.data_dir)
@@ -76,6 +92,8 @@ class Installer:
         self._step_context = step_context
         self._apply_overrides = apply_overrides or {}
         self._preflight_overrides = preflight_overrides or {}
+        self._name_taken = name_taken or name_exists
+        self._auth_defaults: dict[str, str] = {}
         self._thread: threading.Thread | None = None
         self._backup_thread: threading.Thread | None = None
         self._restorer: backups.Restorer | None = None
@@ -163,8 +181,23 @@ class Installer:
     def answer_access(self, away_from_home: bool, hub_hostname: str) -> dict[str, Any]:
         return self._change(lambda s: iv.answer_access(s, away_from_home, hub_hostname))
 
+    def auth_default(self, hub_hostname: str) -> str:
+        """Authentik's suggested name for this hub, avoiding a name already in use (B1). Looked up once per
+        hub name, since the page asks on every refresh."""
+        if hub_hostname not in self._auth_defaults:
+            self._auth_defaults[hub_hostname] = iv.default_auth_hostname(hub_hostname, self._name_taken)
+        return self._auth_defaults[hub_hostname]
+
     def answer_components(self, answers: dict[str, iv.ComponentChoice]) -> dict[str, Any]:
-        return self._change(lambda s: iv.answer_components(s, answers))
+        def change(state: iv.InterviewState) -> None:
+            auth = answers.get("auth")
+            if auth and auth.choice == "need" and not (auth.hostname or "").strip() and state.hub_hostname:
+                # The suggestion shown is the name kept: written into the answer, so it cannot change later
+                # if DNS does (B1).
+                answers["auth"] = auth.model_copy(update={"hostname": self.auth_default(state.hub_hostname)})
+            iv.answer_components(state, answers)
+
+        return self._change(change)
 
     def verify_step(self, step_id: str, values: dict[str, str]) -> dict[str, Any]:
         with self.lock:
@@ -741,7 +774,7 @@ class Installer:
                 "hub_hostname": state.hub_hostname,
                 # Authentik's name when left empty (decision 98), and every name this install serves.
                 "auth_default_hostname": (
-                    iv.default_auth_hostname(state.hub_hostname) if state.hub_hostname else None
+                    self.auth_default(state.hub_hostname) if state.hub_hostname else None
                 ),
                 "hostnames": iv.hostnames(state),
             },

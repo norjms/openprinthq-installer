@@ -362,6 +362,7 @@ def make_installer(
     installer = Installer(
         settings,
         driver_factory=lambda: driver,
+        name_taken=lambda name: False,  # no DNS in unit tests
         hub=hub,  # type: ignore[arg-type]
         step_context=ctx,
         apply_overrides={

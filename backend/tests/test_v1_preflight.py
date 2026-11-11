@@ -1,5 +1,6 @@
 """Preflight: what is checked, the thresholds, and how results are kept (V1-PRE-01 to 03)."""
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from manager.driver.fake import DEFAULT_HOST, FakeDriver
 from manager.errors import lookup
 from manager.plan import StepStatus
 from manager.preflight import PreflightEnv, blocking, parse_version, run_preflight, split_address
+from manager.printers import Printer
 from tests.support.samples import FIXED_TIME
 from tests.support.v1 import make_installer
 
@@ -27,6 +29,10 @@ def _env(driver=None, free_gb=120.0, compose="2.29.7", reachable=True):
         compose_version=compose,
         free_bytes=lambda path: int(free_gb * GB),
         connect=connect,
+        # A printer the installer recognises answers wherever the network does (manager.printers).
+        identify=lambda host, port: (
+            Printer("prusalink", "Prusa (PrusaLink)", port or 80) if reachable else None
+        ),
         clock=lambda: FIXED_TIME,
     )
 
@@ -45,7 +51,7 @@ def test_preflight_checks_docker_compose_arch_disk_ports_and_a_printer():
     }
     assert all(v.status is StepStatus.PASSED and v.warning_code is None for v in results.values())
     assert results["preflight.docker_engine"].detail == "27.3.1"
-    assert results["preflight.printer"].detail == "192.0.2.50:80 reachable"
+    assert results["preflight.printer"].detail == "Prusa (PrusaLink) at 192.0.2.50, port 80"
 
 
 @pytest.mark.req("V1-PRE-01")
@@ -59,7 +65,7 @@ def test_busy_ports_and_an_unreachable_printer_warn():
     assert results["preflight.port_80"].warning_code is None
     assert results["preflight.port_443"].warning_code == "PRE_PORT_IN_USE"
     assert results["preflight.printer"].warning_code == "PRE_PRINTER_UNREACHABLE"
-    assert "printer.lan:7125" in results["preflight.printer"].detail
+    assert results["preflight.printer"].detail == "printer.lan did not answer on port 7125 (no route to host)"
     assert blocking(results) == []
 
 
@@ -229,3 +235,59 @@ def test_checks_are_shown_in_a_fixed_order_with_what_each_needs(tmp_path):
     assert all(c["detail"] for c in checks)
     # Kept in that order after a reload from the saved state, too.
     assert [c["id"] for c in installer.view()["preflight"]["checks"]] == [c["id"] for c in checks]
+
+
+def _env_listening(open_ports, refuse_others=True):
+    """A printer that accepts connections only on open_ports; other ports are refused or get no answer."""
+    tried = []
+
+    def connect(host, port, timeout):
+        tried.append(port)
+        if port in open_ports:
+            return
+        raise (
+            ConnectionRefusedError(111, "Connection refused") if refuse_others else TimeoutError("timed out")
+        )
+
+    return dataclasses.replace(_env(), connect=connect, identify=lambda host, port: None), tried
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_a_recognised_printer_passes_with_its_name_and_no_warning():
+    """B3: the person installing gives an address only; the check says what kind of printer is there."""
+    found = Printer("bambu", "Bambu Lab H2D", 8883, "serial 0948AD5C0204357")
+    env = dataclasses.replace(_env(), identify=lambda host, port: found if port is None else None)
+    result = run_preflight(env, "192.0.2.224")["preflight.printer"]
+    assert result.status is StepStatus.PASSED and result.warning_code is None
+    assert result.detail == "Bambu Lab H2D (serial 0948AD5C0204357) at 192.0.2.224, port 8883"
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_something_that_answers_but_is_not_a_known_printer_warns_and_says_where():
+    env, tried = _env_listening({8883, 990})
+    result = run_preflight(env, "192.0.2.224")["preflight.printer"]
+    assert result.warning_code == "PRE_PRINTER_UNKNOWN"
+    assert (
+        result.detail
+        == "192.0.2.224 answers on port 8883 (Bambu Lab), but not as a printer the installer knows"
+    )
+    assert sorted(tried) == [80, 443, 990, 3030, 7125, 8883]
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_a_machine_that_refuses_every_printer_port_is_on_the_network_but_not_a_printer():
+    env, tried = _env_listening(set())
+    result = run_preflight(env, "192.0.2.224")["preflight.printer"]
+    assert result.warning_code == "PRE_PRINTER_NO_PORT"
+    assert result.detail == "192.0.2.224 is on the network but refused ports 80, 7125, 8883, 990, 3030, 443"
+    assert "Errno" not in result.detail
+    assert sorted(tried) == [80, 443, 990, 3030, 7125, 8883]
+
+
+@pytest.mark.req("V1-PRE-01")
+def test_a_port_in_the_address_is_the_only_one_tried():
+    env, tried = _env_listening(set(), refuse_others=False)
+    result = run_preflight(env, "192.0.2.224:7125")["preflight.printer"]
+    assert result.warning_code == "PRE_PRINTER_UNREACHABLE"
+    assert result.detail == "192.0.2.224 did not answer on port 7125 (no answer)"
+    assert tried == [7125]

@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 from manager.driver.base import Driver, install_labels
 from manager.errors import InstallerError, lookup
 from manager.plan.models import StepStatus, Verification
+from manager.printers import Printer, identify
 
 DOCKER_FLOOR = (24, 0)
 COMPOSE_FLOOR = (2, 20)
@@ -27,6 +29,17 @@ DISK_FLOOR = 20 * GB
 DISK_RECOMMENDED = 50 * GB
 PROXY_PORTS = (80, 443)
 DEFAULT_PRINTER_PORT = 80
+# When the printer is not one manager.printers recognises, these ports show whether anything answers at all
+# (B3). A Bambu Lab printer has no web interface, so port 80 alone missed it.
+PRINTER_PORTS = (
+    (80, "web interface"),  # PrusaLink, OctoPrint, Mainsail, Fluidd
+    (7125, "Moonraker"),  # Klipper
+    (8883, "Bambu Lab"),  # Bambu Lab's MQTT
+    (990, "Bambu Lab"),  # Bambu Lab's file transfer
+    (3030, "Elegoo"),  # Elegoo's SDCP
+    (443, "web interface"),
+)
+PRINTER_TIMEOUT = 3.0
 
 # A tiny image used only to try publishing a port. Pinned by digest, pulled when needed, never bundled.
 PROBE_IMAGE = "busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
@@ -78,6 +91,8 @@ class PreflightEnv:
     compose_version: str | None = None
     free_bytes: Callable[[Path], int] = lambda path: shutil.disk_usage(path).free
     connect: Callable[[str, int, float], None] = _tcp_connect
+    # What kind of printer answers (B3); tests replace it.
+    identify: Callable[[str, int | None], Printer | None] = identify
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
 
 
@@ -131,24 +146,66 @@ def _port(env: PreflightEnv, port: int) -> Verification:
     return _result(env, StepStatus.PASSED, f"port {port} in use", "PRE_PORT_IN_USE")
 
 
-def split_address(address: str) -> tuple[str, int]:
+def split_address(address: str, default: int | None = DEFAULT_PRINTER_PORT) -> tuple[str, int | None]:
     text = address.strip()
     text = re.sub(r"^[a-z]+://", "", text).split("/", 1)[0]
     host, sep, port = text.rpartition(":")
     if sep and port.isdigit() and host and not host.endswith(":"):
         return host.strip("[]"), int(port)
-    return text.strip("[]"), DEFAULT_PRINTER_PORT
+    return text.strip("[]"), default
+
+
+def _reason(exc: OSError) -> str:
+    """Plain words for why a connection failed, without Python's error numbers."""
+    if isinstance(exc, ConnectionRefusedError):
+        return "refused"
+    if isinstance(exc, TimeoutError):
+        return "no answer"
+    return (exc.strerror or str(exc) or type(exc).__name__).strip().lower()
 
 
 def _printer(env: PreflightEnv, address: str) -> Verification:
-    host, port = split_address(address)
+    host, port = split_address(address, default=None)
+    # Whether anything answers at all is asked at the same time as what kind of printer it is, so an address
+    # with nothing behind it costs one wait, not two.
+    ports = ((port, ""),) if port else PRINTER_PORTS
+
+    def attempt(item: tuple[int, str]) -> OSError | None:
+        try:
+            env.connect(host, item[0], PRINTER_TIMEOUT)
+        except OSError as exc:
+            return exc
+        return None
+
+    pool = ThreadPoolExecutor(max_workers=len(ports))
     try:
-        env.connect(host, port, 3.0)
-    except OSError as exc:
-        return _result(
-            env, StepStatus.PASSED, f"{host}:{port} not reachable ({exc})", "PRE_PRINTER_UNREACHABLE"
-        )
-    return _result(env, StepStatus.PASSED, f"{host}:{port} reachable")
+        pending = [pool.submit(attempt, item) for item in ports]
+        printer = env.identify(host, port)
+        if printer:
+            return _result(env, StepStatus.PASSED, f"{printer.describe()} at {host}, port {printer.port}")
+        outcomes = [future.result() for future in pending]
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    refused, failed = [], []
+    for (candidate, kind), exc in zip(ports, outcomes, strict=True):
+        if exc is None:
+            found = f"{host} answers on port {candidate}" + (f" ({kind})" if kind else "")
+            return _result(
+                env,
+                StepStatus.PASSED,
+                f"{found}, but not as a printer the installer knows",
+                "PRE_PRINTER_UNKNOWN",
+            )
+        (refused if isinstance(exc, ConnectionRefusedError) else failed).append((candidate, _reason(exc)))
+    tried = ", ".join(str(candidate) for candidate, _ in ports)
+    noun = "port" if len(ports) == 1 else "ports"
+    if refused and not failed:
+        # The machine answered, so it is on the network: nothing listens on the ports tried.
+        detail = f"{host} is on the network but refused {noun} {tried}"
+        return _result(env, StepStatus.PASSED, detail, "PRE_PRINTER_NO_PORT")
+    reason = failed[0][1] if failed else refused[0][1]
+    detail = f"{host} did not answer on {noun} {tried} ({reason})"
+    return _result(env, StepStatus.PASSED, detail, "PRE_PRINTER_UNREACHABLE")
 
 
 def run_preflight(env: PreflightEnv, printer_address: str | None = None) -> dict[str, Verification]:

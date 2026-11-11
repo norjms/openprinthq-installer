@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from manager import __main__ as entry
-from manager.config import Settings
+from manager.config import Settings, _host_address
 from manager.errors import InstallerError
 from manager.main import OPEN, create_app
 from manager.signin import (
@@ -19,6 +19,7 @@ from manager.signin import (
     SIGNIN_FILE,
     Attempts,
     SignIn,
+    link_line,
 )
 from tests.support.api import signed_in
 from tests.support.v1 import make_installer
@@ -118,7 +119,8 @@ def test_every_start_with_no_browser_signed_in_logs_a_new_link_and_none_once_one
 def test_a_code_works_once_and_for_24_hours_and_a_refusal_says_not_which(tmp_path):
     clock = Clock()
     signin = SignIn(tmp_path / "data", clock=clock)
-    used, old = signin.new_code(), signin.new_code()
+    old = signin.new_code()
+    used = signin.new_code()
     assert signin.redeem(used)
     clock.now += CODE_LIFETIME + 1
     app = _app(tmp_path)
@@ -127,7 +129,7 @@ def test_a_code_works_once_and_for_24_hours_and_a_refusal_says_not_which(tmp_pat
     refusals = [_sign_in(client, c) for c in (used, old, "a-wrong-code-of-the-right-length-0123456789abc")]
     bodies = [_error(r, 401, "AUTH_CODE_INVALID") for r in refusals]
     assert bodies[0] == bodies[1] == bodies[2]
-    assert bodies[0]["check"][0].startswith("Make a new link on the host")
+    assert bodies[0]["check"][1].startswith("Use the newest link")
     fresh = app.state.signin.new_code()
     assert _sign_in(client, fresh).status_code == 200
 
@@ -329,6 +331,7 @@ def test_no_code_session_or_token_is_written_in_plain_text(tmp_path, capsys):
 def test_the_host_commands_make_a_link_a_token_and_sign_everyone_out(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("AHI_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("AHI_PORT", "18367")
+    monkeypatch.delenv("AHI_HOST_ADDRESS", raising=False)
     app = _app(tmp_path)
     signin = app.state.signin
 
@@ -391,3 +394,89 @@ def test_the_sign_in_screen_says_what_the_catalogue_says():
     for command in ("python -m manager signin-link", "/app/artisanhub-manager signin-link"):
         assert f"docker exec artisanhub-manager {command}" in commands
         assert command in " ".join(catalogue()["AUTH_REQUIRED"].check)
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_the_link_carries_the_machines_address_when_the_start_command_passes_it(tmp_path, capsys):
+    """B2: with AHI_HOST_ADDRESS from the documented start command, the logged link opens as printed."""
+    installer, *_ = make_installer(tmp_path)
+    settings = Settings(
+        bind="127.0.0.1",
+        port=18367,
+        data_dir=tmp_path / "data",
+        host_address="192.0.2.20",
+        resume_apply=False,
+        backup_schedule=False,
+    )
+    with TestClient(create_app(settings, installer)):
+        pass
+    out = capsys.readouterr().out
+    line = re.compile(r"Sign in to the installer: open http://192\.0\.2\.20:18367/signin#([\w-]{40,}) ")
+    found = line.findall(out)
+    assert len(found) == 1, out
+    assert "<this machine>" not in out
+
+
+@pytest.mark.req("V1-MGR-07")
+def test_signin_link_uses_the_address_too(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AHI_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AHI_HOST_ADDRESS", "192.0.2.20 198.51.100.5 2001:db8::1")
+    assert entry.main(["signin-link"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Sign in to the installer: open http://192.0.2.20:18367/signin#")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("192.0.2.20", "192.0.2.20"),
+        ("192.0.2.20 198.51.100.5 2001:db8::1\n", "192.0.2.20"),
+        ("2001:db8::1", "[2001:db8::1]"),
+        ("[2001:db8::1]", "[2001:db8::1]"),
+        ("beta.lan.example", "beta.lan.example"),
+        ("", None),
+        ("   ", None),
+        ("evil.example/path", None),
+        ("host<script>", None),
+        ("-leading-dash", None),
+    ],
+)
+def test_only_a_plain_host_name_or_address_goes_into_the_link(value, expected):
+    assert _host_address(value) == expected
+
+
+def test_without_an_address_the_link_still_says_to_fill_it_in():
+    assert "http://<this machine>:18367/signin#abc " in link_line("abc", 18367)
+    assert link_line("abc", 18367, "192.0.2.20").startswith(
+        "Sign in to the installer: open http://192.0.2.20:18367/"
+    )
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_only_the_newest_link_signs_in(tmp_path, capsys):
+    """B4: every start while no browser is signed in, and every signin-link, prints a new link. The older ones
+    stop working, so links left in an old log or a snapshot rolled back to sign nobody in."""
+    app = _app(tmp_path)
+    signin = app.state.signin
+    with TestClient(app):
+        pass
+    first = _code(capsys.readouterr().out)
+    with TestClient(app):
+        pass
+    second = _code(capsys.readouterr().out)
+    third = signin.new_code()
+    assert len({first, second, third}) == 3
+    browser = TestClient(app)
+    for old in (first, second):
+        _error(_sign_in(browser, old), 401, "AUTH_CODE_INVALID")
+    assert _sign_in(browser, third).status_code == 200
+
+
+@pytest.mark.req("V1-MGR-06")
+def test_a_new_link_leaves_browsers_already_signed_in_alone(tmp_path):
+    app = _app(tmp_path)
+    signin = app.state.signin
+    browser = TestClient(app)
+    assert _sign_in(browser, signin.new_code()).status_code == 200
+    signin.new_code()
+    assert browser.get("/api/v1/install/state").status_code == 200

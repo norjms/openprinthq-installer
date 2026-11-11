@@ -40,7 +40,7 @@ def command(name: str, settings: "Settings") -> int:
     signin = SignIn(settings.data_dir)
     try:
         if name == "signin-link":
-            print(link_line(signin.new_code(), settings.port), flush=True)
+            print(link_line(signin.new_code(), settings.port, settings.host_address), flush=True)
         elif name == "api-token":
             token = signin.new_token()
             print(

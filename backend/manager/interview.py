@@ -341,10 +341,20 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
         raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
 
 
-def default_auth_hostname(hub_hostname: str) -> str:
-    """auth. beside the hub: hub.example.org gives auth.example.org; a two-label name gets auth. in front."""
+def default_auth_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
+    """auth. beside the hub: hub.example.org gives auth.example.org; a two-label name gets auth. in front.
+
+    When that name is already taken (it resolves, so something else uses it), the suggestion is paired with
+    the hub's own first label instead: beta-hub.example.org gives auth-beta-hub.example.org
+    (B1, decision 118)."""
     labels = hub_hostname.split(".")
-    return "auth." + (".".join(labels[1:]) if len(labels) > 2 else hub_hostname)
+    if len(labels) <= 2:
+        return "auth." + hub_hostname
+    parent = ".".join(labels[1:])
+    beside = f"auth.{parent}"
+    if taken is not None and taken(beside):
+        return f"auth-{labels[0]}.{parent}"
+    return beside
 
 
 def hostnames(state: InterviewState) -> dict[str, str]:

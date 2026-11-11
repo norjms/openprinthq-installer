@@ -57,7 +57,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             # writes a new one-time sign-in link to the log.
             code = app.state.signin.on_start()
             if code:
-                print(link_line(code, settings.port), flush=True)
+                print(link_line(code, settings.port, settings.host_address), flush=True)
         except InstallerError as exc:
             log.error("could not set up the installer's sign-in: %s", exc.code)
         try:
