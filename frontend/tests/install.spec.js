@@ -60,6 +60,7 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   await spoolman.getByLabel('I already run it').check();
   await page.locator('fieldset[data-component="auth"]').getByLabel('Install it for me').check();
   await page.locator('fieldset[data-component="proxy"]').getByLabel('Install it for me').check();
+  await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(heading(page)).toHaveText('Guide and verify');
@@ -204,7 +205,6 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   // A fresh manager replaces nothing.
   await expect(page.getByTestId('replaces')).toHaveCount(0);
   await checked.getByLabel("The hub's name").fill('hub.newshop.lan');
-  await checked.getByLabel("Authentik's name").fill('auth.newshop.lan');
   await accessible(page, 'restore checked');
   await checked.getByRole('button', { name: 'Restore' }).click();
   await expect(heading(page)).toHaveText('Summary', { timeout: 30000 });
@@ -312,7 +312,7 @@ test('the farm cards say what each farm is and the workspace name is explained @
     /Self-hosted only\. The installer does not install Legacy farm/,
   );
   await expect(page.getByRole('radio', { name: 'OpenPrintHQ' })).toHaveAccessibleDescription(
-    /can move to hosting later\. The installer does not install OpenPrintHQ/,
+    /can move to hosting later\. The installer can install ArtisanHub Farm/,
   );
   await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveAccessibleDescription(
     /first team/,
@@ -357,12 +357,13 @@ test('components: the easy path is marked, each name is said once, and the defau
   await expect(page.getByText('Spoolman, the filament inventory', { exact: true })).toHaveCount(1);
   await spoolman.getByRole('radio', { name: 'Skip it' }).check();
   await expect(spoolman.getByText('Without Spoolman the hub keeps no filament inventory')).toBeVisible();
-  // Authentik's name shows the name used when it is left empty.
+  // Authentik has no name of its own: it is a path of the hub's (decision 133).
   const auth = page.locator('fieldset[data-component="auth"]');
   await auth.getByRole('radio', { name: /Install it for me/ }).check();
-  const authName = auth.getByRole('textbox', { name: "Authentik's name (optional)" });
-  await expect(authName).toHaveAttribute('placeholder', 'auth.workshop.lan');
-  await expect(authName).toHaveAccessibleDescription(/Leave it empty to use auth\.workshop\.lan/);
+  await expect(auth.getByRole('textbox')).toHaveCount(0);
+  await expect(auth.getByTestId('auth-default')).toHaveText(
+    "Signing in happens at https://hub.workshop.lan/apps/auth, part of the hub's name.",
+  );
   await accessible(page, 'components chosen');
 });
 
@@ -375,6 +376,10 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
       .check();
   }
   await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page
+    .locator('fieldset[data-component="openprinthq"]')
+    .getByRole('radio', { name: 'I already run it' })
+    .check();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page)).toHaveText('Guide and verify');
   const review = page.getByRole('region', { name: 'What will be installed' });
@@ -383,7 +388,7 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
   );
   await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
   await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
-  await expect(review.locator('[data-review="auth-name"]')).toHaveText('auth.workshop.lan');
+  await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/apps/auth');
   await expect(review.locator('[data-review="database"]')).toHaveText('Installed for you');
   await expect(review.locator('[data-review="spoolman"]')).toHaveText('Skipped');
   await expect(review).toContainText('downloads each part it installs');
@@ -402,19 +407,15 @@ test('a hub used only at home shows how to make its names reach this machine @V1
   await expect(heading(page)).toHaveText('Summary');
   const panel = page.getByRole('region', { name: 'Make the names reach this machine' });
   const names = panel.getByRole('list', { name: 'Names this installation serves' }).getByRole('listitem');
-  await expect(names).toHaveCount(2);
+  // One name: Authentik and the farm are paths of the hub's (decision 133).
+  await expect(names).toHaveCount(1);
   await expect(names.nth(0)).toContainText('hub.workshop.lan');
-  await expect(names.nth(1)).toContainText('auth.workshop.lan');
   // Opened as localhost, the page cannot know the address devices use, so it says to fill it in.
   await expect(panel.getByTestId('address-note')).toContainText('in place of ADDRESS');
-  await expect(panel.getByTestId('hosts-lines')).toHaveText(
-    'ADDRESS hub.workshop.lan\nADDRESS auth.workshop.lan',
-  );
+  await expect(panel.getByTestId('hosts-lines')).toHaveText('ADDRESS hub.workshop.lan');
   await panel.getByRole('button', { name: 'Copy the lines' }).click();
   await expect(panel.getByText('Copied.')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    'ADDRESS hub.workshop.lan\nADDRESS auth.workshop.lan',
-  );
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('ADDRESS hub.workshop.lan');
   // The certificate instructions are named for people, not by key.
   const trust = page.getByRole('region', { name: 'Trust this installation on your devices' });
   for (const os of ['Windows', 'macOS', 'Linux', 'iPhone and iPad', 'Android']) {
@@ -433,4 +434,27 @@ test('the install screen moves on to the summary when it reads a finished instal
   await page.goto('/');
   await expect(heading(page)).toHaveText('Install');
   await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
+});
+
+test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and the review says so @V1-OPHQ-01', async ({
+  page,
+}) => {
+  await toComponents(page);
+  for (const name of ['database', 'auth', 'proxy', 'openprinthq']) {
+    await page
+      .locator(`fieldset[data-component="${name}"]`)
+      .getByRole('radio', { name: /Install it for me/ })
+      .check();
+  }
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  const help = page.getByTestId('ophq-default');
+  await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
+  await expect(help).toContainText('/apps/farm.');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Guide and verify');
+  const review = page.getByRole('region', { name: 'What will be installed' });
+  await expect(review.locator('[data-review="farm"]')).toContainText('Installed for you');
+  await expect(review.locator('[data-review="farm-url"]')).toHaveText(/^https:\/\/[^/]+\/apps\/farm$/);
+  await expect(review.locator('[data-review="openprinthq"]')).toHaveText('Installed for you');
+  await expect(page.getByText('Add your printers to ArtisanHub Farm')).toBeVisible();
 });

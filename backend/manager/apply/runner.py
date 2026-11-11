@@ -36,6 +36,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("spoolman", "Start Spoolman"),
     ("auth", "Start Authentik"),
     ("auth_config", "Set up sign-in for the hub in Authentik"),
+    ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
@@ -73,6 +74,8 @@ class ApplyEnv:
     proxy_client: Callable[[str, str, str], Any] | None = None
     # Opens the managed Authentik's API: (base url, token) to a client.
     auth_client: Callable[[str, str], Any] | None = None
+    # Opens OpenPrintHQ's control-plane: (base url, gateway secret, email) to a client.
+    ophq_client: Callable[[str, str, str], Any] | None = None
     # Requests the hub's public address through the proxy, from inside the stack: url to status code.
     https_get: Callable[[str], int] | None = None
     sleep: Callable[[float], None] = time.sleep
@@ -224,18 +227,34 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _connections(plan: Plan, env: ApplyEnv) -> None:
-    url = comp.spoolman_url(plan)
-    if url is None:
-        return
     key = env.secrets.get(comp.HUB_API_KEY)
-    env.hub.set_connection(key, "spoolman", {"url": url})
 
-    def passes() -> None:
-        ok, message = env.hub.test_connection(key, "spoolman")
-        if not ok:
-            raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"spoolman: {message}")
+    def tested(kind: str) -> None:
+        def passes() -> None:
+            ok, message = env.hub.test_connection(key, kind)
+            if not ok:
+                raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"{kind}: {message}")
 
-    _wait(env, "Spoolman connection test", passes)
+        _wait(env, f"{kind} connection test", passes)
+
+    url = comp.spoolman_url(plan)
+    if url is not None:
+        env.hub.set_connection(key, "spoolman", {"url": url})
+        tested("spoolman")
+    if comp.ophq_mode(plan) is Mode.MANAGED:
+        # The hub reaches the farm's router on the stack network with its key, and sends people to the
+        # farm's path of its own name (decision 129). It is this installation's farm (decision 121).
+        env.hub.set_connection(
+            key,
+            "openprinthq",
+            {
+                "url": comp.ophq_internal_url(),
+                "public_url": comp.ophq_public_url(plan),
+                "use_as_farm": True,
+            },
+            secrets={"api_key": env.secrets.get(comp.OPHQ_API_KEY)},
+        )
+        tested("openprinthq")
 
 
 def _proxy_client(env: ApplyEnv, plan: Plan) -> Any:
@@ -247,15 +266,15 @@ def _proxy_client(env: ApplyEnv, plan: Plan) -> Any:
     )
 
 
-def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
-    """Put an ACME account placeholder in the proxy's data volume before it first starts, for a hub used
-    only at home, so NPMplus does not try to register with a public authority (see LAN_ACME_SERVER)."""
+def seed_volume(plan: Plan, env: ApplyEnv, volume_suffix: str, target: str, command: tuple[str, ...]) -> None:
+    """Run ``command`` in a short-lived container with a component's volume at ``target``, before the
+    component first starts: files a service reads at start, such as a configuration."""
     from manager.driver.base import ContainerSpec, Mount, install_labels
     from manager.preflight import PROBE_IMAGE
 
     labels = install_labels(plan.install_id)
-    volume = f"ahi-{plan.install_id}-proxy-data"
-    name = f"ahi-{plan.install_id}-proxy-seed"
+    volume = f"ahi-{plan.install_id}-{volume_suffix}"
+    name = f"ahi-{plan.install_id}-{volume_suffix}-seed"
     env.driver.create_volume(volume, labels)
     if not env.driver.image_present(PROBE_IMAGE):
         env.driver.pull(PROBE_IMAGE)
@@ -265,12 +284,8 @@ def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
         ContainerSpec(
             name=name,
             image=PROBE_IMAGE,
-            command=(
-                "sh",
-                "-c",
-                f"mkdir -p {comp.LAN_ACME_ACCOUNT_DIR} && touch {comp.LAN_ACME_ACCOUNT_DIR}/lan-only",
-            ),
-            mounts=(Mount(volume=volume, target="/data"),),
+            command=command,
+            mounts=(Mount(volume=volume, target=target),),
             labels=tuple(labels.items()),
             restart="no",
         )
@@ -279,7 +294,19 @@ def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
     code = env.driver.wait(name, timeout=60)
     env.driver.remove(name)
     if code != 0:
-        raise InstallerError("DRIVER_OPERATION_FAILED", f"preparing the proxy's data exited {code}")
+        raise InstallerError("DRIVER_OPERATION_FAILED", f"preparing {volume_suffix} exited {code}")
+
+
+def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
+    """Put an ACME account placeholder in the proxy's data volume before it first starts, for a hub used
+    only at home, so NPMplus does not try to register with a public authority (see LAN_ACME_SERVER)."""
+    seed_volume(
+        plan,
+        env,
+        "proxy-data",
+        "/data",
+        ("sh", "-c", f"mkdir -p {comp.LAN_ACME_ACCOUNT_DIR} && touch {comp.LAN_ACME_ACCOUNT_DIR}/lan-only"),
+    )
 
 
 def _proxy(plan: Plan, env: ApplyEnv) -> None:
@@ -315,11 +342,10 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     client = _proxy_client(env, plan)
     try:
         client.sign_in()
-        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT)]
-        if comp.auth_mode(plan) is Mode.MANAGED:
-            routes.append((plan.hostnames["auth"], comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT))
+        # One name: the hub at its root and the other apps at their paths (decision 133).
+        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, comp.app_paths(plan))]
         lan_cert = None
-        for name, target, port in routes:
+        for name, target, port, locations in routes:
             if comp.proxy_option(plan, "tls") == "acme":
                 cert_id = client.acme_certificate([name])
             else:
@@ -334,7 +360,7 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
                         env.secrets.get(tls.HUB_KEY),
                     )
                 cert_id = lan_cert
-            client.proxy_host([name], target, port, cert_id)
+            client.proxy_host([name], target, port, cert_id, locations)
     finally:
         client.close()
     # The route works when the hub's own health answers at its public name, through the proxy. Inside the
@@ -343,7 +369,11 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     checks = [f"https://{hub_name}/healthz"]
     if comp.auth_mode(plan) is Mode.MANAGED:
         # The hub signs people in through Authentik's public name, so that route has to work too.
-        checks.append(f"https://{plan.hostnames['auth']}/-/health/live/")
+        checks.append(f"{comp.auth_public_url(plan)}/-/health/live/")
+    if comp.ophq_mode(plan) is Mode.MANAGED:
+        # Through the proxy, the farm's router and on to Authentik's outpost, which answers without a
+        # sign-in: the whole way a person signing in to the farm goes.
+        checks.append(f"https://{hub_name}{comp.OPHQ_PATH}/__outpost_ping")
 
     def routed() -> None:
         for url in checks:
@@ -358,9 +388,7 @@ def authentik_client(secrets: SecretStore, factory: Any = None) -> Any:
     """The API of the Authentik the installer runs, as its first administrator, on the stack network."""
     if factory is None:
         from manager.authentik import Authentik as factory  # noqa: N813
-    return factory(
-        f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}", secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
-    )
+    return factory(comp.auth_internal_url(), secrets.get(comp.AUTH_BOOTSTRAP_TOKEN))
 
 
 def _authentik_client(env: ApplyEnv) -> Any:
@@ -396,8 +424,59 @@ def _auth_config(plan: Plan, env: ApplyEnv) -> None:
         # Authentik keeps its initial setup closed once it starts with a bootstrap token, so the owner
         # chooses akadmin's password through this flow, from a one-time link (V1-AUTH-06).
         client.ensure_password_flow()
+        if comp.ophq_mode(plan) is Mode.MANAGED:
+            from manager import ophq
+
+            # The farm's router signs people in by forward-auth through the embedded outpost, for the hub's
+            # name, where the farm is served (decision 129), and the farm reads its roles from these groups.
+            # akadmin, the owner, is in the owners' group.
+            client.configure_forward_auth(
+                ophq.PROVIDER_NAME,
+                ophq.APP_SLUG,
+                f"https://{plan.hostnames['hub']}",
+                (ophq.OWNER_GROUP, ophq.USER_GROUP),
+                comp.auth_public_url(plan),
+                launch_url=comp.ophq_public_url(plan) + "/",
+            )
+            client.add_to_group("akadmin", ophq.OWNER_GROUP)
     finally:
         client.close()
+
+
+def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
+    if comp.ophq_mode(plan) is not Mode.MANAGED:
+        return
+    from manager import ophq
+
+    seed_volume(
+        plan,
+        env,
+        "openprinthq-router",
+        "/seed",
+        ophq.seed_files({ophq.ROUTER_TEMPLATE: ophq.router_template(plan)}),
+    )
+    seed_volume(plan, env, "openprinthq-db-init", "/seed", ophq.seed_files({ophq.DB_INIT: ophq.db_init()}))
+    if env.restore is not None:
+        # Both databases go in before the control-plane and the engine first start.
+        env.restore.openprinthq_db(plan, env)
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"openprinthq"}))
+    factory = env.ophq_client or ophq.ControlPlane
+    control = factory(
+        comp.ophq_control_url(), env.secrets.get(comp.OPHQ_GATEWAY_SECRET), comp.ophq_owner_email(plan)
+    )
+    _wait(env, "OpenPrintHQ", control.ready)
+    # The owner's account first, so that is the account OpenPrintHQ makes its owner.
+    control.claim_owner()
+    _wait(env, "OpenPrintHQ's engine", lambda: _engine_running(control))
+    if not env.secrets.has(comp.OPHQ_API_KEY):
+        env.secrets.put(comp.OPHQ_API_KEY, control.mint_key())
+        env.save_secrets(env.secrets)
+
+
+def _engine_running(control: Any) -> None:
+    status = control.instance().get("status")
+    if status != "running":
+        raise InstallerError("OPHQ_NOT_READY", f"the instance is {status}")
 
 
 RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
@@ -408,6 +487,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "spoolman": _spoolman,
     "auth": _auth,
     "auth_config": _auth_config,
+    "openprinthq": _openprinthq,
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,
