@@ -2,6 +2,7 @@
   "components": {
     "demo": {
       "mode": "skip",
+      "options": {},
       "secret_refs": {},
       "url": null
     }

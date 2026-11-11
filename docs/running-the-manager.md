@@ -55,3 +55,6 @@ skipping every phase already finished (V1-MGR-05). The hub's one-time setup is n
 | `AHI_HOST_COMPOSE_VERSION` | none | The host's Compose version, for preflight. |
 | `AHI_SELF_CONTAINER` | the container's own ID | The container to join to the stack network. |
 | `AHI_RESUME_APPLY` | `1` | Set to `0` to stop an interrupted installation resuming on start. |
+| `AHI_ACME_SERVER` | Let's Encrypt | Another ACME server for the managed proxy's public certificates. |
+| `AHI_ACME_SERVER_TLS_VERIFY` | `true` | Set to `false` only for a test ACME server with its own certificate. |
+| `AHI_ACME_EMAIL` | none | The contact address the ACME server is given, required by some, such as ZeroSSL. |

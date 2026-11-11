@@ -9,6 +9,7 @@ Needs the pinned hub image present or pullable; CI pulls it before the run (scri
 """
 
 import json
+import os
 import socket
 import time
 
@@ -51,9 +52,14 @@ def _anonymous_volumes(driver) -> set[str]:
     return {v["Name"] for v in found}
 
 
-@pytest.fixture
-def installed(docker_driver, e2e_install_id, tmp_path):
-    """A full install, torn down afterwards with its data, which is itself checked."""
+@pytest.fixture(scope="module")
+def installed(docker_driver, tmp_path_factory):
+    """A full install, made once for the tests in this module, which only read it or try changes it must
+    refuse. Torn down afterwards with its data, which is itself checked."""
+    import uuid
+
+    e2e_install_id = f"e2e-{os.environ.get('AHI_E2E_RUN', 'local').lower()}-{uuid.uuid4().hex[:6]}"
+    tmp_path = tmp_path_factory.mktemp("installed")
     installer = Installer(
         _settings(tmp_path),
         driver_factory=lambda: docker_driver,
@@ -69,7 +75,12 @@ def installed(docker_driver, e2e_install_id, tmp_path):
         installer.answer_farm(Farm.OPENPRINTHQ, "End to end workshop")
         installer.answer_access(False, "hub.e2e.example.test")
         installer.answer_components(
-            {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="need")}
+            {
+                "database": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="need"),
+                "proxy": ComponentChoice(choice="need"),
+                "auth": ComponentChoice(choice="need"),
+            }
         )
         view = installer.start_apply(background=False)
         if view["apply"]["state"] != "done":
@@ -212,7 +223,14 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     installer.continue_preflight()
     installer.answer_farm(Farm.WATCHTOWER, "Existing services")
     installer.answer_access(False, "hub.e2e.example.test")
-    installer.answer_components({"database": database, "spoolman": spoolman})
+    installer.answer_components(
+        {
+            "database": database,
+            "spoolman": spoolman,
+            "proxy": ComponentChoice(choice="have"),
+            "auth": ComponentChoice(choice="have", method="blueprint"),
+        }
+    )
     return installer
 
 
@@ -281,3 +299,82 @@ def test_preflight_reads_the_real_docker_host_and_probes_real_ports(docker_drive
     assert checks["preflight.port_80"]["status"] == "passed"
     assert checks["preflight.printer"]["warning"]["code"] == "PRE_PRINTER_UNREACHABLE"
     assert _leftovers(docker_driver, e2e_install_id)[0] == []  # the port probes cleaned up after themselves
+
+
+# The managed proxy, for a hub used at home (the install above answers "only at home").
+
+
+def _hub_https(installer) -> str:
+    return f"https://{installer.load().plan.hostnames['hub']}"
+
+
+@pytest.mark.req("V1-PROXY-03")
+def test_the_managed_proxy_serves_the_hub_and_keeps_its_admin_interface_unpublished(installed):
+    installer, driver = installed
+    install_id = installer.load().install_id
+    name = f"ahi-{install_id}-proxy-npmplus"
+    raw = driver._api.inspect_container(name)  # noqa: SLF001
+    published = sorted(p.split("/")[0] for p, b in (raw["HostConfig"]["PortBindings"] or {}).items() if b)
+    assert published == ["443", "80"]
+    # The admin interface answers on the stack network, where only the manager uses it.
+    assert httpx.get(f"https://{comp.NPMPLUS_HOST}:81/api/", verify=False, timeout=10).status_code == 200
+    response = httpx.get(f"{_hub_https(installer)}/healthz", verify=False, timeout=10)
+    assert response.status_code == 200 and response.json()["setup_complete"] is True
+
+
+@pytest.mark.req("V1-PROXY-05")
+def test_the_hub_certificate_is_trusted_by_a_device_that_trusts_the_installs_authority(installed):
+    import ssl
+
+    installer, _ = installed
+    ca_pem = installer.ca_certificate()
+    trusting = ssl.create_default_context(cadata=ca_pem)
+    response = httpx.get(f"{_hub_https(installer)}/healthz", verify=trusting, timeout=10)
+    assert response.status_code == 200
+    # And not by one that does not.
+    with pytest.raises(httpx.ConnectError):
+        httpx.get(f"{_hub_https(installer)}/healthz", verify=True, timeout=10)
+
+
+@pytest.mark.req("V1-PROXY-06")
+def test_a_150_mb_upload_reaches_the_hub_through_the_proxy(installed):
+    import io
+
+    installer, _ = installed
+    body = io.BytesIO(b"\0" * (150 * 1024 * 1024))
+    response = httpx.post(
+        f"{_hub_https(installer)}/api/models/999999999/files",
+        headers={"Authorization": f"Bearer {_key(installer)}"},
+        files={"files": ("big.stl", body, "application/octet-stream")},
+        verify=False,
+        timeout=300,
+    )
+    # The hub read the whole upload and answered for itself: the model does not exist. A proxy limit would
+    # have stopped it with 413 before the hub saw it.
+    assert response.status_code != 413
+    assert response.headers["content-type"].startswith("application/json"), response.text[:200]
+    assert response.status_code == 404
+
+
+# Signing in, with the Authentik the installer runs (V1-AUTH-04) and for real (V1-AUTH-02).
+
+
+@pytest.mark.req("V1-AUTH-02", "V1-AUTH-04")
+def test_a_person_signs_in_through_the_managed_authentik_and_the_hub_knows_their_role(installed):
+    import ssl
+
+    from tests.support.signin import create_person, sign_in
+
+    installer, driver = installed
+    secrets = installer.store.load_secrets()
+    internal = f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}"
+    create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), "tester", "Tester-password-1!")
+    trusting = ssl.create_default_context(cadata=installer.ca_certificate())
+    session = sign_in(_hub_https(installer), "tester", "Tester-password-1!", trusting)
+    me = session.get(f"{_hub_https(installer)}/api/me").json()
+    assert me["user"]["username"] == "tester" and me["user"]["kind"] == "user"
+    assert me["user"]["platform_admin"] is True
+    assert me["team"]["id"] == 1 and me["team"]["role"] == "owner"
+    view = installer.verify_step("auth.signin", {})
+    result = next(s for s in view["steps"] if s["id"] == "auth.signin")["result"]
+    assert result["status"] == "passed", result
