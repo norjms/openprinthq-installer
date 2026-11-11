@@ -71,6 +71,12 @@ PHASE_MANUAL: dict[str, str] = {
         "`X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and "
         "the scope control."
     ),
+    "orcaslicer": (
+        "Only if you want OrcaSlicer in your browser: start linuxserver.io's `linuxserver/orcaslicer`, at "
+        "the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, 1 GB "
+        "of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask "
+        "Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port."
+    ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "hub_setup": (
         "Open the hub. With no one set up yet it asks for the setup token you generated, the print farm "
