@@ -393,6 +393,10 @@ def make_installer(
         },
         preflight_overrides={"free_bytes": lambda path: int(free_gb * 1000**3), "clock": lambda: FIXED_TIME},
     )
+    # Acceptances go to a stand-in record service whose receipts the installer trusts (B19).
+    from tests.support.records import attach
+
+    attach(installer)
     if license_accepted:
         # Most tests are about what comes after the license agreement (B9); test_v1_license is about it.
         installer.accept_license(lic.LICENSE_VERSION, "test")

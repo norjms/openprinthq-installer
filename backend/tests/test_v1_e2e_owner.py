@@ -21,6 +21,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from tests.support.api import signed_in
+from tests.support.records import attach
 from tests.support.signin import choose_password, sign_in
 
 pytestmark = pytest.mark.e2e_docker
@@ -47,6 +48,7 @@ def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")  # B9: the agreement comes first
     try:
         installer.preflight(None)

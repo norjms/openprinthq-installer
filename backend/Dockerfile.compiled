@@ -47,7 +47,9 @@ RUN --mount=type=cache,target=/root/.cache/Nuitka \
  && test -x /out/run_manager.dist/artisanhub-manager
 
 FROM debian:bookworm-slim
-ENV AHI_DATA_DIR=/data AHI_UI_DIR=/app/ui
+# The license record service (B19), given when the published image is built; empty, nothing can be accepted.
+ARG AHI_LICENSE_RECORD_URL=""
+ENV AHI_DATA_DIR=/data AHI_UI_DIR=/app/ui AHI_LICENSE_RECORD_URL=$AHI_LICENSE_RECORD_URL
 COPY --from=build /out/run_manager.dist /app
 COPY --from=ui-build /ui/build /app/ui
 EXPOSE 18367

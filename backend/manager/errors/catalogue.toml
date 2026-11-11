@@ -1006,6 +1006,15 @@ check = [
 ]
 telemetry = true
 
+[codes.LICENSE_NOT_RECORDED]
+message = "The license agreement could not be accepted: the installer could not record your acceptance with ArtisanHub."
+check = [
+  "The installer must reach ArtisanHub's record service to accept the agreement; check this machine can reach the internet.",
+  "If it goes through a proxy or a firewall, allow the address in the detail.",
+  "Try again in a few minutes: until the acceptance is recorded, the installer cannot go on.",
+]
+telemetry = true
+
 [codes.PROXY_NAME_NOT_FOUND]
 message = "The hub's name has no DNS record, so Let's Encrypt cannot check it."
 check = [

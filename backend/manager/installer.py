@@ -10,7 +10,6 @@ import logging
 import shutil
 import socket
 import threading
-import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
@@ -102,7 +101,9 @@ class Installer:
         # The license agreement's current text, published or shipped (B15), and when an unsent acceptance
         # may next be sent again (B16).
         self.terms = lic.Terms(settings.data_dir, settings.license_url)
-        self._license_retry = 0.0
+        # How acceptances reach the record service, and the key its receipts are checked with (B19).
+        self.license_post: Callable[..., Any] | None = None
+        self.license_public_key = lic.RECORD_PUBLIC_KEY
 
     # Plumbing
 
@@ -876,26 +877,30 @@ class Installer:
 
     def license_view(self) -> dict[str, Any]:
         body = self.terms.current(refresh=True)
-        self._send_pending_acceptances()
-        return lic.view(body, self.store.load_license(), self.terms.source)
+        return lic.view(body, self.store.load_license(), self.terms.source, self.license_public_key)
 
     def license_accepted(self) -> bool:
-        """Whether the text in force has been accepted here. A new text is asked again (B14)."""
-        return lic.accepted_for(self.store.load_license(), self.terms.current()) is not None
+        """Whether the text in force has a recorded, signed acceptance here; a new text is asked again."""
+        return (
+            lic.accepted_for(self.store.load_license(), self.terms.current(), self.license_public_key)
+            is not None
+        )
 
     def accept_license(self, version: str, by: str) -> dict[str, Any]:
-        """Records the acceptance of the text in force and sends it. Accepting the same text again keeps the
-        first record."""
+        """Accepts the text in force: sends the acceptance to the record service and keeps it with the signed
+        receipt. Without a receipt that checks, nothing is accepted (B19). The same text again keeps the first
+        record."""
         from manager import __version__
 
         body = self.terms.current()
         with self.lock:
             saved = self.store.load_license()
-            if lic.accepted_for(saved, body) is None:
-                record = lic.acceptance(body, version, by, self.install_fingerprint(), __version__)
-                self.store.save_license(lic.saved_form([*lic.records(saved), record]))
-        self._license_retry = 0.0
-        self._send_pending_acceptances()
+            if lic.accepted_for(saved, body, self.license_public_key) is None:
+                acceptance = lic.acceptance(body, version, by, self.install_fingerprint(), __version__)
+                acceptance["sent"] = lic.record(
+                    self.settings.license_record_url, acceptance, self.license_public_key, self.license_post
+                )
+                self.store.save_license(lic.saved_form([*lic.records(saved), acceptance]))
         return self.license_view()
 
     def install_fingerprint(self) -> str:
@@ -908,21 +913,6 @@ class Installer:
         except InstallerError:
             engine = ""
         return lic.install_fingerprint(self.load().install_id, engine)
-
-    def _send_pending_acceptances(self) -> None:
-        """Send any acceptance not yet recorded by the record service, at most every few minutes."""
-        if time.monotonic() < self._license_retry:
-            return
-        with self.lock:
-            saved = self.store.load_license()
-            items = lic.records(saved)
-            if not any(r.get("sent", {}).get("status") == "pending" for r in items):
-                return
-            self._license_retry = time.monotonic() + lic.RETRY_SECONDS
-            for record in items:
-                if record.get("sent", {}).get("status") == "pending":
-                    record["sent"] = lic.send(self.settings.license_record_url, record)
-            self.store.save_license(lic.saved_form(items))
 
     # The view the API and UI read
 

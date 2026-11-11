@@ -25,6 +25,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from tests.support.api import signed_in
+from tests.support.records import attach
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -44,6 +45,7 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")
     shop = f"shop.{e2e_install_id}.example.test"
     try:

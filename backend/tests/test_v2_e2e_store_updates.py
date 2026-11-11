@@ -19,6 +19,7 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
+from tests.support.records import attach
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -44,6 +45,7 @@ def test_the_store_is_snapshotted_updated_and_rolled_back(docker_driver, e2e_ins
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")
     shop = f"shop.{e2e_install_id}.example.test"
     try:

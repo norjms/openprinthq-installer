@@ -1,15 +1,9 @@
-"""The license agreement's terms (B12 to B17): published on GitHub, a new version asked again, and every
-acceptance sent with the installation's fingerprint (V2-LIC). Fakes only; no network."""
+"""The license agreement's terms (B12 to B19): published on GitHub, a new version asked again, and every
+acceptance recorded with a signed receipt against the install fingerprint (V2-LIC). Fakes only; no network."""
 
 import dataclasses
 import hashlib
-import importlib.util
 import json
-import pathlib
-import threading
-import urllib.error
-import urllib.request
-from http.server import ThreadingHTTPServer
 
 import httpx
 import pytest
@@ -17,19 +11,13 @@ import pytest
 from manager import license as lic
 from manager.main import create_app
 from tests.support.api import signed_in
+from tests.support.records import FakeRecordService, attach
 from tests.support.v1 import make_installer
-
-_SPEC = importlib.util.spec_from_file_location(
-    "acceptance_recorder",
-    pathlib.Path(__file__).resolve().parents[2] / "tools/acceptance_recorder/recorder.py",
-)
-rec = importlib.util.module_from_spec(_SPEC)  # type: ignore[arg-type]
-_SPEC.loader.exec_module(rec)  # type: ignore[union-attr]
 
 URL = "https://raw.githubusercontent.com/norjms/artisan-hub-legal/main/installer-license.md"
 
 
-def newer(version: str = "3") -> str:
+def newer(version: str = "4") -> str:
     body = lic.bundled().replace(f"Version {lic.LICENSE_VERSION},", f"Version {version},", 1)
     return body + "\n## 11. New terms\n\nSomething new.\n"
 
@@ -45,12 +33,14 @@ class Clock:
 @pytest.mark.req("V2-LIC-01")
 def test_the_agreement_says_who_owns_what_how_it_changes_and_the_new_cap():
     body = lic.bundled()
-    assert lic.LICENSE_VERSION == "2"
+    assert lic.LICENSE_VERSION == "3"
     assert "James Norman develops and owns the Installer, the ArtisanHub hub and ArtisanHub Farm" in body
     assert "owning them does not limit what that license lets you do" in body
     assert "A new version binds you only once you accept it" in body
     assert "or 1 US dollar if you paid\nnothing" in body and "50 US dollars" not in body
     assert "fingerprint of this installation" in body
+    assert "in a private repository on GitHub" in body
+    assert "You can accept only\nwhile the Installer can reach us to record it" in body
 
 
 @pytest.mark.req("V2-LIC-02")
@@ -97,112 +87,104 @@ def test_a_new_version_is_asked_again_and_nothing_goes_on_until_it_is_accepted(t
 
     installer.terms = lic.Terms(installer.settings.data_dir, URL, fetch=lambda u: newer(), clock=Clock())
     view = client.get("/api/v1/install/license").json()
-    assert view["version"] == "3" and view["accepted"] is None and view["updated"] is True
+    assert view["version"] == "4" and view["accepted"] is None and view["updated"] is True
     assert view["source"] == "published"
     refused = client.post("/api/v1/install/preflight", json={})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "LICENSE_NOT_ACCEPTED"
-    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "3"}
+    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "4"}
 
     # Accepting the old version is refused; the new one is taken, and both acceptances are kept.
     stale = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION})
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "LICENSE_VERSION_CHANGED"
-    accepted = client.post("/api/v1/install/license/accept", json={"version": "3"}).json()
+    accepted = client.post("/api/v1/install/license/accept", json={"version": "4"}).json()
     assert accepted["accepted"]["sha256"] == lic.fingerprint(newer())
     kept = json.loads((installer.settings.data_dir / "license.json").read_text())["acceptances"]
-    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "3"]
+    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "4"]
     assert client.post("/api/v1/install/preflight", json={}).status_code == 200
 
 
 @pytest.mark.req("V2-LIC-04")
-def test_each_acceptance_is_sent_with_the_installations_fingerprint_and_resent_until_recorded(tmp_path):
+def test_each_acceptance_goes_to_the_record_service_with_the_installations_fingerprint(tmp_path):
     installer, driver, *_ = make_installer(tmp_path, license_accepted=False)
     driver.host = dataclasses.replace(driver.host, engine_id="ABCD:EFGH")
-    sent = []
-    up = {"ok": False}
-
-    class Answer:
-        def __init__(self, status):
-            self.status_code = status
-
-        def json(self):
-            return {"receipt": "r-1"}
-
-    def post(url, json, timeout):
-        sent.append((url, json))
-        if not up["ok"]:
-            raise httpx.ConnectError("down")
-        return Answer(201)
-
-    import manager.license as module
-
-    original = module.httpx.post
-    module.httpx.post = post
-    try:
-        installer.settings = dataclasses.replace(
-            installer.settings, license_record_url="https://record.example/v1/acceptances"
-        )
-        installer.accept_license(lic.LICENSE_VERSION, "browser session")
-        expected = hashlib.sha256(
-            f"artisanhub-install:{installer.load().install_id}:ABCD:EFGH".encode()
-        ).hexdigest()
-        url, payload = sent[0]
-        assert url == "https://record.example/v1/acceptances"
-        # Exactly what the agreement and the screen say, and nothing typed or personal.
-        assert payload == {
+    service = attach(installer)
+    view = installer.accept_license(lic.LICENSE_VERSION, "browser session")
+    expected = hashlib.sha256(
+        f"artisanhub-install:{installer.load().install_id}:ABCD:EFGH".encode()
+    ).hexdigest()
+    # Exactly what the agreement and the screen say, and nothing typed or personal.
+    assert service.received == [
+        {
             "install": expected,
             "license_version": lic.LICENSE_VERSION,
             "license_sha256": lic.fingerprint(),
-            "accepted_at": payload["accepted_at"],
-            "installer_version": payload["installer_version"],
+            "accepted_at": view["accepted"]["accepted_at"],
+            "installer_version": view["accepted"]["installer_version"],
         }
-        record = installer.license_view()["accepted"]
-        assert record["sent"]["status"] == "pending"
-        # The record service comes back: the next look sends it again, after the wait.
-        up["ok"] = True
-        installer._license_retry = 0.0  # noqa: SLF001
-        assert installer.license_view()["accepted"]["sent"] == {
-            "status": "recorded",
-            "at": installer.license_view()["accepted"]["sent"]["at"],
-            "receipt": "r-1",
-        }
-        count = len(sent)
-        installer.license_view()
-        assert len(sent) == count, "a recorded acceptance is not sent again"
-    finally:
-        module.httpx.post = original
+    ]
+    sent = view["accepted"]["sent"]
+    assert sent["status"] == "recorded" and sent["receipt"] and sent["signature"]
+    # Accepting the same text again sends nothing more.
+    installer.accept_license(lic.LICENSE_VERSION, "browser session")
+    assert len(service.received) == 1
 
 
-@pytest.mark.req("V2-LIC-04")
-def test_the_record_service_keeps_exactly_an_acceptance(tmp_path):
-    good = {
-        "install": "a" * 64,
-        "license_version": "2",
-        "license_sha256": "b" * 64,
-        "accepted_at": "2026-11-11T18:00:00+00:00",
-        "installer_version": "0.0.1",
-    }
-    assert rec.check(good) == good
-    assert rec.check({**good, "email": "x@example.com"}) is None
-    assert rec.check({**good, "install": "not-a-hash"}) is None
+@pytest.mark.req("V2-LIC-05")
+def test_without_a_signed_receipt_nothing_is_accepted_so_an_offline_install_cannot_go_on(tmp_path):
+    installer, *_ = make_installer(tmp_path, license_accepted=False)
+    client = signed_in(create_app(installer.settings, installer))
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), rec.handler(rec.Recorder(tmp_path)))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    base = f"http://127.0.0.1:{server.server_address[1]}"
-    try:
-        request = urllib.request.Request(
-            base + "/v1/acceptances",
-            data=json.dumps(good).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(request) as answer:
-            assert answer.status == 201
-            receipt = json.load(answer)["receipt"]
-        line = json.loads((tmp_path / "acceptances.jsonl").read_text().splitlines()[0])
-        assert line == {**good, "receipt": receipt, "received_at": line["received_at"]}
-        bad = urllib.request.Request(base + "/v1/acceptances", data=b'{"install": "x"}')
-        with pytest.raises(urllib.error.HTTPError) as refused:
-            urllib.request.urlopen(bad)
-        assert refused.value.code == 400
-    finally:
-        server.shutdown()
+    attach(installer, FakeRecordService(up=False))
+    refused = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION})
+    assert refused.status_code == 503 and refused.json()["error"]["code"] == "LICENSE_NOT_RECORDED"
+    assert not installer.license_accepted()
+    assert client.post("/api/v1/install/preflight", json={}).status_code == 403
+
+    # A receipt that does not check (a stand-in answering in the service's place) is no better.
+    forged = FakeRecordService()
+    forged.bad_signature = True
+    attach(installer, forged)
+    assert (
+        client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).status_code
+        == 503
+    )
+    # Nor is one signed with any key but ours.
+    other = FakeRecordService()
+    installer.license_post = other.post
+    assert (
+        client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).status_code
+        == 503
+    )
+    # With no record service at all, nothing can be accepted either.
+    installer.settings = dataclasses.replace(installer.settings, license_record_url="")
+    assert (
+        client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).status_code
+        == 503
+    )
+    assert not (installer.settings.data_dir / "license.json").exists()
+
+    # Reaching the service, it is accepted, and an acceptance edited afterwards stops counting.
+    attach(installer)
+    assert (
+        client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).status_code
+        == 200
+    )
+    assert client.post("/api/v1/install/preflight", json={}).status_code == 200
+    path = installer.settings.data_dir / "license.json"
+    saved = json.loads(path.read_text())
+    saved["acceptances"][-1]["install"] = "f" * 64
+    path.write_text(json.dumps(saved))
+    assert not installer.license_accepted()
+
+
+def test_the_shipped_key_is_the_record_services_and_its_address_comes_from_the_build():
+    # The public half of the Worker's signing key; its private half is only in the Worker's secrets.
+    import base64
+
+    from manager.config import Settings
+
+    assert len(base64.b64decode(lic.RECORD_PUBLIC_KEY)) == 32
+    assert Settings.from_env({}).license_record_url == ""
+    assert Settings.from_env({"AHI_LICENSE_RECORD_URL": " https://record.test/v1 "}).license_record_url == (
+        "https://record.test/v1"
+    )

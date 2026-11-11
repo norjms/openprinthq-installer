@@ -114,6 +114,6 @@ itself as it starts, so it can reach the hub, Authelia, LLDAP and the databases 
 | `AHI_BACKUP_HOUR` | `3` | The hour after which the nightly backup runs, in the manager's time zone. |
 | `AHI_BACKUP_SCHEDULE` | `1` | Set to `0` to stop nightly backups; backups can still be started by hand. |
 | `AHI_LICENSE_URL` | the agreement in `norjms/artisan-hub-legal` on GitHub | Where the license agreement in force is read, at most hourly; `off` for the copy shipped with the build only. |
-| `AHI_LICENSE_RECORD_URL` | none | The service each acceptance of the agreement is sent to, with the installation's fingerprint. Unset, acceptances are kept and sent once it is set. |
+| `AHI_LICENSE_RECORD_URL` | set in the published image | The record service each acceptance of the agreement is sent to, with the installation's fingerprint. The published image is built with ours; unset, nothing can be accepted. The agreement can be accepted only while the service answers with a receipt signed with our key. |
 | `AHI_UI_DIR` | `/app/ui` in the image | The built installer screens. Set in the image. Unset means the API only. |
 | `TZ` | `UTC` | The manager's time zone, for the nightly backup's hour. |
