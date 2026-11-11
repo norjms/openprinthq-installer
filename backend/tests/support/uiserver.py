@@ -1,0 +1,123 @@
+"""A manager for the UI tests: the real API and interview, over the fake driver, hub, database, proxy and
+Authentik of the unit tests. The UI is tested against the real state machine without touching Docker.
+
+    python -m tests.support.uiserver [--port 18368]
+
+Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
+``fresh`` (nothing answered), ``summary`` (installed, with steps pending) and ``restore`` (a fresh manager
+on a machine holding a backup). It is never part of the manager itself.
+"""
+
+import argparse
+import tempfile
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI
+
+from manager.config import Settings
+from manager.interview import ComponentChoice
+from manager.main import create_app
+from manager.plan import Farm
+from manager.steps.base import StepContext
+from tests.support.v1 import (
+    FakeAuthentik,
+    FakeHub,
+    FakeNPMplus,
+    FakePostgres,
+    all_images_present,
+    make_installer,
+)
+
+SPOOLMAN = "http://spoolman.test:7912"
+DB_HOST, DB_PASSWORD = "db.test", "a-long-database-password"
+BACKUP_FOLDER, BACKUP_PASSPHRASE = "/srv/artisanhub-backups", "correct horse battery staple"
+
+
+def _http(request: httpx.Request) -> httpx.Response:
+    if str(request.url) == f"{SPOOLMAN}/api/v1/info":
+        return httpx.Response(200, json={"version": "0.27.1"})
+    raise httpx.ConnectError("connection refused", request=request)
+
+
+def _installer(root: Path, driver=None, hub=None):
+    pg = FakePostgres()
+    pg.roles["artisanhub"] = (DB_PASSWORD, False)
+    pg.databases["artisanhub"] = "artisanhub"
+    hub = hub or FakeHub()
+    hub.reachable.add(SPOOLMAN)
+    installer, driver, hub, pg = make_installer(
+        root, driver=driver, hub=hub, pg=pg, proxy=FakeNPMplus(), auth=FakeAuthentik()
+    )
+    plain = installer._step_context  # noqa: SLF001
+
+    def ctx(inst):
+        base: StepContext = plain(inst)
+        base.http = lambda: httpx.Client(transport=httpx.MockTransport(_http))
+        return base
+
+    installer._step_context = ctx  # noqa: SLF001
+    return installer, driver, hub
+
+
+def _to_summary(installer) -> None:
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(Farm.OPENPRINTHQ, "UI workshop")
+    installer.answer_access(False, "hub.workshop.lan")
+    installer.answer_components(
+        {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
+    )
+    installer.start_apply(background=False)
+
+
+def scenario(app: FastAPI, name: str) -> dict:
+    root = Path(tempfile.mkdtemp(prefix=f"ahi-ui-{name}-"))
+    if name == "fresh":
+        installer, _, _ = _installer(root / "m")
+    elif name == "summary":
+        installer, _, _ = _installer(root / "m")
+        _to_summary(installer)
+    elif name == "restore":
+        # A machine whose backup folder holds a backup of another installation, and a manager that is new.
+        source, driver, hub = _installer(root / "old")
+        _to_summary(source)
+        source.verify_step(
+            "backup.setup",
+            {"folder": BACKUP_FOLDER, "passphrase": BACKUP_PASSPHRASE, "passphrase_again": BACKUP_PASSPHRASE},
+        )
+        source.start_backup("full", background=False)
+        fresh = all_images_present()
+        fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
+        installer, _, _ = _installer(root / "m", driver=fresh, hub=FakeHub(complete=True, farm="openprinthq"))
+    else:
+        raise ValueError(name)
+    app.state.installer = installer
+    return {"scenario": name, "install_id": installer.load().install_id}
+
+
+def build_app() -> FastAPI:
+    root = Path(tempfile.mkdtemp(prefix="ahi-ui-"))
+    installer, _, _ = _installer(root / "m")
+    settings = Settings(bind="0.0.0.0", port=18368, data_dir=root / "m" / "data", resume_apply=False,
+                        backup_schedule=False)  # fmt: skip
+    app = create_app(settings, installer)
+
+    @app.post("/__test/scenario/{name}")
+    def set_scenario(name: str) -> dict:
+        return scenario(app, name)
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=18368)
+    args = parser.parse_args()
+    uvicorn.run(build_app(), host="0.0.0.0", port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

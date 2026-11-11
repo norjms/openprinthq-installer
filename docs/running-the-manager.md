@@ -58,3 +58,6 @@ skipping every phase already finished (V1-MGR-05). The hub's one-time setup is n
 | `AHI_ACME_SERVER` | Let's Encrypt | Another ACME server for the managed proxy's public certificates. |
 | `AHI_ACME_SERVER_TLS_VERIFY` | `true` | Set to `false` only for a test ACME server with its own certificate. |
 | `AHI_ACME_EMAIL` | none | The contact address the ACME server is given, required by some, such as ZeroSSL. |
+| `AHI_BACKUP_HOUR` | `3` | The hour after which the nightly backup runs, in the manager's time zone. |
+| `AHI_BACKUP_SCHEDULE` | `1` | Set to `0` to stop nightly backups; backups can still be started by hand. |
+| `TZ` | `UTC` | The manager's time zone, for the nightly backup's hour. |

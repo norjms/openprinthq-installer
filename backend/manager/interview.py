@@ -82,6 +82,9 @@ class InterviewState(_Model):
     outputs: dict[str, dict[str, str]] = Field(default_factory=dict)
     plan: Plan | None = None
     hub_setup_done: bool = False
+    # Steps a restore marked to run again because what they checked changed, such as the hostname. They
+    # are verified from the summary and listed as pending until they pass.
+    rerun: list[str] = Field(default_factory=list)
     # The last apply stopped with an error. Until the hub has been set up, answers can still be changed.
     apply_failed: bool = False
 
@@ -243,6 +246,8 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
     if away_from_home:
         steps.append("reach.outside")
+    # Where backups go is asked once the installation runs (decision 88, V1-BACK-03).
+    steps.append("backup.setup")
     return steps
 
 
@@ -256,7 +261,7 @@ def required_steps(state: InterviewState) -> list[str]:
 def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx: StepContext) -> StepResult:
     if step_id not in required_steps(state):
         raise InstallerError("STEP_UNKNOWN", f"{step_id} is not part of this installation")
-    if get_step(step_id).after_apply:
+    if get_step(step_id).after_apply or step_id in state.rerun:
         # Checked against the running hub, so only once the installation has finished.
         _require(state, Stage.SUMMARY)
     else:
@@ -271,6 +276,8 @@ def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx
         warning_code=result.warning_code,
         detail=result.detail,
     )
+    if result.ok and step_id in state.rerun:
+        state.rerun.remove(step_id)
     if result.outputs:
         # Kept on a failure too: a step waiting on something (a check token) carries it to the next try.
         state.outputs[step_id] = dict(result.outputs)
@@ -296,8 +303,10 @@ def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
         if status is StepStatus.PASSED:
             continue
         definition = get_step(step_id)
-        if definition.after_apply or (
-            definition.deferrable and status in (StepStatus.DEFERRED, StepStatus.FAILED)
+        if (
+            definition.after_apply
+            or step_id in state.rerun
+            or (definition.deferrable and status in (StepStatus.DEFERRED, StepStatus.FAILED))
         ):
             later.append(step_id)
         else:

@@ -45,6 +45,26 @@ Open the hub and sign in with an Authentik account in the hub-admins group. The 
 
 **How it is checked:** Asks the hub whether its workspace has an owner who signed in through Authentik.
 
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
+## Choose where backups go
+
+Step ID: `backup.setup`
+
+Every night the installer backs up the hub's database, Spoolman, Authentik and the hub's files to a folder on this machine, keeping the last 7 days and 4 weeks. Choose the folder, ideally on another disk or a network share mounted here, and a passphrase. Backups are encrypted with the passphrase, and nobody can restore one without it, including us: keep it somewhere safe.
+
+**You will need:**
+
+- Backup folder on this machine (text, required). A full path such as /srv/artisanhub-backups. It is created if it does not exist.
+- Backup passphrase (secret, kept encrypted, required). At least 12 characters. It cannot be recovered if lost.
+- Backup passphrase again (secret, kept encrypted, required).
+
+**How it is checked:** Writes a test file to the folder from a short-lived container and removes it, then keeps a key made from the passphrase so nightly backups can run. The passphrase itself is not kept.
+
+This is checked once the hub is running.
+
 You can leave this step for later; the installation finishes with it listed as pending.
 
 ## Set up the hub's database on your PostgreSQL
@@ -143,7 +163,17 @@ You chose to keep the reverse proxy you already run. Add the hub to it with the 
 
 **Where:** [Reverse proxy basics](https://caddyserver.com/docs/quick-starts/reverse-proxy)
 
+**Download:** Caddyfile for Caddy (`proxy-config/caddy` in the install API)
+
+**Download:** Server blocks for nginx (`proxy-config/nginx` in the install API)
+
+**Download:** Dynamic configuration for Traefik (`proxy-config/traefik` in the install API)
+
+**Download:** Steps for Nginx Proxy Manager or NPMplus (`proxy-config/npm` in the install API)
+
 **How it is checked:** Asks the hub for a one-time token, requests it at the hub's public address through your proxy, and checks that this hub received it and that it came through a proxy.
+
+This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
@@ -154,6 +184,8 @@ Step ID: `reach.outside`
 The hub is meant to be used away from home, so check that it can be reached from the internet. From a device that is not on your network (a phone with Wi-Fi off works), run the command shown, or open its address in a browser, then check here. The command carries a one-time code that expires after 30 minutes.
 
 **How it is checked:** Asks the hub whether the one-time code arrived. Until it has, checking again shows the command.
+
+This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 

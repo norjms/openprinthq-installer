@@ -153,18 +153,31 @@ def lan_hostnames(plan: Plan) -> list[str]:
     return sorted(set(plan.hostnames.values()), key=lambda h: (h != plan.hostnames["hub"], h))
 
 
+def authority_covers(ca_cert_pem: str, hostnames: list[str]) -> bool:
+    """Whether the authority's name constraint allows every name, as after a restore onto a new domain."""
+    cert = x509.load_pem_x509_certificate(ca_cert_pem.encode("ascii"))
+    try:
+        constraint = cert.extensions.get_extension_for_class(x509.NameConstraints).value
+    except x509.ExtensionNotFound:
+        return True
+    roots = [str(d.value).lstrip(".").lower() for d in (constraint.permitted_subtrees or [])]
+    return all(any(h == r or h.endswith("." + r) for r in roots) for h in hostnames)
+
+
 def ensure_lan_certificates(plan: Plan, store: SecretStore) -> bool:
     """Create the authority once, and (re)issue the hub's certificate when the names changed or it is in its
     last 30 days. Returns whether anything was created."""
     names = lan_hostnames(plan)
     changed = False
     try:
-        if not store.has(CA_KEY):
+        renewed = False
+        if not store.has(CA_KEY) or not authority_covers(store.get(CA_CERT), names):
+            # A new authority means every device has to trust it again; restore says so.
             cert, key = create_ca(plan.install_id, names)
             store.put(CA_CERT, cert)
             store.put(CA_KEY, key)
-            changed = True
-        current = describe(store.get(HUB_CERT)) if store.has(HUB_CERT) else None
+            changed = renewed = True
+        current = None if renewed or not store.has(HUB_CERT) else describe(store.get(HUB_CERT))
         stale = current is None or set(current.names) != set(names)
         stale = stale or current.not_after - _now() < dt.timedelta(days=30)
         if stale:

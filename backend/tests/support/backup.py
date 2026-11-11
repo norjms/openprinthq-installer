@@ -1,0 +1,103 @@
+"""What the backup helpers do, for the fake driver: pg_dump and pg_restore against a FakePostgres, and the
+few shell commands the folder helpers run against a host folder.
+
+The fake runs no shell. It recognises the installer's own commands and does what they would do, and fails
+the way they would: a database host nobody answers to, a folder that is read-only, a dump that is missing.
+"""
+
+import json
+import posixpath
+
+from manager import components as comp
+from manager.backups import FOLDER_TARGET
+from manager.driver.fake import FakeDriver, FakeFile
+
+
+def _arg(command: tuple[str, ...], flag: str) -> str:
+    return command[command.index(flag) + 1]
+
+
+def _folder(spec) -> tuple[str, bool]:
+    mount = next(m for m in spec.mounts if m.target == FOLDER_TARGET)
+    return mount.volume, mount.read_only
+
+
+def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
+    """The outcome of a helper the backups module starts, or None when ``spec`` is not one of them."""
+    command = spec.command
+    if spec.image == comp.POSTGRES_IMAGE and command and command[0] in ("pg_dump", "pg_restore"):
+        host, database = _arg(command, "--host"), _arg(command, "--dbname")
+        if host in (comp.POSTGRES_HOST, "authentik-db") and driver.resolve(spec.network, host) is None:
+            return 1, f'pg: could not translate host name "{host}" to address'
+        if command[0] == "pg_dump":
+            body = json.dumps({"database": database, "tables": pg.tables.get(database, {})}).encode()
+            driver.write_file(spec.name, "/tmp/out.pgdump", body)
+            return 0, ""
+        files = driver.read_files(spec.name, "/tmp/in.pgdump")
+        if not files:
+            return 1, "pg_restore: error: could not open input file"
+        dump = json.loads(files["/tmp/in.pgdump"])
+        if pg.tables.get(database):
+            return 1, "pg_restore: error: relation already exists"
+        pg.databases.setdefault(database, _arg(command, "--username"))
+        pg.tables[database] = {k: list(v) for k, v in dump["tables"].items()}
+        pg.restored.append(database)
+        return 0, ""
+    if not ("-backup-" in spec.name or "-restore-" in spec.name) or not command:
+        return None
+    script = command[-1]
+    if spec.name.endswith("-backup-move"):
+        mounts = {m.target: m.volume for m in spec.mounts}
+        old, new = (
+            driver.host_files.setdefault(mounts["/old"], {}),
+            driver.host_files.setdefault(mounts["/new"], {}),
+        )
+        if mounts["/new"] in driver.read_only_hosts or mounts["/old"] in driver.read_only_hosts:
+            return 1, "mv: can't remove: Read-only file system"
+        for name in [n for n in old if n.endswith(".ahbackup") and "/" not in n]:
+            new[name] = old.pop(name)
+        return 0, ""
+    if FOLDER_TARGET in [m.target for m in spec.mounts]:
+        folder, read_only = _folder(spec)
+        files = driver.host_files.setdefault(folder, {})
+        if spec.name.endswith("-backup-list"):
+            lines = [
+                f"{FOLDER_TARGET}/{name}|{len(f.data)}|1794225600"
+                for name, f in sorted(files.items())
+                if name.endswith(".ahbackup") and "/" not in name
+            ]
+            return 0, "\n".join(lines)
+        writable = not read_only and folder not in driver.read_only_hosts
+        if not writable:
+            return 1, f"sh: can't create {FOLDER_TARGET}/x: Read-only file system"
+        if spec.name.endswith("-backup-write"):
+            source, target = (posixpath.basename(p.strip('"')) for p in script.split()[1:3])
+            if source not in files:
+                return 1, f"mv: can't rename '{source}': No such file or directory"
+            files[target] = files.pop(source)
+            return 0, ""
+        if spec.name.endswith("-backup-prune"):
+            for path in script.split()[2:]:
+                files.pop(posixpath.basename(path.strip('"')), None)
+            return 0, ""
+        return 0, ""  # the write check
+    return 0, ""
+
+
+def install_simulation(driver: FakeDriver, pg) -> None:
+    """Wrap the driver's behaviour so the backup helpers do what they would."""
+    previous = driver.behaviour
+    if not hasattr(pg, "restored"):
+        pg.restored = []
+
+    def behaviour(spec, d):
+        outcome = simulate(spec, d, pg)
+        return previous(spec, d) if outcome is None else outcome
+
+    driver.behaviour = behaviour
+
+
+def put_files(driver: FakeDriver, volume: str, files: dict[str, bytes], uid: int = 1000) -> None:
+    table = driver.volume_files.setdefault(volume, {})
+    for path, data in files.items():
+        table[path] = FakeFile(data, 0o640, uid, uid)

@@ -9,6 +9,7 @@ import hashlib
 import json
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field, replace
+from typing import BinaryIO
 
 # Every resource the installer creates carries these labels. Listing, cleanup and teardown act on
 # labelled resources only, so the installer never touches anything it did not create.
@@ -27,8 +28,13 @@ def install_labels(install_id: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Mount:
+    """A named volume, or with ``bind`` a host folder (``volume`` is then its absolute path), mounted at
+    ``target``. Only short-lived helpers bind a host folder, such as the one writing to the backup folder."""
+
     volume: str
     target: str
+    read_only: bool = False
+    bind: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,10 @@ class ContainerSpec:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
         body = asdict(self)
         body["labels"] = [pair for pair in self.labels if pair[0] != SPEC_LABEL]
+        # Mount options left at their defaults are left out, so existing containers keep their hash.
+        body["mounts"] = [
+            {k: v for k, v in asdict(m).items() if k in ("volume", "target") or v} for m in self.mounts
+        ]
         if not self.ports:
             # Containers that publish nothing keep the hash they had before ports existed.
             del body["ports"]
@@ -151,6 +161,16 @@ class Driver(ABC):
     @abstractmethod
     def wait(self, name: str, timeout: float = 60) -> int:
         """Wait for a container to exit and return its exit code."""
+
+    @abstractmethod
+    def copy_from(self, name: str, path: str, dest: BinaryIO) -> None:
+        """Write a tar stream of ``path`` in a container, running or not, to ``dest``. A folder comes out
+        under its own name, as ``docker cp`` does, with owners and modes kept."""
+
+    @abstractmethod
+    def copy_to(self, name: str, path: str, source: BinaryIO) -> None:
+        """Unpack the tar stream ``source`` into the existing folder ``path`` of a container, running or
+        not, keeping the owners and modes it carries."""
 
     # Volumes
     @abstractmethod

@@ -4,7 +4,9 @@ Every test taking the ``driver`` fixture runs against the fake in the unit suite
 in the e2e-docker suite, so the fake cannot drift from Docker's behaviour.
 """
 
+import io
 import re
+import tarfile
 import uuid
 
 import pytest
@@ -252,3 +254,61 @@ def test_teardown_only_touches_resources_labelled_for_its_install(driver, instal
         assert MANAGED_LABEL not in foreign_state.labels
     finally:
         driver.remove(foreign)
+
+
+def _tar(files: dict[str, tuple[bytes, int, int]]) -> io.BytesIO:
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w") as tar:
+        for name, (data, uid, mode) in files.items():
+            info = tarfile.TarInfo(name)
+            info.size, info.uid, info.gid, info.mode = len(data), uid, uid, mode
+            tar.addfile(info, io.BytesIO(data))
+    out.seek(0)
+    return out
+
+
+def _untar(raw: bytes) -> dict[str, tuple[bytes, int, int]]:
+    found = {}
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+        for info in tar.getmembers():
+            if info.isfile():
+                found[info.name] = (tar.extractfile(info).read(), info.uid, info.mode & 0o777)
+    return found
+
+
+@pytest.mark.req("V1-BACK-01", "V1-BACK-04")
+def test_files_copy_into_and_out_of_volumes_with_their_owners_in_stopped_containers(driver, install_id):
+    """What backups rely on: a volume's files come out of a container that never ran, and go back into a
+    fresh volume the same, owners and modes included."""
+    _ready(driver)
+    labels = install_labels(install_id)
+    volume = f"ahi-{install_id}-data"
+    driver.create_volume(volume, labels)
+    writer, reader = f"ahi-{install_id}-writer", f"ahi-{install_id}-reader"
+    for name, read_only in ((writer, False), (reader, True)):
+        driver.create_container(
+            ContainerSpec(
+                name=name,
+                image=IMAGE,
+                command=("true",),
+                mounts=(Mount(volume=volume, target="/v", read_only=read_only),),
+                labels=_labels(install_id),
+                restart="no",
+            )
+        )
+    files = {"v/spoolman.db": (b"spools", 1000, 0o640), "v/deep/er/file.txt": (b"x", 70, 0o600)}
+    driver.copy_to(writer, "/", _tar(files))
+    out = io.BytesIO()
+    driver.copy_from(reader, "/v", out)
+    assert _untar(out.getvalue()) == files
+    # A read-only mount refuses writes, and a path that is not there is not found.
+    with pytest.raises(InstallerError):
+        driver.copy_to(reader, "/v", _tar({"new": (b"no", 0, 0o644)}))
+    with pytest.raises(InstallerError) as excinfo:
+        driver.copy_from(reader, "/v/missing", io.BytesIO())
+    assert _code(excinfo) == "DRIVER_NOT_FOUND"
+    # A container's own files can be copied in before it starts.
+    driver.copy_to(writer, "/tmp", _tar({"in.dump": (b"dump", 0, 0o644)}))
+    out = io.BytesIO()
+    driver.copy_from(writer, "/tmp/in.dump", out)
+    assert _untar(out.getvalue()) == {"in.dump": (b"dump", 0, 0o644)}
