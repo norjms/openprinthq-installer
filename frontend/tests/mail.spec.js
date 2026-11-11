@@ -31,12 +31,15 @@ test('email is asked with its own choices, left unanswered is not yet, and Resen
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
+  await page
+    .locator('fieldset[data-component="spoolman"]')
+    .getByRole('radio', { name: /Install it for me/ })
+    .check();
   const mail = page.locator('fieldset[data-component="mail"]');
   await expect(mail.getByRole('radio', { name: /Send with Resend/ })).toBeVisible();
   await expect(mail.getByRole('radio', { name: 'My own mail server' })).toBeVisible();
   await mail.getByRole('radio', { name: 'Not yet' }).check();
-  await expect(mail.getByText('the store\'s order emails may not arrive')).toBeVisible();
+  await expect(mail.getByText("the store's order emails may not arrive")).toBeVisible();
   await mail.getByRole('radio', { name: /Send with Resend/ }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
