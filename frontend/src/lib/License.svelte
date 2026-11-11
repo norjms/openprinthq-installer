@@ -1,6 +1,8 @@
 <script>
   // The installer's first step (B9): its license agreement and the open-source software it can set up, each
-  // under its own license. Nothing else in the installer works until someone accepts, once per installation.
+  // under its own license. Nothing else in the installer works until someone accepts the text in force; a new
+  // text is asked again (B14), and each acceptance is sent to us with the installation's fingerprint (B16).
+  // The text scrolls; the accept bar stays in view at the bottom of the card (B17).
   import { onMount } from 'svelte';
   import { ApiError, acceptLicense } from './api.js';
   import ErrorBox from './ErrorBox.svelte';
@@ -82,74 +84,89 @@
 
 <section class="license" data-testid="license-screen" aria-labelledby="license-title">
   <div class="head">
-    <p class="eyebrow">Before you start</p>
+    <p class="eyebrow">{license.updated ? 'The terms have changed' : 'Before you start'}</p>
     <h2 class="title" id="license-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
       License agreement
     </h2>
     <p class="lede">
-      Read the installer's license agreement and accept it to continue. This is asked once for this
-      installation.
+      {#if license.updated}
+        The license agreement has a new version. It applies only once you accept it, and the installer goes no
+        further until you do.
+      {:else}
+        Read the installer's license agreement and accept it to continue. The installer goes no further until
+        you do.
+      {/if}
     </p>
   </div>
 
-  <div class="panel">
-    <h3 class="panel-title">{license.title}, version {license.version}</h3>
-    <!-- A scrolling region has to take keyboard focus so it can be scrolled without a mouse (axe's
-         scrollable-region-focusable), which svelte-check reads as a non-interactive element with a tabindex. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div
-      class="agreement scroll"
-      role="region"
-      aria-label="License agreement text"
-      tabindex="0"
-      data-testid="license-text"
-    >
-      {#each content as block, i (i)}
-        {#if block.kind === 'h'}
-          <h4>{@render text(block.parts ?? [])}</h4>
-        {:else if block.kind === 'ul'}
-          <ul>
-            {#each block.items ?? [] as item, j (j)}<li>{@render text(item)}</li>{/each}
-          </ul>
-        {:else}
-          <p>{@render text(block.parts ?? [])}</p>
-        {/if}
-      {/each}
-    </div>
-  </div>
-
-  <div class="panel">
-    <h3 class="panel-title" id="components-title">Open-source software the installer can set up</h3>
-    <p class="muted">
-      Each is licensed to you by its own authors under its own license, not under the agreement above, and is
-      pulled from its publisher only when your installation needs it.
-    </p>
-    <table class="components" aria-labelledby="components-title" data-testid="license-components">
-      <thead>
-        <tr><th scope="col">Software</th><th scope="col">What it does</th><th scope="col">License</th></tr>
-      </thead>
-      <tbody>
-        {#each license.components as c (c.name)}
-          <tr>
-            <th scope="row"><a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a></th>
-            <td>{c.what}</td>
-            <td>{c.license}</td>
-          </tr>
+  <!-- One scrolling region for the agreement and the software list, so the accept bar below always stays in
+       view. A scrolling region has to take keyboard focus so it can be scrolled without a mouse (axe's
+       scrollable-region-focusable), which svelte-check reads as a non-interactive element with a tabindex. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    class="body scroll"
+    role="region"
+    aria-label="License agreement text"
+    tabindex="0"
+    data-testid="license-text"
+  >
+    <div class="panel">
+      <h3 class="panel-title">{license.title}, version {license.version}</h3>
+      <div class="agreement">
+        {#each content as block, i (i)}
+          {#if block.kind === 'h'}
+            <h4>{@render text(block.parts ?? [])}</h4>
+          {:else if block.kind === 'ul'}
+            <ul>
+              {#each block.items ?? [] as item, j (j)}<li>{@render text(item)}</li>{/each}
+            </ul>
+          {:else}
+            <p>{@render text(block.parts ?? [])}</p>
+          {/if}
         {/each}
-      </tbody>
-    </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title" id="components-title">Open-source software the installer can set up</h3>
+      <p class="muted">
+        Each is licensed to you by its own authors under its own license, not under the agreement above, and
+        is pulled from its publisher only when your installation needs it.
+      </p>
+      <table class="components" aria-labelledby="components-title" data-testid="license-components">
+        <thead>
+          <tr><th scope="col">Software</th><th scope="col">What it does</th><th scope="col">License</th></tr>
+        </thead>
+        <tbody>
+          {#each license.components as c (c.name)}
+            <tr>
+              <th scope="row"><a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a></th>
+              <td>{c.what}</td>
+              <td>{c.license}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   </div>
 
   {#if error}<ErrorBox {error} />{/if}
 
-  <div class="accept">
-    <label class="check">
-      <input type="checkbox" bind:checked={agreed} data-testid="license-agree" />
-      I have read the {license.title} and accept it
-    </label>
-    <button type="button" class="btn" disabled={!agreed || busy} onclick={accept} data-testid="license-accept"
-      ><Icon name="check" size={16} />Accept and continue</button
-    >
+  <div class="accept" data-testid="license-accept-bar">
+    <p class="notice" data-testid="license-notice">{license.notice}</p>
+    <div class="accept-row">
+      <label class="check">
+        <input type="checkbox" bind:checked={agreed} data-testid="license-agree" />
+        I have read the {license.title}, version {license.version}, and accept it
+      </label>
+      <button
+        type="button"
+        class="btn"
+        disabled={!agreed || busy}
+        onclick={accept}
+        data-testid="license-accept"><Icon name="check" size={16} />Accept and continue</button
+      >
+    </div>
   </div>
 </section>
 
@@ -158,11 +175,22 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+    flex: 1 1 auto;
     min-height: 0;
   }
-  .agreement {
-    max-height: 42vh;
+  .head,
+  .accept {
+    flex: none;
+  }
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
     padding-right: 8px;
+  }
+  .agreement {
     line-height: 1.55;
   }
   .agreement h4 {
@@ -197,6 +225,21 @@
     white-space: nowrap;
   }
   .accept {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--row-line);
+  }
+  .notice {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .accept-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

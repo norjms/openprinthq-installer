@@ -1,8 +1,9 @@
 // Whether this browser is signed in to the installer (V1-MGR-06). 'unknown' until the manager has said;
 // 'out' shows the sign-in explanation instead of the screens. Any call answered AUTH_REQUIRED sets 'out'.
 
-/** @type {{ status: 'unknown' | 'in' | 'out' }} */
-export const session = $state({ status: 'unknown' });
+// licenseStale: a call was refused with LICENSE_NOT_ACCEPTED, so the layout reads the agreement again (B14).
+/** @type {{ status: 'unknown' | 'in' | 'out', licenseStale: boolean }} */
+export const session = $state({ status: 'unknown', licenseStale: false });
 
 // The host commands for signing in (docs/running-the-manager.md). Docker needs sudo unless the user is in
 // the docker group. Only the newest link works, so the log command keeps the last line (B4, B5).

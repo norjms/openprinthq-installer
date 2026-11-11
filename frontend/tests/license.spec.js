@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, request }) => {
   await signIn(page);
 });
 
-test('the license agreement comes first and is asked once @V1-LIC-01 @V1-LIC-03 @V1-UI-04', async ({
+test('the license agreement comes first, its accept bar in view, and is asked once @V1-LIC-01 @V1-LIC-03 @V2-LIC-03 @V2-LIC-04 @V1-UI-04', async ({
   page,
 }) => {
   await page.goto('/');
@@ -26,10 +26,18 @@ test('the license agreement comes first and is asked once @V1-LIC-01 @V1-LIC-03 
   );
   expect(bad.map((v) => v.id)).toEqual([]);
 
-  // Accepting needs the box ticked.
+  // However long the text, the accept bar is on screen without scrolling the page (B17), and it says what is
+  // sent and kept when accepting (B16).
   const accept = page.getByRole('button', { name: 'Accept and continue' });
+  await expect(accept).toBeInViewport();
+  await expect(page.getByTestId('license-notice')).toBeInViewport();
+  await expect(page.getByTestId('license-notice')).toContainText('fingerprint of this installation');
+  await expect(page.getByTestId('license-text')).toContainText('Changes to this agreement');
+  // Accepting needs the box ticked.
   await expect(accept).toBeDisabled();
-  await page.getByLabel(/I have read the ArtisanHub Installer License Agreement and accept it/).check();
+  await page
+    .getByLabel(/I have read the ArtisanHub Installer License Agreement, version \d+, and accept it/)
+    .check();
   await accept.click();
   await expect(heading).toHaveText('Check this machine');
 
