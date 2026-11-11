@@ -9,7 +9,9 @@ on the branch stacked on v1 (`feat/v1-license`).
 
 Same as v1: each requirement has an ID, the requirement, and how it is verified (unit, ui, e2e-docker, build).
 `unit` runs over the fakes in `backend/tests/support`; `e2e-docker` runs real containers on the dev box; a
-third-party API that cannot run locally (Cloudflare, Resend) is checked against recorded fixtures (decision 46).
+third-party API that cannot run locally (Cloudflare, Resend) is checked against fakes that answer as it does
+(decision 46), and also live, against the real service, when its key is given to the e2e run
+(`tests/test_v2_e2e_cloudflare.py`, `tests/test_v2_e2e_mail.py`), with throwaway names only.
 
 ## STORE: WordPress and WooCommerce (decisions 21 to 27)
 
@@ -32,8 +34,8 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 |---|---|---|
 | V2-CF-01 | Cloudflare is optional and recommended. With a scoped API token (Zone DNS edit on the zones in use), checked against Cloudflare's token verify and zone listing, the installer finds the zone of each public name. | unit |
 | V2-CF-02 | With Cloudflare, the installer creates or updates the DNS records the installation needs: the hub's name when used away from home, the store's name, and the email records (V2-MAIL). Without it, the same records are shown to copy, and each is checked by a DNS lookup. | unit, ui |
-| V2-CF-03 | With Cloudflare, the managed proxy gets its certificates by the DNS challenge, so no port has to be open for a certificate. | unit, e2e-docker |
-| V2-CF-04 | Cloudflare Tunnel, for a storefront behind a router that cannot forward ports: with a tunnel token, the installer runs `cloudflared` on the stack network and routes the store's name through it; nothing is published on the host for the store. | unit |
+| V2-CF-03 | With Cloudflare, the managed proxy gets its certificates by the DNS challenge, so no port has to be open for a certificate. | unit, e2e-docker (live) |
+| V2-CF-04 | Cloudflare Tunnel, for a storefront behind a router that cannot forward ports: the owner makes the tunnel in Cloudflare (a DNS token cannot make tunnels, round 28) and pastes its token; the installer checks it, runs `cloudflared` on the stack network, and the tunnel's public hostname sends the store's name to `store-wordpress:80`; nothing is published on the host for the store. | unit |
 | V2-CF-05 | The public reachability check (decision 17): a small self-hostable service and the installer's client, with the hardening of decision 17. The installer uses it only when a checker address is configured; none is configured by default until the owner hosts one. | unit |
 
 ## MAIL: email (decisions 28 to 32)
@@ -42,7 +44,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 |---|---|---|
 | V2-MAIL-01 | The interview asks how the hub and the store send email: Resend (recommended), the user's own SMTP server, or not yet. | unit, ui |
 | V2-MAIL-02 | Resend: with the user's API key, the installer adds the sending domain, shows or creates (V2-CF-02) its DNS records, polls until Resend reports it verified, then sends a real test message to an address the user gives. | unit |
-| V2-MAIL-03 | Own SMTP: host, port, TLS mode, user, password and from address; a real message is sent and the user confirms it arrived; SPF and DKIM on the from domain are checked at the same time; Gmail and Microsoft app passwords get the throttling warning. | unit |
+| V2-MAIL-03 | Own SMTP: host, STARTTLS port (the hub sends only with STARTTLS), user, password and from address; a real message with a code is sent and the user enters the code to confirm it arrived; SPF, DKIM (at the usual selectors) and DMARC on the from domain are checked at the same time; Gmail and Microsoft app passwords get the throttling warning. | unit, e2e-docker (live) |
 | V2-MAIL-04 | The hub sends through the chosen service, and the managed WordPress's mail is wired to it by an mu-plugin, with no SMTP plugin and nothing to configure. | unit, e2e-docker |
 | V2-MAIL-05 | DMARC is created (or shown) at monitor only (`p=none`) beside SPF and DKIM. | unit |
 
@@ -50,7 +52,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V2-ADD-01 | For each companion (the Orca add-on, the browser add-on and the phone app), the summary offers a step that mints a key for it in the hub, with the scopes it needs, and shows it once with a copy button and the hub's address. | unit, ui |
+| V2-ADD-01 | For each companion (the Orca add-on, the browser add-on and the phone app), the summary offers a step. For the Orca add-on and the phone app it mints a key in the hub, with the scopes each needs (the phone app's bound to the first install that uses it), and shows it once with a copy button and the hub's address. The browser add-on's key is a person's own (the hub's `clip` scope works only for a signed-in person's key), so its step links to the hub's Add-on page where it is made (round 28). | unit, ui |
 | V2-ADD-02 | The step stays pending until the hub reports the key's first authenticated use, then passes on its own; a key can be replaced, which revokes the old one. | unit |
 
 ## UPD: managed WordPress updates (decision 24)

@@ -5,9 +5,10 @@ Authentik of the unit tests. The UI is tested against the real state machine wit
 
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
 ``first-run`` (the license agreement not yet accepted), ``fresh`` (accepted, nothing answered),
-``summary`` (installed, with steps pending), ``restore`` (a fresh manager on a machine holding a
-backup), ``apply-progress`` (an install under way, B10) and ``apply-gap`` (installed, read first as an
-apply just done). It is never part of the manager itself.
+``store-updates`` (installed with a store whose updates wait), ``summary`` (installed, with steps pending;
+``POST /__test/use-app-keys`` then marks the companions' keys used), ``restore`` (a fresh manager on a machine
+holding a backup), ``apply-progress`` (an install under way, B10) and ``apply-gap`` (installed, read first as
+an apply just done). It is never part of the manager itself.
 
 The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
 ``POST /__test/signin-code`` hands out a one-time code, as ``signin-link`` does on a real host, so a test
@@ -90,8 +91,33 @@ def scenario(app: FastAPI, name: str) -> dict:
     elif name == "fresh":
         installer, _, _ = _installer(root / "m")
     elif name == "summary":
-        installer, _, _ = _installer(root / "m")
+        installer, _, hub = _installer(root / "m")
         _to_summary(installer)
+        app.state.hub = hub
+    elif name == "store-updates":
+        # Installed with the store the installer runs, WordPress with a minor release and WooCommerce with a
+        # major one waiting (V2-UPD-01).
+        from tests.test_v2_store import shop
+        from tests.test_v2_store_updates import FakeUpdates
+
+        installer, _, hub = _installer(root / "m")
+        hub.reachable.add("https://shop.workshop.lan")
+        installer._apply_overrides["wp_cli"] = FakeUpdates(woo_to="11.3.0")  # noqa: SLF001
+        installer.preflight(None)
+        installer.continue_preflight()
+        installer.answer_farm(Farm.LEGACY_FARM, "UI workshop")
+        installer.answer_access(False, "hub.workshop.lan")
+        need = ComponentChoice(choice="need")
+        installer.answer_components(
+            {
+                "database": need,
+                "spoolman": ComponentChoice(choice="skip"),
+                "auth": need,
+                "proxy": need,
+                "store": shop(hostname="shop.workshop.lan", store_public=False),
+            }  # fmt: skip
+        )
+        installer.start_apply(background=False)
     elif name == "restore":
         # A machine whose backup folder holds a backup of another installation, and a manager that is new.
         source, driver, hub = _installer(root / "old")
@@ -155,6 +181,14 @@ def build_app() -> FastAPI:
     @app.post("/__test/scenario/{name}")
     def set_scenario(name: str) -> dict:
         return scenario(app, name)
+
+    @app.post("/__test/use-app-keys")
+    def use_app_keys() -> dict:
+        """Every companion key made so far is used, as a companion connecting would (V2-ADD-02)."""
+        hub = app.state.hub
+        for key in hub.app_keys:
+            hub.use_key(key["id"])
+        return {"used": len(hub.app_keys)}
 
     @app.post("/__test/signin-code")
     def signin_code() -> dict:
