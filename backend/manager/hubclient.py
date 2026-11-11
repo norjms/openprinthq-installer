@@ -119,3 +119,33 @@ class HubClient:
                 "HUB_BAD_RESPONSE", f"connection {kind} test answered {response.status_code}"
             )
         return bool(body.get("last_test_ok")), str(body.get("last_test_msg") or "")
+
+    # Reachability checks (the hub's /api/setup/v1/reach, V1-PROXY-02 and V1-PROXY-07)
+
+    def reach_new(self, api_key: str) -> dict[str, str]:
+        response = self._request(
+            "POST", "/api/setup/v1/reach", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        body = self._json(response, "/api/setup/v1/reach")
+        if response.status_code != 200 or not isinstance(body.get("token"), str):
+            raise InstallerError("HUB_BAD_RESPONSE", f"reach check answered {response.status_code}")
+        return {"token": body["token"], "path": str(body["path"]), "expires_at": str(body["expires_at"])}
+
+    def reach_status(self, api_key: str, token: str) -> dict[str, Any]:
+        response = self._request(
+            "GET", f"/api/setup/v1/reach/{token}/status", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        if response.status_code == 404:
+            return {"seen": False, "expired": True, "via_proxy": None}
+        body = self._json(response, "reach status")
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"reach status answered {response.status_code}")
+        return {"seen": bool(body.get("seen")), "expired": False, "via_proxy": body.get("via_proxy")}
+
+    def team_members(self, api_key: str) -> list[dict[str, Any]]:
+        """The people in the installer's team, with their roles (V1-AUTH-02)."""
+        response = self._request("GET", "/api/team", headers={"Authorization": f"Bearer {api_key}"})
+        body = self._json(response, "/api/team")
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"team answered {response.status_code}")
+        return [m for m in body.get("members", []) if isinstance(m, dict)]

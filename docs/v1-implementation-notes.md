@@ -76,3 +76,120 @@ private until the hub repository goes public, so CI pulls it with the job's own 
 
 The report covers v0 and v1 together. `--require` gates on the requirements done so far, by ID or prefix,
 alongside v0 in full; it becomes `--require-all` when slice 3 lands.
+
+## Slice 2a: reverse proxy and TLS
+
+### The proxy is a question, with no skip
+
+The hub's public address is always HTTPS, so something has to terminate TLS: the managed NPMplus
+(`need`) or the user's own proxy (`have`). There is no third answer. Choosing the managed proxy while
+preflight found ports 80 or 443 busy is refused (`PROXY_PORTS_BUSY`), pointing at keeping the existing
+proxy instead.
+
+### NPMplus runs on the stack network, not the host network
+
+NPMplus's own compose file uses the host network, which it needs only for CrowdSec. Here it runs on the
+stack network with ports 80 and 443 published and nothing else, so it reaches the hub by name and its admin
+interface on 81 is never on the host (V1-PROXY-03). The manager drives that interface over the stack
+network. Sign-in sets a signed cookie rather than returning a token. The hub's public name is also an
+alias of the proxy on the stack network, so inside the stack the name reaches the proxy without DNS. Apply
+uses that to check the route by asking for the hub's health through it.
+
+### Certificates
+
+- **Away from home**: NPMplus obtains the certificate by ACME. `AHI_ACME_SERVER`,
+  `AHI_ACME_SERVER_TLS_VERIFY` and `AHI_ACME_EMAIL` on the manager choose another ACME server, such as
+  ZeroSSL; the tests use them to point at Pebble, Let's Encrypt's test server. A failed certificate stops
+  apply at that phase with what to check (DNS, port 80), and a rerun carries on from there.
+- **At home only** (decision 87): the install's own authority, created once, its key in the secret store.
+  It carries a critical name constraint limiting it to the install's names: the hub's parent domain, or a
+  private top-level name such as `lan`. A leaked key therefore cannot impersonate any other site. The hub's
+  certificate lasts 397 days, under Apple's limit, and is reissued when its names change. The authority's
+  certificate (never its key) is downloadable at `/api/v1/install/ca.crt`, with trust instructions for
+  Windows, macOS, Linux, iOS and Android.
+
+### A proxy for a hub used at home never contacts a certificate authority
+
+NPMplus registers an ACME account every time it starts without one, with Let's Encrypt unless told
+otherwise, and if that registration fails it stops for good. That has two consequences. A hub used only at
+home, on a machine without internet access, would never get its proxy. And every LAN-only test install
+registered a real account with Let's Encrypt, which the tests must never contact; it hit Let's Encrypt's
+limit of 10 registrations from one address in three hours. For a hub used at home, the proxy is now pointed at
+`https://acme.invalid/directory`, a name that cannot exist. Before its first start, an account placeholder is
+put in its data volume, so it skips registering. A unit test checks that order, and nothing in the e2e tests points
+at any authority but Pebble.
+
+### Steps after apply
+
+Checks that need the running hub are steps marked `after_apply`. They appear on the summary as pending
+until they pass, and never block finishing (V1-UI-03):
+
+- `proxy.adopt` (V1-PROXY-02) for an existing proxy. The hub is published on a host port (8080 unless
+  answered otherwise) and the proxy's configuration is generated for Caddy, nginx and Traefik, with written
+  steps for Nginx Proxy Manager and NPMplus.
+- `reach.outside` (V1-PROXY-07) for a hub used away from home. It shows a one-line `curl` with a one-time
+  token and passes when the hub says the token arrived.
+
+Both rely on the hub's reachability checks, added in artisan-hub PR #9. An answer to a token only this hub
+issued proves the request reached this hub, and the hub records whether it came through a proxy.
+
+### Uploads
+
+NPMplus sets no request size limit by default; the proxy host also says so explicitly. The generated nginx
+configuration sets none, and Caddy and Traefik have none unless a buffering middleware is added. The e2e
+test sends 150 MB through the managed proxy to the hub's model-file endpoint and checks that the hub itself
+answered (the hub reads the whole upload before answering), not the proxy with a 413.
+
+### Pebble's challenges
+
+The e2e Pebble is told to treat every challenge as passed (`PEBBLE_VA_ALWAYS_VALID`), because a test
+machine is not reachable from the internet. NPMplus's request, the order, and the issued certificate are all
+real, and the test checks the hub is served a certificate from Pebble's authority.
+
+## Slice 2b: Authentik
+
+### Not skippable, two ways in, or run by the installer
+
+Authentik is a question with `have` and `need`, and no skip while the hub signs in only through OIDC
+(decision 80). With `have`, either the installer sets it up with one API token (`auth.connect`), or it
+hands over a blueprint to import (`auth.blueprint`). Both are checked before apply by fetching the hub's
+issuer discovery document, as the hub will. The token is used for that step and not kept. The hub's client
+secret is made once and kept, so running the step again, or downloading the blueprint again, changes
+nothing.
+
+### What gets created
+
+Two groups, `hub-admins` and `hub-users`, which the hub reads. One OAuth2 provider, confidential, with the
+authorization-code and refresh grants, the hub's callback as its only redirect address, Authentik's default
+implicit-consent and invalidation flows, its self-signed signing key, and the openid, email, profile and
+offline_access scopes. Profile carries the groups. One application, `artisanhub`. Each object is found by
+name first and changed only where it differs.
+
+### The Authentik the installer runs
+
+Server and worker from one pinned image, with their own pinned PostgreSQL. The worker gets no Docker socket:
+only the manager ever has one (invariant 5). Authentik's first start makes `akadmin` with an API token for
+the installer (`AUTHENTIK_BOOTSTRAP_TOKEN`) and no password. The owner chooses that password in Authentik's
+own initial setup, so the installer never holds it. The installer puts `akadmin` in `hub-admins`, which
+makes them the hub's owner at their first sign-in.
+
+It is served at its own name, `auth.` beside the hub's by default, through the same proxy. A hub used at home
+gets one certificate from the install's authority covering both names. For a hub used away from home, NPMplus
+obtains one public certificate per name. With an existing proxy, Authentik is published on a host port (9000
+unless answered otherwise), and the generated configuration serves both names.
+
+### The hub trusts the install's authority
+
+The hub fetches Authentik's discovery document and exchanges sign-in codes from the server side. With the
+install's own authority, it has to trust that authority. artisan-hub PR #10 adds `HUB_OIDC_CA_PEM` for that,
+alongside the system's own authorities. The installer sets it only for the managed Authentik behind the
+managed proxy at home, which is why the authority is now made in the first apply phase, before the hub
+starts. The authority's name constraint limits what that trust allows.
+
+### The check that someone can sign in
+
+`auth.signin` runs after apply and passes once the hub's workspace has an owner who signed in through
+Authentik. The e2e tests sign in for real without a browser. They start at the hub's `/auth/login` and
+answer Authentik's flows through its flow executor API, the same API Authentik's own pages use. Then they
+follow the authorization back to the hub, and check the hub's `/api/me` reports the person as the
+workspace's owner.

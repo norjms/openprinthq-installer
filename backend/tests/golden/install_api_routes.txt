@@ -1,4 +1,7 @@
 GET /api/v1/install/apply
+GET /api/v1/install/auth-blueprint
+GET /api/v1/install/ca.crt
+GET /api/v1/install/proxy-config/{kind}
 GET /api/v1/install/state
 POST /api/v1/install/access
 POST /api/v1/install/apply

@@ -2,6 +2,51 @@
 
 Generated from the ArtisanHub installer's step definitions. Each section is one step the installer performs or checks for you; this guide is how to do the same by hand.
 
+## Set up sign-in in Authentik with a blueprint
+
+Step ID: `auth.blueprint`
+
+If you would rather not give the installer a token, download the blueprint below and import it in Authentik's admin interface: Customization, Blueprints, Import. It makes the hub's provider, application and groups. It holds the hub's client secret, so keep the file private. Then give the address of your Authentik.
+
+**Where:** [Authentik blueprints](https://docs.goauthentik.io/docs/customize/blueprints/)
+
+**Download:** [Blueprint for Authentik](auth-blueprint)
+
+**You will need:**
+
+- Authentik address (web address, required). For example https://auth.example.org
+
+**How it is checked:** Fetches the hub's issuer discovery document from Authentik.
+
+This step must pass before the installation can finish.
+
+## Connect your Authentik
+
+Step ID: `auth.connect`
+
+The hub signs people in through Authentik. Give the address of yours and an API token, and the installer sets up the hub's sign-in there: an OAuth2 provider, an application, and the groups hub-admins and hub-users. Create the token in Authentik's admin interface under Directory, Tokens and App passwords, for a user allowed to manage providers, applications and groups. The token is used for this step only and not kept. People in hub-admins can manage the hub; the first of them to sign in becomes its owner.
+
+**Where:** [Authentik API tokens](https://docs.goauthentik.io/docs/developer-docs/api/)
+
+**You will need:**
+
+- Authentik address (web address, required). For example https://auth.example.org
+- API token (secret, kept encrypted, required).
+
+**How it is checked:** Creates or updates the provider, application and groups, changing nothing that is already right, then fetches the hub's issuer discovery document from Authentik.
+
+This step must pass before the installation can finish.
+
+## Sign in to the hub
+
+Step ID: `auth.signin`
+
+Open the hub and sign in with an Authentik account in the hub-admins group. The first such person to sign in becomes the hub's owner. With the Authentik the installer runs, first choose the administrator's password at its initial setup page, then sign in to the hub as akadmin.
+
+**How it is checked:** Asks the hub whether its workspace has an owner who signed in through Authentik.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ## Set up the hub's database on your PostgreSQL
 
 Step ID: `database.adopt`
@@ -89,6 +134,28 @@ The installer keeps its plan, backups and logs in its data folder. This checks t
 **How it is checked:** Writes a small test file in the data folder and deletes it again.
 
 This step must pass before the installation can finish.
+
+## Point your reverse proxy at the hub
+
+Step ID: `proxy.adopt`
+
+You chose to keep the reverse proxy you already run. Add the hub to it with the configuration below for your proxy, or follow the steps for Nginx Proxy Manager or NPMplus, then check it here. The hub is listening on this machine's port shown in the configuration.
+
+**Where:** [Reverse proxy basics](https://caddyserver.com/docs/quick-starts/reverse-proxy)
+
+**How it is checked:** Asks the hub for a one-time token, requests it at the hub's public address through your proxy, and checks that this hub received it and that it came through a proxy.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
+## Check the hub from outside your network
+
+Step ID: `reach.outside`
+
+The hub is meant to be used away from home, so check that it can be reached from the internet. From a device that is not on your network (a phone with Wi-Fi off works), run the command shown, or open its address in a browser, then check here. The command carries a one-time code that expires after 30 minutes.
+
+**How it is checked:** Asks the hub whether the one-time code arrived. Until it has, checking again shows the command.
+
+You can leave this step for later; the installation finishes with it listed as pending.
 
 ## Connect your Spoolman
 

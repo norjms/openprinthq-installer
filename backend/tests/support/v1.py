@@ -130,9 +130,165 @@ class FakeHub:
         url = self.connections[kind]["url"]
         return (url in self.reachable, "connected" if url in self.reachable else "unreachable")
 
+    members: list[dict] = field(default_factory=list)
+
+    def team_members(self, api_key: str) -> list[dict]:
+        assert api_key == self.key
+        return list(self.members)
+
+    # Reachability checks: a test marks a token as arriving with hit().
+    reach: dict[str, dict] = field(default_factory=dict)
+    reach_counter: int = 0
+
+    def reach_new(self, api_key: str) -> dict[str, str]:
+        assert api_key == self.key
+        self.reach_counter += 1
+        token = f"reach-token-{self.reach_counter:04d}-abcdefghijklmnop"
+        self.reach[token] = {"seen": False, "via_proxy": None}
+        return {
+            "token": token,
+            "path": f"/api/setup/v1/reach/{token}",
+            "expires_at": "2026-11-09T12:30:00+00:00",
+        }
+
+    def hit(self, token: str, via_proxy: bool = True) -> None:
+        self.reach[token] = {"seen": True, "via_proxy": via_proxy}
+
+    def reach_status(self, api_key: str, token: str) -> dict:
+        if token not in self.reach:
+            return {"seen": False, "expired": True, "via_proxy": None}
+        return {**self.reach[token], "expired": False}
+
+
+@dataclass
+class FakeAuthentik:
+    """Authentik's API as the installer uses it: groups, the provider and application, and group members."""
+
+    up_after: int = 0
+    ready_calls: int = 0
+    token: str | None = None
+    base_url: str | None = None
+    groups: dict[str, set[str]] = field(default_factory=dict)
+    provider: dict | None = None
+    configured: int = 0
+
+    def client(self, base_url: str, token: str) -> "FakeAuthentik":
+        self.base_url, self.token = base_url, token
+        return self
+
+    def close(self) -> None:
+        pass
+
+    def ready(self) -> None:
+        self.ready_calls += 1
+        if self.ready_calls <= self.up_after:
+            raise InstallerError("AUTH_UNREACHABLE", "ConnectError")
+
+    def configure(self, hub_hostname: str, client_id: str, client_secret: str) -> list[str]:
+        self.configured += 1
+        for name in ("hub-admins", "hub-users"):
+            self.groups.setdefault(name, set())
+        wanted = {
+            "callback": f"https://{hub_hostname}/auth/callback",
+            "client_id": client_id,
+            "secret": client_secret,
+        }
+        changes = [] if self.provider == wanted else ["provider"]
+        self.provider = wanted
+        return changes
+
+    def add_to_group(self, username: str, group: str) -> None:
+        self.groups.setdefault(group, set()).add(username)
+
+
+@dataclass
+class FakeNPMplus:
+    """The managed proxy's admin API: certificates and proxy hosts, found by name and changed in place."""
+
+    up_after: int = 0
+    acme_fails: bool = False
+    ready_calls: int = 0
+    sign_ins: int = 0
+    credentials: tuple[str, str] | None = None
+    certificates: dict[int, dict] = field(default_factory=dict)
+    hosts: dict[int, dict] = field(default_factory=dict)
+    changes: list[str] = field(default_factory=list)
+
+    def client(self, host: str, email: str, password: str) -> "FakeNPMplus":
+        assert host == comp.NPMPLUS_HOST
+        self.credentials = (email, password)
+        return self
+
+    def close(self) -> None:
+        pass
+
+    def ready(self) -> None:
+        self.ready_calls += 1
+        if self.ready_calls <= self.up_after:
+            raise InstallerError("PROXY_ADMIN_UNREACHABLE", "GET /: ConnectError")
+
+    def sign_in(self) -> None:
+        self.sign_ins += 1
+
+    def custom_certificate(self, nice_name, names, cert_pem, key_pem) -> int:
+        for cid, cert in self.certificates.items():
+            if cert["nice_name"] == nice_name:
+                if cert["cert"] != cert_pem:
+                    cert.update(cert=cert_pem, key=key_pem)
+                    self.changes.append(f"upload {cid}")
+                return cid
+        cid = len(self.certificates) + 1
+        self.certificates[cid] = {
+            "provider": "other",
+            "nice_name": nice_name,
+            "names": names,
+            "cert": cert_pem,
+            "key": key_pem,
+        }
+        self.changes.append(f"certificate {cid}")
+        return cid
+
+    def acme_certificate(self, names) -> int:
+        if self.acme_fails:
+            raise InstallerError("PROXY_ACME_FAILED", "Some challenges have failed.")
+        for cid, cert in self.certificates.items():
+            if cert["provider"] == "letsencrypt" and cert["names"] == names:
+                return cid
+        cid = len(self.certificates) + 1
+        self.certificates[cid] = {"provider": "letsencrypt", "names": names}
+        self.changes.append(f"acme {cid}")
+        return cid
+
+    def proxy_host(self, names, forward_host, forward_port, certificate_id) -> int:
+        body = {"forward": (forward_host, forward_port), "certificate_id": certificate_id}
+        for hid, host in self.hosts.items():
+            if host["names"] == names:
+                if host["body"] != body:
+                    host["body"] = body
+                    self.changes.append(f"update host {hid}")
+                return hid
+        hid = len(self.hosts) + 1
+        self.hosts[hid] = {"names": names, "body": body}
+        self.changes.append(f"host {hid}")
+        return hid
+
+
+def _behaviour(spec, driver):
+    # One-shot helpers run to completion; everything else runs until stopped.
+    return (0, "") if spec.name.endswith("-proxy-seed") else None
+
 
 def all_images_present() -> FakeDriver:
-    driver = FakeDriver(images=[comp.HUB_IMAGE, comp.POSTGRES_IMAGE, comp.SPOOLMAN_IMAGE])
+    driver = FakeDriver(
+        images=[
+            comp.HUB_IMAGE,
+            comp.POSTGRES_IMAGE,
+            comp.SPOOLMAN_IMAGE,
+            comp.NPMPLUS_IMAGE,
+            comp.AUTHENTIK_IMAGE,
+        ],
+        behaviour=_behaviour,
+    )
     return driver
 
 
@@ -142,6 +298,8 @@ def make_installer(
     hub: FakeHub | None = None,
     pg: FakePostgres | None = None,
     http_status: int = 200,
+    proxy: "FakeNPMplus | None" = None,
+    auth: "FakeAuthentik | None" = None,
     compose_version: str | None = "2.29.7",
     free_gb: float = 120,
 ) -> tuple[Installer, FakeDriver, FakeHub, FakePostgres]:
@@ -187,6 +345,9 @@ def make_installer(
         apply_overrides={
             "pg": apply_pg,
             "http_get": lambda url: http_status,
+            "https_get": lambda url: http_status,
+            "proxy_client": (proxy or FakeNPMplus()).client,
+            "auth_client": (auth or FakeAuthentik()).client,
             "sleep": lambda s: None,
             "wait_seconds": 6,
             "clock": lambda: FIXED_TIME,

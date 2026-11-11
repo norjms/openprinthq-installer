@@ -29,7 +29,8 @@ def _v0_to_v1(raw: Raw) -> Raw:
 
 
 def _v1_to_v2(raw: Raw) -> Raw:
-    """Version 2 adds fields only: the workspace name, and a warning code and detail on verifications.
+    """Version 2 adds fields only: the workspace name, a warning code and detail on verifications, and plain
+    options on components.
 
     Every version 1 plan is a valid version 2 plan once its version number moves on.
     """

@@ -57,6 +57,9 @@ class Component(_Model):
     mode: Mode
     url: str | None = None
     secret_refs: dict[str, str] = Field(default_factory=dict)
+    # Plain settings for the component, such as the host port the hub is published on for an existing
+    # proxy. Never a secret: those go in secret_refs.
+    options: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("secret_refs")
     @classmethod
