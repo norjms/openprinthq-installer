@@ -89,15 +89,15 @@ def test_accepting_records_which_text_when_and_how_and_then_the_installer_works(
 
 
 @pytest.mark.req("V1-LIC-03")
-def test_it_is_asked_once_per_text_and_a_record_from_before_still_counts(tmp_path):
+def test_it_is_asked_once_per_text_and_a_record_without_a_receipt_does_not_count(tmp_path):
     installer, client = _client(tmp_path)
     first = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).json()
     again = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION}).json()
     assert again["accepted"] == first["accepted"]  # the first record stands
     assert len(json.loads((installer.settings.data_dir / "license.json").read_text())["acceptances"]) == 1
 
-    # A record kept before B14 (one record, not a list) still counts for the text it accepted.
+    # A record from before B19, with no signed receipt, does not count: the text is asked again.
     old = {k: first["accepted"][k] for k in ("version", "sha256", "accepted_at", "by")}
     (installer.settings.data_dir / "license.json").write_text(json.dumps(old))
-    assert installer.license_accepted()
-    assert client.post("/api/v1/install/preflight", json={}).status_code == 200
+    assert not installer.license_accepted()
+    assert client.post("/api/v1/install/preflight", json={}).status_code == 403

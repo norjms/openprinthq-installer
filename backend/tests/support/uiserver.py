@@ -4,7 +4,8 @@ LLDAP of the unit tests. The UI is tested against the real state machine without
     python -m tests.support.uiserver [--port 18368]
 
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
-``first-run`` (the license agreement not yet accepted), ``fresh`` (accepted, nothing answered),
+``first-run`` (the license agreement not yet accepted), ``offline`` (the same, with the record service out
+of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, nothing answered),
 ``store-updates`` (installed with a store whose updates wait), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``restore`` (a fresh manager on a machine
 holding a backup), ``apply-progress`` (an install under way, B10) and ``apply-gap`` (installed, read first as
@@ -27,6 +28,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from manager.steps.base import StepContext
+from tests.support.records import FakeRecordService, attach
 from tests.support.v1 import (
     FakeHub,
     FakeLldap,
@@ -86,6 +88,9 @@ def scenario(app: FastAPI, name: str) -> dict:
     root = Path(tempfile.mkdtemp(prefix=f"ahi-ui-{name}-"))
     if name == "first-run":
         installer, _, _ = _installer(root / "m", license_accepted=False)
+    elif name == "offline":
+        installer, _, _ = _installer(root / "m", license_accepted=False)
+        app.state.records = attach(installer, FakeRecordService(up=False))
     elif name == "fresh":
         installer, _, _ = _installer(root / "m")
     elif name == "summary":
@@ -187,6 +192,11 @@ def build_app() -> FastAPI:
         for key in hub.app_keys:
             hub.use_key(key["id"])
         return {"used": len(hub.app_keys)}
+
+    @app.post("/__test/record-service/up")
+    def record_service_up() -> dict:
+        app.state.records.up = True
+        return {"up": True}
 
     @app.post("/__test/signin-code")
     def signin_code() -> dict:
