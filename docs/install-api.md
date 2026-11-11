@@ -38,6 +38,17 @@ Within version 1:
 A change that breaks any of this is version 2, under `/api/v2/install/`, with version 1 kept alongside
 it for at least one release. The list of paths is pinned by `backend/tests/golden/install_api_routes.txt`.
 
+## The license agreement
+
+Once signed in, the installer's license agreement comes first (B9, decision 134). Until it is accepted,
+every call under `/api/v1/install/` that changes something is refused with `403` `LICENSE_NOT_ACCEPTED`;
+reading is open. It is accepted once per installation.
+
+| Call | Body | Does |
+|---|---|---|
+| `GET /license` | none | `version`, `title`, `text` (Markdown), its `sha256`, the `components` the installer can set up (`name`, `what`, `license`, `url`), and `accepted`: `null`, or the record kept (`version`, `sha256`, `accepted_at`, `by`: `browser session` or `api token`). |
+| `POST /license/accept` | `{"version": "1"}` | Accepts the agreement shown. A version other than the current one is `409` `LICENSE_VERSION_CHANGED`. Accepting again keeps the first record, and an installation that accepted an earlier version is not asked again. |
+
 ## The state
 
 `GET /api/v1/install/state` returns everything a client needs, and every `POST` returns the same
@@ -47,16 +58,17 @@ document after its change:
 |---|---|
 | `api_version` | `1`. |
 | `install_id` | This installation's ID, fixed from the first call. |
+| `license` | `accepted` (true or false) and the current `version`. |
 | `stage`, `stages` | Where the interview is, and the order: `preflight`, `farm`, `access`, `components`, `steps`, `apply`, `summary`. |
 | `preflight` | The printer address given and each check, in the order shown (Docker Engine, Compose, processor, disk, ports 80 and 443, printer): `id`, `title`, the `requirement` it checks against, `status`, `detail`, and `error` or `warning` with the catalogue `code`, `message` and `check` list. |
 | `farm` | The two `choices`, the chosen `value`, the `workspace_name`, whether it is `locked`, the `notes` to show, one line of `descriptions` per farm, and the `workspace_help`. |
-| `access` | `away_from_home`, `hub_hostname`, `auth_default_hostname` (Authentik's name when none is given) and `hostnames`, every name this installation serves (`hub`, and `auth` when the installer runs Authentik). |
+| `access` | `away_from_home`, `hub_hostname`, `hostnames` (the one name this installation serves, `hub`), `auth_url` and `farm_url` (where Authentik and ArtisanHub Farm are served, paths of the hub's name, decision 133), and `name_warning`: for use away from home, a sentence when the hub's name had no DNS record when it was given (B11), otherwise `null`. |
 | `components` | The `questions` (with each one's `choices` and `skip_consequence`) and the `answers`. |
 | `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), an optional `action` (`id`, `label`, `path`, `note`: a button that posts to `path` under this API and opens the `link` it answers with), a `rerun_note` saying why it is pending again after a restore onto a new name (empty otherwise), and its `result`. |
 | `tls` | For the managed proxy: `mode` (`acme` or `lan`), and for `lan` whether the install's own authority is ready, its `download`, and `trust_instructions` per operating system. |
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
 | `plan` | The plan, once built. Never contains a secret. |
-| `apply` | The apply journal, once started. |
+| `apply` | The apply journal, once started: its `state` and each of its `phases` (`id`, `title`, `status`, `error`). The running phase may carry `progress`: a `fraction` from 0 to 1 that never goes back and a `detail` line, such as the image being downloaded and its bytes, or how long a service has been waited for and the time allowed (B10). |
 | `rerun` | Steps a restore marked to run again because what they checked changed, such as the hostname. They are verified from the summary and listed under `pending.later` until they pass. |
 | `backup` | From the summary on: the backup `folder`, whether backups are `set_up`, the `tiers`, the backup `running` now, the `last` one (with `error` as a catalogue entry if it failed) and the `last_success`. |
 | `secrets` | Which secrets are set, as `{reference: true}`. Never a value (V1-MGR-03). |

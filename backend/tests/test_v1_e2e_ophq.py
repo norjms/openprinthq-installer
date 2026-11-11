@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from manager import components as comp
+from manager import license as lic
 from manager.apply.engine import teardown
 from manager.config import Settings
 from manager.installer import Installer
@@ -46,6 +47,7 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    installer.accept_license(lic.LICENSE_VERSION, "test")  # B9: the agreement comes first
     try:
         installer.preflight(None)
         installer.continue_preflight()

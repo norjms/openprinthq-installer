@@ -18,6 +18,7 @@ from manager.driver.base import (
     Driver,
     HostInfo,
     NetworkState,
+    PullProgress,
     VolumeState,
 )
 from manager.errors import InstallerError
@@ -109,10 +110,29 @@ class DockerDriver(Driver):
             self.remove(name)
 
     # Images
-    def pull(self, image: str) -> None:
+    def pull(self, image: str, progress: PullProgress | None = None) -> None:
         repo, tag = _split_image(image)
         try:
-            self._api.pull(repo, tag=tag)
+            if progress is None:
+                self._api.pull(repo, tag=tag)
+                return
+            # Streamed, Docker reports each layer as it downloads; a failure arrives as an event, not an
+            # exception (B10).
+            layers: dict[str, tuple[int, int]] = {}
+            for event in self._api.pull(repo, tag=tag, stream=True, decode=True):
+                if "error" in event:
+                    raise InstallerError("DRIVER_PULL_FAILED", f"{image}: {event['error']}")
+                layer, status = event.get("id"), event.get("status", "")
+                detail = event.get("progressDetail") or {}
+                if not layer:
+                    continue
+                if status == "Downloading" and detail.get("total"):
+                    layers[layer] = (int(detail.get("current", 0)), int(detail["total"]))
+                elif status in ("Download complete", "Pull complete") and layer in layers:
+                    layers[layer] = (layers[layer][1], layers[layer][1])
+                else:
+                    continue
+                progress(sum(c for c, _ in layers.values()), sum(t for _, t in layers.values()))
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise InstallerError("DRIVER_PULL_FAILED", f"{image}: {_explain(exc)}") from exc
 

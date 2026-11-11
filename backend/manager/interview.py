@@ -109,6 +109,16 @@ class InterviewState(_Model):
     rerun: list[str] = Field(default_factory=list)
     # The last apply stopped with an error. Until the hub has been set up, answers can still be changed.
     apply_failed: bool = False
+    # Whether the hub's name resolved when it was given for use away from home (B11); None when not asked.
+    hub_name_resolves: bool | None = None
+
+
+def no_dns_warning(name: str | None) -> str:
+    return (
+        f"{name} has no DNS record yet. Before the install reaches its last step, add an A record for it "
+        "pointing at your home's public address, and forward port 80 on your router to this machine: "
+        "Let's Encrypt checks both from outside before it issues the certificate."
+    )
 
 
 def new_state() -> InterviewState:

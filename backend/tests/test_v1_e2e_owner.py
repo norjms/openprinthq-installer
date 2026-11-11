@@ -13,6 +13,7 @@ import ssl
 import pytest
 
 from manager import components as comp
+from manager import license as lic
 from manager.apply.engine import teardown
 from manager.authentik import PASSWORD_FLOW
 from manager.config import Settings
@@ -47,6 +48,7 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    installer.accept_license(lic.LICENSE_VERSION, "test")  # B9: the agreement comes first
     try:
         installer.preflight(None)
         installer.continue_preflight()
