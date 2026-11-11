@@ -82,6 +82,13 @@ class ApplyEnv:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     wait_seconds: float = 180
     poll_seconds: float = 2
+    # How far the running phase is, as a fraction and a line saying what it is doing (B10). run_apply sets
+    # it for each phase; it keeps the journal's phase up to date.
+    report: Callable[[float, str], None] = lambda fraction, detail: None
+    # Whether a name resolves, asked before a public certificate is requested from Let's Encrypt, which
+    # cannot check a name without a DNS record and counts every failed try against its limits (B11). None
+    # skips the check, as for a test's own ACME server.
+    name_resolves: Callable[[str], bool] | None = None
 
 
 def _now(env: ApplyEnv) -> str:
@@ -99,8 +106,23 @@ def _wait(env: ApplyEnv, what: str, check: Callable[[], None]) -> None:
         except InstallerError as exc:
             if waited >= deadline:
                 raise InstallerError("SERVICE_NOT_READY", f"{what}: {exc.code} {exc.detail}") from None
+        # The bar moves through the time allowed, which is the most it can take (B10).
+        env.report(min(waited / deadline, 1.0) if deadline else 0.0, _waiting(what, waited, deadline))
         env.sleep(env.poll_seconds)
         waited += env.poll_seconds
+
+
+def _waiting(what: str, waited: float, deadline: float) -> str:
+    return f"Waiting for {what} to be ready: {int(waited)} s so far, up to {int(deadline)} s"
+
+
+def _short(image: str) -> str:
+    """An image's name without its registry, owner or digest: what a person recognises."""
+    return image.split("@", 1)[0].rsplit("/", 1)[-1]
+
+
+def _mb(n: int) -> str:
+    return f"{n / 1_000_000:.0f} MB"
 
 
 def _http_status(url: str) -> int:
@@ -133,9 +155,18 @@ def _secrets(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _images(plan: Plan, env: ApplyEnv) -> None:
-    for image in sorted({c.image for c in desired_stack(plan, comp.CATALOGUE, env.secrets).containers}):
-        if not env.driver.image_present(image):
-            env.driver.pull(image)
+    wanted = sorted({c.image for c in desired_stack(plan, comp.CATALOGUE, env.secrets).containers})
+    missing = [image for image in wanted if not env.driver.image_present(image)]
+    count = len(missing)
+    for n, image in enumerate(missing):
+        name = f"{_short(image)}, {n + 1} of {count}"
+        env.report(n / count, f"Downloading {name}")
+
+        def progress(done: int, total: int, n: int = n, name: str = name) -> None:
+            part = min(done / total, 1.0) if total else 0.0
+            env.report((n + part) / count, f"Downloading {name}: {_mb(done)} of {_mb(total)}")
+
+        env.driver.pull(image, progress)
 
 
 def _network(plan: Plan, env: ApplyEnv) -> None:
@@ -347,6 +378,8 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
         lan_cert = None
         for name, target, port, locations in routes:
             if comp.proxy_option(plan, "tls") == "acme":
+                if env.name_resolves is not None and not env.name_resolves(name):
+                    raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
                 cert_id = client.acme_certificate([name])
             else:
                 if lan_cert is None:
@@ -506,6 +539,26 @@ def check_applicable(plan: Plan) -> None:
             raise InstallerError("APPLY_UNKNOWN_COMPONENT", name)
 
 
+REPORT_EVERY = 0.5  # seconds between journal writes for a phase's progress
+
+
+def _reporter(journal: dict[str, Any], phase: dict[str, Any], env: ApplyEnv) -> Callable[[float, str], None]:
+    """Keeps the running phase's progress in the journal, which the screens read (B10). The bar never moves
+    back, and the journal is written at most every half second, however often Docker reports."""
+    last = {"at": float("-inf"), "fraction": 0.0}
+
+    def report(fraction: float, detail: str) -> None:
+        fraction = max(last["fraction"], min(max(fraction, 0.0), 1.0))
+        last["fraction"] = fraction
+        phase["progress"] = {"fraction": round(fraction, 3), "detail": detail}
+        now = time.monotonic()
+        if now - last["at"] >= REPORT_EVERY:
+            last["at"] = now
+            env.save_journal(journal)
+
+    return report
+
+
 def run_apply(plan: Plan, env: ApplyEnv, journal: dict[str, Any] | None) -> dict[str, Any]:
     """Run, or resume, an apply. Returns the final journal; raises nothing a user could see uncatalogued."""
     check_applicable(plan)
@@ -522,6 +575,8 @@ def run_apply(plan: Plan, env: ApplyEnv, journal: dict[str, Any] | None) -> dict
             continue
         phase.update(status="running", started=_now(env))
         phase.pop("error", None)
+        phase.pop("progress", None)
+        env.report = _reporter(journal, phase, env)
         env.save_journal(journal)
         log.info("apply %s: %s", plan.install_id, phase["id"])
         try:
@@ -535,11 +590,13 @@ def run_apply(plan: Plan, env: ApplyEnv, journal: dict[str, Any] | None) -> dict
             if not isinstance(raw, InstallerError):
                 # Only the type: an exception's message could quote a value, and logs never hold secrets.
                 log.error("apply %s: %s raised %s", plan.install_id, phase["id"], type(raw).__name__)
+            phase.pop("progress", None)
             phase.update(status="failed", finished=_now(env), error=exc.to_dict())
             journal.update(state="failed", error=exc.to_dict())
             env.save_journal(journal)
             log.warning("apply %s: %s failed with %s", plan.install_id, phase["id"], exc.code)
             return journal
+        phase.pop("progress", None)
         phase.update(status="done", finished=_now(env))
         env.save_journal(journal)
     journal["state"] = "done"
