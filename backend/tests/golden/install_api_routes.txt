@@ -1,6 +1,5 @@
 GET /api/v1/auth/status
 GET /api/v1/install/apply
-GET /api/v1/install/auth-blueprint
 GET /api/v1/install/backups
 GET /api/v1/install/backups/list
 GET /api/v1/install/ca.crt
@@ -18,6 +17,7 @@ POST /api/v1/install/auth/password-link
 POST /api/v1/install/back
 POST /api/v1/install/backups
 POST /api/v1/install/backups/folder
+POST /api/v1/install/backups/list
 POST /api/v1/install/components
 POST /api/v1/install/farm
 POST /api/v1/install/license/accept

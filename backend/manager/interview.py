@@ -72,16 +72,15 @@ class _Model(BaseModel):
 
 class ComponentChoice(_Model):
     choice: Literal["have", "need", "skip"]
-    # For the database when the user has one: let the installer set it up, or do it by hand. For Authentik
-    # when the user has one: give the installer a token, or import a blueprint.
-    method: Literal["adopt", "manual", "token", "blueprint"] | None = None
-    # For the Authentik the installer runs: its public name, by default auth. beside the hub's.
+    # For the database when the user has one: let the installer set it up, or do it by hand.
+    method: Literal["adopt", "manual"] | None = None
+    # For the store the installer runs: its own public name.
     hostname: str | None = Field(default=None, max_length=253)
     # For a proxy the user already runs: the host port the hub is published on, and the address the
     # proxy reaches it at when that is not this machine's port (for example from another machine).
     hub_port: int | None = Field(default=None, ge=1, le=65535)
     upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
-    # The same for the Authentik the installer runs, when an existing proxy serves it too.
+    # The same for Authelia, the sign-in the installer runs, when an existing proxy serves it too.
     auth_port: int | None = Field(default=None, ge=1, le=65535)
     auth_upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
     # And for ArtisanHub Farm, when the installer runs it (decision 121): its router, which the proxy sends
@@ -238,6 +237,8 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
     wanted = comp.components_for(state.farm.value if state.farm else None)
+    # Signing in is no longer a question (round 29); an answer of "install it" from older screens is let be.
+    answers = {k: v for k, v in answers.items() if k != "auth" or v.choice != "need"}
     if "openprinthq" in wanted and "openprinthq" not in answers:
         # Left unanswered, OpenPrintHQ is one the user runs, as before the installer could install it.
         answers = {**answers, "openprinthq": ComponentChoice(choice="have")}
@@ -260,20 +261,18 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     database = answers.get("database")
     if database and database.choice == "have" and database.method not in ("adopt", "manual"):
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "database: choose adopt or manual")
-    auth = answers.get("auth")
-    if auth and auth.choice == "have" and auth.method not in ("token", "blueprint"):
-        raise InstallerError("INTERVIEW_ANSWER_INVALID", "auth: choose token or blueprint")
-    if auth and auth.choice == "need" and auth.hostname:
-        # Served at /apps/auth of the hub's name (decision 133), so there is no name of its own to ask for.
-        raise InstallerError("INTERVIEW_ANSWER_INVALID", "auth: Authentik uses the hub's name")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
-        # Its router signs people in through the Authentik the installer runs (decision 127).
-        if not auth or auth.choice != "need":
-            raise InstallerError("OPHQ_NEEDS_MANAGED_AUTH")
-        # Served at /farm of the hub's name (decision 129), so there is no name of its own to ask for.
+        # Its router signs people in through the Authelia the installer runs (decision 127, round 29), and
+        # it is served at /apps/farm of the hub's name (decision 129), so there is no name of its own to ask
+        # for.
         if ophq.hostname:
             raise InstallerError("INTERVIEW_ANSWER_INVALID", "openprinthq: the farm uses the hub's name")
+        from manager.preflight import is_arm
+
+        if is_arm(preflight_results(state)):
+            # Its slicer is built for amd64 only (round 29).
+            raise InstallerError("OPHQ_NOT_ON_ARM", "arm64")
     proxy = answers.get("proxy")
     _check_store(state, answers.get("store"), proxy)
     if proxy and proxy.choice == "need":
@@ -301,14 +300,11 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     spoolman = answers.get("spoolman")
     if spoolman and spoolman.choice == "have":
         steps.append("spoolman.connect")
-    auth = answers.get("auth")
-    if auth and auth.choice == "have":
-        steps.append(f"auth.{auth.method}" if auth.method == "blueprint" else "auth.connect")
     proxy = answers.get("proxy")
     if proxy and proxy.choice == "have":
         steps.append("proxy.adopt")
-    if auth:
-        steps.append("auth.signin")
+    # Everyone signs in through the Authelia the installer runs (round 29): the owner chooses a password.
+    steps.append("auth.signin")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
         # Guide and verify: the printers are added in OpenPrintHQ, then counted (decision 121).
@@ -515,7 +511,12 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
     """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
     if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
-    components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
+    # The hub, and signing in (Authelia, with LLDAP behind it), are part of every installation (round 29).
+    components: dict[str, Component] = {
+        "hub": Component(mode=Mode.MANAGED),
+        "auth": Component(mode=Mode.MANAGED),
+        "directory": Component(mode=Mode.MANAGED),
+    }
     names = hostnames(state)
     for name, answer in state.components.items():
         if name == "openprinthq":
@@ -563,17 +564,9 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
         if name == "mail":
             components[name] = _mail_component(state, answer)
             continue
-        if answer.choice == "need" and name == "auth":
-            components[name] = Component(mode=Mode.MANAGED)
-        elif answer.choice == "have" and name == "auth":
-            step_id = "auth.blueprint" if answer.method == "blueprint" else "auth.connect"
-            components[name] = Component(
-                mode=Mode.CONNECT,
-                url=_output(state, step_id, "url"),
-                options={"issuer": _output(state, step_id, "issuer")},
-                secret_refs={"client_secret": comp.AUTH_CLIENT_SECRET},
-            )
-        elif answer.choice == "need" and name == "proxy":
+        if name == "auth":
+            continue  # an answer from before round 29: signing in is always the installer's own now
+        if answer.choice == "need" and name == "proxy":
             options = {"tls": "acme" if state.away_from_home else "lan"}
             if state.away_from_home:
                 options.update({k: v for k, v in (proxy_settings or {}).items() if v})
@@ -592,11 +585,9 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             options = {"hub_port": str(answer.hub_port or comp.DEFAULT_HUB_HOST_PORT)}
             if answer.upstream:
                 options["upstream"] = answer.upstream
-            auth = state.components.get("auth")
-            if auth and auth.choice == "need":
-                options["auth_port"] = str(answer.auth_port or comp.DEFAULT_AUTH_HOST_PORT)
-                if answer.auth_upstream:
-                    options["auth_upstream"] = answer.auth_upstream
+            options["auth_port"] = str(answer.auth_port or comp.DEFAULT_AUTH_HOST_PORT)
+            if answer.auth_upstream:
+                options["auth_upstream"] = answer.auth_upstream
             ophq = state.components.get("openprinthq")
             if ophq and ophq.choice == "need":
                 options["ophq_port"] = str(answer.ophq_port or comp.DEFAULT_OPHQ_HOST_PORT)
@@ -605,6 +596,10 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             )
         else:
             components[name] = Component(mode=Mode.CONNECT, url=_output(state, f"{name}.connect", "url"))
+    database = components.get("database")
+    if database is not None and database.mode is not Mode.MANAGED:
+        # The user runs the hub's database; the stack's other databases still need a Postgres (round 29).
+        components["stackdb"] = Component(mode=Mode.MANAGED)
     if _passed(state, "dns.cloudflare"):
         # The installer makes the records and proves names by DNS records (V2-CF-02, V2-CF-03).
         components["dns"] = Component(

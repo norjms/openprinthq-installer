@@ -11,7 +11,6 @@ import httpx
 
 from manager import components as comp
 from manager import reach
-from manager.plan import Mode
 from manager.proxyconf import KINDS
 from manager.steps.base import Act, StepContext, StepResult, step
 
@@ -51,15 +50,14 @@ def adopt(ctx: StepContext, values: dict[str, str]) -> StepResult:
     response, warning, problem = _through_proxy(ctx, url)
     if response is None:
         return StepResult.fail("PROXY_NOT_REACHED", problem)
-    # The Authentik the installer runs is served by the same proxy, at its path of the hub's name.
-    if comp.auth_mode(ctx.plan) is Mode.MANAGED:  # type: ignore[arg-type]
-        auth_url = f"{comp.auth_public_url(ctx.plan)}/-/health/live/"  # type: ignore[arg-type]
-        auth_response, auth_warning, auth_problem = _through_proxy(ctx, auth_url)
-        if auth_response is None or auth_response.status_code >= 400:
-            return StepResult.fail(
-                "PROXY_NOT_REACHED", auth_problem or f"Authentik answered {auth_response.status_code}"
-            )
-        warning = warning or auth_warning
+    # The Authelia the installer runs is served by the same proxy, at its path of the hub's name.
+    auth_url = f"{comp.auth_public_url(ctx.plan)}/api/health"  # type: ignore[arg-type]
+    auth_response, auth_warning, auth_problem = _through_proxy(ctx, auth_url)
+    if auth_response is None or auth_response.status_code >= 400:
+        return StepResult.fail(
+            "PROXY_NOT_REACHED", auth_problem or f"Authelia answered {auth_response.status_code}"
+        )
+    warning = warning or auth_warning
     status = ctx.hub.reach_status(key, check["token"])  # type: ignore[union-attr]
     if response.status_code != 200 or not status["seen"]:
         return StepResult.fail(

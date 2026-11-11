@@ -1,5 +1,5 @@
-"""A manager for the UI tests: the real API and interview, over the fake driver, hub, database, proxy and
-Authentik of the unit tests. The UI is tested against the real state machine without touching Docker.
+"""A manager for the UI tests: the real API and interview, over the fake driver, hub, database and
+LLDAP of the unit tests. The UI is tested against the real state machine without touching Docker.
 
     python -m tests.support.uiserver [--port 18368]
 
@@ -28,9 +28,8 @@ from manager.main import create_app
 from manager.plan import Farm
 from manager.steps.base import StepContext
 from tests.support.v1 import (
-    FakeAuthentik,
     FakeHub,
-    FakeNPMplus,
+    FakeLldap,
     FakePostgres,
     all_images_present,
     make_installer,
@@ -58,8 +57,7 @@ def _installer(root: Path, driver=None, hub=None, license_accepted=True):
         driver=driver,
         hub=hub,
         pg=pg,
-        proxy=FakeNPMplus(),
-        auth=FakeAuthentik(),
+        auth=FakeLldap(),
         license_accepted=license_accepted,
     )
     plain = installer._step_context  # noqa: SLF001
@@ -111,7 +109,7 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer.answer_components(
             {
                 "database": need,
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
                 "auth": need,
                 "proxy": need,
                 "store": shop(hostname="shop.workshop.lan", store_public=False),

@@ -66,9 +66,8 @@ def test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns(
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "auth": ComponentChoice(choice="need"),
             }
         )
         view = installer.verify_step("dns.cloudflare", {"token": TOKEN})
@@ -84,7 +83,7 @@ def test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns(
         # The proxy serves a certificate from Let's Encrypt's staging server, proven by a DNS record: nothing
         # here reaches this machine on port 80.
         # Asked of the managed proxy itself: the public address leads to this network's router.
-        cert = _served_certificate(hub, comp.NPMPLUS_HOST)
+        cert = _served_certificate(hub, comp.CADDY_HOST)
         # Staging's issuers say so in their common name; the organisation may read just "Let's Encrypt".
         issuer = cert.issuer.rfc4514_string()
         assert "(STAGING)" in issuer, issuer
