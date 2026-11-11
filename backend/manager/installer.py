@@ -93,7 +93,6 @@ class Installer:
         self._apply_overrides = apply_overrides or {}
         self._preflight_overrides = preflight_overrides or {}
         self._name_taken = name_taken or name_exists
-        self._auth_defaults: dict[str, str] = {}
         self._thread: threading.Thread | None = None
         self._backup_thread: threading.Thread | None = None
         self._restorer: backups.Restorer | None = None
@@ -181,20 +180,8 @@ class Installer:
     def answer_access(self, away_from_home: bool, hub_hostname: str) -> dict[str, Any]:
         return self._change(lambda s: iv.answer_access(s, away_from_home, hub_hostname))
 
-    def auth_default(self, hub_hostname: str) -> str:
-        """Authentik's suggested name for this hub, avoiding a name already in use (B1). Looked up once per
-        hub name, since the page asks on every refresh."""
-        if hub_hostname not in self._auth_defaults:
-            self._auth_defaults[hub_hostname] = iv.default_auth_hostname(hub_hostname, self._name_taken)
-        return self._auth_defaults[hub_hostname]
-
     def answer_components(self, answers: dict[str, iv.ComponentChoice]) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
-            auth = answers.get("auth")
-            if auth and auth.choice == "need" and not (auth.hostname or "").strip() and state.hub_hostname:
-                # The suggestion shown is the name kept: written into the answer, so it cannot change later
-                # if DNS does (B1).
-                answers["auth"] = auth.model_copy(update={"hostname": self.auth_default(state.hub_hostname)})
             iv.answer_components(state, answers)
 
         return self._change(change)
@@ -577,9 +564,6 @@ class Installer:
                 rerun = {s for s in iv.required_steps(state) if "hostname" in get_step(s).rerun_on}
             state.plan = backups.rewrite_plan(state.plan, mapping, rerun)
             state.hub_hostname = state.plan.hostnames["hub"]
-            auth = state.components.get("auth")
-            if auth is not None and auth.choice == "need" and "auth" in state.plan.hostnames:
-                state.components["auth"] = auth.model_copy(update={"hostname": state.plan.hostnames["auth"]})
             for step_id in rerun:
                 state.verifications[step_id] = Verification(status=StepStatus.PENDING)
             state.rerun = sorted(set(state.rerun) | rerun)
@@ -663,7 +647,7 @@ class Installer:
         try:
             # Made here too, so an installation made before the flow existed gets it on first use.
             client.ensure_password_flow()
-            link = client.password_link("akadmin", f"https://{plan.hostnames['auth']}", ak.LINK_MINUTES)
+            link = client.password_link("akadmin", comp.auth_public_url(plan), ak.LINK_MINUTES)
         finally:
             client.close()
         return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
@@ -772,12 +756,8 @@ class Installer:
             "access": {
                 "away_from_home": state.away_from_home,
                 "hub_hostname": state.hub_hostname,
-                # Authentik's name when left empty (decision 98), and every name this install serves.
-                "auth_default_hostname": (
-                    self.auth_default(state.hub_hostname) if state.hub_hostname else None
-                ),
-                # ArtisanHub Farm's address when the installer runs it: the hub's name, at /farm
-                # (decision 129).
+                # Where the apps the installer runs are served: paths of the hub's name (decision 133).
+                "auth_url": f"https://{state.hub_hostname}{comp.AUTH_PATH}" if state.hub_hostname else None,
                 "farm_url": (
                     f"https://{state.hub_hostname}{comp.OPHQ_PATH}"
                     if state.hub_hostname and state.farm is Farm.OPENPRINTHQ

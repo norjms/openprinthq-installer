@@ -102,7 +102,7 @@ class FakeHub:
     health_calls: int = 0
     connections: dict[str, dict[str, str]] = field(default_factory=dict)
     reachable: set[str] = field(
-        default_factory=lambda: {"http://spoolman:8000", "http://openprinthq-router:80/farm"}
+        default_factory=lambda: {"http://spoolman:8000", "http://openprinthq-router:80/apps/farm"}
     )
     connection_secrets: dict[str, dict[str, str]] = field(default_factory=dict)
     fail_status_once: bool = False

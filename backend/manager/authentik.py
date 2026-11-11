@@ -346,11 +346,13 @@ class Authentik:
         )
         link = urlsplit(str((answer or {}).get("link", "")))
         public = urlsplit(public_url.rstrip("/"))
-        if not link.path.startswith(f"/if/flow/{PASSWORD_FLOW}/"):
+        # Authentik may serve under a path of the hub's name (decision 133); keep what follows that path.
+        at = link.path.find(f"/if/flow/{PASSWORD_FLOW}/")
+        if at < 0:
             raise InstallerError(
                 "AUTH_API_REFUSED", "Authentik did not answer with a link into the password flow"
             )
-        return urlunsplit((public.scheme, public.netloc, link.path, link.query, ""))
+        return urlunsplit((public.scheme, public.netloc, public.path + link.path[at:], link.query, ""))
 
     def add_to_group(self, username: str, group: str) -> None:
         user = self._one("/core/users/", username=username)

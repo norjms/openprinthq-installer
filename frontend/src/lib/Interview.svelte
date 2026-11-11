@@ -170,7 +170,6 @@
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'auth' && a.choice === 'have') body.method = a.method || 'token';
-      if (name === 'auth' && a.choice === 'need' && a.hostname) body.hostname = a.hostname;
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
       out[name] = body;
@@ -241,15 +240,7 @@
   }
 
   const authHelp = $derived(
-    st
-      ? `The name for signing in. Leave it empty to use ${st.access.auth_default_hostname}.` +
-          (st.access.auth_default_hostname?.startsWith('auth-')
-            ? ` The usual name, ${st.access.auth_default_hostname.replace(/^auth-[^.]+/, 'auth')}, is already in use.`
-            : '') +
-          (st.access.away_from_home === false
-            ? " Devices must find this name at this machine too, like the hub's."
-            : '')
-      : '',
+    st?.access.auth_url ? `Signing in happens at ${st.access.auth_url}, part of the hub's name.` : '',
   );
 
   const ophqHelp = $derived(
@@ -585,18 +576,7 @@
                   </fieldset>
                 {/if}
                 {#if q.name === 'auth' && answers.auth.choice === 'need'}
-                  <div class="field sub">
-                    <label for="auth-hostname">Authentik's name (optional)</label>
-                    <input
-                      id="auth-hostname"
-                      bind:value={answers.auth.hostname}
-                      placeholder={st.access.auth_default_hostname ?? ''}
-                      aria-describedby="auth-hostname-help"
-                    />
-                    <p class="help" id="auth-hostname-help" data-testid="auth-default">
-                      {authHelp}
-                    </p>
-                  </div>
+                  <p class="help sub" data-testid="auth-default">{authHelp}</p>
                 {/if}
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'need'}
                   <p class="help sub" data-testid="ophq-default">{ophqHelp}</p>
@@ -678,10 +658,10 @@
             <dt>The hub's name</dt>
             <dd data-review="hub-name">{st.access.hub_hostname}</dd>
           </div>
-          {#if st.access.hostnames?.auth}
+          {#if st.access.auth_url && st.components.answers.auth?.choice === 'need'}
             <div>
-              <dt>Authentik's name</dt>
-              <dd data-review="auth-name">{st.access.hostnames.auth}</dd>
+              <dt>Authentik</dt>
+              <dd data-review="auth-url">{st.access.auth_url}</dd>
             </div>
           {/if}
           {#if st.access.farm_url && st.components.answers.openprinthq?.choice === 'need'}
