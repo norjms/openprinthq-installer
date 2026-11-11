@@ -63,6 +63,18 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 | V2-UPD-02 | Before any update, the manager snapshots the store's database and `wp-content`; a failed update rolls back on its own, and the summary offers a one-click rollback to the last snapshot. | unit, e2e-docker |
 | V2-UPD-03 | Updates only touch a store the installer installed (decision 25). | unit |
 
+## ORCA: OrcaSlicer (round 30)
+
+ArtisanHub Farm slices with one slicer, OrcaSlicer, unmodified from its official release, and the installer can
+add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). The two run one version.
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-ORCA-01 | The interview asks about the OrcaSlicer desktop whichever the farm is, with "Install it" (not marked recommended) and "Not now", whose consequence says OrcaSlicer still slices on the server; left unanswered it is not installed. It needs the proxy the installer runs (`ORCASLICER_NEEDS_MANAGED_PROXY`). ArtisanHub Farm installs on ARM too, its slicer being built for it. | unit, ui |
+| V2-ORCA-02 | The desktop runs from `lscr.io/linuxserver/orcaslicer`, pinned by digest, at `/apps/orcaslicer` of the hub's name, on no host port, with enough shared memory for its browser engine; the proxy asks Authelia before every request and only the owners (`hub-admins`, `openprinthq-owners`) get in. Without it nothing of it is installed or routed. | unit |
+| V2-ORCA-03 | An installed ArtisanHub Farm is told the desktop's address and the print host the desktop sends plates to on the stack network; the full backup keeps the desktop's settings. | unit |
+| V2-ORCA-04 | The farm's slicing service and the desktop are pinned at one OrcaSlicer version: a test refuses two, and `tools/orcaslicer_bump.py` moves the version and both digests together and refuses a version either image lacks. | unit |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.

@@ -317,6 +317,7 @@ check = [
   "To install ArtisanHub Farm, use an amd64 machine, or run it on one and connect it to the hub.",
 ]
 telemetry = true
+retired = true
 
 [codes.PRE_MEMORY_TOO_SMALL]
 message = "This machine has less than 1 GB of memory, too little for the hub."
@@ -1023,6 +1024,14 @@ check = [
 ]
 telemetry = true
 
+[codes.ORCASLICER_NEEDS_MANAGED_PROXY]
+message = "The OrcaSlicer desktop needs the proxy the installer runs: the proxy is what asks people to sign in before it."
+check = [
+  "Choose \"Install it for me\" for the reverse proxy.",
+  "Or leave the OrcaSlicer desktop out: the farm still slices with the same OrcaSlicer on the server.",
+]
+telemetry = true
+
 [codes.STORE_NOT_READY]
 message = "The store's WordPress or its database is not answering yet."
 check = [
@@ -1047,6 +1056,7 @@ check = [
   "Or install everything on an amd64 machine.",
 ]
 telemetry = true
+retired = true
 
 [codes.STORE_LINK_NOT_YET]
 message = "The store is not set up yet."
