@@ -98,7 +98,7 @@ def test_openprinthq_is_a_question_only_when_it_is_the_farm(tmp_path):
     questions = {q["name"]: q for q in installer.view()["components"]["questions"]}
     assert questions["openprinthq"]["choices"] == ["have", "need"], "the farm is never skipped"
     assert "can install ArtisanHub Farm" in installer.view()["farm"]["descriptions"]["openprinthq"]
-    assert installer.view()["access"]["farm_url"] == "https://hub.example.test/farm"
+    assert installer.view()["access"]["farm_url"] == "https://hub.example.test/apps/farm"
 
 
 @pytest.mark.req("V1-OPHQ-01")
@@ -113,11 +113,11 @@ def test_left_unanswered_openprinthq_is_one_the_user_runs_and_is_not_installed(t
 
 
 @pytest.mark.req("V1-OPHQ-01")
-def test_the_farm_is_served_at_farm_of_the_hubs_name_with_no_name_of_its_own(tmp_path):
+def test_the_farm_is_served_at_apps_farm_of_the_hubs_name_with_no_name_of_its_own(tmp_path):
     installer, *_ = make_installer(tmp_path)
     view = _ready(installer)
-    assert view["access"]["farm_url"] == "https://beta-hub.example.test/farm"
-    assert view["access"]["hostnames"] == {"hub": "beta-hub.example.test", "auth": "auth.example.test"}
+    assert view["access"]["farm_url"] == "https://beta-hub.example.test/apps/farm"
+    assert view["access"]["hostnames"] == {"hub": "beta-hub.example.test"}
     assert "hostname" not in (view["components"]["answers"]["openprinthq"] or {}) or not view["components"][
         "answers"
     ]["openprinthq"].get("hostname")
@@ -178,7 +178,7 @@ def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_n
     cp = by["openprinthq-control-plane"].env_dict()
     assert cp["OPHQ_ENGINE_URL"] == "http://openprinthq-engine:8000", "single-tenant mode"
     assert cp["OPHQ_SPOOLMAN_URL"] == "http://spoolman:8000", "one Spoolman for the hub and the farm"
-    assert cp["OPHQ_PUBLIC_URL"] == "https://beta-hub.example.test/farm"
+    assert cp["OPHQ_PUBLIC_URL"] == "https://beta-hub.example.test/apps/farm"
     assert cp["OPHQ_GATEWAY_SECRET"] == by["openprinthq-router"].env_dict()["OPHQ_GATEWAY_SECRET"]
     assert by["openprinthq-engine"].env_dict()["DATABASE_URL"].endswith("@openprinthq-db:5432/ophq_engine")
     # The router's configuration and the engine's database script were put in place first.
@@ -206,8 +206,8 @@ def test_authentik_gets_openprinthqs_forward_auth_and_akadmin_owns_it(tmp_path):
         "name": "ArtisanHub Farm",
         "slug": "artisanhub-farm",
         "external_host": "https://beta-hub.example.test",
-        "authentik_host": "https://auth.example.test",
-        "launch_url": "https://beta-hub.example.test/farm/",
+        "authentik_host": "https://beta-hub.example.test/apps/auth",
+        "launch_url": "https://beta-hub.example.test/apps/farm/",
     }
     assert "akadmin" in auth.groups["openprinthq-owners"]
     assert "openprinthq-users" in auth.groups
@@ -220,6 +220,11 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     # The gateway secret is the only thing nginx fills in, from the router's environment.
     assert set(re.findall(r"\$\{[^}]*\}", text)) == {"${OPHQ_GATEWAY_SECRET}"}
     assert "auth_request /outpost.goauthentik.io/auth/nginx;" in text
+    outpost_block = text.split("    location /outpost.goauthentik.io {")[1].split("\n    }\n")[0]
+    assert "internal;" in outpost_block, "the proxy sends people's outpost requests to Authentik"
+    assert "return 302 /outpost.goauthentik.io/start?rd=https://$host$request_uri;" in text
+    ping = text.split("    location = /apps/farm/__outpost_ping {")[1].split("\n    }\n")[0]
+    assert "rewrite ^ /outpost.goauthentik.io/ping break;" in ping
     assert "set $authentik http://authentik-server:9000;" in text
     assert '"~*^Bearer ophqk_" 1;' in text and '"~^ophqk_" 1;' in text
     key_block = text.split("location /__ophq_key/ {")[1].split("\n    }\n")[0]
@@ -228,17 +233,17 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     assert key_block.index("set $ophq_control_key") < key_block.index("rewrite ^/__ophq_key")
     assert 'proxy_set_header X-authentik-email "";' in key_block
     assert 'proxy_set_header X-ophq-gateway "";' in key_block, "no gateway secret beside a key"
-    ui_block = text.split("    location /farm/ {")[1].split("\n    }\n")[0]
+    ui_block = text.split("    location /apps/farm/ {")[1].split("\n    }\n")[0]
     assert "auth_request" in ui_block and "proxy_set_header X-authentik-email $ak_email;" in ui_block
-    assert "rewrite" not in ui_block, "the web app is built for /farm and gets the path whole"
-    assert "location /farm/api/internal/ {\n        return 404;" in text
-    # The control-plane gets requests without /farm, set before the rewrite as above.
-    api_block = text.split("    location /farm/api/ {")[1].split("\n    }\n")[0]
-    assert "rewrite ^/farm(/.*)$ /__ophq_key$1 last;" in api_block
-    assert api_block.index("set $ophq_control ") < api_block.index("rewrite ^/farm(/.*)$ $1 break;")
-    ph_block = text.split("    location /farm/printhost/ {")[1].split("\n    }\n")[0]
-    assert "rewrite ^/farm(/.*)$ $1 break;" in ph_block and "auth_request" not in ph_block
-    assert "location = /farm {\n        return 301 /farm/;" in text
+    assert "rewrite" not in ui_block, "the web app is built for /apps/farm and gets the path whole"
+    assert "location /apps/farm/api/internal/ {\n        return 404;" in text
+    # The control-plane gets requests without /apps/farm, set before the rewrite as above.
+    api_block = text.split("    location /apps/farm/api/ {")[1].split("\n    }\n")[0]
+    assert "rewrite ^/apps/farm(/.*)$ /__ophq_key$1 last;" in api_block
+    assert api_block.index("set $ophq_control ") < api_block.index("rewrite ^/apps/farm(/.*)$ $1 break;")
+    ph_block = text.split("    location /apps/farm/printhost/ {")[1].split("\n    }\n")[0]
+    assert "rewrite ^/apps/farm(/.*)$ $1 break;" in ph_block and "auth_request" not in ph_block
+    assert "location = /apps/farm {\n        return 301 /apps/farm/;" in text
     assert text.rstrip().endswith("location / {\n        return 404;\n    }\n}"), "the rest is the hub's"
 
 
@@ -269,8 +274,8 @@ def test_the_owner_is_made_first_and_the_hub_connects_to_openprinthq_as_its_farm
     assert email == "admin@beta-hub.example.test", "akadmin's address"
     assert control.owner == email
     assert hub.connections["openprinthq"] == {
-        "url": "http://openprinthq-router:80/farm",
-        "public_url": "https://beta-hub.example.test/farm",
+        "url": "http://openprinthq-router:80/apps/farm",
+        "public_url": "https://beta-hub.example.test/apps/farm",
         "use_as_farm": True,
     }
     assert hub.connection_secrets["openprinthq"] == {"api_key": "ophqk_fake_key_1"}
@@ -296,11 +301,11 @@ def test_the_printers_step_passes_once_openprinthq_reports_a_printer(tmp_path):
     installer, *_rest, view = _install(tmp_path)
     step = next(s for s in view["steps"] if s["id"] == "openprinthq.printers")
     assert step["after_apply"] is True
-    assert "https://beta-hub.example.test/farm/app/printers/add" in str(step)
+    assert "https://beta-hub.example.test/apps/farm/app/printers/add" in str(step)
     printers: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/farm/api/engine/api/v1/printers/"
+        assert request.url.path == "/apps/farm/api/engine/api/v1/printers/"
         assert request.headers["authorization"] == "Bearer ophqk_fake_key_1"
         return httpx.Response(200, json=printers)
 
@@ -326,12 +331,13 @@ def test_the_managed_proxy_sends_the_farms_paths_of_the_hubs_name_to_its_router(
     *_, proxy, view = _install(tmp_path)
     assert view["apply"]["state"] == "done"
     routed = {tuple(h["names"]): h["body"] for h in proxy.hosts.values()}
-    assert set(routed) == {("beta-hub.example.test",), ("auth.example.test",)}, "no name of its own"
+    assert set(routed) == {("beta-hub.example.test",)}, "one name for everything (decision 133)"
     assert routed[("beta-hub.example.test",)]["locations"] == [
-        ("/farm", "openprinthq-router", 80),
-        ("/outpost.goauthentik.io", "openprinthq-router", 80),
+        ("/apps/auth", "authentik-server", 9000),
+        ("/apps/farm", "openprinthq-router", 80),
+        # Authentik serves its outpost at the root of the name, whatever its own path.
+        ("/outpost.goauthentik.io", "authentik-server", 9000),
     ]
-    assert "locations" not in routed[("auth.example.test",)]
 
 
 @pytest.mark.req("V1-OPHQ-06")
@@ -342,21 +348,22 @@ def test_an_existing_proxy_gets_openprinthq_in_its_configuration(tmp_path):
     _ready(installer, answers)
     plan = iv.build_plan(installer.load())
     assert plan.components["proxy"].options["ophq_port"] == "9088"
-    assert [name for name, *_ in proxyconf.sites(plan)] == ["artisanhub", "artisanhub-auth"]
+    assert [(name, path) for name, _, path, _ in proxyconf.apps(plan)] == [
+        ("artisanhub-auth", "/apps/auth"),
+        ("artisanhub-farm", "/apps/farm"),
+        ("artisanhub-outpost", "/outpost.goauthentik.io"),
+    ]
     assert proxyconf.farm_upstream(plan) == "http://127.0.0.1:9088"
     npm = proxyconf.render("npm", plan)
-    assert "ArtisanHub Farm at https://beta-hub.example.test/farm" in npm
-    assert "Location `/farm`" in npm and "Location `/outpost.goauthentik.io`" in npm
+    assert "ArtisanHub Farm, the print farm: Location `/apps/farm`" in npm
+    assert "Location `/apps/auth`" in npm and "Location `/outpost.goauthentik.io`" in npm
     caddy = proxyconf.render("caddy", plan)
-    assert "\treverse_proxy /farm* http://127.0.0.1:9088\n" in caddy
-    assert "\treverse_proxy /outpost.goauthentik.io* http://127.0.0.1:9088\n" in caddy
+    assert "\treverse_proxy /apps/farm* http://127.0.0.1:9088\n" in caddy
     nginx = proxyconf.render("nginx", plan)
-    assert nginx.count("location /farm {") == 1 and nginx.count("location /outpost.goauthentik.io {") == 1
+    assert nginx.count("location /apps/farm {") == 1 and nginx.count("location /apps/auth {") == 1
+    assert nginx.count("server_name ") == 2, "one name, its http and https servers"
     traefik = proxyconf.render("traefik", plan)
-    assert (
-        "Host(`beta-hub.example.test`) && (PathPrefix(`/farm`) || PathPrefix(`/outpost.goauthentik.io`))"
-        in (traefik)
-    )
+    assert "Host(`beta-hub.example.test`) && PathPrefix(`/apps/farm`)" in traefik
     router = next(s for s in comp.CATALOGUE["openprinthq"].services if s.name == comp.OPHQ_ROUTER_HOST)
     assert router.ports(plan) == ((9088, 80),)
 

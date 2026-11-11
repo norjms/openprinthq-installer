@@ -342,15 +342,8 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     client = _proxy_client(env, plan)
     try:
         client.sign_in()
-        # The farm is two paths of the hub's name, sent to its router (decision 129).
-        hub_locations = (
-            [(path, comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT) for path in comp.OPHQ_PROXY_PATHS]
-            if comp.ophq_mode(plan) is Mode.MANAGED
-            else []
-        )
-        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, hub_locations)]
-        if comp.auth_mode(plan) is Mode.MANAGED:
-            routes.append((plan.hostnames["auth"], comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT, []))
+        # One name: the hub at its root and the other apps at their paths (decision 133).
+        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, comp.app_paths(plan))]
         lan_cert = None
         for name, target, port, locations in routes:
             if comp.proxy_option(plan, "tls") == "acme":
@@ -376,11 +369,11 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
     checks = [f"https://{hub_name}/healthz"]
     if comp.auth_mode(plan) is Mode.MANAGED:
         # The hub signs people in through Authentik's public name, so that route has to work too.
-        checks.append(f"https://{plan.hostnames['auth']}/-/health/live/")
+        checks.append(f"{comp.auth_public_url(plan)}/-/health/live/")
     if comp.ophq_mode(plan) is Mode.MANAGED:
         # Through the proxy, the farm's router and on to Authentik's outpost, which answers without a
         # sign-in: the whole way a person signing in to the farm goes.
-        checks.append(f"https://{hub_name}/outpost.goauthentik.io/ping")
+        checks.append(f"https://{hub_name}{comp.OPHQ_PATH}/__outpost_ping")
 
     def routed() -> None:
         for url in checks:
@@ -395,9 +388,7 @@ def authentik_client(secrets: SecretStore, factory: Any = None) -> Any:
     """The API of the Authentik the installer runs, as its first administrator, on the stack network."""
     if factory is None:
         from manager.authentik import Authentik as factory  # noqa: N813
-    return factory(
-        f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}", secrets.get(comp.AUTH_BOOTSTRAP_TOKEN)
-    )
+    return factory(comp.auth_internal_url(), secrets.get(comp.AUTH_BOOTSTRAP_TOKEN))
 
 
 def _authentik_client(env: ApplyEnv) -> Any:
@@ -444,7 +435,7 @@ def _auth_config(plan: Plan, env: ApplyEnv) -> None:
                 ophq.APP_SLUG,
                 f"https://{plan.hostnames['hub']}",
                 (ophq.OWNER_GROUP, ophq.USER_GROUP),
-                f"https://{plan.hostnames['auth']}",
+                comp.auth_public_url(plan),
                 launch_url=comp.ophq_public_url(plan) + "/",
             )
             client.add_to_group("akadmin", ophq.OWNER_GROUP)
