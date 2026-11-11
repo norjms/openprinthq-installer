@@ -23,6 +23,7 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
+from tests.support.records import attach
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -49,6 +50,7 @@ def _installer(docker_driver, e2e_install_id, tmp_path) -> Installer:
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
+    attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")
     return installer
 

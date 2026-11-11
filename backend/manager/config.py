@@ -41,6 +41,11 @@ def _license_url(value: str | None) -> str:
     return "" if value.lower() == "off" else value
 
 
+def _record_url(value: str | None) -> str:
+    """Where acceptances are recorded (B19): set in the published image when it is built; none otherwise."""
+    return (value or "").strip()
+
+
 def _own_container() -> str | None:
     """Inside a container, Docker sets the host name to the container's short ID, which the Docker API
     accepts as a name. Outside one there is nothing to join to the stack network."""
@@ -71,8 +76,8 @@ class Settings:
     acme_email: str = ""
     # A public reachability checker's address (V2-CF-05). Unset: reach.outside shows a command to run.
     reach_checker: str = ""
-    # The license agreement's published text (B15), and the service that records acceptances (B16). Empty:
-    # the shipped text only, and acceptances kept here until a record service is set.
+    # The license agreement's published text (B15), and the service that records acceptances (B16, B19).
+    # Empty: the shipped text only, and nothing can be accepted.
     license_url: str = ""
     license_record_url: str = ""
     # The hour, in the manager's time zone (TZ, UTC by default), after which the nightly backup runs.
@@ -98,7 +103,7 @@ class Settings:
             acme_email=env.get("AHI_ACME_EMAIL", ""),
             reach_checker=env.get("AHI_REACH_CHECKER", ""),
             license_url=_license_url(env.get("AHI_LICENSE_URL")),
-            license_record_url=env.get("AHI_LICENSE_RECORD_URL", ""),
+            license_record_url=_record_url(env.get("AHI_LICENSE_RECORD_URL")),
             backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
             backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
             ui_dir=Path(env["AHI_UI_DIR"]) if env.get("AHI_UI_DIR") else None,
