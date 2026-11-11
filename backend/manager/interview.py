@@ -1,0 +1,322 @@
+"""The interview as a state machine over one document (decision 3, V1-MGR-04).
+
+Stages run in order: preflight, farm, access (whether the hub is used away from home, and its name),
+components (the three-way question for each), steps (guide and verify for the connected ones), apply and
+summary. Every answer, check result and step result is kept in ``InterviewState``, which is saved to the
+data volume after every change, so a restart or a refreshed browser resumes exactly where it was
+(V1-MGR-02). The plan is built from it when apply starts.
+
+Earlier stages can be revisited until apply starts. After the hub has been set up, the farm is fixed: the
+hub records it once and refuses the other farm (invariant 1, V1-FARM-03).
+"""
+
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from manager import components as comp
+from manager.errors import InstallerError
+from manager.plan import Component, Farm, Mode, Plan, StepStatus, Verification, summarise_validation
+from manager.plan.models import valid_hostname
+from manager.preflight import blocking
+from manager.steps.base import StepContext, StepResult, evaluate_step, get_step
+
+
+class Stage(StrEnum):
+    PREFLIGHT = "preflight"
+    FARM = "farm"
+    ACCESS = "access"
+    COMPONENTS = "components"
+    STEPS = "steps"
+    APPLY = "apply"
+    SUMMARY = "summary"
+
+
+ORDER = list(Stage)
+
+FARM_NOTES = {
+    "permanent": (
+        "Choose one print farm. The choice is effectively permanent once the hub holds files, print jobs "
+        "or spools: one installation runs exactly one farm, and the hub refuses the other one."
+    ),
+    "hosting": "Only OpenPrintHQ can ever move to hosting. Watchtower is self-hosted only.",
+}
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ComponentChoice(_Model):
+    choice: Literal["have", "need", "skip"]
+    # For the database when the user has one: let the installer set it up, or do it by hand.
+    method: Literal["adopt", "manual"] | None = None
+
+
+class InterviewState(_Model):
+    schema_version: Literal[1] = 1
+    install_id: str
+    stage: Stage = Stage.PREFLIGHT
+    printer_address: str | None = None
+    farm: Farm | None = None
+    workspace_name: str | None = None
+    away_from_home: bool | None = None
+    hub_hostname: str | None = None
+    components: dict[str, ComponentChoice] = Field(default_factory=dict)
+    verifications: dict[str, Verification] = Field(default_factory=dict)
+    # Non-secret results of passed steps, such as the address of a connected Spoolman.
+    outputs: dict[str, dict[str, str]] = Field(default_factory=dict)
+    plan: Plan | None = None
+    hub_setup_done: bool = False
+    # The last apply stopped with an error. Until the hub has been set up, answers can still be changed.
+    apply_failed: bool = False
+
+
+def new_state() -> InterviewState:
+    return InterviewState(install_id=f"hub-{uuid.uuid4().hex[:8]}")
+
+
+def load_state(raw: dict | None) -> InterviewState:
+    if raw is None:
+        return new_state()
+    try:
+        return InterviewState.model_validate(raw)
+    except ValidationError as exc:
+        raise InstallerError("STATE_UNREADABLE", summarise_validation(exc)) from exc
+
+
+def _require(state: InterviewState, *allowed: Stage) -> None:
+    if state.stage not in allowed:
+        raise InstallerError("INTERVIEW_WRONG_STAGE", f"at {state.stage.value}, not {allowed[0].value}")
+
+
+def _not_applied(state: InterviewState) -> None:
+    if state.stage is Stage.APPLY and state.apply_failed and not state.hub_setup_done:
+        return
+    if ORDER.index(state.stage) >= ORDER.index(Stage.APPLY):
+        raise InstallerError("INTERVIEW_WRONG_STAGE", "the installation has started; answers are fixed")
+
+
+def _at_least(state: InterviewState, stage: Stage) -> None:
+    if ORDER.index(state.stage) < ORDER.index(stage):
+        raise InstallerError("INTERVIEW_WRONG_STAGE", f"answer {state.stage.value} first")
+
+
+def _advance(state: InterviewState, done: Stage) -> None:
+    """Move past ``done`` unless the user had already gone further and came back to change an answer."""
+    nxt = ORDER[ORDER.index(done) + 1]
+    if ORDER.index(state.stage) <= ORDER.index(done):
+        state.stage = nxt
+
+
+# Preflight
+
+
+def record_preflight(state: InterviewState, results: dict[str, Verification], printer: str | None) -> None:
+    _not_applied(state)
+    state.verifications = {
+        k: v for k, v in state.verifications.items() if not k.startswith("preflight.")
+    } | results
+    state.printer_address = printer or None
+
+
+def preflight_results(state: InterviewState) -> dict[str, Verification]:
+    return {k: v for k, v in state.verifications.items() if k.startswith("preflight.")}
+
+
+def continue_from_preflight(state: InterviewState) -> None:
+    _not_applied(state)
+    results = preflight_results(state)
+    if not results:
+        raise InstallerError("PRE_NOT_RUN")
+    failed = blocking(results)
+    if failed:
+        raise InstallerError("PRE_BLOCKED", ", ".join(failed))
+    _advance(state, Stage.PREFLIGHT)
+
+
+# Farm, access, components
+
+
+def answer_farm(state: InterviewState, farm: Farm, workspace_name: str) -> None:
+    # Checked first: once the hub is set up, this is the answer to any attempt to change the farm.
+    if state.hub_setup_done and state.farm is not None and farm is not state.farm:
+        raise InstallerError("FARM_LOCKED", f"this installation runs {state.farm.value}")
+    _not_applied(state)
+    _at_least(state, Stage.FARM)
+    name = workspace_name.strip()
+    if not 1 <= len(name) <= 120:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "the workspace name is 1 to 120 characters")
+    state.farm, state.workspace_name = farm, name
+    _advance(state, Stage.FARM)
+
+
+def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str) -> None:
+    _not_applied(state)
+    _at_least(state, Stage.ACCESS)
+    host = hub_hostname.strip().lower().rstrip(".")
+    if not valid_hostname(host) or "." not in host:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"{hub_hostname!r} is not a full host name")
+    state.away_from_home, state.hub_hostname = away_from_home, host
+    _advance(state, Stage.ACCESS)
+
+
+def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]) -> None:
+    _not_applied(state)
+    _at_least(state, Stage.COMPONENTS)
+    missing = sorted(set(comp.COMPONENTS) - set(answers))
+    if missing:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"no answer for {', '.join(missing)}")
+    for name, answer in answers.items():
+        comp.check_choice(name, answer.choice)
+        if name == "database" and answer.choice == "have" and answer.method is None:
+            raise InstallerError("INTERVIEW_ANSWER_INVALID", "database: choose adopt or manual")
+    # Step results for a component whose answer changed no longer apply.
+    for step_id in required_steps(state):
+        if step_id not in steps_for(answers):
+            state.verifications.pop(step_id, None)
+            state.outputs.pop(step_id, None)
+    state.components = dict(sorted(answers.items()))
+    _advance(state, Stage.COMPONENTS)
+
+
+def steps_for(answers: dict[str, ComponentChoice]) -> list[str]:
+    steps = []
+    database = answers.get("database")
+    if database and database.choice == "have":
+        steps.append(f"database.{database.method}")
+    spoolman = answers.get("spoolman")
+    if spoolman and spoolman.choice == "have":
+        steps.append("spoolman.connect")
+    return steps
+
+
+def required_steps(state: InterviewState) -> list[str]:
+    return steps_for(state.components)
+
+
+# Steps
+
+
+def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx: StepContext) -> StepResult:
+    _not_applied(state)
+    _at_least(state, Stage.STEPS)
+    if step_id not in required_steps(state):
+        raise InstallerError("STEP_UNKNOWN", f"{step_id} is not part of this installation")
+    result = evaluate_step(step_id, values, ctx)
+    status = StepStatus.PASSED if result.ok else StepStatus.FAILED
+    state.verifications[step_id] = Verification(
+        status=status, at=ctx.clock(), error_code=result.error_code, detail=result.detail
+    )
+    if result.ok:
+        state.outputs[step_id] = dict(result.outputs)
+    else:
+        state.outputs.pop(step_id, None)
+    return result
+
+
+def defer_step(state: InterviewState, step_id: str, clock: Callable[[], datetime]) -> None:
+    _not_applied(state)
+    if not get_step(step_id).deferrable:
+        raise InstallerError("STEP_NOT_DEFERRABLE", step_id)
+    state.verifications[step_id] = Verification(status=StepStatus.DEFERRED, at=clock())
+
+
+def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
+    """Steps still to do: (blocking, deferrable). A deferrable step that is deferred or failed is listed as
+    pending on the summary and can be resumed from there."""
+    block, later = [], []
+    for step_id in required_steps(state):
+        record = state.verifications.get(step_id)
+        status = record.status if record else StepStatus.PENDING
+        if status is StepStatus.PASSED:
+            continue
+        if get_step(step_id).deferrable and status in (StepStatus.DEFERRED, StepStatus.FAILED):
+            later.append(step_id)
+        else:
+            block.append(step_id)
+    return block, later
+
+
+# Plan and apply
+
+
+def _output(state: InterviewState, step_id: str, key: str) -> str:
+    try:
+        return state.outputs[step_id][key]
+    except KeyError:
+        raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
+
+
+def build_plan(state: InterviewState) -> Plan:
+    if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
+        raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
+    components: dict[str, Component] = {"hub": Component(mode=Mode.MANAGED)}
+    for name, answer in state.components.items():
+        if answer.choice == "need":
+            components[name] = Component(mode=Mode.MANAGED)
+        elif answer.choice == "skip":
+            components[name] = Component(mode=Mode.SKIP)
+        elif name == "database":
+            components[name] = Component(
+                mode=Mode.CONNECT,
+                url=_output(state, f"database.{answer.method}", "url"),
+                secret_refs={"password": comp.DATABASE_PASSWORD},
+            )
+        else:
+            components[name] = Component(mode=Mode.CONNECT, url=_output(state, f"{name}.connect", "url"))
+    try:
+        return Plan(
+            install_id=state.install_id,
+            farm=state.farm,
+            workspace_name=state.workspace_name,
+            hostnames={"hub": state.hub_hostname},
+            components=components,
+            features={"away_from_home": state.away_from_home},
+            verifications=dict(sorted(state.verifications.items())),
+        )
+    except ValidationError as exc:
+        raise InstallerError("PLAN_INVALID", summarise_validation(exc)) from exc
+
+
+def start_apply(state: InterviewState) -> Plan:
+    _require(state, Stage.STEPS, Stage.APPLY)
+    if state.hub_setup_done and state.plan is not None:
+        # After the hub's one-time setup, a retry applies the same plan rather than new answers.
+        state.stage = Stage.APPLY
+        state.apply_failed = False
+        return state.plan
+    if blocking(preflight_results(state)):
+        raise InstallerError("PRE_BLOCKED", ", ".join(blocking(preflight_results(state))))
+    block, _ = pending_steps(state)
+    if block:
+        raise InstallerError("STEP_REQUIRED_NOT_PASSED", ", ".join(block))
+    # Built afresh each time, so a retry after a failed apply carries any changed answers.
+    state.plan = build_plan(state)
+    state.stage = Stage.APPLY
+    state.apply_failed = False
+    return state.plan
+
+
+def apply_finished(state: InterviewState, journal: dict) -> None:
+    phases = {p["id"]: p["status"] for p in journal.get("phases", [])}
+    if phases.get("hub_setup") == "done":
+        state.hub_setup_done = True
+    state.apply_failed = journal.get("state") == "failed"
+    if journal.get("state") == "done":
+        state.stage = Stage.SUMMARY
+
+
+def go_back(state: InterviewState, stage: Stage) -> None:
+    _not_applied(state)
+    if ORDER.index(stage) > ORDER.index(state.stage):
+        raise InstallerError("INTERVIEW_WRONG_STAGE", f"cannot skip ahead to {stage.value}")
+    state.stage = stage
+
+
+def now() -> datetime:
+    return datetime.now(UTC)

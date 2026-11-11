@@ -1,0 +1,57 @@
+# Running the manager
+
+The manager is the installer and control plane. It runs as one container on the machine that will host
+ArtisanHub, and pulls everything else it needs (V1-MGR-01, invariant 8).
+
+## Start it
+
+```sh
+docker run -d --name artisanhub-manager --restart unless-stopped \
+  -p 18367:18367 \
+  -v artisanhub-manager:/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e AHI_HOST_COMPOSE_VERSION="$(docker compose version --short)" \
+  ghcr.io/norjms/artisan-hub-installer:latest
+```
+
+Then open `http://<this machine>:18367` from a browser on your network.
+
+- **`artisanhub-manager:/data`** is the manager's data volume: the interview's progress, the plan, the
+  apply journal and the secret store. Keep it; it is what lets the manager pick up where it left off after
+  a restart, and it is what the backups are made from.
+- **The Docker socket** is how the manager starts and stops the other components. Only the manager has it;
+  the hub, its worker and its database never do (invariant 5).
+- **`AHI_HOST_COMPOSE_VERSION`** tells the manager which Docker Compose the host has, which it cannot see
+  from inside its container. Preflight checks it against the supported floor (decision 83).
+- **Port 18367** is for your own network only. Never publish it through a public reverse proxy
+  (invariant 5, decision 74). To keep it on this machine alone, use `-p 127.0.0.1:18367:18367`.
+
+The image name above is a placeholder until release publishing is set up; product naming for the
+installer is an open item.
+
+## What it keeps
+
+| File in `/data` | What | Readable by |
+|---|---|---|
+| `interview.json` | Answers, check and step results, and the plan once built. No secrets. | the manager |
+| `apply.json` | The apply journal: each phase, when it started and finished, and any error. | the manager |
+| `secrets.json` | Generated passwords, the hub's setup token and the installer's hub API key. | the manager only (0600) |
+
+Each file is replaced whole on every change, so a crash leaves the previous version, never half a file.
+
+## Restarting
+
+Restarting the manager container is always safe. The interview resumes where it was (V1-MGR-02). An
+installation that was running when the manager stopped resumes on its own as soon as the manager starts,
+skipping every phase already finished (V1-MGR-05). The hub's one-time setup is never attempted twice.
+
+## Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AHI_DATA_DIR` | `/data` | Where the manager keeps its files. |
+| `AHI_PORT` | `18367` | The port the manager listens on inside its container. |
+| `AHI_BIND` | `0.0.0.0` | The address it listens on inside its container. |
+| `AHI_HOST_COMPOSE_VERSION` | none | The host's Compose version, for preflight. |
+| `AHI_SELF_CONTAINER` | the container's own ID | The container to join to the stack network. |
+| `AHI_RESUME_APPLY` | `1` | Set to `0` to stop an interrupted installation resuming on start. |

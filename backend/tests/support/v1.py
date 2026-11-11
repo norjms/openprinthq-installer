@@ -1,0 +1,196 @@
+"""Fakes for the v1 unit tests: a PostgreSQL server, a hub, and an installer wired to them.
+
+They model only what the installer relies on, and they fail the way the real things do, so a unit test
+can show a wrong password or a missing privilege turning into the right catalogue code.
+"""
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from manager import components as comp
+from manager.config import Settings
+from manager.driver.fake import FakeDriver
+from manager.errors import InstallerError
+from manager.hubclient import SetupResult, SetupStatus
+from manager.installer import Installer
+from manager.steps.base import StepContext
+from tests.support.samples import FIXED_TIME
+
+
+@dataclass
+class FakePostgres:
+    """One server: roles with passwords and a superuser flag, databases with owners, tables per database."""
+
+    roles: dict[str, tuple[str, bool]] = field(default_factory=lambda: {"postgres": ("admin-pw", True)})
+    databases: dict[str, str] = field(default_factory=lambda: {"postgres": "postgres"})
+    tables: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    up: bool = True
+    connections: list[tuple[str, str]] = field(default_factory=list)
+    statements: list[str] = field(default_factory=list)
+
+    def connect(self, *, host: str, port: int, user: str, password: str, database: str, timeout: float = 10):
+        if not self.up:
+            raise InstallerError("DB_UNREACHABLE", f"{user}@{host}:{port}/{database}: connection refused")
+        if self.roles.get(user, (None,))[0] != password:
+            raise InstallerError("DB_AUTH_FAILED", f"{user}@{host}:{port}/{database}")
+        if database not in self.databases:
+            raise InstallerError("DB_NOT_FOUND", database)
+        self.connections.append((user, database))
+        return _FakeConn(self, user, database)
+
+
+class _FakeConn:
+    def __init__(self, server: FakePostgres, user: str, database: str) -> None:
+        self.server, self.user, self.database = server, user, database
+
+    def run(self, sql: str, **params):
+        s = self.server
+        s.statements.append(sql)
+        superuser = s.roles[self.user][1]
+        if sql == "SELECT 1":
+            return [[1]]
+        if sql.startswith("SELECT 1 FROM pg_roles"):
+            return [[1]] if params["name"] in s.roles else []
+        if sql.startswith("SELECT 1 FROM pg_database"):
+            return [[1]] if params["name"] in s.databases else []
+        m = re.match(r'(CREATE|ALTER) ROLE "(\w+)" WITH LOGIN PASSWORD \'([\w-]+)\'$', sql)
+        if m:
+            if not superuser:
+                raise InstallerError("DB_NOT_PRIVILEGED", "permission denied to create role")
+            s.roles[m.group(2)] = (m.group(3), False)
+            return None
+        m = re.match(r'CREATE DATABASE "(\w+)" OWNER "(\w+)"$', sql)
+        if m:
+            if not superuser:
+                raise InstallerError("DB_NOT_PRIVILEGED", "permission denied to create database")
+            s.databases[m.group(1)] = m.group(2)
+            return None
+        tables = s.tables.setdefault(self.database, {})
+        if sql.startswith("CREATE TABLE IF NOT EXISTS"):
+            if s.databases[self.database] != self.user and not superuser:
+                raise InstallerError("DB_CHECK_FAILED", "permission denied for schema public")
+            tables.setdefault(sql.split()[5], [])
+            return None
+        if sql.startswith("INSERT INTO"):
+            tables[sql.split()[2]].append(params["token"])
+            return None
+        if sql.startswith("SELECT token FROM"):
+            return [[t] for t in tables[sql.split()[3]] if t == params["token"]]
+        if sql.startswith("DROP TABLE"):
+            tables.pop(sql.split()[2])
+            return None
+        raise AssertionError(f"the fake does not understand: {sql}")
+
+    def close(self) -> None:
+        pass
+
+
+@dataclass
+class FakeHub:
+    """The hub's health, setup and connection APIs, as the installer sees them."""
+
+    ready_after: int = 0
+    farm: str | None = None
+    complete: bool = False
+    initialize_calls: int = 0
+    health_calls: int = 0
+    connections: dict[str, dict[str, str]] = field(default_factory=dict)
+    reachable: set[str] = field(default_factory=lambda: {"http://spoolman:8000"})
+    fail_status_once: bool = False
+    key: str = "ahk_fake_installer_key_0123456789"
+
+    def health(self) -> dict:
+        self.health_calls += 1
+        if self.health_calls <= self.ready_after:
+            raise InstallerError("HUB_NOT_READY", "migrations pending")
+        return {"ok": True, "database": "ok", "migrations": "done"}
+
+    def setup_status(self) -> SetupStatus:
+        if self.fail_status_once:
+            self.fail_status_once = False
+            raise InstallerError("HUB_UNREACHABLE", "GET /api/setup/v1/status: ConnectError")
+        return SetupStatus(complete=self.complete, farm=self.farm)
+
+    def initialize(self, token: str, farm: str, team_name: str) -> SetupResult:
+        self.initialize_calls += 1
+        if self.complete:
+            raise InstallerError("HUB_SETUP_ALREADY_DONE")
+        self.complete, self.farm = True, farm
+        return SetupResult(api_key=self.key, team_name=team_name, farm=farm)
+
+    def set_connection(self, api_key: str, kind: str, config: dict[str, str]) -> None:
+        assert api_key == self.key
+        other = {"watchtower": "openprinthq", "openprinthq": "watchtower"}.get(kind)
+        if other and self.farm == other:
+            raise InstallerError("HUB_CONNECTION_REFUSED", f"{kind}: one installation runs exactly one farm")
+        self.connections[kind] = dict(config)
+
+    def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
+        url = self.connections[kind]["url"]
+        return (url in self.reachable, "connected" if url in self.reachable else "unreachable")
+
+
+def all_images_present() -> FakeDriver:
+    driver = FakeDriver(images=[comp.HUB_IMAGE, comp.POSTGRES_IMAGE, comp.SPOOLMAN_IMAGE])
+    return driver
+
+
+def make_installer(
+    tmp_path: Path,
+    driver: FakeDriver | None = None,
+    hub: FakeHub | None = None,
+    pg: FakePostgres | None = None,
+    http_status: int = 200,
+    compose_version: str | None = "2.29.7",
+    free_gb: float = 120,
+) -> tuple[Installer, FakeDriver, FakeHub, FakePostgres]:
+    driver = driver or all_images_present()
+    hub = hub or FakeHub()
+    pg = pg or FakePostgres()
+    settings = Settings(
+        bind="127.0.0.1",
+        port=18367,
+        data_dir=tmp_path / "data",
+        compose_version=compose_version,
+        self_container=None,
+        resume_apply=False,
+    )
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+
+    def ctx(installer: Installer) -> StepContext:
+        return StepContext(
+            data_dir=settings.data_dir,
+            secrets=installer.store.load_secrets(),
+            pg=pg.connect,
+            clock=lambda: FIXED_TIME,
+        )
+
+    def apply_pg(**kwargs):
+        # The managed database answers once its container runs, with the password it was started with.
+        if kwargs["host"] == comp.POSTGRES_HOST:
+            running = [
+                c for c in driver.containers.values() if c.running and comp.POSTGRES_HOST in c.spec.aliases
+            ]
+            if not running:
+                raise InstallerError("DB_UNREACHABLE", "postgres: no such host")
+            env = running[0].spec.env_dict()
+            pg.roles[env["POSTGRES_USER"]] = (env["POSTGRES_PASSWORD"], False)
+            pg.databases.setdefault(env["POSTGRES_DB"], env["POSTGRES_USER"])
+        return pg.connect(**kwargs)
+
+    installer = Installer(
+        settings,
+        driver_factory=lambda: driver,
+        hub=hub,  # type: ignore[arg-type]
+        step_context=ctx,
+        apply_overrides={
+            "pg": apply_pg,
+            "http_get": lambda url: http_status,
+            "sleep": lambda s: None,
+            "wait_seconds": 6,
+            "clock": lambda: FIXED_TIME,
+        },
+        preflight_overrides={"free_bytes": lambda path: int(free_gb * 1000**3), "clock": lambda: FIXED_TIME},
+    )
+    return installer, driver, hub, pg
