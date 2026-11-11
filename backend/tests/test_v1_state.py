@@ -28,7 +28,12 @@ def _installed(tmp_path):
     installer.answer_farm(Farm.LEGACY_FARM, "Shop")
     installer.answer_access(False, "hub.example.test")
     installer.answer_components(
-        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="need")}
+        {
+            "database": ComponentChoice(choice="need"),
+            "auth": ComponentChoice(choice="need"),
+            "proxy": ComponentChoice(choice="need"),
+            "spoolman": ComponentChoice(choice="need"),
+        }
     )
     installer.start_apply(background=False)
     return installer, driver, hub, pg
