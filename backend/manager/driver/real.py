@@ -10,6 +10,7 @@ from typing import BinaryIO
 
 import docker
 from docker import errors as docker_errors
+from docker.types import LogConfig
 from requests import exceptions as requests_errors
 
 from manager.driver.base import (
@@ -47,6 +48,10 @@ def _split_image(image: str) -> tuple[str, str]:
     return name, tag
 
 
+# Each container keeps at most 3 log files of 10 MB (round 29).
+LOG_LIMITS = {"max-size": "10m", "max-file": "3"}
+
+
 class DockerDriver(Driver):
     def __init__(self, base_url: str | None = None, timeout: int = 120) -> None:
         try:
@@ -82,6 +87,7 @@ class DockerDriver(Driver):
             arch=str(info.get("Architecture", "")),
             os=str(info.get("OperatingSystem", "")),
             root_dir=str(info.get("DockerRootDir", "")),
+            memory_bytes=int(info.get("MemTotal") or 0),
         )
 
     def port_free(self, port: int, probe_image: str, labels: dict[str, str]) -> bool:
@@ -156,6 +162,8 @@ class DockerDriver(Driver):
                 },
                 network_mode=spec.network,
                 port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
+                # Logs are capped per container (round 29), so a chatty service cannot fill a small disk.
+                log_config=LogConfig(type=LogConfig.types.JSON, config=LOG_LIMITS),
             )
             networking_config = None
             if spec.network is not None:
@@ -174,6 +182,7 @@ class DockerDriver(Driver):
                 networking_config=networking_config,
                 healthcheck={"test": ["NONE"]} if spec.no_healthcheck else None,
                 user=spec.user,
+                entrypoint=list(spec.entrypoint) if spec.entrypoint is not None else None,
                 detach=True,
             )
         except (docker_errors.APIError, requests_errors.RequestException) as exc:

@@ -2,24 +2,24 @@
 
 What a backup holds, by tier (decision 37):
 
-- databases: the hub's PostgreSQL, dumped from a throwaway container on the stack network, whether the
-  installer runs the database or the user brought it; Authentik's database when the installer runs
-  Authentik; and Spoolman's data volume when the installer runs Spoolman.
-  When the installer runs OpenPrintHQ, its two databases, the control-plane's and the engine's.
-- full: the above, plus the hub's data volume and, when the installer runs Authentik, its data volume, and
-  when it runs OpenPrintHQ, the engine's files (uploads, archives, timelapses). The model library only when
-  asked for.
+- databases: each database in the stack's Postgres, dumped from a throwaway container on the stack network:
+  the hub's (or the user's own Postgres, when the hub's database is theirs), Authelia's and LLDAP's (the
+  logins), and, when the installer runs OpenPrintHQ, its two, the control-plane's and the engine's; Spoolman's
+  data volume when the installer runs Spoolman; the store's MariaDB when it runs the store.
+- full: the above, plus the hub's data volume, the store's files, and when the installer runs OpenPrintHQ, the
+  engine's files (uploads, archives, timelapses). The model library only when asked for.
 
 Every backup also holds the plan (plain), and the secrets and interview state (encrypted). The file format
 is in ``manager.archive``.
 
-Backups are written to a folder on the host (decision 88). The manager never mounts that folder itself: a
-short-lived helper container binds it for each read or write, so the folder can change without restarting
-the manager (V1-BACK-07).
+Backups are written to a folder on the host (decision 88), or to an S3-compatible bucket or an SFTP server
+(round 29, manager.remote). The manager never mounts the folder itself: a short-lived helper container binds
+it for each read or write, so the folder can change without restarting the manager (V1-BACK-07). A bucket or
+an SFTP server is reached the same way, from a short-lived rclone container.
 
 Restore checks the whole backup, including every encrypted chunk, before it changes anything. It then
 writes the secrets and the interview state, refills the data volumes, and runs a normal apply in which the
-database phases load the dumps into empty databases before the hub and Authentik first start. A new
+database phase loads the dumps into empty databases before anything that uses them first starts. A new
 hostname is written through the plan, and the steps that depend on it are marked to run again (decision 38).
 """
 
@@ -40,7 +40,7 @@ from secrets import token_hex
 from typing import Any, BinaryIO
 from urllib.parse import urlsplit, urlunsplit
 
-from manager import archive
+from manager import archive, remote
 from manager import components as comp
 from manager.apply.engine import desired_stack, network_name, prefix
 from manager.driver.base import ContainerSpec, Driver, Mount, install_labels
@@ -81,7 +81,9 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
     managed = set(plan.managed())
     out = [Item("data/hub.pgdump", "postgres", "database")]
     if "auth" in managed:
-        out.append(Item("data/authentik.pgdump", "postgres", "auth"))
+        out.append(Item("data/authelia.pgdump", "postgres", "auth"))
+    if "directory" in managed:
+        out.append(Item("data/lldap.pgdump", "postgres", "directory"))
     if "spoolman" in managed:
         out.append(Item("data/spoolman-data.tar", "volume", "spoolman", "data"))
     if "openprinthq" in managed:
@@ -95,8 +97,6 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         if "store" in managed:
             out.append(Item("data/store-html.tar", "volume", "store", "html"))
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
-        if "auth" in managed:
-            out.append(Item("data/auth-data.tar", "volume", "auth", "data"))
         if "openprinthq" in managed:
             out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
     if include_library:
@@ -123,11 +123,17 @@ OPHQ_ENGINE = "openprinthq-engine"
 
 def pg_target(plan: Plan, secrets: SecretStore, component: str) -> PgTarget:
     if component == "auth":
-        return PgTarget("authentik-db", 5432, "authentik", "authentik", secrets.get(comp.AUTH_DB_PASSWORD))
+        return PgTarget(
+            comp.POSTGRES_HOST, 5432, comp.AUTHELIA_DB, comp.AUTHELIA_DB, secrets.get(comp.AUTH_DB_PASSWORD)
+        )
+    if component == "directory":
+        return PgTarget(
+            comp.POSTGRES_HOST, 5432, comp.LLDAP_DB, comp.LLDAP_DB, secrets.get(comp.LLDAP_DB_PASSWORD)
+        )
     if component in ("openprinthq", OPHQ_ENGINE):
         database = comp.OPHQ_CONTROL_DB if component == "openprinthq" else comp.OPHQ_ENGINE_DB
         return PgTarget(
-            comp.OPHQ_DB_HOST, 5432, comp.OPHQ_DB_USER, database, secrets.get(comp.OPHQ_DB_PASSWORD)
+            comp.POSTGRES_HOST, 5432, comp.OPHQ_DB_USER, database, secrets.get(comp.OPHQ_DB_PASSWORD)
         )
     database = plan.components["database"]
     password = secrets.get(comp.DATABASE_PASSWORD)
@@ -142,6 +148,10 @@ def pg_target(plan: Plan, secrets: SecretStore, component: str) -> PgTarget:
 
 
 def check_folder_path(folder: str) -> str:
+    """A folder on this machine, or a bucket or an SFTP server (manager.remote), checked."""
+    if remote.is_remote(folder):
+        remote.parse(folder)
+        return folder.strip()
     folder = (folder or "").strip()
     clean = posixpath.normpath(folder) if folder else ""
     if not clean.startswith("/") or clean == "/" or any(c in clean for c in ":,\n\0"):
@@ -172,6 +182,7 @@ def helper(
     env: dict[str, str] | None = None,
     mounts: tuple[Mount, ...] = (),
     network: str | None = None,
+    entrypoint: tuple[str, ...] | None = None,
 ) -> Iterator[str]:
     """A one-shot container, created but not started, removed afterwards whatever happens."""
     name = f"ahi-{install_id}-{suffix}"
@@ -190,6 +201,7 @@ def helper(
             mounts=mounts,
             labels=tuple(sorted(labels.items())),
             restart="no",
+            entrypoint=entrypoint,
         )
     )
     try:
@@ -205,9 +217,37 @@ def _run(driver: Driver, name: str, code: str, timeout: float = DUMP_TIMEOUT) ->
         raise InstallerError(code, f"exited {status}: {_last_line(driver.logs(name, tail=20))}")
 
 
-def check_folder(driver: Driver, install_id: str, folder: str) -> str:
+def _rclone(
+    driver: Driver,
+    install_id: str,
+    suffix: str,
+    target: remote.Remote,
+    secrets: SecretStore,
+    script: str,
+    mounts: tuple[Mount, ...] = (),
+    extra_env: dict[str, str] | None = None,
+) -> Any:
+    """A short-lived rclone container for a bucket or an SFTP server, on Docker's default network, which
+    reaches the internet; the stack's network does not need to."""
+    env = {**remote.env(target, secrets), **(extra_env or {})}
+    # rclone's image runs rclone itself; the transfers are a few rclone commands, so a shell runs them.
+    command = ("-c", remote.prelude(target) + script)
+    return helper(
+        driver, install_id, suffix, image=remote.RCLONE_IMAGE, command=command, env=env, mounts=mounts,
+        entrypoint=("sh",),
+    )  # fmt: skip
+
+
+def check_folder(driver: Driver, install_id: str, folder: str, secrets: SecretStore | None = None) -> str:
     """Prove the folder can be written, by writing and removing a file there (V1-BACK-07)."""
     folder = check_folder_path(folder)
+    if remote.is_remote(folder):
+        target = remote.parse(folder)
+        probe = remote.quote(remote.path(target, filename=".artisanhub-write-check"))
+        script = f"echo ok > /tmp/check && rclone copyto /tmp/check {probe} && rclone deletefile {probe}"
+        with _rclone(driver, install_id, "backup-check", target, secrets or SecretStore(), script) as name:
+            _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=120)
+        return folder
     probe = f"{FOLDER_TARGET}/.artisanhub-write-check"
     with helper(
         driver,
@@ -220,8 +260,26 @@ def check_folder(driver: Driver, install_id: str, folder: str) -> str:
     return folder
 
 
-def list_folder(driver: Driver, install_id: str, folder: str) -> list[dict[str, Any]]:
+def _list_remote(driver: Driver, install_id: str, folder: str, secrets: SecretStore) -> list[dict[str, Any]]:
+    target = remote.parse(folder)
+    # An SFTP folder not made yet is an empty one (rclone's exit code 3: directory not found).
+    script = (
+        f"rclone lsjson --files-only --no-mimetype {remote.quote(remote.path(target))}; s=$?; "
+        '[ "$s" = 3 ] && echo "[]" && exit 0; exit "$s"'
+    )
+    with _rclone(driver, install_id, "backup-list", target, secrets, script) as name:
+        _run(driver, name, "BACKUP_FOLDER_UNREADABLE", timeout=120)
+        out = driver.logs(name, tail=100000)
+    found = [f for f in remote.parse_listing(out) if _FILENAME.match(f["name"])]
+    return sorted(found, key=lambda f: f["name"], reverse=True)
+
+
+def list_folder(
+    driver: Driver, install_id: str, folder: str, secrets: SecretStore | None = None
+) -> list[dict[str, Any]]:
     folder = check_folder_path(folder)
+    if remote.is_remote(folder):
+        return _list_remote(driver, install_id, folder, secrets or SecretStore())
     script = f'for f in {FOLDER_TARGET}/*{EXTENSION}; do [ -f "$f" ] && stat -c "%n|%s|%Y" "$f"; done; true'
     with helper(
         driver,
@@ -244,13 +302,42 @@ def list_folder(driver: Driver, install_id: str, folder: str) -> list[dict[str, 
     return sorted(found, key=lambda f: f["name"], reverse=True)
 
 
-def fetch(driver: Driver, install_id: str, folder: str, filename: str, dest: Path) -> None:
+@contextmanager
+def _reader(
+    driver: Driver, install_id: str, folder: str, filename: str, secrets: SecretStore
+) -> Iterator[str]:
+    """A stopped helper container holding the backup at FOLDER_TARGET/filename, to copy out of."""
+    if not remote.is_remote(folder):
+        mounts = (Mount(folder, FOLDER_TARGET, read_only=True, bind=True),)
+        with helper(driver, install_id, "backup-read", mounts=mounts) as name:
+            yield name
+        return
+    target = remote.parse(folder)
+    source = remote.quote(remote.path(target, filename=filename))
+    script = f"mkdir -p {FOLDER_TARGET} && rclone copyto {source} {FOLDER_TARGET}/{filename}"
+    with _rclone(driver, install_id, "backup-read", target, secrets, script) as name:
+        try:
+            _run(driver, name, "BACKUP_FOLDER_UNREADABLE")
+        except InstallerError as exc:
+            if "not found" in exc.detail.lower():
+                raise InstallerError("BACKUP_NOT_FOUND", filename) from None
+            raise
+        yield name
+
+
+def fetch(
+    driver: Driver,
+    install_id: str,
+    folder: str,
+    filename: str,
+    dest: Path,
+    secrets: SecretStore | None = None,
+) -> None:
     """Copy a backup out of the folder into ``dest`` on the manager's own volume."""
     folder = check_folder_path(folder)
     filename = check_filename(filename)
     partial = dest.with_name(dest.name + ".partial")
-    mounts = (Mount(folder, FOLDER_TARGET, read_only=True, bind=True),)
-    with helper(driver, install_id, "backup-read", mounts=mounts) as name:
+    with _reader(driver, install_id, folder, filename, secrets or SecretStore()) as name:
         with tempfile.TemporaryFile(dir=dest.parent) as raw:
             try:
                 driver.copy_from(name, f"{FOLDER_TARGET}/{filename}", raw)
@@ -272,11 +359,30 @@ def fetch(driver: Driver, install_id: str, folder: str, filename: str, dest: Pat
                 partial.unlink(missing_ok=True)
 
 
-def write_to_folder(driver: Driver, install_id: str, folder: str, local: Path, filename: str) -> None:
+def write_to_folder(
+    driver: Driver,
+    install_id: str,
+    folder: str,
+    local: Path,
+    filename: str,
+    secrets: SecretStore | None = None,
+) -> None:
     """Put a finished backup in the folder under a hidden name, then rename it, so the folder never shows
-    a half-written backup."""
+    a half-written backup. To a bucket or an SFTP server, rclone does the same: a bucket shows an object only
+    once it is whole, and rclone writes to SFTP under a partial name and renames it."""
     folder = check_folder_path(folder)
     filename = check_filename(filename)
+    if remote.is_remote(folder):
+        target = remote.parse(folder)
+        dest = remote.quote(remote.path(target, filename=filename))
+        script = f"rclone copyto /tmp/{filename} {dest}"
+        with _rclone(driver, install_id, "backup-write", target, secrets or SecretStore(), script) as name:
+            try:
+                driver.copy_to(name, "/tmp", archive.TarWrap(local, filename))
+            except InstallerError as exc:
+                raise InstallerError("BACKUP_FOLDER_NOT_WRITABLE", exc.detail) from None
+            _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE")
+        return
     partial = f".{filename}.partial"
     script = f'mv "{FOLDER_TARGET}/{partial}" "{FOLDER_TARGET}/{filename}"'
     with helper(
@@ -293,10 +399,21 @@ def write_to_folder(driver: Driver, install_id: str, folder: str, local: Path, f
         _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=120)
 
 
-def remove_from_folder(driver: Driver, install_id: str, folder: str, filenames: list[str]) -> None:
+def remove_from_folder(
+    driver: Driver, install_id: str, folder: str, filenames: list[str], secrets: SecretStore | None = None
+) -> None:
     if not filenames:
         return
     folder = check_folder_path(folder)
+    if remote.is_remote(folder):
+        target = remote.parse(folder)
+        script = " && ".join(
+            f"rclone deletefile {remote.quote(remote.path(target, filename=check_filename(n)))}"
+            for n in filenames
+        )
+        with _rclone(driver, install_id, "backup-prune", target, secrets or SecretStore(), script) as name:
+            _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=300)
+        return
     names = " ".join(f'"{FOLDER_TARGET}/{check_filename(n)}"' for n in filenames)
     with helper(
         driver,
@@ -308,9 +425,15 @@ def remove_from_folder(driver: Driver, install_id: str, folder: str, filenames: 
         _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=60)
 
 
-def move_folder(driver: Driver, install_id: str, old: str, new: str) -> None:
-    """Move every backup from one folder to another (V1-BACK-07). Across disks, mv copies then removes."""
+def move_folder(
+    driver: Driver, install_id: str, old: str, new: str, secrets: SecretStore | None = None
+) -> None:
+    """Move every backup from one folder to another (V1-BACK-07). Across disks, mv copies then removes. When
+    either is a bucket or an SFTP server, rclone moves them, only this installation's backups."""
     old, new = check_folder_path(old), check_folder_path(new)
+    if remote.is_remote(old) or remote.is_remote(new):
+        _move_remote(driver, install_id, old, new, secrets or SecretStore())
+        return
     script = f'for f in /old/*{EXTENSION}; do [ -f "$f" ] || continue; mv "$f" /new/ || exit 1; done'
     with helper(
         driver,
@@ -319,6 +442,28 @@ def move_folder(driver: Driver, install_id: str, old: str, new: str) -> None:
         command=("sh", "-c", script),
         mounts=(Mount(old, "/old", bind=True), Mount(new, "/new", bind=True)),
     ) as name:
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=DUMP_TIMEOUT)
+
+
+def _move_remote(driver: Driver, install_id: str, old: str, new: str, secrets: SecretStore) -> None:
+    env: dict[str, str] = {}
+    mounts: list[Mount] = []
+    script = ""
+    ends = []
+    for name, where in (("OLD", old), ("NEW", new)):
+        if remote.is_remote(where):
+            target = remote.parse(where)
+            env.update(remote.env(target, secrets, name))
+            script += remote.prelude(target, name)
+            ends.append(remote.quote(remote.path(target, name)))
+        else:
+            mounts.append(Mount(where, f"/{name.lower()}", bind=True))
+            ends.append(f"/{name.lower()}")
+    script += f"rclone move --include {remote.quote('*' + EXTENSION)} --max-depth 1 {ends[0]} {ends[1]}"
+    with helper(
+        driver, install_id, "backup-move", image=remote.RCLONE_IMAGE, command=("-c", script), env=env,
+        mounts=tuple(mounts), entrypoint=("sh",),
+    ) as name:  # fmt: skip
         _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=DUMP_TIMEOUT)
 
 
@@ -512,7 +657,7 @@ def create_backup(
         raise
     try:
         size = local.stat().st_size
-        write_to_folder(driver, plan.install_id, folder, local, filename)
+        write_to_folder(driver, plan.install_id, folder, local, filename, secrets)
     finally:
         local.unlink(missing_ok=True)
     return BackupResult(name=filename, size=size, tier=tier, created=when.isoformat(), members=writer.members)
@@ -637,9 +782,9 @@ def restore_volumes(driver: Driver, plan: Plan, opened: Opened) -> list[str]:
 
 
 class Restorer:
-    """Loads the database dumps during a restore's apply: into the hub's database once it answers, and
-    into Authentik's before Authentik first starts. Each load is recorded, so a resumed apply does not
-    load twice."""
+    """Loads the database dumps during a restore's apply, into the stack's Postgres once its databases exist,
+    before anything that uses them first starts. Each load is recorded, so a resumed apply does not load
+    twice."""
 
     def __init__(self, opened: Opened, record: Path) -> None:
         self.opened = opened
@@ -712,16 +857,13 @@ class Restorer:
     def database(self, plan: Plan, env: Any) -> None:
         self._load(plan, env, "database")
 
-    def openprinthq_db(self, plan: Plan, env: Any) -> None:
-        """Start OpenPrintHQ's database alone and load both its databases, before the control-plane and the
-        engine first start."""
-        if not self.has("openprinthq") or {"openprinthq", OPHQ_ENGINE} <= self._done():
-            return
-        self._start_db_alone(
-            plan, env, "openprinthq", f"-openprinthq-{comp.OPHQ_DB_HOST}", "OpenPrintHQ's database"
-        )
-        self._load(plan, env, "openprinthq")
-        self._load(plan, env, OPHQ_ENGINE)
+    def databases(self, plan: Plan, env: Any) -> None:
+        """Every Postgres dump the backup holds: the hub's, the logins' (Authelia's and LLDAP's) and the
+        farm's two."""
+        for component in ("database", "auth", "directory", "openprinthq", OPHQ_ENGINE):
+            if component in ("openprinthq", OPHQ_ENGINE) and comp.ophq_mode(plan) is not Mode.MANAGED:
+                continue
+            self._load(plan, env, component)
 
     def store_db(self, plan: Plan, env: Any) -> None:
         """Start the store's MariaDB alone and load its dump, before WordPress first starts. Its files came
@@ -776,13 +918,6 @@ class Restorer:
             env.driver.copy_to(name, "/tmp", archive.TarWrap(dump, "in.sql"))
             _run(env.driver, name, "RESTORE_DATABASE_FAILED")
         self._mark("store")
-
-    def authentik_db(self, plan: Plan, env: Any) -> None:
-        """Start Authentik's database alone and load it, so Authentik's first start finds its data."""
-        if not self.has("auth") or "auth" in self._done():
-            return
-        self._start_db_alone(plan, env, "auth", "-auth-authentik-db", "Authentik's database")
-        self._load(plan, env, "auth")
 
     def _start_db_alone(self, plan: Plan, env: Any, component: str, suffix: str, what: str) -> None:
         from manager.apply.runner import _wait

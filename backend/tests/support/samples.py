@@ -17,7 +17,7 @@ def sample_plan(install_id: str = "sample-1", hub: str = "hub.example.test") -> 
         components={
             "demo": Component(mode=Mode.MANAGED),
             "spoolman": Component(mode=Mode.CONNECT, url=f"http://{hub}:7912"),
-            "authentik": Component(mode=Mode.SKIP),
+            "store": Component(mode=Mode.SKIP),
         },
         features={"telemetry": False},
     )

@@ -273,7 +273,7 @@ class Installer:
     def rejoin_stack_network(self) -> bool:
         """Called at startup. The manager joins its install's network during apply, so a manager
         container replaced since then, by an upgrade or the documented `docker run` after a removal, is not
-        on it and cannot reach the hub, Authentik or the databases by name. Join it again once the network
+        on it and cannot reach the hub, Authelia or the databases by name. Join it again once the network
         exists. A plain `docker restart` keeps the network, so this matters only for a new container."""
         if not self.settings.self_container:
             return False
@@ -399,9 +399,10 @@ class Installer:
             self._save_backup_journal(journal)
 
     def _prune(self, install_id: str, folder: str) -> list[str]:
-        names = [b["name"] for b in backups.list_folder(self.driver(), install_id, folder)]
+        secrets = self.store.load_secrets()
+        names = [b["name"] for b in backups.list_folder(self.driver(), install_id, folder, secrets)]
         drop = backups.to_remove(names, install_id)
-        backups.remove_from_folder(self.driver(), install_id, folder, drop)
+        backups.remove_from_folder(self.driver(), install_id, folder, drop, secrets)
         return drop
 
     # The nightly schedule (decision 88, V1-BACK-03)
@@ -465,10 +466,11 @@ class Installer:
             old = self.backup_folder(state)
             if old is None:
                 raise InstallerError("BACKUP_NOT_SET_UP")
-            new = backups.check_folder(self.driver(), state.install_id, folder)
+            secrets = self.store.load_secrets()
+            new = backups.check_folder(self.driver(), state.install_id, folder, secrets)
             moved = False
             if move and new != old:
-                backups.move_folder(self.driver(), state.install_id, old, new)
+                backups.move_folder(self.driver(), state.install_id, old, new, secrets)
                 moved = True
             state.outputs["backup.setup"] = {**state.outputs.get("backup.setup", {}), "folder": new}
             self.save(state)
@@ -502,20 +504,40 @@ class Installer:
             "folder_changes": journal.get("folder_changes", []),
         }
 
-    def list_backups(self, folder: str | None = None) -> dict[str, Any]:
+    def _with_credentials(self, credentials: dict[str, str] | None) -> Any:
+        """The secret store, with credentials given for a bucket or an SFTP server (round 29) on top."""
+        from manager import remote
+
+        secrets = self.store.load_secrets()
+        names = {"access_key": remote.S3_ACCESS_KEY, "secret_key": remote.S3_SECRET_KEY,
+                 "password": remote.SFTP_PASSWORD}  # fmt: skip
+        for key, value in (credentials or {}).items():
+            if value and key in names:
+                secrets.put(names[key], value)
+        return secrets
+
+    def list_backups(
+        self, folder: str | None = None, credentials: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         state = self.load()
         folder = folder or self.backup_folder(state)
         if not folder:
             raise InstallerError("BACKUP_NOT_SET_UP")
-        found = backups.list_folder(self.driver(), state.install_id, folder)
+        found = backups.list_folder(
+            self.driver(), state.install_id, folder, self._with_credentials(credentials)
+        )
         return {"folder": backups.check_folder_path(folder), "backups": found}
 
-    def _open_backup(self, folder: str, name: str, passphrase: str) -> backups.Opened:
+    def _open_backup(
+        self, folder: str, name: str, passphrase: str, credentials: dict[str, str] | None = None
+    ) -> backups.Opened:
         state = self.load()
         root = self._restore_dir()
         root.mkdir(parents=True, exist_ok=True)
         local = root / "backup.ahbackup"
-        backups.fetch(self.driver(), state.install_id, folder, name, local)
+        backups.fetch(
+            self.driver(), state.install_id, folder, name, local, self._with_credentials(credentials)
+        )
         try:
             return backups.open_backup(local, passphrase, root / "data")
         finally:
@@ -532,11 +554,13 @@ class Installer:
             found += [f"volume {v.name}" for v in driver.list_volumes(selector)]
         return found
 
-    def restore_check(self, folder: str, name: str, passphrase: str) -> dict[str, Any]:
+    def restore_check(
+        self, folder: str, name: str, passphrase: str, credentials: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         """Open and check a backup without changing anything, and say what restoring it would replace."""
         with self.lock:
             self._busy()
-            opened = self._open_backup(folder, name, passphrase)
+            opened = self._open_backup(folder, name, passphrase, credentials)
             current = self.load()
             replaces = self._replaces({current.install_id, opened.plan.install_id})
             shutil.rmtree(self._restore_dir(), ignore_errors=True)
@@ -559,12 +583,13 @@ class Installer:
         hostnames: dict[str, str] | None = None,
         confirm: bool = False,
         background: bool = True,
+        credentials: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Restore a backup, onto new hostnames if given (V1-BACK-04). Refuses to replace anything that
         exists unless confirmed (V1-BACK-06)."""
         with self.lock:
             self._busy()
-            opened = self._open_backup(folder, name, passphrase)
+            opened = self._open_backup(folder, name, passphrase, credentials)
             current = self.load()
             ids = {current.install_id, opened.plan.install_id}
             replaces = self._replaces(ids)
@@ -593,6 +618,13 @@ class Installer:
             detach = (self.settings.self_container,) if self.settings.self_container else ()
             for install_id in sorted(ids):
                 teardown(install_id, driver, remove_data=True, detach=detach)
+            # Credentials given for the bucket or server the backup came from stay, for the nightly backups.
+            given = self._with_credentials(credentials)
+            from manager import remote
+
+            for ref in (remote.S3_ACCESS_KEY, remote.S3_SECRET_KEY, remote.SFTP_PASSWORD):
+                if (credentials or {}) and given.has(ref) and any(credentials.values()):
+                    opened.secrets.put(ref, given.get(ref))
             self.store.save_secrets(opened.secrets)
             self.save(state)
             self.store.save_apply({})
@@ -627,46 +659,21 @@ class Installer:
             raise InstallerError("PROXY_CONFIG_UNKNOWN", "this installation does not use an existing proxy")
         return proxyconf.render(kind, state.plan)
 
-    def auth_blueprint(self) -> str:
-        """The Authentik blueprint for this install (V1-AUTH-03). Makes the hub's client secret if needed."""
-        from manager import blueprint
-        from manager.steps.auth import client_secret
-
-        with self.lock:
-            state = self.load()
-            if not state.hub_hostname:
-                raise InstallerError("INTERVIEW_INCOMPLETE", "the hub's name is needed first")
-            ctx = self._ctx(state)
-            secret = client_secret(ctx)
-            self.store.save_secrets(ctx.secrets)
-        return blueprint.render(state.install_id, state.hub_hostname, comp.OIDC_CLIENT_ID, secret)
-
     def password_link(self) -> dict[str, Any]:
-        """A one-time link to Authentik's own page where the owner chooses akadmin's password (V1-AUTH-06).
-        Only for the Authentik the installer runs. The link is handed back and never stored or logged."""
-        from manager import authentik as ak
-        from manager.apply.runner import authentik_client
+        """A one-time link to the hub's own page where the owner chooses the password of their login
+        (V1-AUTH-06, round 29). The hub makes it for the owner's login in LLDAP; the link is handed back and
+        never stored or logged."""
+        from manager import authelia
 
         state = self.load()
         plan = state.plan
-        if plan is None:
-            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
-        if comp.auth_mode(plan) is not Mode.MANAGED:
-            raise InstallerError(
-                "AUTH_LINK_NOT_MANAGED", "this installation uses an Authentik it does not run"
-            )
-        secrets = self.store.load_secrets()
         phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
-        if not secrets.has(comp.AUTH_BOOTSTRAP_TOKEN) or phases.get("auth_config") != "done":
-            raise InstallerError("AUTH_LINK_NOT_YET", "Authentik is not installed yet")
-        client = authentik_client(secrets, self._apply_overrides.get("auth_client"))
-        try:
-            # Made here too, so an installation made before the flow existed gets it on first use.
-            client.ensure_password_flow()
-            link = client.password_link("akadmin", comp.auth_public_url(plan), ak.LINK_MINUTES)
-        finally:
-            client.close()
-        return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
+        secrets = self.store.load_secrets()
+        if plan is None or phases.get("hub_setup") != "done" or not secrets.has(comp.HUB_API_KEY):
+            raise InstallerError("AUTH_LINK_NOT_YET", "the hub is not set up yet")
+        hub = self._hub or HubClient(comp.hub_url())
+        found = hub.password_link(secrets.get(comp.HUB_API_KEY), authelia.owner_email(plan))
+        return {"link": found["link"], "expires_in_minutes": found.get("expires_in_minutes", 30)}
 
     def store_password_link(self) -> dict[str, Any]:
         """A one-time link to WordPress's own page where the owner chooses the store administrator's password

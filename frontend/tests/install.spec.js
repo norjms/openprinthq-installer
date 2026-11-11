@@ -55,10 +55,10 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   const database = page.locator('fieldset[data-component="database"]');
   await database.getByLabel('Install it for me').check();
   const spoolman = page.locator('fieldset[data-component="spoolman"]');
-  await spoolman.getByLabel('Skip it').check();
-  await expect(spoolman.getByText('Without Spoolman the hub keeps no filament inventory')).toBeVisible();
+  // Spoolman is always part of the hub: installed, or the one the user runs (round 29).
+  await expect(spoolman.getByLabel('Skip it')).toHaveCount(0);
   await spoolman.getByLabel('I already run it').check();
-  await page.locator('fieldset[data-component="auth"]').getByLabel('Install it for me').check();
+  await expect(page.locator('fieldset[data-component="auth"]')).toHaveCount(0);
   await page.locator('fieldset[data-component="proxy"]').getByLabel('Install it for me').check();
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -101,7 +101,7 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
-  for (const name of ['database', 'spoolman', 'auth', 'proxy']) {
+  for (const name of ['database', 'spoolman', 'proxy']) {
     await page
       .locator(`fieldset[data-component="${name}"]`)
       .getByLabel(name === 'spoolman' ? 'I already run it' : 'Install it for me')
@@ -346,7 +346,7 @@ test('components: the easy path is marked, each name is said once, and the defau
   await toComponents(page);
   // Nothing is chosen for the user, but the easy path is marked on every component.
   await expect(page.locator('fieldset[data-component] input:checked')).toHaveCount(0);
-  for (const name of ['database', 'auth', 'proxy', 'spoolman']) {
+  for (const name of ['database', 'proxy', 'spoolman']) {
     const group = page.locator(`fieldset[data-component="${name}"]`);
     await expect(group.getByRole('radio', { name: /Install it for me/ })).toBeVisible();
     await expect(group.getByText('Recommended')).toBeVisible();
@@ -355,27 +355,21 @@ test('components: the easy path is marked, each name is said once, and the defau
   const spoolman = page.getByRole('group', { name: 'Spoolman, the filament inventory' });
   await expect(spoolman).toHaveAttribute('data-component', 'spoolman');
   await expect(page.getByText('Spoolman, the filament inventory', { exact: true })).toHaveCount(1);
-  await spoolman.getByRole('radio', { name: 'Skip it' }).check();
-  await expect(spoolman.getByText('Without Spoolman the hub keeps no filament inventory')).toBeVisible();
-  // Authentik has no name of its own: it is a path of the hub's (decision 133).
-  const auth = page.locator('fieldset[data-component="auth"]');
-  await auth.getByRole('radio', { name: /Install it for me/ }).check();
-  await expect(auth.getByRole('textbox')).toHaveCount(0);
-  await expect(auth.getByTestId('auth-default')).toHaveText(
-    "Signing in happens at https://hub.workshop.lan/apps/auth, part of the hub's name.",
-  );
+  await expect(spoolman.getByRole('radio', { name: 'Skip it' })).toHaveCount(0);
+  // Signing in is always installed (Authelia), so it is not a question (round 29).
+  await expect(page.locator('fieldset[data-component="auth"]')).toHaveCount(0);
   await accessible(page, 'components chosen');
 });
 
 test('the last screen before installing reviews what will be installed @V1-UI-01', async ({ page }) => {
   await toComponents(page);
-  for (const name of ['database', 'auth', 'proxy']) {
+  for (const name of ['database', 'proxy']) {
     await page
       .locator(`fieldset[data-component="${name}"]`)
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
   await page
     .locator('fieldset[data-component="openprinthq"]')
     .getByRole('radio', { name: 'I already run it' })
@@ -388,9 +382,9 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
   );
   await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
   await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
-  await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/apps/auth');
+  await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/authelia');
   await expect(review.locator('[data-review="database"]')).toHaveText('Installed for you');
-  await expect(review.locator('[data-review="spoolman"]')).toHaveText('Skipped');
+  await expect(review.locator('[data-review="spoolman"]')).toHaveText('Installed for you');
   await expect(review).toContainText('downloads each part it installs');
   await expect(page.getByRole('button', { name: 'Install' })).toBeEnabled();
   await accessible(page, 'review');
@@ -407,7 +401,7 @@ test('a hub used only at home shows how to make its names reach this machine @V1
   await expect(heading(page)).toHaveText('Summary');
   const panel = page.getByRole('region', { name: 'Make the names reach this machine' });
   const names = panel.getByRole('list', { name: 'Names this installation serves' }).getByRole('listitem');
-  // One name: Authentik and the farm are paths of the hub's (decision 133).
+  // One name: Authelia and the farm are paths of the hub's (decision 133).
   await expect(names).toHaveCount(1);
   await expect(names.nth(0)).toContainText('hub.workshop.lan');
   // Opened as localhost, the page cannot know the address devices use, so it says to fill it in.
@@ -440,13 +434,13 @@ test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and th
   page,
 }) => {
   await toComponents(page);
-  for (const name of ['database', 'auth', 'proxy', 'openprinthq']) {
+  for (const name of ['database', 'proxy', 'openprinthq']) {
     await page
       .locator(`fieldset[data-component="${name}"]`)
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
   const help = page.getByTestId('ophq-default');
   await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
   await expect(help).toContainText('/apps/farm.');

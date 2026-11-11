@@ -1,0 +1,217 @@
+"""Signing in: Authelia, with LLDAP behind it holding the people and groups (round 29).
+
+Authelia is the OpenID Connect provider the hub signs people in through, served under the hub's name at
+/authelia (decision 133, round 29), and the forward-auth that ArtisanHub Farm's router asks. LLDAP is the
+directory: people, their groups, and their passwords. Neither is published; people reach Authelia through the
+proxy, and nobody reaches LLDAP from outside the stack.
+
+The installer writes Authelia's whole configuration as one file in its volume (secrets included: only Authelia
+mounts it), from the plan and the secret store, so the same plan always gives the same file. A changed file
+replaces the container (its digest is in the container's environment).
+
+Passwords are never chosen here. The owner's login is made in LLDAP without one; the owner chooses it on the
+hub's own one-time page, from a link the hub gives the installer. Authelia's own password reset is off.
+"""
+
+import functools
+import hashlib
+import json
+from typing import Any
+
+from manager import components as comp
+from manager.plan import Mode, Plan
+from manager.secrets import SecretStore
+
+CONFIG_FILE = "configuration.yml"
+CONFIG_DIR = "/config"
+BASE_DN = "dc=artisanhub,dc=local"
+# The hub's admin and user groups (the hub's own defaults), and the farm's owner and user groups.
+ADMIN_GROUP = "hub-admins"
+USER_GROUP = "hub-users"
+OPHQ_OWNER_GROUP = "openprinthq-owners"
+OPHQ_USER_GROUP = "openprinthq-users"
+# Accounts in LLDAP: its own administrator, the hub's (it makes the logins of people it invites), Authelia's
+# (read only), and the owner's.
+LLDAP_ADMIN = "admin"
+HUB_ACCOUNT = "hub"
+AUTHELIA_ACCOUNT = "authelia"
+OWNER = "owner"
+
+
+def public_url(plan: Plan) -> str:
+    return comp.auth_public_url(plan)
+
+
+def issuer(plan: Plan) -> str:
+    return public_url(plan)
+
+
+def owner_email(plan: Plan) -> str:
+    return f"admin@{plan.hostnames['hub']}"
+
+
+def _q(value: str) -> str:
+    """A YAML scalar, quoted: JSON strings are valid YAML."""
+    return json.dumps(value)
+
+
+def _block(text: str, indent: int) -> str:
+    pad = " " * indent
+    return "\n".join(pad + line for line in text.strip().splitlines())
+
+
+def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None = None) -> str:
+    """Authelia's configuration for this installation."""
+    hub = plan.hostnames["hub"]
+    auth = public_url(plan)
+    farm = comp.ophq_mode(plan) is Mode.MANAGED
+    redirect = f"https://{hub}/auth/callback"
+    rules = []
+    if farm:
+        # ArtisanHub Farm's router asks for every page of the farm; only its owners and users get in.
+        rules.append(
+            "    - domain: " + _q(hub) + "\n"
+            "      resources:\n"
+            f"        - {_q('^' + comp.OPHQ_PATH + '([/?].*)?$')}\n"
+            "      subject:\n"
+            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
+            f"        - {_q('group:' + OPHQ_USER_GROUP)}\n"
+            "      policy: one_factor"
+        )
+    access = "\n".join(rules)
+    # Forward-auth is asked only by the farm's router. Without the farm no rule is needed, and Authelia then
+    # wants a default that signs people in rather than one that denies (its own rule).
+    default = "deny" if rules else "one_factor"
+    if smtp:
+        notifier = (
+            "notifier:\n"
+            "  smtp:\n"
+            f"    address: {_q('submission://' + smtp['host'] + ':' + smtp['port'])}\n"
+            f"    username: {_q(smtp['user'])}\n"
+            f"    password: {_q(smtp['password'])}\n"
+            f"    sender: {_q(smtp['from'])}\n"
+        )
+    else:
+        notifier = "notifier:\n  filesystem:\n    filename: /config/notifications.txt\n"
+    return (
+        f"# Authelia for {plan.install_id}, written by the ArtisanHub installer. Changes here are replaced.\n"
+        "theme: auto\n"
+        "server:\n"
+        f"  address: {_q('tcp://:' + str(comp.AUTHELIA_PORT) + comp.AUTH_PATH)}\n"
+        "log:\n  level: info\n"
+        "telemetry:\n  metrics:\n    enabled: false\n"
+        "identity_validation:\n"
+        "  reset_password:\n"
+        f"    jwt_secret: {_q(secrets.get(comp.AUTH_RESET_SECRET))}\n"
+        "authentication_backend:\n"
+        "  password_reset:\n    disable: true\n"
+        "  password_change:\n    disable: true\n"
+        "  refresh_interval: 1m\n"
+        "  ldap:\n"
+        "    implementation: lldap\n"
+        f"    address: {_q('ldap://' + comp.LLDAP_HOST + ':' + str(comp.LLDAP_LDAP_PORT))}\n"
+        f"    base_dn: {_q(BASE_DN)}\n"
+        f"    user: {_q(f'uid={AUTHELIA_ACCOUNT},ou=people,{BASE_DN}')}\n"
+        f"    password: {_q(secrets.get(comp.AUTH_LDAP_PASSWORD))}\n"
+        "access_control:\n"
+        f"  default_policy: {default}\n" + ("  rules:\n" + access + "\n" if access else "") + "session:\n"
+        f"  secret: {_q(secrets.get(comp.AUTH_SESSION_SECRET))}\n"
+        "  name: artisanhub_session\n"
+        "  expiration: 12h\n"
+        "  inactivity: 2h\n"
+        "  remember_me: 30d\n"
+        "  cookies:\n"
+        f"    - domain: {_q(hub)}\n"
+        f"      authelia_url: {_q(auth)}\n"
+        f"      default_redirection_url: {_q('https://' + hub + '/')}\n"
+        "regulation:\n  max_retries: 5\n  find_time: 2m\n  ban_time: 10m\n"
+        "storage:\n"
+        f"  encryption_key: {_q(secrets.get(comp.AUTH_STORAGE_KEY))}\n"
+        "  postgres:\n"
+        f"    address: {_q('tcp://' + comp.POSTGRES_HOST + ':5432')}\n"
+        f"    database: {_q(comp.AUTHELIA_DB)}\n"
+        f"    username: {_q(comp.AUTHELIA_DB)}\n"
+        f"    password: {_q(secrets.get(comp.AUTH_DB_PASSWORD))}\n" + notifier + "identity_providers:\n"
+        "  oidc:\n"
+        f"    hmac_secret: {_q(secrets.get(comp.AUTH_HMAC_SECRET))}\n"
+        "    jwks:\n"
+        "      - key_id: artisanhub\n"
+        "        algorithm: RS256\n"
+        "        use: sig\n"
+        "        key: |\n" + _block(secrets.get(comp.AUTH_JWKS_KEY), 10) + "\n"
+        "    claims_policies:\n"
+        "      hub:\n"
+        # The hub reads who signed in, and their groups, from the ID token itself.
+        "        id_token: [email, email_verified, name, preferred_username, groups]\n"
+        "    clients:\n"
+        f"      - client_id: {_q(comp.OIDC_CLIENT_ID)}\n"
+        "        client_name: ArtisanHub\n"
+        f"        client_secret: {_q(client_secret_digest(secrets.get(comp.AUTH_CLIENT_SECRET)))}\n"
+        "        public: false\n"
+        "        authorization_policy: one_factor\n"
+        "        consent_mode: implicit\n"
+        "        claims_policy: hub\n"
+        "        require_pkce: true\n"
+        "        pkce_challenge_method: S256\n"
+        f"        redirect_uris: [{_q(redirect)}]\n"
+        "        scopes: [openid, email, profile, groups, offline_access]\n"
+        "        grant_types: [authorization_code, refresh_token]\n"
+        "        response_types: [code]\n"
+        "        token_endpoint_auth_method: client_secret_basic\n"
+    )
+
+
+@functools.lru_cache(maxsize=8)
+def client_secret_digest(secret: str) -> str:
+    """The hub's client secret as Authelia stores it: a PBKDF2-SHA512 digest in its crypt format, since a
+    plaintext secret is deprecated. The salt comes from the secret itself, so the same secret always gives
+    the same configuration (and the container is not replaced for nothing); the secret is long and random."""
+    import base64
+
+    rounds = 310000
+    salt = hashlib.sha256(b"artisanhub-oidc-salt:" + secret.encode()).digest()[:16]
+    key = hashlib.pbkdf2_hmac("sha512", secret.encode(), salt, rounds)
+
+    def ab64(raw: bytes) -> str:
+        return base64.b64encode(raw).decode().rstrip("=").replace("+", ".")
+
+    return f"$pbkdf2-sha512${rounds}${ab64(salt)}${ab64(key)}"
+
+
+def digest(config: str) -> str:
+    return hashlib.sha256(config.encode()).hexdigest()[:16]
+
+
+def new_jwks_key() -> str:
+    """The RSA key Authelia signs ID tokens with, as PKCS#8 PEM."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+
+
+def lldap_env(plan: Plan) -> dict[str, str]:
+    return {
+        "LLDAP_LDAP_BASE_DN": BASE_DN,
+        "LLDAP_HTTP_URL": f"http://{comp.LLDAP_HOST}:{comp.LLDAP_HTTP_PORT}",
+        "TZ": "Etc/UTC",
+    }
+
+
+def lldap_secret_env(plan: Plan, secrets: SecretStore) -> dict[str, str]:
+    from urllib.parse import quote
+
+    password = quote(secrets.get(comp.LLDAP_DB_PASSWORD), safe="")
+    return {
+        "LLDAP_JWT_SECRET": secrets.get(comp.LLDAP_JWT_SECRET),
+        "LLDAP_KEY_SEED": secrets.get(comp.LLDAP_KEY_SEED),
+        "LLDAP_LDAP_USER_PASS": secrets.get(comp.LLDAP_ADMIN_PASSWORD),
+        "LLDAP_DATABASE_URL": f"postgres://{comp.LLDAP_DB}:{password}@{comp.POSTGRES_HOST}:5432/{comp.LLDAP_DB}",
+    }
+
+
+def summary(plan: Plan) -> dict[str, Any]:
+    return {"url": public_url(plan), "owner": OWNER, "owner_email": owner_email(plan)}
