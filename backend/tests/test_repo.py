@@ -112,7 +112,11 @@ def test_secret_scanning_runs_before_commit_and_in_ci_over_full_history():
     script = (REPO / "scripts" / "ci" / "secrets.sh").read_text(encoding="utf-8")
     lib = (REPO / "scripts" / "ci" / "lib.sh").read_text(encoding="utf-8")
     assert re.search(r'GITLEAKS_IMAGE="zricethezav/gitleaks:v[0-9.]+"', lib)
-    assert '"$GITLEAKS_IMAGE"' in script and re.search(r"^\s+git /repo", script, re.MULTILINE)
+    assert '"$GITLEAKS_IMAGE" git /repo' in script
+    # A scan that reads no commits must fail, not pass: on a mounted checkout with another owner, git refuses
+    # the repository and gitleaks scanned nothing yet reported no leaks.
+    assert "GIT_CONFIG_KEY_0=safe.directory" in script
+    assert "commits scanned" in script and "scanned no commits" in script
     checkout = next(
         s
         for job in _workflow()["jobs"].values()

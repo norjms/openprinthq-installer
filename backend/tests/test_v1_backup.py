@@ -335,6 +335,9 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     assert hub_env["HUB_OIDC_CA_PEM"] == secrets.get(tls.CA_CERT)
     # Steps that checked the old name are pending again, from the summary.
     assert view["rerun"] == ["auth.signin"]
+    # It says why it is pending again, not as on a first install (found in the hand restore).
+    rerun_signin = next(s for s in view["steps"] if s["id"] == "auth.signin")
+    assert "new name" in rerun_signin["rerun_note"] and "same account" in rerun_signin["rerun_note"]
     assert "auth.signin" in view["pending"]["later"]
     signin = next(s for s in view["steps"] if s["id"] == "auth.signin")
     assert signin["result"]["status"] == "pending"
@@ -418,6 +421,7 @@ def test_a_restore_over_a_running_stack_needs_confirming_and_says_what_it_replac
     assert view["apply"]["state"] == "done", view["apply"]
     assert pg.tables["hub"] == {"products": ["benchy", "planter"]}
     assert view["rerun"] == []
+    assert all(s["rerun_note"] == "" for s in view["steps"])
     assert {c.labels[INSTALL_LABEL] for c in driver.list_containers({})} == {plan.install_id}
 
 

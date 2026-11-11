@@ -37,6 +37,7 @@
       "mounts": [],
       "name": "ahi-golden-ophq-demo-web",
       "network": "ahi-golden-ophq-net",
+      "no_healthcheck": false,
       "ports": [],
       "restart": "unless-stopped"
     },
@@ -79,6 +80,7 @@
       ],
       "name": "ahi-golden-ophq-demo-kv",
       "network": "ahi-golden-ophq-net",
+      "no_healthcheck": false,
       "ports": [],
       "restart": "unless-stopped"
     }
