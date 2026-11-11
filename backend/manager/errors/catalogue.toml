@@ -957,3 +957,29 @@ check = [
   "A Bambu Lab printer needs LAN mode on and its access code, both on the printer's screen.",
 ]
 telemetry = true
+
+[codes.LICENSE_NOT_ACCEPTED]
+message = "Accept the installer's license agreement first."
+check = [
+  "Open the installer's screens: the agreement is the first thing they show.",
+  "A script can read it with GET /api/v1/install/license and accept it with POST /api/v1/install/license/accept and its version.",
+]
+telemetry = true
+
+[codes.LICENSE_VERSION_CHANGED]
+message = "The license agreement changed since it was shown."
+check = [
+  "Reload the page and read the agreement again before accepting.",
+  "A script sends the version that GET /api/v1/install/license returns now.",
+]
+telemetry = true
+
+[codes.PROXY_NAME_NOT_FOUND]
+message = "The hub's name has no DNS record, so Let's Encrypt cannot check it."
+check = [
+  "Add a DNS A record for the hub's name pointing at your home's public address, then wait for it to spread.",
+  "Check port 80 on your router forwards to this machine: Let's Encrypt checks the name from outside.",
+  "If the hub is only used at home, go back and choose that instead: the installer then makes its own certificate and needs no public DNS.",
+  "Run the installation again once that is fixed; it carries on from this step.",
+]
+telemetry = true

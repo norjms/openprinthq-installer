@@ -190,8 +190,21 @@
         )
       : [],
   );
-  const phasesDone = $derived(
-    st?.apply ? st.apply.phases.filter((/** @type {any} */ p) => p.status === 'done').length : 0,
+  /**
+   * How far one install phase is, from 0 to 1, or null while it runs with nothing to measure (B10).
+   * @param {any} phase
+   */
+  function phaseFraction(phase) {
+    if (phase.status === 'done') return 1;
+    if (phase.status === 'running') return phase.progress ? phase.progress.fraction : null;
+    return phase.progress ? phase.progress.fraction : 0;
+  }
+
+  // The overall bar counts the running phase's own progress too (B10).
+  const overall = $derived(
+    st?.apply
+      ? st.apply.phases.reduce((/** @type {number} */ sum, /** @type {any} */ p) => sum + (phaseFraction(p) ?? 0), 0)
+      : 0,
   );
 
   // A hub used only at home: the names it serves and the address devices must find them at.
@@ -311,6 +324,12 @@
       </p>
     {:else if STAGE_LEDES[st.stage]}
       <p class="lede">{STAGE_LEDES[st.stage]}</p>
+    {/if}
+    {#if st.access?.name_warning && ['components', 'steps'].includes(st.stage)}
+      <!-- Away from home, the hub's name has no DNS record yet (B11): said before the install, not after. -->
+      <div data-testid="name-warning">
+        <ErrorBox kind="warning" error={{ code: 'PROXY_NAME_NOT_FOUND', message: st.access.name_warning }} />
+      </div>
     {/if}
   </div>
 
@@ -692,10 +711,11 @@
       {#if st.apply}
         <div class="panel">
           <div class="bar" class:attention={st.apply.state === 'failed'} aria-hidden="true">
-            <span style:width={`${(100 * phasesDone) / Math.max(st.apply.phases.length, 1)}%`}></span>
+            <span style:width={`${(100 * overall) / Math.max(st.apply.phases.length, 1)}%`}></span>
           </div>
           <ol class="rows phases" aria-label="Installation phases" aria-live="polite">
             {#each st.apply.phases as phase (phase.id)}
+              {@const fraction = phaseFraction(phase)}
               <li data-phase={phase.id} data-status={phase.status}>
                 <div class="row-line">
                   <span class="row-title">{phase.title}</span>
@@ -703,6 +723,23 @@
                     >{#if phase.status === 'done'}<Icon name="check" size={12} />{/if}{phase.status}</span
                   >
                 </div>
+                <!-- Each phase's own progress (B10): how far a download or a wait is, filled once done. -->
+                <div
+                  class="bar phase-bar"
+                  class:attention={phase.status === 'failed'}
+                  class:busy={phase.status === 'running' && fraction === null}
+                  role="progressbar"
+                  aria-label={phase.title}
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={fraction === null ? undefined : Math.round(100 * fraction)}
+                  data-testid="phase-progress"
+                >
+                  <span style:width={fraction === null ? undefined : `${100 * fraction}%`}></span>
+                </div>
+                {#if phase.status === 'running' && phase.progress?.detail}
+                  <p class="phase-detail muted" data-testid="phase-detail">{phase.progress.detail}</p>
+                {/if}
                 {#if phase.error}<ErrorBox error={phase.error} />{/if}
               </li>
             {/each}
@@ -1005,6 +1042,33 @@
   }
   .phases {
     padding: 0;
+  }
+  .phase-bar {
+    height: 4px;
+    margin-top: 8px;
+  }
+  .phase-bar.busy > span {
+    width: 30%;
+    animation: phase-busy 1.4s ease-in-out infinite;
+  }
+  @keyframes phase-busy {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phase-bar.busy > span {
+      animation: none;
+      width: 100%;
+      opacity: 0.35;
+    }
+  }
+  .phase-detail {
+    margin: 6px 0 0;
+    font-size: 13px;
   }
   details.panel {
     display: block;

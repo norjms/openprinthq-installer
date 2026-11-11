@@ -76,6 +76,10 @@ def manager():
     made = container.exec_run(["python", "-m", "manager", "api-token"], demux=True)
     assert made.exit_code == 0
     AUTH["Authorization"] = f"Bearer {made.output[0].decode().strip()}"
+    # The license agreement comes first (B9), as a script accepts it.
+    version = httpx.get(f"{base}/api/v1/install/license", headers=AUTH, timeout=10).json()["version"]
+    accepted = httpx.post(f"{base}/api/v1/install/license/accept", json={"version": version}, headers=AUTH)
+    assert accepted.status_code == 200, accepted.text
     try:
         yield client, container, base
     finally:
