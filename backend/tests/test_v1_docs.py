@@ -3,7 +3,6 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 
 from manager import components as comp
 from manager.apply.runner import PHASES
@@ -14,6 +13,7 @@ from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from manager.steps.base import registry
+from tests.support.api import signed_in
 from tests.support.samples import check_golden
 from tests.support.v1 import make_installer
 
@@ -102,7 +102,7 @@ def test_every_error_the_api_returns_is_a_catalogue_entry_never_free_text(tmp_pa
         raise RuntimeError("a message that must not reach the user: secret-value-123")
 
     codes = catalogue()
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with signed_in(app, raise_server_exceptions=False) as client:
         cases = [
             (client.get("/api/v1/install/no-such-thing"), 404, "API_NOT_FOUND"),
             (client.delete("/api/v1/install/state"), 405, "API_METHOD_NOT_ALLOWED"),

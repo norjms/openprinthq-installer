@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from manager.config import Settings
 from manager.main import create_app
+from tests.support.api import signed_in
 
 pytestmark = pytest.mark.req("V1-UI-05")
 
@@ -17,7 +18,7 @@ def _client(tmp_path, ui_dir=None) -> TestClient:
     env = {"AHI_DATA_DIR": str(tmp_path / "data"), "AHI_RESUME_APPLY": "0", "AHI_BACKUP_SCHEDULE": "0"}
     if ui_dir is not None:
         env["AHI_UI_DIR"] = str(ui_dir)
-    return TestClient(create_app(Settings.from_env(env)))
+    return signed_in(create_app(Settings.from_env(env)))
 
 
 @pytest.fixture

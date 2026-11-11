@@ -7,7 +7,6 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from manager import authentik as ak
 from manager import components as comp
@@ -16,6 +15,7 @@ from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
+from tests.support.api import signed_in
 from tests.support.samples import check_golden
 from tests.support.v1 import FakeAuthentik, make_installer
 
@@ -308,7 +308,7 @@ def test_the_blueprint_is_a_download_carrying_the_hubs_one_client_secret(tmp_pat
     view = _answer(installer, auth=ComponentChoice(choice="have", method="blueprint"))
     step = _step(view, "auth.blueprint")
     assert step["act"]["download"] == "auth-blueprint"
-    client = TestClient(create_app(installer.settings, installer))
+    client = signed_in(create_app(installer.settings, installer))
     first = client.get("/api/v1/install/auth-blueprint")
     assert first.status_code == 200 and "attachment" in first.headers["content-disposition"]
     secret = installer.store.load_secrets().get(comp.AUTH_CLIENT_SECRET)
@@ -426,7 +426,7 @@ def test_a_managed_authentik_gets_the_password_flow_and_the_owner_a_link_the_ins
     fake = FakeAuthentik()
     installer, *_ = make_installer(tmp_path, auth=fake)
     _answer(installer)
-    client = TestClient(create_app(installer.settings, installer))
+    client = signed_in(create_app(installer.settings, installer))
     refused = client.post("/api/v1/install/auth/password-link")
     assert refused.status_code == 400 and refused.json()["error"]["code"] == "AUTH_LINK_NOT_YET"
     view = installer.start_apply(background=False)
@@ -488,7 +488,7 @@ def test_an_adopted_authentik_gets_no_password_flow_and_no_link(tmp_path, monkey
         "Open the hub and sign in with an Authentik account in the hub-admins group. The first such person "
         "to sign in becomes the hub's owner."
     )
-    answer = TestClient(create_app(installer.settings, installer)).post("/api/v1/install/auth/password-link")
+    answer = signed_in(create_app(installer.settings, installer)).post("/api/v1/install/auth/password-link")
     assert answer.status_code == 400
     assert answer.json()["error"]["code"] == "AUTH_LINK_NOT_MANAGED"
     assert fake.links == 0
