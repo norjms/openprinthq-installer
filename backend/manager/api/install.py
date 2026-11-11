@@ -191,6 +191,49 @@ def auth_password_link(request: Request) -> dict[str, Any]:
     return _installer(request).password_link()
 
 
+@router.post("/store/password-link")
+def store_password_link(request: Request) -> dict[str, Any]:
+    """A one-time link to WordPress's own page where the owner chooses the store administrator's password
+    (V2-STORE-07): ``{"link": ..., "expires_in_minutes": ..., "user": ...}``. Handed back only, never
+    stored."""
+    return _installer(request).store_password_link()
+
+
+@router.post("/addons/{companion}/key")
+def addon_key(companion: str, request: Request) -> dict[str, Any]:
+    """A key in the hub for a companion, the OrcaSlicer add-on or the phone app (V2-ADD-01):
+    ``{"key": ..., "hub": ..., "name": ...}``. Shown once: handed back only, never stored or logged."""
+    return _installer(request).addon_key(companion)
+
+
+class StoreUpdateIn(_Body):
+    include_major: bool = False
+
+
+@router.post("/store/updates")
+def store_update(body: StoreUpdateIn, request: Request) -> dict[str, Any]:
+    """Checks the store and applies its updates now, the major ones too when asked (V2-UPD-01, V2-UPD-02)."""
+    return _installer(request).store_update(include_major=body.include_major)
+
+
+@router.post("/store/updates/rollback")
+def store_rollback(request: Request) -> dict[str, Any]:
+    """Puts the store back to the snapshot taken before its last update (V2-UPD-02)."""
+    return _installer(request).store_rollback()
+
+
+@router.get("/store-connector", response_class=PlainTextResponse)
+def store_connector(request: Request) -> PlainTextResponse:
+    """The hub's connector for an existing WooCommerce, made for this hub, as a must-use plugin
+    (V2-STORE-08)."""
+    from manager.store import CONNECTOR_FILE
+
+    return PlainTextResponse(
+        _installer(request).store_connector(),
+        headers={"Content-Disposition": f'attachment; filename="{CONNECTOR_FILE}"'},
+    )
+
+
 @router.get("/ca.crt")
 def ca_certificate(request: Request) -> Response:
     """This installation's own certificate authority, to trust on devices that use the hub at home

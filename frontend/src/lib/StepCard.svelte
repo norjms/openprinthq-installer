@@ -35,7 +35,7 @@
 
   // A step's action, such as asking for the one-time link where the owner chooses Authentik's password. The
   // link opens in a new tab and is also shown with a copy button, since a browser can block the tab.
-  /** @type {{ link: string, expires_in_minutes?: number } | null} */
+  /** @type {{ link?: string, expires_in_minutes?: number, key?: string, hub?: string } | null} */
   let actionResult = $state(null);
   /** @type {any} */
   let actionError = $state(null);
@@ -57,6 +57,25 @@
     }
   }
 
+  let keyCopied = $state(false);
+  async function copyKey() {
+    if (!actionResult?.key) return;
+    try {
+      await navigator.clipboard.writeText(actionResult.key);
+      keyCopied = true;
+    } catch {
+      keyCopied = false;
+    }
+  }
+  // A companion's step passes on its own: once its key is shown, it is checked every 15 seconds until the
+  // hub reports the key's first use (V2-ADD-02).
+  $effect(() => {
+    if (!actionResult?.key || step.result?.status === 'passed') return;
+    const timer = setInterval(() => {
+      if (!busy) onverify(step.id, {});
+    }, 15000);
+    return () => clearInterval(timer);
+  });
   async function copyLink() {
     if (!actionResult?.link) return;
     try {
@@ -147,9 +166,30 @@
           </div>
         </div>
       {/if}
+      {#if actionResult?.key}
+        <div class="field" data-testid="step-action-key">
+          <label for={id('action-key')}>The key, shown this once</label>
+          <div class="link-line">
+            <input
+              id={id('action-key')}
+              readonly
+              value={actionResult.key}
+              onfocus={(e) => e.currentTarget.select()}
+            />
+            <button type="button" class="ghost sm" data-testid="step-action-copy-key" onclick={copyKey}
+              >{keyCopied ? 'Copied' : 'Copy key'}</button
+            >
+          </div>
+          {#if actionResult.hub}<p class="help">The hub's address: <code>{actionResult.hub}</code></p>{/if}
+        </div>
+      {/if}
       {#if step.action.note}<p class="help">{step.action.note}</p>{/if}
       {#if actionError}<ErrorBox error={actionError} />{/if}
     </div>
+  {/if}
+  {#if step.show?.records}
+    <p class="body-2">Add these DNS records for the domain:</p>
+    <pre data-testid="show-records">{step.show.records}</pre>
   {/if}
   {#if step.show?.command}
     <p class="body-2">Run this from a device outside your network:</p>

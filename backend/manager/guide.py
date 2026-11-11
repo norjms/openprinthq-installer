@@ -92,6 +92,27 @@ PHASE_MANUAL: dict[str, str] = {
         f"{comp.AUTH_PATH} of that name to Authentik on port 9000, and with ArtisanHub Farm the path "
         f"{comp.OPHQ_PATH} to the farm's router on port 80, each whole. Allow uploads of any size."
     ),
+    "dns": (
+        "For names reached from the internet, add an A record for each pointing at your home's public "
+        "address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's "
+        "proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a "
+        "DNS record instead of on port 80."
+    ),
+    "tunnel": (
+        "For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public "
+        "hostname for the store's name with the service http://store-wordpress:80, and run cloudflared with "
+        "the tunnel's token on the same network."
+    ),
+    "store": (
+        "For a store of your own: run MariaDB and WordPress on the same network, route the store's own "
+        "name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, "
+        f"install WooCommerce {comp.WOOCOMMERCE_VERSION}, set the store's country, currency, units and "
+        "taxes, turn on pretty permalinks, and put the hub's connector in wp-content/mu-plugins. In "
+        "WooCommerce make "
+        "a Read/Write REST key and order.created and order.updated webhooks to the hub's /hooks/woo with a "
+        "secret, then give the hub the store's address, the key, the secret and the webhook secret in its "
+        "settings. For a store you already run, do only the last two."
+    ),
 }
 
 

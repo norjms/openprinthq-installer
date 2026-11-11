@@ -70,7 +70,7 @@ class Item:
     """One piece of data in a backup: a database dump or a volume's files."""
 
     name: str
-    kind: str  # "postgres" or "volume"
+    kind: str  # "postgres", "mysql" (the store's MariaDB) or "volume"
     component: str
     volume: str = ""  # the volume's suffix, for a volume
 
@@ -87,7 +87,13 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
     if "openprinthq" in managed:
         out.append(Item("data/openprinthq.pgdump", "postgres", "openprinthq"))
         out.append(Item("data/openprinthq-engine.pgdump", "postgres", OPHQ_ENGINE))
+    if "store" in managed:
+        # The store's database in every tier; its files (WordPress, plugins, themes, uploads) in the full one
+        # (V2-STORE-09).
+        out.append(Item("data/store.sql", "mysql", "store"))
     if tier == "full":
+        if "store" in managed:
+            out.append(Item("data/store-html.tar", "volume", "store", "html"))
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
         if "auth" in managed:
             out.append(Item("data/auth-data.tar", "volume", "auth", "data"))
@@ -379,6 +385,40 @@ def _dump(driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch:
                 add(handle)
 
 
+def _mysql(script: str) -> tuple[str, ...]:
+    """A MariaDB client command against the store's database, its password from the environment."""
+    return ("sh", "-c", script)
+
+
+def _dump_mysql(
+    driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch: Path, add: Callable
+) -> None:
+    """The store's database, dumped in one transaction so WordPress keeps running (V2-STORE-09)."""
+    script = (
+        f"mariadb-dump --host={comp.STORE_DB_HOST} --user={comp.STORE_DB_USER} --single-transaction "
+        f"--routines --skip-ssl {comp.STORE_DB_NAME} > /tmp/out.sql"
+    )
+    with helper(
+        driver,
+        plan.install_id,
+        "backup-dump",
+        image=comp.STORE_DB_IMAGE,
+        command=_mysql(script),
+        env={"MYSQL_PWD": secrets.get(comp.STORE_DB_PASSWORD)},
+        network=network_name(plan),
+    ) as name:
+        _run(driver, name, "BACKUP_DUMP_FAILED")
+        with tempfile.TemporaryFile(dir=scratch) as raw:
+            driver.copy_from(name, "/tmp/out.sql", raw)
+            raw.seek(0)
+            with tarfile.open(fileobj=raw, mode="r:") as tar:
+                member = next((m for m in tar.getmembers() if m.isfile()), None)
+                handle = tar.extractfile(member) if member else None
+                if handle is None:
+                    raise InstallerError("BACKUP_DUMP_FAILED", "the store's dump is missing")
+                add(handle)
+
+
 def _service_names(plan: Plan, component: str, secrets: SecretStore) -> list[str]:
     stack = desired_stack(plan, comp.CATALOGUE, secrets, scope=frozenset({component}))
     return [c.name for c in stack.containers]
@@ -456,7 +496,7 @@ def create_backup(
             def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:
                 writer.add_encrypted(item.name, source, **about)
 
-            collect = _dump if item.kind == "postgres" else _volume
+            collect = {"postgres": _dump, "mysql": _dump_mysql}.get(item.kind, _volume)
             collect(driver, plan, secrets, item, scratch, add)
         writer.close(
             {
@@ -514,7 +554,9 @@ def open_backup(path: Path, passphrase: str, staging: Path) -> Opened:
         secrets = SecretStore(json.loads(reader.decrypt("secrets.json")))
         interview = json.loads(reader.decrypt("interview.json"))
         data: dict[str, Path] = {}
-        members = [m for m in reader.manifest.get("members", []) if m.get("kind") in ("postgres", "volume")]
+        members = [
+            m for m in reader.manifest.get("members", []) if m.get("kind") in ("postgres", "mysql", "volume")
+        ]
         for member in members:
             target = staging / member["name"].replace("/", "_")
             with target.open("wb") as out:
@@ -680,6 +722,60 @@ class Restorer:
         )
         self._load(plan, env, "openprinthq")
         self._load(plan, env, OPHQ_ENGINE)
+
+    def store_db(self, plan: Plan, env: Any) -> None:
+        """Start the store's MariaDB alone and load its dump, before WordPress first starts. Its files came
+        back with the other volumes (V2-STORE-09)."""
+        from manager.apply.runner import _wait
+
+        dump = self.opened.item("store", "mysql")
+        if dump is None or "store" in self._done():
+            return
+        stack = desired_stack(plan, comp.CATALOGUE, env.secrets, scope=frozenset({"store"}))
+        spec = next(c for c in stack.containers if c.name.endswith(f"-store-{comp.STORE_DB_HOST}"))
+        state = env.driver.inspect(spec.name)
+        if state is None:
+            for volume in stack.volumes:
+                env.driver.create_volume(volume, install_labels(plan.install_id))
+            env.driver.create_container(spec)
+        if state is None or not state.running:
+            env.driver.start(spec.name)
+        password = {"MYSQL_PWD": env.secrets.get(comp.STORE_DB_PASSWORD)}
+        client = (
+            f"mariadb --host={comp.STORE_DB_HOST} --user={comp.STORE_DB_USER} --skip-ssl {comp.STORE_DB_NAME}"
+        )
+
+        def ready() -> None:
+            # Answers once MariaDB has made the store's database and user; a database with tables is not
+            # loaded over.
+            count = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"
+            script = f'test "$({client} --batch --skip-column-names -e "{count}")" = 0'
+            with helper(
+                env.driver,
+                plan.install_id,
+                "restore-db",
+                image=comp.STORE_DB_IMAGE,
+                command=_mysql(script),
+                env=password,
+                network=network_name(plan),
+            ) as name:
+                env.driver.start(name)
+                if env.driver.wait(name, timeout=60) != 0:
+                    raise InstallerError("STORE_NOT_READY", "the store's database is not empty or not ready")
+
+        _wait(env, "the store's database", ready)
+        with helper(
+            env.driver,
+            plan.install_id,
+            "restore-db",
+            image=comp.STORE_DB_IMAGE,
+            command=_mysql(f"{client} < /tmp/in.sql"),
+            env=password,
+            network=network_name(plan),
+        ) as name:
+            env.driver.copy_to(name, "/tmp", archive.TarWrap(dump, "in.sql"))
+            _run(env.driver, name, "RESTORE_DATABASE_FAILED")
+        self._mark("store")
 
     def authentik_db(self, plan: Plan, env: Any) -> None:
         """Start Authentik's database alone and load it, so Authentik's first start finds its data."""

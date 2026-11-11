@@ -115,6 +115,50 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"connection {kind} answered {response.status_code}")
 
+    def make_key(self, api_key: str, name: str, scopes: list[str]) -> str:
+        """A new hub API key, for a companion such as the store's connector. Shown by the hub once."""
+        response = self._request(
+            "POST",
+            "/api/keys",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"name": name, "scopes": scopes},
+        )
+        body = self._json(response, "/api/keys")
+        if response.status_code != 200 or not body.get("key"):
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/keys answered {response.status_code}")
+        return str(body["key"])
+
+    def mobile_key(self, api_key: str, name: str, scopes: list[str], bind_instance: bool) -> dict[str, Any]:
+        """A key for a companion app, made with the hub's app-key API: no expiry, optionally bound to the
+        first install of the app that uses it. ``{"key": ..., "id": ...}``; the hub shows the key once."""
+        response = self._request(
+            "POST",
+            "/api/mobile/v1/keys",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"name": name, "scopes": scopes, "expires_in_days": None, "bind_instance": bind_instance},
+        )
+        body = self._json(response, "/api/mobile/v1/keys")
+        if response.status_code != 200 or not body.get("key"):
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/mobile/v1/keys answered {response.status_code}")
+        return {"key": str(body["key"]), "id": body.get("id")}
+
+    def keys(self, api_key: str) -> list[dict[str, Any]]:
+        """The team's keys, with their scopes, whether revoked, and when first and last used."""
+        response = self._request("GET", "/api/mobile/v1/keys", headers={"Authorization": f"Bearer {api_key}"})
+        body = self._json(response, "/api/mobile/v1/keys")
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/mobile/v1/keys answered {response.status_code}")
+        return list(body.get("keys") or [])
+
+    def revoke_key(self, api_key: str, key_id: str) -> None:
+        response = self._request(
+            "DELETE", f"/api/mobile/v1/keys/{key_id}", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        if response.status_code not in (200, 404):
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"DELETE /api/mobile/v1/keys answered {response.status_code}"
+            )
+
     def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
         response = self._request(
             "POST", f"/api/connections/{kind}/test", headers={"Authorization": f"Bearer {api_key}"}

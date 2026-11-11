@@ -68,7 +68,8 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
     view = installer.answer_components(
         {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
     )
-    assert _steps(view) == ["auth.signin", "reach.outside", "backup.setup"]
+    # Cloudflare is offered for the public name (V2-CF-01), and being optional it is not pending.
+    assert _steps(view) == ["auth.signin", "dns.cloudflare", "reach.outside", "backup.setup"]
     assert view["pending"] == {"blocking": [], "later": ["auth.signin", "reach.outside", "backup.setup"]}
 
 
