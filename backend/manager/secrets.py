@@ -26,6 +26,12 @@ class SecretStore:
         except KeyError:
             raise InstallerError("SECRET_NOT_FOUND", ref) from None
 
+    def has(self, ref: str) -> bool:
+        return ref in self._values
+
+    def discard(self, ref: str) -> None:
+        self._values.pop(ref, None)
+
     def refs(self) -> list[str]:
         return sorted(self._values)
 

@@ -1,0 +1,121 @@
+"""The installer's client for the hub's public APIs (invariant 4: the open hub holds the API, the closed
+installer drives it from outside).
+
+- ``/healthz`` (V1-HUB-05): database and migrations, so apply can wait for a ready hub.
+- ``/api/setup/v1`` (V1-HUB-03): first team, farm and an API key, once.
+- ``/api/connections/{kind}``: registering connected services, such as Spoolman (V1-SPOOL-04).
+
+The API key and setup token are sent as headers and never appear in an error detail.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from manager.errors import InstallerError
+
+
+@dataclass(frozen=True)
+class SetupStatus:
+    complete: bool
+    farm: str | None
+
+
+@dataclass(frozen=True)
+class SetupResult:
+    api_key: str
+    team_name: str
+    farm: str
+
+
+def _default_client() -> httpx.Client:
+    return httpx.Client(timeout=15, follow_redirects=False)
+
+
+class HubClient:
+    def __init__(self, base_url: str, http: Callable[[], httpx.Client] = _default_client) -> None:
+        self.base_url = base_url.rstrip("/")
+        self._http = http
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        try:
+            with self._http() as client:
+                return client.request(method, f"{self.base_url}{path}", **kwargs)
+        except httpx.HTTPError as exc:
+            raise InstallerError("HUB_UNREACHABLE", f"{method} {path}: {type(exc).__name__}") from None
+
+    @staticmethod
+    def _json(response: httpx.Response, path: str) -> dict[str, Any]:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code} without JSON")
+        return body
+
+    def health(self) -> dict[str, Any]:
+        """The hub's health. Raises HUB_NOT_READY until the database is up and migrations are done."""
+        response = self._request("GET", "/healthz")
+        body = self._json(response, "/healthz") if response.content else {}
+        if response.status_code != 200 or body.get("migrations") != "done":
+            raise InstallerError(
+                "HUB_NOT_READY",
+                f"/healthz answered {response.status_code}, database {body.get('database')}, "
+                f"migrations {body.get('migrations')}",
+            )
+        return body
+
+    def setup_status(self) -> SetupStatus:
+        response = self._request("GET", "/api/setup/v1/status")
+        body = self._json(response, "/api/setup/v1/status")
+        if response.status_code != 200 or body.get("api_version") != 1:
+            raise InstallerError("HUB_BAD_RESPONSE", f"setup status answered {response.status_code}")
+        return SetupStatus(complete=bool(body.get("setup_complete")), farm=body.get("farm"))
+
+    def initialize(self, token: str, farm: str, team_name: str) -> SetupResult:
+        response = self._request(
+            "POST",
+            "/api/setup/v1/initialize",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"farm": farm, "team_name": team_name, "key_name": "ArtisanHub installer"},
+        )
+        if response.status_code == 401:
+            raise InstallerError("HUB_SETUP_TOKEN_REFUSED")
+        if response.status_code == 409:
+            raise InstallerError("HUB_SETUP_ALREADY_DONE")
+        body = self._json(response, "/api/setup/v1/initialize")
+        if response.status_code != 200 or not isinstance(body.get("api_key"), str):
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"setup answered {response.status_code}: {body.get('detail')}"
+            )
+        team = body.get("team") or {}
+        return SetupResult(
+            api_key=body["api_key"], team_name=str(team.get("name", "")), farm=str(body.get("farm"))
+        )
+
+    def set_connection(self, api_key: str, kind: str, config: dict[str, str]) -> None:
+        response = self._request(
+            "PUT",
+            f"/api/connections/{kind}",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"config": config},
+        )
+        if response.status_code == 400:
+            detail = self._json(response, kind).get("detail")
+            raise InstallerError("HUB_CONNECTION_REFUSED", f"{kind}: {detail}")
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"connection {kind} answered {response.status_code}")
+
+    def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
+        response = self._request(
+            "POST", f"/api/connections/{kind}/test", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        body = self._json(response, f"connection {kind} test")
+        if response.status_code != 200:
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"connection {kind} test answered {response.status_code}"
+            )
+        return bool(body.get("last_test_ok")), str(body.get("last_test_msg") or "")
