@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { ApiError, call } from './api.js';
   import ErrorBox from './ErrorBox.svelte';
+  import Icon from './Icon.svelte';
 
   let folder = $state('');
   let name = $state('');
@@ -57,92 +58,160 @@
     });
 </script>
 
-<h2>Restore from a backup</h2>
-<p>
-  Restoring brings back the hub's data, sign-in and settings from a backup the installer made. If the hub
-  moves to a new name, give it below: the installer updates everything that uses the name and asks you to
-  check sign-in again. <a href="/">Back to the installation</a>
-</p>
+<div class="head">
+  <p class="eyebrow">Restore</p>
+  <h2 class="title">Restore from a backup</h2>
+  <p class="lede">
+    Restoring brings back the hub's data, sign-in and settings from a backup the installer made. If the hub
+    moves to a new name, give it below: the installer updates everything that uses the name and asks you to
+    check sign-in again. <a href="/">Back to the installation</a>
+  </p>
+</div>
 
-{#if error}<ErrorBox {error} />{/if}
+<div class="body scroll">
+  {#if error}<ErrorBox {error} />{/if}
 
-<form
-  onsubmit={(e) => {
-    e.preventDefault();
-    check();
-  }}
->
-  <div class="field">
-    <label for="restore-folder">Folder on this machine holding the backup</label>
-    <input id="restore-folder" bind:value={folder} required placeholder="/srv/artisanhub-backups" />
-  </div>
-  <button type="button" class="secondary" disabled={busy || !folder} onclick={list}
-    >List the backups there</button
+  <form
+    class="panel"
+    onsubmit={(e) => {
+      e.preventDefault();
+      check();
+    }}
   >
-  {#if listing}
-    <fieldset>
-      <legend>Backups in the folder</legend>
-      {#each listing as b (b.name)}
-        <div>
-          <input type="radio" id={`b-${b.name}`} name="backup" value={b.name} bind:group={name} />
-          <label for={`b-${b.name}`}>{b.name}</label>
+    <div class="folder-line">
+      <div class="field">
+        <label for="restore-folder">Folder on this machine holding the backup</label>
+        <input id="restore-folder" bind:value={folder} required placeholder="/srv/artisanhub-backups" />
+      </div>
+      <button type="button" class="secondary" disabled={busy || !folder} onclick={list}
+        >List the backups there</button
+      >
+    </div>
+    {#if listing}
+      <fieldset>
+        <legend class="label">Backups in the folder</legend>
+        <div class="options">
+          {#each listing as b (b.name)}
+            <div class="option">
+              <input type="radio" id={`b-${b.name}`} name="backup" value={b.name} bind:group={name} />
+              <label for={`b-${b.name}`}>{b.name}</label>
+            </div>
+          {:else}
+            <p class="body-2">No backups there.</p>
+          {/each}
         </div>
-      {:else}
-        <p>No backups there.</p>
-      {/each}
-    </fieldset>
-  {/if}
-  <div class="field">
-    <label for="restore-name">Backup file name</label>
-    <input id="restore-name" bind:value={name} required placeholder="artisanhub-...ahbackup" />
-  </div>
-  <div class="field">
-    <label for="restore-passphrase">Backup passphrase</label>
-    <input id="restore-passphrase" type="password" autocomplete="off" bind:value={passphrase} required />
-  </div>
-  <button type="submit" disabled={busy}>Check the backup</button>
-</form>
+      </fieldset>
+    {/if}
+    <div class="fields">
+      <div class="field">
+        <label for="restore-name">Backup file name</label>
+        <input id="restore-name" bind:value={name} required placeholder="artisanhub-...ahbackup" />
+      </div>
+      <div class="field">
+        <label for="restore-passphrase">Backup passphrase</label>
+        <input id="restore-passphrase" type="password" autocomplete="off" bind:value={passphrase} required />
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" disabled={busy}>Check the backup</button>
+    </div>
+  </form>
 
-{#if checked}
-  <section aria-labelledby="checked-title" data-testid="restore-check">
-    <h3 id="checked-title">This backup</h3>
-    <p>Made {checked.created}, {checked.tier === 'full' ? "with the hub's files" : 'databases only'}.</p>
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        restore();
-      }}
-    >
-      {#each Object.keys(hostnames) as role (role)}
-        <div class="field">
-          <label for={`host-${role}`}
-            >{role === 'hub' ? "The hub's name" : role === 'auth' ? "Authentik's name" : role}</label
+  {#if checked}
+    <section class="panel" aria-labelledby="checked-title" data-testid="restore-check">
+      <h3 class="panel-title" id="checked-title">This backup</h3>
+      <p class="body-2">
+        Made {checked.created}, {checked.tier === 'full' ? "with the hub's files" : 'databases only'}.
+      </p>
+      <form
+        onsubmit={(e) => {
+          e.preventDefault();
+          restore();
+        }}
+      >
+        {#if Object.keys(hostnames).length}
+          <div class="fields">
+            {#each Object.keys(hostnames) as role (role)}
+              <div class="field">
+                <label for={`host-${role}`}
+                  >{role === 'hub' ? "The hub's name" : role === 'auth' ? "Authentik's name" : role}</label
+                >
+                <input id={`host-${role}`} bind:value={hostnames[role]} required />
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if checked.replaces.length}
+          <div class="banner warning" role="alert" data-testid="replaces">
+            <Icon name="warning" size={22} />
+            <div class="warning-body">
+              <p>
+                Restoring replaces this installation on this machine. Its data is removed and cannot be
+                recovered:
+              </p>
+              <ul class="plain">
+                {#each checked.replaces as item (item)}<li><code>{item}</code></li>{/each}
+              </ul>
+              <div class="option">
+                <input type="checkbox" class="toggle" id="confirm" bind:checked={confirm} required />
+                <label for="confirm">Replace everything listed above</label>
+              </div>
+            </div>
+          </div>
+        {/if}
+        <div class="actions">
+          <button
+            type="submit"
+            class={checked.replaces.length ? 'danger' : ''}
+            disabled={busy || (checked.replaces.length > 0 && !confirm)}>Restore</button
           >
-          <input id={`host-${role}`} bind:value={hostnames[role]} required />
         </div>
-      {/each}
-      {#if checked.replaces.length}
-        <div class="warning" role="alert" data-testid="replaces">
-          <p>
-            Restoring replaces this installation on this machine. Its data is removed and cannot be recovered:
-          </p>
-          <ul>
-            {#each checked.replaces as item (item)}<li>{item}</li>{/each}
-          </ul>
-          <input type="checkbox" id="confirm" bind:checked={confirm} required />
-          <label for="confirm">Replace everything listed above</label>
-        </div>
-      {/if}
-      <button type="submit" disabled={busy || (checked.replaces.length > 0 && !confirm)}>Restore</button>
-    </form>
-  </section>
-{/if}
+      </form>
+    </section>
+  {/if}
+</div>
 
 <style>
-  .warning {
-    border-left: 4px solid var(--warn);
-    background: var(--warn-bg);
-    padding: 0.75rem 1rem;
-    margin: 1rem 0;
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: none;
+  }
+  .body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin: -4px;
+    padding: 4px;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .folder-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .folder-line .field {
+    flex: 0 1 34rem;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px 16px;
+  }
+  legend {
+    margin-bottom: 8px;
+  }
+  .warning-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
 </style>

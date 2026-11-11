@@ -151,3 +151,16 @@ def test_several_requirement_lists_report_together_and_require_gates_on_a_subset
     assert traceability.main([*args, "--out", str(out), "--require", "V0-", "V1-NEW-"]) == 0
     assert traceability.main([*args, "--out", str(out), "--require", "V0-", "V1-LATER-01"]) == 1
     assert "3 of 4 requirements covered" in out.read_text(encoding="utf-8")
+
+
+@pytest.mark.req("V0-TRACE-03")
+def test_the_hub_contract_runs_inside_the_pinned_image_before_the_report_and_every_requirement_is_required():
+    workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert workflow.index("scripts/ci/hub.sh") < workflow.index("scripts/ci/trace.sh")
+    hub = (REPO / "scripts" / "ci" / "hub.sh").read_text(encoding="utf-8")
+    assert "from manager.components import HUB_IMAGE" in hub and '"$hub_image"' in hub
+    assert "--network none" in hub and "AHI_TRACE_OUT" in hub and "tools/hub_contract" in hub
+    contract = (TOOLS / "hub_contract" / "test_hub_contract.py").read_text(encoding="utf-8")
+    assert '@pytest.mark.req("V1-HUB-02")' in contract and '@pytest.mark.req("V1-HUB-04")' in contract
+    trace = (REPO / "scripts" / "ci" / "trace.sh").read_text(encoding="utf-8")
+    assert "--require-all" in trace

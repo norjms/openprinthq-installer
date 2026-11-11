@@ -15,7 +15,9 @@ answered on 2026-11-09 and are recorded as decisions 80 to 89; the answers are l
 The same conventions as v0: IDs of the form `V1-<AREA>-<NN>` (AREA is upper case letters only), tests
 reference them with `@pytest.mark.req` or a Playwright `@V1-...` tag, and the traceability report covers
 both lists. Verification kinds are as in v0, plus **hub** (tests in the `artisan-hub` repository, run by
-its own CI, recorded into this report from the hub's results).
+its own CI before it publishes an image) and **hub-image** (the installer's own checks in
+`tools/hub_contract/`, run by `scripts/ci/hub.sh` with pytest inside the pinned hub image, with no network,
+so the code they test is exactly the code the installer deploys; their results go into this report).
 
 ## What the hub looks like today
 
@@ -57,6 +59,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | V1-UI-02 | Every guide-and-verify step shows its explanation, deep link, any download, its fields and a verify button. A failure shows the catalogue message and what to check, never a raw error. | ui |
 | V1-UI-03 | Deferred and failed deferrable steps are listed as pending on the summary and can be resumed from there. | ui |
 | V1-UI-04 | Every screen is keyboard operable with labelled fields, and an automated accessibility check reports no serious or critical violations. | ui |
+| V1-UI-05 | The manager serves the installer's screens from its own port, from the source and the compiled build, without catching `/api` or `/health`. | unit, build |
 
 ## PRE: preflight (decision 7)
 
@@ -82,9 +85,9 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-HUB-01 | The hub's web and worker ship as one versioned image in GitHub Container Registry (decision 81), built by the hub's own CI on GitHub-hosted runners and pulled by digest. | hub, e2e-docker |
-| V1-HUB-02 | The farm is an installation-level setting, set explicitly, replacing the inference. Connecting the other farm is refused. On upgrade, an existing installation's current effective farm is written as its explicit setting, so nothing changes for it. | hub |
+| V1-HUB-02 | The farm is an installation-level setting, set explicitly, replacing the inference. Connecting the other farm is refused. On upgrade, an existing installation's current effective farm is written as its explicit setting, so nothing changes for it. | hub, hub-image |
 | V1-HUB-03 | A setup API under `/api/setup/v1`, with a stability guarantee, authenticated by a one-time setup token given to the hub at start: create the first team, set the farm, and mint a scoped API key for the installer. It refuses once setup is complete. The hub's own first-run page uses the same API, so the hub is complete without the installer. | hub, e2e-docker |
-| V1-HUB-04 | No hub setting defaults to an address of the current deployment. A fresh hub given only a database, its secrets and its public URL starts cleanly; anything unset is simply not connected. | hub |
+| V1-HUB-04 | No hub setting defaults to an address of the current deployment. A fresh hub given only a database, its secrets and its public URL starts cleanly; anything unset is simply not connected. | hub, hub-image |
 | V1-HUB-05 | The hub's health endpoint reports database readiness and whether schema migrations have finished, so apply can wait on it. | hub, e2e-docker |
 
 ## DB: the hub's database (decision 12)

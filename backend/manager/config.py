@@ -42,6 +42,8 @@ class Settings:
     backup_hour: int = 3
     # Run the nightly backup schedule. Off in tests that drive it by hand.
     backup_schedule: bool = True
+    # The built installer screens, served on the manager's own port. Set in the images; unset means API only.
+    ui_dir: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -58,4 +60,5 @@ class Settings:
             acme_email=env.get("AHI_ACME_EMAIL", ""),
             backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
             backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
+            ui_dir=Path(env["AHI_UI_DIR"]) if env.get("AHI_UI_DIR") else None,
         )
