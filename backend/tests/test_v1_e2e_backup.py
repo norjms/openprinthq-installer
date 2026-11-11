@@ -1,6 +1,6 @@
 """The v1 flagship, end to end against real Docker (V1-BACK-05).
 
-Install the full stack (managed PostgreSQL, Spoolman, NPMplus and Authentik), give it data a person would
+Install the full stack (managed PostgreSQL, Spoolman, Caddy, Authelia and LLDAP), give it data a person would
 care about, back up the full tier, destroy everything, then restore onto a new hostname with a manager that
 has never seen the installation, and check that the same person signs in at the new name and finds their
 data. The new name is in another domain, so the install's certificate authority is remade too.
@@ -94,7 +94,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         first.answer_farm(Farm.OPENPRINTHQ, "Restore workshop")
         first.answer_access(False, old_hub)
         first.answer_components(
-            {name: ComponentChoice(choice="need") for name in ("database", "spoolman", "proxy", "auth")}
+            {name: ComponentChoice(choice="need") for name in ("database", "spoolman", "proxy")}
         )
         view = first.start_apply(background=False)
         if view["apply"]["state"] != "done":
@@ -103,8 +103,14 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         key = secrets.get(comp.HUB_API_KEY)
 
         # A person signs in, and the workshop gets data in each place a backup must cover.
-        internal = comp.auth_internal_url()
-        create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), PERSON, PERSON_PW)
+        from manager import authelia
+        from manager.apply.runner import directory_client
+
+        directory = directory_client(secrets)
+        try:
+            create_person(directory, PERSON, PERSON_PW, (authelia.ADMIN_GROUP, authelia.USER_GROUP))
+        finally:
+            directory.close()
         session = sign_in(f"https://{old_hub}", PERSON, PERSON_PW, _trusting(first))
         assert session.get(f"https://{old_hub}/api/me").json()["team"]["role"] == "owner"
         api = httpx.Client(

@@ -60,9 +60,8 @@ def _answer(installer, e2e_install_id, mail_choice, store_choice=None, away=Fals
     installer.answer_access(away, hub or f"hub.{e2e_install_id}.example.test")
     answers = {
         "database": NEED,
-        "spoolman": ComponentChoice(choice="skip"),
+        "spoolman": ComponentChoice(choice="need"),
         "proxy": NEED,
-        "auth": NEED,
         "mail": mail_choice,
     }
     if store_choice is not None:

@@ -79,7 +79,7 @@ class Action:
 @dataclass(frozen=True)
 class Variant:
     """How a step reads for one plan, where it differs from its definition, such as the sign-in step for
-    the Authentik the installer runs. Anything left as None keeps the definition's own."""
+    the Authelia the installer runs. Anything left as None keeps the definition's own."""
 
     explain: str | None = None
     act: Act | None = None
@@ -142,8 +142,6 @@ class StepContext:
     install_id: str | None = None
     hub_hostname: str | None = None
     hub: object | None = None
-    # Opens Authentik's API, (address, token) to a client; tests give a fake.
-    authentik: Callable[..., object] | None = None
     previous: dict[str, str] = field(default_factory=dict)
     https: Callable[[bool], httpx.Client] = _default_https
     # The Docker driver, for steps that run a helper container, such as checking the backup folder.

@@ -1,9 +1,9 @@
 """v1 end to end: ArtisanHub Farm installed as the farm at /farm of the hub's name (decisions 121 to 124 and
 128 to 131, V1-OPHQ-02 to 04).
 
-A managed install with OpenPrintHQ, Authentik, the proxy, Postgres and Spoolman, on real Docker. Then, from
-outside, through the proxy: a person who has not signed in is sent to Authentik; identity headers a client
-sends itself are not believed; the hub's key works on its own; and the owner, akadmin, signs in through
+A managed install with OpenPrintHQ, Authelia and LLDAP, the proxy, Postgres and Spoolman, on real Docker.
+Then, from outside, through the proxy: a person who has not signed in is sent to Authelia; identity headers a
+client sends itself are not believed; the hub's key works on its own; and the owner signs in through
 forward-auth and is OpenPrintHQ's owner. Everything is labelled with this run's install ID and removed
 afterwards.
 """
@@ -33,7 +33,7 @@ PASSWORD = "Owner-chooses-this-2!"
 
 
 @pytest.mark.req("V1-OPHQ-02", "V1-OPHQ-03", "V1-OPHQ-04")
-def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
+def test_openprinthq_installed_as_the_farm_signs_people_in_through_authelia(
     docker_driver, e2e_install_id, tmp_path
 ):
     data = tmp_path / "data"
@@ -58,7 +58,6 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
                 "database": ComponentChoice(choice="need"),
                 "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "auth": ComponentChoice(choice="need"),
                 "openprinthq": ComponentChoice(choice="need"),
             }
         )
@@ -71,11 +70,11 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
         key = installer.store.load_secrets().get(comp.OPHQ_API_KEY)
 
         with httpx.Client(verify=trusting, follow_redirects=False, timeout=30) as http:
-            # Not signed in: sent to Authentik, page and API alike.
+            # Not signed in: sent to Authelia's sign-in page, page and API alike.
             for path in ("/", "/api/me"):
                 answer = http.get(farm + path)
                 assert answer.status_code == 302, (path, answer.status_code)
-                assert answer.headers["location"].startswith("/outpost.goauthentik.io/start?rd="), path
+                assert answer.headers["location"].startswith(f"{hub_url}/authelia/?rd="), path
             # The farm's path without its slash, and the hub, which is not behind forward-auth, beside it.
             bare = http.get(farm)
             assert bare.status_code == 301 and bare.headers["location"] == "/apps/farm/", bare.headers
@@ -93,13 +92,13 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
             assert printers.status_code == 200 and printers.json() == []
             assert http.get(farm + "/api/internal/x", headers=bearer).status_code == 404
 
-        # The owner chooses akadmin's password, signs in to OpenPrintHQ through forward-auth, and owns it.
+        # The owner chooses the password, signs in to OpenPrintHQ through forward-auth, and owns it.
         api = signed_in(create_app(installer.settings, installer))
         answer = api.post("/api/v1/install/auth/password-link")
         assert answer.status_code == 200, answer.text[:300]
         link = answer.json()["link"]
         choose_password(link, PASSWORD, trusting)
-        session = sign_in_forward(farm, "akadmin", PASSWORD, trusting)
+        session = sign_in_forward(farm, "owner", PASSWORD, trusting)
         me = session.get(farm + "/api/me")
         assert me.status_code == 200, me.text[:300]
         body = me.json()
