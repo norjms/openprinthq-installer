@@ -3,9 +3,11 @@
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
   import { ApiError, getState, post, call } from './api.js';
+  import { shell, tone } from './shell.svelte.js';
   import ErrorBox from './ErrorBox.svelte';
   import StepCard from './StepCard.svelte';
   import Backups from './Backups.svelte';
+  import Icon from './Icon.svelte';
 
   /** @type {any} */
   let st = $state(null);
@@ -23,6 +25,13 @@
     steps: 'Guide and verify',
     apply: 'Install',
     summary: 'Summary',
+  };
+  const STAGE_LEDES = {
+    farm: 'Choose the print farm the hub works with, and name the workspace.',
+    access: 'Where people use the hub, and the name they type to open it.',
+    components:
+      'For each part the hub needs, choose whether you already run it or the installer installs it.',
+    apply: 'The installer is setting up the hub. This page follows along.',
   };
   const CHOICE_LABELS = {
     have: 'I already run it',
@@ -71,6 +80,14 @@
   });
   onDestroy(() => clearInterval(timer));
 
+  // The stage list goes in the page's left rail.
+  $effect(() => {
+    shell.rail = stagesRail;
+    return () => {
+      shell.rail = undefined;
+    };
+  });
+
   // Preflight
   let printer = $state('');
 
@@ -111,6 +128,7 @@
   }
 
   const stageIndex = $derived(st ? st.stages.indexOf(st.stage) : 0);
+  const canGoBack = $derived(st ? !['apply', 'summary'].includes(st.stage) : false);
   const beforeApply = $derived(st ? st.steps.filter((/** @type {any} */ s) => !s.after_apply) : []);
   const later = $derived(
     st ? st.steps.filter((/** @type {any} */ s) => st.pending.later.includes(s.id)) : [],
@@ -122,6 +140,9 @@
         )
       : [],
   );
+  const phasesDone = $derived(
+    st?.apply ? st.apply.phases.filter((/** @type {any} */ p) => p.status === 'done').length : 0,
+  );
 
   const verify = (/** @type {string} */ id, /** @type {Record<string, string>} */ values) =>
     act(() => post(`/steps/${encodeURIComponent(id)}/verify`, { values }));
@@ -129,318 +150,614 @@
   const back = (/** @type {string} */ stage) => act(() => post('/back', { stage }));
 </script>
 
-{#if st}
-  <nav aria-label="Installation progress">
-    <ol class="stages">
-      {#each st.stages as stage, i (stage)}
-        <li class:done={i < stageIndex} aria-current={stage === st.stage ? 'step' : undefined}>
-          {#if i < stageIndex && !['apply', 'summary'].includes(st.stage)}
-            <button type="button" class="link" onclick={() => back(stage)} disabled={busy}
-              >{STAGE_TITLES[stage]}</button
-            >
-          {:else}
-            <span>{STAGE_TITLES[stage]}</span>
-          {/if}
-        </li>
-      {/each}
-    </ol>
-  </nav>
-
-  <h2 tabindex="-1" bind:this={heading} data-testid="stage-heading">{STAGE_TITLES[st.stage]}</h2>
-
-  {#if error}
-    <ErrorBox {error} />
-  {/if}
-
-  {#if st.stage === 'preflight'}
-    <p>
-      The installer checks this machine first: Docker, disk space, memory, ports. Nothing is changed. <a
-        href="/restore">Restoring from a backup instead?</a
-      >
-    </p>
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        act(() => post('/preflight', { printer_address: printer || null }));
-      }}
-    >
-      <div class="field">
-        <label for="printer">A printer's address, to check this machine can reach it (optional)</label>
-        <input id="printer" bind:value={printer} placeholder="192.0.2.10:7125" />
-      </div>
-      <button type="submit" disabled={busy}>Run the checks</button>
-    </form>
-    {#if st.preflight.checks.length}
-      <ul class="checks" aria-label="Checks">
-        {#each st.preflight.checks as check (check.id)}
-          <li data-check={check.id}>
-            <span class="status {check.status}"
-              >{check.status === 'passed'
-                ? 'Passed'
-                : check.status === 'failed'
-                  ? 'Failed'
-                  : check.status}</span
-            >
-            {check.title}
-            {#if check.error}<ErrorBox error={{ ...check.error, detail: check.detail }} />{/if}
-            {#if check.warning}<ErrorBox
-                error={{ ...check.warning, detail: check.detail }}
-                kind="warning"
-              />{/if}
-          </li>
-        {/each}
-      </ul>
-      <button type="button" disabled={busy} onclick={() => act(() => post('/preflight/continue'))}
-        >Continue</button
-      >
-    {/if}
-  {:else if st.stage === 'farm'}
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        act(() => post('/farm', { farm, workspace_name: workspace }));
-      }}
-    >
-      <fieldset disabled={st.farm.locked}>
-        <legend>Which print farm runs your printers?</legend>
-        {#each st.farm.choices as choice (choice)}
-          <div>
-            <input type="radio" id={`farm-${choice}`} name="farm" value={choice} bind:group={farm} required />
-            <label for={`farm-${choice}`}>{choice === 'openprinthq' ? 'OpenPrintHQ' : 'Watchtower'}</label>
-          </div>
-        {/each}
-      </fieldset>
-      <p>{st.farm.notes.permanent}</p>
-      <p>{st.farm.notes.hosting}</p>
-      <div class="field">
-        <label for="workspace">Workspace name</label>
-        <input id="workspace" bind:value={workspace} required maxlength="120" />
-      </div>
-      <button type="submit" disabled={busy}>Continue</button>
-    </form>
-  {:else if st.stage === 'access'}
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        act(() => post('/access', { away_from_home: away === 'true', hub_hostname: hostname }));
-      }}
-    >
-      <fieldset>
-        <legend>Where will people use the hub?</legend>
-        <div>
-          <input type="radio" id="away-false" name="away" value="false" bind:group={away} required />
-          <label for="away-false">Only at home or in the workshop</label>
-        </div>
-        <div>
-          <input type="radio" id="away-true" name="away" value="true" bind:group={away} />
-          <label for="away-true">Away from home too, over the internet</label>
-        </div>
-      </fieldset>
-      <div class="field">
-        <label for="hostname">The hub's name</label>
-        <input
-          id="hostname"
-          bind:value={hostname}
-          required
-          placeholder="hub.example.org"
-          aria-describedby="hostname-help"
-        />
-        <p class="help" id="hostname-help">
-          The name people type to open the hub. Away from home it must be a public name that points at this
-          machine.
-        </p>
-      </div>
-      <button type="submit" disabled={busy}>Continue</button>
-    </form>
-  {:else if st.stage === 'components'}
-    <form
-      onsubmit={(e) => {
-        e.preventDefault();
-        act(() => post('/components', componentBody()));
-      }}
-    >
-      {#each st.components.questions as q (q.name)}
-        {#if answers[q.name]}
-          <fieldset data-component={q.name}>
-            <legend>{q.title}</legend>
-            {#each q.choices as choice (choice)}
-              <div>
-                <input
-                  type="radio"
-                  id={`${q.name}-${choice}`}
-                  name={q.name}
-                  value={choice}
-                  bind:group={answers[q.name].choice}
-                  required
-                />
-                <label for={`${q.name}-${choice}`}>{CHOICE_LABELS[choice]}</label>
-              </div>
-            {/each}
-            {#if answers[q.name].choice === 'skip' && q.skip_consequence}
-              <p class="note">{q.skip_consequence}</p>
+{#snippet stagesRail()}
+  {#if st}
+    <nav aria-label="Installation progress">
+      <ol class="stages">
+        {#each st.stages as stage, i (stage)}
+          <li
+            class:done={i < stageIndex}
+            class:current={stage === st.stage}
+            aria-current={stage === st.stage ? 'step' : undefined}
+          >
+            {#if i < stageIndex && canGoBack}
+              <button type="button" class="stage" onclick={() => back(stage)} disabled={busy}
+                ><span class="badge"><Icon name="check" size={14} /></span>{STAGE_TITLES[stage]}</button
+              >
+            {:else}
+              <span class="stage"
+                ><span class="badge"
+                  >{#if i < stageIndex}<Icon name="check" size={14} />{:else}{i + 1}{/if}</span
+                >{STAGE_TITLES[stage]}</span
+              >
             {/if}
-            {#if q.name === 'database' && answers.database.choice === 'have'}
-              <fieldset class="sub">
-                <legend>How should the hub's database be made?</legend>
-                <div>
-                  <input
-                    type="radio"
-                    id="db-adopt"
-                    name="db-method"
-                    value="adopt"
-                    bind:group={answers.database.method}
-                    required
-                  />
-                  <label for="db-adopt"
-                    >Give the installer an administrator login, used once and not kept</label
-                  >
-                </div>
-                <div>
-                  <input
-                    type="radio"
-                    id="db-manual"
-                    name="db-method"
-                    value="manual"
-                    bind:group={answers.database.method}
-                  />
-                  <label for="db-manual">I will create the database myself</label>
-                </div>
-              </fieldset>
-            {/if}
-            {#if q.name === 'auth' && answers.auth.choice === 'have'}
-              <fieldset class="sub">
-                <legend>How should the hub's sign-in be set up in your Authentik?</legend>
-                <div>
-                  <input
-                    type="radio"
-                    id="auth-token"
-                    name="auth-method"
-                    value="token"
-                    bind:group={answers.auth.method}
-                    required
-                  />
-                  <label for="auth-token">With an API token, used once and not kept</label>
-                </div>
-                <div>
-                  <input
-                    type="radio"
-                    id="auth-blueprint"
-                    name="auth-method"
-                    value="blueprint"
-                    bind:group={answers.auth.method}
-                  />
-                  <label for="auth-blueprint">I will import a blueprint myself</label>
-                </div>
-              </fieldset>
-            {/if}
-            {#if q.name === 'auth' && answers.auth.choice === 'need'}
-              <div class="field">
-                <label for="auth-hostname">Authentik's name (optional)</label>
-                <input id="auth-hostname" bind:value={answers.auth.hostname} placeholder="auth.example.org" />
-              </div>
-            {/if}
-            {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
-              <div class="field">
-                <label for="hub-port">Port on this machine your proxy reaches the hub at (optional)</label>
-                <input
-                  id="hub-port"
-                  inputmode="numeric"
-                  bind:value={answers.proxy.hub_port}
-                  placeholder="8080"
-                />
-              </div>
-            {/if}
-          </fieldset>
-        {/if}
-      {/each}
-      <button type="submit" disabled={busy}>Continue</button>
-    </form>
-  {:else if st.stage === 'steps'}
-    {#if beforeApply.length}
-      <p>Do each of these, then verify it here.</p>
-      {#each beforeApply as step (step.id)}
-        <StepCard {step} onverify={verify} ondefer={defer} {busy} />
-      {/each}
-    {:else}
-      <p>Nothing to do by hand before installing.</p>
-    {/if}
-    {#if st.steps.some((/** @type {any} */ s) => s.after_apply)}
-      <p>Once installed, the summary will ask you to check:</p>
-      <ul>
-        {#each st.steps.filter((/** @type {any} */ s) => s.after_apply) as s (s.id)}<li>{s.title}</li>{/each}
-      </ul>
-    {/if}
-    {#if st.pending.blocking.length}
-      <p data-testid="blocking">Still to do before installing: {st.pending.blocking.length} step(s).</p>
-    {/if}
-    <button
-      type="button"
-      disabled={busy || st.pending.blocking.length > 0}
-      onclick={() => act(() => post('/apply'))}>Install</button
-    >
-  {:else if st.stage === 'apply'}
-    {#if st.apply}
-      <ol class="phases" aria-label="Installation phases" aria-live="polite">
-        {#each st.apply.phases as phase (phase.id)}
-          <li data-phase={phase.id} data-status={phase.status}>
-            <span class="status {phase.status}">{phase.status}</span>
-            {phase.title}
-            {#if phase.error}<ErrorBox error={phase.error} />{/if}
           </li>
         {/each}
       </ol>
-      {#if st.apply.state === 'failed'}
-        <button type="button" disabled={busy} onclick={() => act(() => post('/apply'))}>Try again</button>
+    </nav>
+  {/if}
+{/snippet}
+
+{#if st}
+  <div class="head">
+    <p class="eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
+    <h2 class="title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
+      {STAGE_TITLES[st.stage]}
+    </h2>
+    {#if st.stage === 'preflight'}
+      <p class="lede">
+        The installer checks this machine first: Docker, disk space, memory, ports. Nothing is changed. <a
+          href="/restore">Restoring from a backup instead?</a
+        >
+      </p>
+    {:else if st.stage === 'steps'}
+      <p class="lede">
+        {beforeApply.length
+          ? 'Do each of these, then verify it here.'
+          : 'Nothing to do by hand before installing.'}
+      </p>
+    {:else if st.stage === 'summary'}
+      <p class="lede" data-testid="installed">
+        The hub is installed at <a href={`https://${st.access.hub_hostname}`}
+          >https://{st.access.hub_hostname}</a
+        >.
+      </p>
+    {:else if STAGE_LEDES[st.stage]}
+      <p class="lede">{STAGE_LEDES[st.stage]}</p>
+    {/if}
+  </div>
+
+  <div class="body scroll">
+    {#if error}
+      <ErrorBox {error} />
+    {/if}
+
+    {#if st.stage === 'preflight'}
+      <form
+        id="preflight-form"
+        class="panel"
+        onsubmit={(e) => {
+          e.preventDefault();
+          act(() => post('/preflight', { printer_address: printer || null }));
+        }}
+      >
+        <div class="field">
+          <label for="printer">A printer's address, to check this machine can reach it (optional)</label>
+          <input id="printer" bind:value={printer} placeholder="192.0.2.10:7125" />
+        </div>
+      </form>
+      {#if st.preflight.checks.length}
+        <ul class="rows panel checks" aria-label="Checks">
+          {#each st.preflight.checks as check (check.id)}
+            <li data-check={check.id}>
+              <div class="row-line">
+                <span class="row-title">{check.title}</span>
+                <span class="chip {tone(check.status)}"
+                  >{#if check.status === 'passed'}<Icon name="check" size={12} />{/if}{check.status ===
+                  'passed'
+                    ? 'Passed'
+                    : check.status === 'failed'
+                      ? 'Failed'
+                      : check.status}</span
+                >
+              </div>
+              {#if check.error}<ErrorBox error={{ ...check.error, detail: check.detail }} />{/if}
+              {#if check.warning}<ErrorBox
+                  error={{ ...check.warning, detail: check.detail }}
+                  kind="warning"
+                />{/if}
+            </li>
+          {/each}
+        </ul>
       {/if}
-    {:else}
-      <p>Starting...</p>
-    {/if}
-  {:else if st.stage === 'summary'}
-    <p data-testid="installed">
-      The hub is installed at <a href={`https://${st.access.hub_hostname}`}
-        >https://{st.access.hub_hostname}</a
-      >.
-    </p>
-    {#if st.tls?.mode === 'lan'}
-      <section aria-labelledby="trust-title">
-        <h3 id="trust-title">Trust this installation on your devices</h3>
-        <p>
-          The hub uses a certificate from this installation's own authority, limited to its own names. Install
-          it on each device once: <a href="/api/v1/install/ca.crt" download>Download the certificate</a>.
-        </p>
-        {#each Object.entries(st.tls.trust_instructions) as [os, text] (os)}
-          <details>
-            <summary>{os}</summary>
-            <p>{text}</p>
-          </details>
+    {:else if st.stage === 'farm'}
+      <form
+        id="farm-form"
+        class="stack"
+        onsubmit={(e) => {
+          e.preventDefault();
+          act(() => post('/farm', { farm, workspace_name: workspace }));
+        }}
+      >
+        <fieldset disabled={st.farm.locked} class="stack-sm">
+          <legend class="panel-title">Which print farm runs your printers?</legend>
+          <div class="choices">
+            {#each st.farm.choices as choice (choice)}
+              <div class="choice">
+                <input
+                  type="radio"
+                  id={`farm-${choice}`}
+                  name="farm"
+                  value={choice}
+                  bind:group={farm}
+                  required
+                />
+                <div class="choice-head">
+                  <label for={`farm-${choice}`}
+                    >{choice === 'openprinthq' ? 'OpenPrintHQ' : 'Watchtower'}</label
+                  >
+                  <span class="dot" aria-hidden="true"></span>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </fieldset>
+        <div class="banner">
+          <Icon name="warning" size={22} />
+          <p>{st.farm.notes.permanent}</p>
+        </div>
+        <p class="body-2">{st.farm.notes.hosting}</p>
+        <div class="field">
+          <label for="workspace">Workspace name</label>
+          <input id="workspace" bind:value={workspace} required maxlength="120" />
+        </div>
+      </form>
+    {:else if st.stage === 'access'}
+      <form
+        id="access-form"
+        class="stack"
+        onsubmit={(e) => {
+          e.preventDefault();
+          act(() => post('/access', { away_from_home: away === 'true', hub_hostname: hostname }));
+        }}
+      >
+        <fieldset class="stack-sm">
+          <legend class="panel-title">Where will people use the hub?</legend>
+          <div class="choices">
+            <div class="choice">
+              <input type="radio" id="away-false" name="away" value="false" bind:group={away} required />
+              <div class="choice-head">
+                <label for="away-false">Only at home or in the workshop</label>
+                <span class="dot" aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="choice">
+              <input type="radio" id="away-true" name="away" value="true" bind:group={away} />
+              <div class="choice-head">
+                <label for="away-true">Away from home too, over the internet</label>
+                <span class="dot" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="hostname">The hub's name</label>
+          <input
+            id="hostname"
+            bind:value={hostname}
+            required
+            placeholder="hub.example.org"
+            aria-describedby="hostname-help"
+          />
+          <p class="help" id="hostname-help">
+            The name people type to open the hub. Away from home it must be a public name that points at this
+            machine.
+          </p>
+        </div>
+      </form>
+    {:else if st.stage === 'components'}
+      <form
+        id="components-form"
+        class="panel components"
+        onsubmit={(e) => {
+          e.preventDefault();
+          act(() => post('/components', componentBody()));
+        }}
+      >
+        {#each st.components.questions as q (q.name)}
+          {#if answers[q.name]}
+            <fieldset class="component" data-component={q.name}>
+              <legend class="sr-only">{q.title}</legend>
+              <div class="component-line">
+                <span class="component-title" aria-hidden="true">{q.title}</span>
+                <div class="seg">
+                  {#each q.choices as choice (choice)}
+                    <div class="seg-opt">
+                      <input
+                        type="radio"
+                        id={`${q.name}-${choice}`}
+                        name={q.name}
+                        value={choice}
+                        bind:group={answers[q.name].choice}
+                        required
+                      />
+                      <label for={`${q.name}-${choice}`}>{CHOICE_LABELS[choice]}</label>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+              {#if answers[q.name].choice === 'skip' && q.skip_consequence}
+                <div class="banner">
+                  <Icon name="warning" size={20} />
+                  <p class="note">{q.skip_consequence}</p>
+                </div>
+              {/if}
+              {#if q.name === 'database' && answers.database.choice === 'have'}
+                <fieldset class="sub">
+                  <legend class="label">How should the hub's database be made?</legend>
+                  <div class="options">
+                    <div class="option">
+                      <input
+                        type="radio"
+                        id="db-adopt"
+                        name="db-method"
+                        value="adopt"
+                        bind:group={answers.database.method}
+                        required
+                      />
+                      <label for="db-adopt"
+                        >Give the installer an administrator login, used once and not kept</label
+                      >
+                    </div>
+                    <div class="option">
+                      <input
+                        type="radio"
+                        id="db-manual"
+                        name="db-method"
+                        value="manual"
+                        bind:group={answers.database.method}
+                      />
+                      <label for="db-manual">I will create the database myself</label>
+                    </div>
+                  </div>
+                </fieldset>
+              {/if}
+              {#if q.name === 'auth' && answers.auth.choice === 'have'}
+                <fieldset class="sub">
+                  <legend class="label">How should the hub's sign-in be set up in your Authentik?</legend>
+                  <div class="options">
+                    <div class="option">
+                      <input
+                        type="radio"
+                        id="auth-token"
+                        name="auth-method"
+                        value="token"
+                        bind:group={answers.auth.method}
+                        required
+                      />
+                      <label for="auth-token">With an API token, used once and not kept</label>
+                    </div>
+                    <div class="option">
+                      <input
+                        type="radio"
+                        id="auth-blueprint"
+                        name="auth-method"
+                        value="blueprint"
+                        bind:group={answers.auth.method}
+                      />
+                      <label for="auth-blueprint">I will import a blueprint myself</label>
+                    </div>
+                  </div>
+                </fieldset>
+              {/if}
+              {#if q.name === 'auth' && answers.auth.choice === 'need'}
+                <div class="field sub">
+                  <label for="auth-hostname">Authentik's name (optional)</label>
+                  <input
+                    id="auth-hostname"
+                    bind:value={answers.auth.hostname}
+                    placeholder="auth.example.org"
+                  />
+                </div>
+              {/if}
+              {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
+                <div class="field sub">
+                  <label for="hub-port">Port on this machine your proxy reaches the hub at (optional)</label>
+                  <input
+                    id="hub-port"
+                    inputmode="numeric"
+                    bind:value={answers.proxy.hub_port}
+                    placeholder="8080"
+                  />
+                </div>
+              {/if}
+            </fieldset>
+          {/if}
         {/each}
-      </section>
-    {/if}
-    <section aria-labelledby="pending-title">
-      <h3 id="pending-title">Still to do</h3>
-      {#if later.length}
-        <p data-testid="pending-count">{later.length} step(s) left. Each can be done now or later.</p>
+      </form>
+    {:else if st.stage === 'steps'}
+      {#each beforeApply as step (step.id)}
+        <StepCard {step} onverify={verify} ondefer={defer} {busy} />
+      {/each}
+      {#if st.steps.some((/** @type {any} */ s) => s.after_apply)}
+        <div class="panel">
+          <p class="body-2">Once installed, the summary will ask you to check:</p>
+          <ul class="plain">
+            {#each st.steps.filter((/** @type {any} */ s) => s.after_apply) as s (s.id)}<li>
+                {s.title}
+              </li>{/each}
+          </ul>
+        </div>
+      {/if}
+    {:else if st.stage === 'apply'}
+      {#if st.apply}
+        <div class="panel">
+          <div class="bar" class:attention={st.apply.state === 'failed'} aria-hidden="true">
+            <span style:width={`${(100 * phasesDone) / Math.max(st.apply.phases.length, 1)}%`}></span>
+          </div>
+          <ol class="rows phases" aria-label="Installation phases" aria-live="polite">
+            {#each st.apply.phases as phase (phase.id)}
+              <li data-phase={phase.id} data-status={phase.status}>
+                <div class="row-line">
+                  <span class="row-title">{phase.title}</span>
+                  <span class="chip {tone(phase.status)}"
+                    >{#if phase.status === 'done'}<Icon name="check" size={12} />{/if}{phase.status}</span
+                  >
+                </div>
+                {#if phase.error}<ErrorBox error={phase.error} />{/if}
+              </li>
+            {/each}
+          </ol>
+        </div>
+      {:else}
+        <p class="body-2">Starting...</p>
+      {/if}
+    {:else if st.stage === 'summary'}
+      {#if st.tls?.mode === 'lan'}
+        <section class="panel" aria-labelledby="trust-title">
+          <h3 class="panel-title" id="trust-title">Trust this installation on your devices</h3>
+          <p class="body-2">
+            The hub uses a certificate from this installation's own authority, limited to its own names.
+            Install it on each device once: <a href="/api/v1/install/ca.crt" download
+              >Download the certificate</a
+            >.
+          </p>
+          {#each Object.entries(st.tls.trust_instructions) as [os, text] (os)}
+            <details>
+              <summary>{os}</summary>
+              <p class="body-2">{text}</p>
+            </details>
+          {/each}
+        </section>
+      {/if}
+      <section class="stack-sm" aria-labelledby="pending-title">
+        <div class="section-head">
+          <h3 class="panel-title" id="pending-title">Still to do</h3>
+          {#if later.length}
+            <p class="chip warn" data-testid="pending-count">
+              {later.length} step(s) left. Each can be done now or later.
+            </p>
+          {:else}
+            <p class="chip ok" data-testid="pending-count">Nothing. Everything is checked.</p>
+          {/if}
+        </div>
         {#each later as step (step.id)}
           <StepCard {step} onverify={verify} {busy} />
         {/each}
-      {:else}
-        <p data-testid="pending-count">Nothing. Everything is checked.</p>
+        {#if passedLater.length}
+          <details class="panel">
+            <summary>Done</summary>
+            <ul class="plain">
+              {#each passedLater as s (s.id)}<li>{s.title}</li>{/each}
+            </ul>
+          </details>
+        {/if}
+      </section>
+      {#if st.backup}
+        <Backups backup={st.backup} {busy} {act} {call} />
       {/if}
-      {#if passedLater.length}
-        <details>
-          <summary>Done</summary>
-          <ul>
-            {#each passedLater as s (s.id)}<li>{s.title}</li>{/each}
-          </ul>
-        </details>
-      {/if}
-    </section>
-    {#if st.backup}
-      <Backups backup={st.backup} {busy} {act} {call} />
     {/if}
+  </div>
+
+  {#if st.stage !== 'summary' && !(st.stage === 'apply' && st.apply?.state !== 'failed')}
+    <div class="foot">
+      <div class="actions">
+        {#if stageIndex > 0 && canGoBack}
+          <button type="button" class="ghost" disabled={busy} onclick={() => back(st.stages[stageIndex - 1])}
+            ><Icon name="back" size={16} />Back</button
+          >
+        {/if}
+      </div>
+      <div class="actions">
+        {#if st.stage === 'preflight'}
+          <button
+            type="submit"
+            form="preflight-form"
+            class={st.preflight.checks.length ? 'secondary' : ''}
+            disabled={busy}>Run the checks</button
+          >
+          {#if st.preflight.checks.length}
+            <button type="button" disabled={busy} onclick={() => act(() => post('/preflight/continue'))}
+              >Continue</button
+            >
+          {/if}
+        {:else if st.stage === 'farm'}
+          <button type="submit" form="farm-form" disabled={busy}>Continue</button>
+        {:else if st.stage === 'access'}
+          <button type="submit" form="access-form" disabled={busy}>Continue</button>
+        {:else if st.stage === 'components'}
+          <button type="submit" form="components-form" disabled={busy}>Continue</button>
+        {:else if st.stage === 'steps'}
+          {#if st.pending.blocking.length}
+            <p class="chip warn" data-testid="blocking">
+              Still to do before installing: {st.pending.blocking.length} step(s).
+            </p>
+          {/if}
+          <button
+            type="button"
+            disabled={busy || st.pending.blocking.length > 0}
+            onclick={() => act(() => post('/apply'))}>Install</button
+          >
+        {:else if st.stage === 'apply'}
+          <button type="button" disabled={busy} onclick={() => act(() => post('/apply'))}>Try again</button>
+        {/if}
+      </div>
+    </div>
   {/if}
 {:else if error}
-  <ErrorBox {error} />
+  <div class="body scroll"><ErrorBox {error} /></div>
 {:else}
-  <p>Loading...</p>
+  <p class="body-2">Loading...</p>
 {/if}
+
+<style>
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: none;
+  }
+  .head h2:focus {
+    box-shadow: none;
+    outline: none;
+  }
+  .body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    /* Room for focus rings at the scroll edges. */
+    margin: -4px;
+    padding: 4px;
+  }
+  .foot {
+    flex: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 2px;
+  }
+  .foot .chip {
+    white-space: normal;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .stack-sm {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  legend.panel-title {
+    margin-bottom: 10px;
+  }
+  .row-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .row-title {
+    font-size: 14px;
+  }
+  .checks {
+    padding: 4px 18px;
+    gap: 0;
+  }
+  .phases {
+    padding: 0;
+  }
+  details.panel {
+    display: block;
+  }
+  details.panel[open] > summary {
+    margin-bottom: 8px;
+  }
+  .components {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    gap: 0;
+  }
+  .component {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 0;
+    border-top: 1px solid var(--row-line);
+  }
+  .component:first-of-type {
+    border-top: 0;
+  }
+  .component-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .component-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .sub {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sub legend {
+    margin-bottom: 8px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .section-head .chip {
+    white-space: normal;
+  }
+  .stages {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stage {
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    height: auto;
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 400;
+    text-align: left;
+    white-space: normal;
+    background: transparent;
+    border: 0;
+    color: var(--text-upcoming);
+  }
+  button.stage:hover:not(:disabled) {
+    filter: none;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  button.stage:disabled {
+    opacity: 1;
+    cursor: progress;
+  }
+  .badge {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+  li.done .stage {
+    color: var(--text);
+  }
+  li.done .badge,
+  li.current .badge {
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
+  }
+  li.current .stage {
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+</style>
