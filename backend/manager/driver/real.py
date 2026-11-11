@@ -152,6 +152,7 @@ class DockerDriver(Driver):
                 ports=[c for _, c in spec.ports] or None,
                 host_config=host_config,
                 networking_config=networking_config,
+                healthcheck={"test": ["NONE"]} if spec.no_healthcheck else None,
                 detach=True,
             )
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
@@ -206,6 +207,7 @@ class DockerDriver(Driver):
             restart=((raw.get("HostConfig") or {}).get("RestartPolicy") or {}).get("Name", ""),
             env=env,
             networks=tuple(sorted(networks)),
+            health=str((state.get("Health") or {}).get("Status") or ""),
         )
 
     def list_containers(self, labels: dict[str, str]) -> list[ContainerState]:

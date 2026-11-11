@@ -128,6 +128,25 @@ def test_the_hub_reports_ready_and_runs_the_pinned_image(installed):
     assert all(c.running for c in hub_containers)
 
 
+@pytest.mark.req("V1-HUB-01")
+def test_no_container_of_a_finished_install_is_unhealthy(installed):
+    # The hand install on the lab VM found the hub worker reported unhealthy for good, with the installer
+    # saying all was done. Whatever declares a health check must pass it once the install has finished.
+    installer, driver = installed
+    install_id = installer.load().install_id
+    deadline = time.monotonic() + 90
+    while True:
+        states = [driver.inspect(c.name) for c in driver.list_containers({INSTALL_LABEL: install_id})]
+        unhealthy = [s.name for s in states if s and s.health == "unhealthy"]
+        starting = [s.name for s in states if s and s.health == "starting"]
+        if unhealthy or not starting or time.monotonic() > deadline:
+            break
+        time.sleep(3)
+    assert unhealthy == [] and starting == []
+    worker = next(s for s in states if s and s.name.endswith("-hub-hub-worker"))
+    assert worker.health == ""
+
+
 @pytest.mark.req("V1-DB-01")
 def test_the_managed_database_is_reachable_only_on_the_stack_network(installed):
     installer, driver = installed

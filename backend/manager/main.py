@@ -29,6 +29,10 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            app.state.installer.rejoin_stack_network()
+        except InstallerError:
+            pass  # the calls that need the network say so in their own errors
         if settings.resume_apply:
             try:
                 app.state.installer.resume_if_interrupted()

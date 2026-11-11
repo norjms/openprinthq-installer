@@ -1,11 +1,13 @@
 """Apply against the fake driver, a fake hub and a fake PostgreSQL: the order of work, the hub's setup,
 the connections, and resuming after an interruption (V1-MGR-05)."""
 
+from dataclasses import replace
+
 import pytest
 
 from manager import components as comp
 from manager.apply.runner import PHASES
-from manager.driver.base import COMPONENT_LABEL
+from manager.driver.base import COMPONENT_LABEL, ContainerSpec
 from manager.interview import ComponentChoice, Stage
 from manager.plan import Farm
 from tests.support.v1 import make_installer
@@ -233,3 +235,44 @@ def test_the_hub_web_and_worker_run_one_image_pinned_by_digest(tmp_path):
     assert comp.HUB_IMAGE.startswith("ghcr.io/") and "@sha256:" in comp.HUB_IMAGE
     worker = next(s for s in specs if s.aliases[0] == "hub-worker")
     assert worker.command == ("python", "-m", "app.worker")
+
+
+@pytest.mark.req("V1-HUB-01")
+def test_the_worker_runs_without_the_hub_images_web_health_check(tmp_path):
+    # The hub image's check asks the web server on 8080, which the worker does not run, so with it the
+    # worker is reported unhealthy forever. Found in the hand install on the lab VM.
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    specs = {c.spec.aliases[0]: c.spec for c in driver.containers.values()}
+    assert specs["hub-worker"].no_healthcheck is True
+    assert [name for name, s in specs.items() if s.no_healthcheck] == ["hub-worker"]
+
+
+@pytest.mark.req("V1-MGR-02")
+def test_a_replaced_manager_container_joins_the_stack_network_again(tmp_path):
+    # Found in the hand install on the lab VM: after the manager container was replaced with a new image,
+    # the documented upgrade, it was no longer on the stack network, so the summary's calls to Authentik
+    # and the hub failed until the next apply.
+    installer, driver, hub, pg = make_installer(tmp_path)
+    installer.settings = replace(installer.settings, self_container="artisanhub-manager")
+    manager = ContainerSpec(name="artisanhub-manager", image=comp.HUB_IMAGE)
+    driver.create_container(manager)
+    assert installer.rejoin_stack_network() is False  # nothing installed yet: nothing to join
+    _ready(installer)
+    installer.start_apply(background=False)
+    network = next(iter(driver.containers["artisanhub-manager"].networks))
+    # The upgrade: the container is removed and the documented command starts a new one.
+    driver.remove("artisanhub-manager")
+    driver.create_container(manager)
+    assert driver.containers["artisanhub-manager"].networks == {}
+    assert installer.rejoin_stack_network() is True
+    assert network in driver.containers["artisanhub-manager"].networks
+    assert installer.rejoin_stack_network() is False  # already on it: nothing to do
+
+
+def test_a_container_that_keeps_its_images_health_check_keeps_its_spec_hash():
+    # Existing installs must not see every container replaced by this change, only the worker.
+    plain = ContainerSpec(name="x", image="y")
+    assert plain.spec_hash() == replace(plain, no_healthcheck=False).spec_hash()
+    assert plain.spec_hash() != replace(plain, no_healthcheck=True).spec_hash()

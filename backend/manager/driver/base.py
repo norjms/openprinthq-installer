@@ -51,6 +51,9 @@ class ContainerSpec:
     # Host ports published to the container, as (host port, container port). Only the proxy publishes
     # anything; databases and services stay on the stack network (V1-DB-01).
     ports: tuple[tuple[int, int], ...] = ()
+    # Turn off a health check the image declares. The hub's worker runs from the hub's image, whose check
+    # asks a web server the worker does not run, so Docker would report it unhealthy forever.
+    no_healthcheck: bool = False
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -63,6 +66,9 @@ class ContainerSpec:
         if not self.ports:
             # Containers that publish nothing keep the hash they had before ports existed.
             del body["ports"]
+        if not self.no_healthcheck:
+            # Containers that keep their image's check keep the hash they had before this existed.
+            del body["no_healthcheck"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -88,6 +94,8 @@ class ContainerState:
     restart: str
     env: dict[str, str] = field(default_factory=dict)
     networks: tuple[str, ...] = ()
+    # Docker's health status: starting, healthy or unhealthy, or empty when the container has no check.
+    health: str = ""
 
 
 @dataclass(frozen=True)
