@@ -139,6 +139,13 @@ class FakeHub:
         if secrets:
             self.connection_secrets[kind] = dict(secrets)
 
+    keys_made: list[tuple[str, list[str]]] = field(default_factory=list)
+
+    def make_key(self, api_key: str, name: str, scopes: list[str]) -> str:
+        assert api_key == self.key
+        self.keys_made.append((name, list(scopes)))
+        return f"ahk_fake_{len(self.keys_made)}_{name.replace(' ', '_')}"
+
     def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
         url = self.connections[kind]["url"]
         return (url in self.reachable, "connected" if url in self.reachable else "unreachable")

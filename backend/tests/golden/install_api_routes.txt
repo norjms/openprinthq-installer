@@ -7,6 +7,7 @@ GET /api/v1/install/ca.crt
 GET /api/v1/install/license
 GET /api/v1/install/proxy-config/{kind}
 GET /api/v1/install/state
+GET /api/v1/install/store-connector
 POST /api/v1/auth/signin
 POST /api/v1/auth/signout
 POST /api/v1/auth/signout-all
@@ -25,3 +26,4 @@ POST /api/v1/install/restore
 POST /api/v1/install/restore/check
 POST /api/v1/install/steps/{step_id}/defer
 POST /api/v1/install/steps/{step_id}/verify
+POST /api/v1/install/store/password-link

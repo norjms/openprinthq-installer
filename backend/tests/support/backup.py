@@ -43,6 +43,25 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
         pg.tables[database] = {k: list(v) for k, v in dump["tables"].items()}
         pg.restored.append(database)
         return 0, ""
+    if spec.image == comp.STORE_DB_IMAGE and command and command[0] == "sh":
+        # The store's MariaDB (V2-STORE-09), kept as ``pg.store_tables``.
+        script = command[-1]
+        tables = getattr(pg, "store_tables", None)
+        if tables is None:
+            pg.store_tables = tables = {}
+        if script.startswith("mariadb-dump"):
+            driver.write_file(spec.name, "/tmp/out.sql", ("-- MariaDB dump\n" + json.dumps(tables)).encode())
+            return 0, ""
+        if "information_schema" in script:
+            return (0, "") if not tables else (1, "")
+        files = driver.read_files(spec.name, "/tmp/in.sql")
+        if not files:
+            return 1, "sh: can't open /tmp/in.sql: no such file"
+        loaded = json.loads(files["/tmp/in.sql"].decode().split("\n", 1)[1])
+        tables.clear()
+        tables.update(loaded)
+        pg.restored.append("store")
+        return 0, ""
     if not ("-backup-" in spec.name or "-restore-" in spec.name) or not command:
         return None
     script = command[-1]
