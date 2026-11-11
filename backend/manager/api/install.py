@@ -10,19 +10,37 @@ come out: the state says only which are set.
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from manager.errors import InstallerError
 from manager.installer import Installer
 from manager.interview import ComponentChoice, Stage
 from manager.plan import Farm
 
-router = APIRouter(prefix="/api/v1/install", tags=["install"])
+PREFIX = "/api/v1/install"
+SAFE = {"GET", "HEAD", "OPTIONS"}
+
+
+def _license_accepted(request: Request) -> None:
+    """Until the license agreement is accepted, nothing under the install API changes anything (B9).
+    Reading is open, so the screens can show the agreement and the state."""
+    if request.method in SAFE or request.scope["path"] == f"{PREFIX}/license/accept":
+        return
+    if not request.app.state.installer.license_accepted():
+        raise InstallerError("LICENSE_NOT_ACCEPTED", f"{request.method} {request.scope['path']}")
+
+
+router = APIRouter(prefix=PREFIX, tags=["install"], dependencies=[Depends(_license_accepted)])
 
 
 class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class LicenseIn(_Body):
+    version: str = Field(min_length=1, max_length=20)
 
 
 class PreflightIn(_Body):
@@ -79,6 +97,20 @@ def _installer(request: Request) -> Installer:
 @router.get("/state")
 def get_state(request: Request) -> dict[str, Any]:
     return _installer(request).view()
+
+
+@router.get("/license")
+def get_license(request: Request) -> dict[str, Any]:
+    """The installer's license agreement, the open-source software it can set up with each one's license,
+    and this installation's acceptance, if any (B9)."""
+    return _installer(request).license_view()
+
+
+@router.post("/license/accept")
+def accept_license(body: LicenseIn, request: Request) -> dict[str, Any]:
+    """Accepts the agreement of this version, once per installation. The record says through which sign-in."""
+    by = "api token" if request.headers.get("authorization") else "browser session"
+    return _installer(request).accept_license(body.version, by)
 
 
 @router.post("/preflight")

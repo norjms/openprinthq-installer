@@ -19,6 +19,7 @@ from manager.driver.base import (
     Driver,
     HostInfo,
     NetworkState,
+    PullProgress,
     VolumeState,
     matches,
 )
@@ -128,10 +129,13 @@ class FakeDriver(Driver):
         return port not in self.busy_ports and port not in published
 
     # Images
-    def pull(self, image: str) -> None:
+    def pull(self, image: str, progress: PullProgress | None = None) -> None:
         self._call("pull", image)
         if image in self.unpullable:
             raise InstallerError("DRIVER_PULL_FAILED", f"{image}: not found in registry")
+        if progress is not None:
+            for done in (0, 40_000_000, 100_000_000):
+                progress(done, 100_000_000)
         self.images.add(image)
 
     def image_present(self, image: str) -> bool:

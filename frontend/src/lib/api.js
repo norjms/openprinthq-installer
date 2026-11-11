@@ -78,6 +78,11 @@ export const signIn = (code) => request('POST', `${AUTH}/signin`, { code });
 export const signOut = () => request('POST', `${AUTH}/signout`, {});
 
 export const getState = () => call('GET', '/state');
+
+// The installer's license agreement (B9): read it, and accept it once per installation.
+export const getLicense = () => call('GET', '/license');
+/** @param {string} version */
+export const acceptLicense = (version) => call('POST', '/license/accept', { version });
 export const post = (/** @type {string} */ path, /** @type {unknown} */ body) =>
   call('POST', path, body ?? {});
 

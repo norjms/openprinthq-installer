@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manager import components as comp
+from manager import license as lic
 from manager.config import Settings
 from manager.driver.fake import FakeDriver
 from manager.errors import InstallerError
@@ -347,6 +348,7 @@ def make_installer(
     auth: "FakeAuthentik | None" = None,
     compose_version: str | None = "2.29.7",
     free_gb: float = 120,
+    license_accepted: bool = True,
 ) -> tuple[Installer, FakeDriver, FakeHub, FakePostgres]:
     driver = driver or all_images_present()
     hub = hub or FakeHub()
@@ -399,8 +401,12 @@ def make_installer(
             "auth_client": (auth or FakeAuthentik()).client,
             "sleep": lambda s: None,
             "wait_seconds": 6,
+            "name_resolves": None,  # no DNS in unit tests; test_v1_proxy checks it on its own
             "clock": lambda: FIXED_TIME,
         },
         preflight_overrides={"free_bytes": lambda path: int(free_gb * 1000**3), "clock": lambda: FIXED_TIME},
     )
+    if license_accepted:
+        # Most tests are about what comes after the license agreement (B9); test_v1_license is about it.
+        installer.accept_license(lic.LICENSE_VERSION, "test")
     return installer, driver, hub, pg
