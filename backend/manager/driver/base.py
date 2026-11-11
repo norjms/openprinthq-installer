@@ -42,11 +42,17 @@ class ContainerSpec:
     mounts: tuple[Mount, ...] = ()
     labels: tuple[tuple[str, str], ...] = ()
     restart: str = DEFAULT_RESTART
+    # Host ports published to the container, as (host port, container port). Only the proxy publishes
+    # anything; databases and services stay on the stack network (V1-DB-01).
+    ports: tuple[tuple[int, int], ...] = ()
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
         body = asdict(self)
         body["labels"] = [pair for pair in self.labels if pair[0] != SPEC_LABEL]
+        if not self.ports:
+            # Containers that publish nothing keep the hash they had before ports existed.
+            del body["ports"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -75,6 +81,16 @@ class ContainerState:
 
 
 @dataclass(frozen=True)
+class HostInfo:
+    """What the Docker host reports about itself, for preflight (V1-PRE-01)."""
+
+    engine_version: str
+    arch: str  # Docker's spelling, such as x86_64 or aarch64
+    os: str
+    root_dir: str
+
+
+@dataclass(frozen=True)
 class VolumeState:
     name: str
     labels: dict[str, str]
@@ -91,6 +107,17 @@ def matches(labels: dict[str, str], wanted: dict[str, str]) -> bool:
 
 
 class Driver(ABC):
+    # Host
+    @abstractmethod
+    def host_info(self) -> HostInfo: ...
+
+    @abstractmethod
+    def port_free(self, port: int, probe_image: str, labels: dict[str, str]) -> bool:
+        """Whether a host port can be published, found by briefly publishing it from a probe container.
+
+        This sees ports held by anything on the host, not only by containers.
+        """
+
     # Images
     @abstractmethod
     def pull(self, image: str) -> None: ...
@@ -148,3 +175,7 @@ class Driver(ABC):
 
     @abstractmethod
     def connect(self, network: str, container: str, aliases: tuple[str, ...] = ()) -> None: ...
+
+    @abstractmethod
+    def disconnect(self, network: str, container: str) -> None:
+        """Detach a container from a network. Detaching one that is not attached is not an error."""

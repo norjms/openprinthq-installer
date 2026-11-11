@@ -5,6 +5,8 @@ Keeping socket handling here makes it one auditable place. Docker's errors are t
 codes so the rest of the installer never sees a Docker exception.
 """
 
+import uuid
+
 import docker
 from docker import errors as docker_errors
 from requests import exceptions as requests_errors
@@ -13,6 +15,7 @@ from manager.driver.base import (
     ContainerSpec,
     ContainerState,
     Driver,
+    HostInfo,
     NetworkState,
     VolumeState,
 )
@@ -28,6 +31,14 @@ def _explain(exc: Exception) -> str:
 
 
 def _split_image(image: str) -> tuple[str, str]:
+    """Split a reference into what the pull call takes. A digest wins over a tag: images the installer
+    runs are pinned as name:tag@sha256:..., where the tag is only there for people reading it."""
+    if "@" in image:
+        name, digest = image.split("@", 1)
+        last = name.rsplit("/", 1)[-1]
+        if ":" in last:
+            name = name.rsplit(":", 1)[0]
+        return name, digest
     name, _, tag = image.rpartition(":")
     if not name or "/" in tag:
         return image, "latest"
@@ -57,6 +68,45 @@ class DockerDriver(Driver):
             return InstallerError(conflict, f"{subject}: {_explain(exc)}")
         return InstallerError("DRIVER_OPERATION_FAILED", f"{subject}: {_explain(exc)}")
 
+    # Host
+    def host_info(self) -> HostInfo:
+        try:
+            version = self._api.version()
+            info = self._api.info()
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, "docker info") from exc
+        return HostInfo(
+            engine_version=str(version.get("Version", "")),
+            arch=str(info.get("Architecture", "")),
+            os=str(info.get("OperatingSystem", "")),
+            root_dir=str(info.get("DockerRootDir", "")),
+        )
+
+    def port_free(self, port: int, probe_image: str, labels: dict[str, str]) -> bool:
+        name = f"ahi-portprobe-{port}-{uuid.uuid4().hex[:8]}"
+        if not self.image_present(probe_image):
+            self.pull(probe_image)
+        self.create_container(
+            ContainerSpec(
+                name=name,
+                image=probe_image,
+                command=("true",),
+                labels=tuple(labels.items()),
+                restart="no",
+                ports=((port, port),),
+            )
+        )
+        try:
+            self._api.start(name)
+            return True
+        except docker_errors.APIError as exc:
+            text = _explain(exc).lower()
+            if "already allocated" in text or "address already in use" in text:
+                return False
+            raise self._fail(exc, f"port probe {port}") from exc
+        finally:
+            self.remove(name)
+
     # Images
     def pull(self, image: str) -> None:
         repo, tag = _split_image(image)
@@ -82,6 +132,7 @@ class DockerDriver(Driver):
                 restart_policy={"Name": spec.restart},
                 binds={m.volume: {"bind": m.target, "mode": "rw"} for m in spec.mounts},
                 network_mode=spec.network,
+                port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
             )
             networking_config = None
             if spec.network is not None:
@@ -95,6 +146,7 @@ class DockerDriver(Driver):
                 environment=spec.env_dict(),
                 labels=spec.label_dict(),
                 volumes=[m.target for m in spec.mounts] or None,
+                ports=[c for _, c in spec.ports] or None,
                 host_config=host_config,
                 networking_config=networking_config,
                 detach=True,
@@ -108,6 +160,9 @@ class DockerDriver(Driver):
         try:
             self._api.start(name)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            text = _explain(exc).lower()
+            if "already allocated" in text or "address already in use" in text:
+                raise InstallerError("DRIVER_PORT_IN_USE", f"container {name}: {_explain(exc)}") from exc
             raise self._fail(exc, f"container {name}") from exc
 
     def stop(self, name: str) -> None:
@@ -118,7 +173,9 @@ class DockerDriver(Driver):
 
     def remove(self, name: str) -> None:
         try:
-            self._api.remove_container(name, force=True, v=False)
+            # v=True removes the container's anonymous volumes, the ones an image's VOLUME line creates when
+            # nothing is mounted there. Named volumes, where the installer keeps data, are never touched.
+            self._api.remove_container(name, force=True, v=True)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"container {name}", conflict="DRIVER_OPERATION_FAILED") from exc
 
@@ -226,3 +283,14 @@ class DockerDriver(Driver):
             self._api.connect_container_to_network(container, network, aliases=list(aliases) or None)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"connect {container} to {network}") from exc
+
+    def disconnect(self, network: str, container: str) -> None:
+        try:
+            self._api.disconnect_container_from_network(container, network, force=True)
+        except docker_errors.APIError as exc:
+            text = _explain(exc).lower()
+            if exc.status_code in (403, 404) or "is not connected" in text:
+                return
+            raise self._fail(exc, f"disconnect {container} from {network}") from exc
+        except requests_errors.RequestException as exc:
+            raise self._fail(exc, f"disconnect {container} from {network}") from exc

@@ -28,7 +28,15 @@ def _v0_to_v1(raw: Raw) -> Raw:
     return out
 
 
-MIGRATIONS: dict[int, Callable[[Raw], Raw]] = {0: _v0_to_v1}
+def _v1_to_v2(raw: Raw) -> Raw:
+    """Version 2 adds fields only: the workspace name, and a warning code and detail on verifications.
+
+    Every version 1 plan is a valid version 2 plan once its version number moves on.
+    """
+    return {**raw, "schema_version": 2}
+
+
+MIGRATIONS: dict[int, Callable[[Raw], Raw]] = {0: _v0_to_v1, 1: _v1_to_v2}
 
 
 def migrate(raw: object) -> Raw:

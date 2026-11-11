@@ -33,6 +33,7 @@ def test_the_plan_is_one_document_that_round_trips():
         "schema_version",
         "install_id",
         "farm",
+        "workspace_name",
         "hostnames",
         "components",
         "features",
@@ -109,7 +110,7 @@ def test_a_version_0_plan_migrates_forward():
     raw = json.loads((GOLDEN / "plans" / "v0-fixture.json").read_text(encoding="utf-8"))
     assert "schema_version" not in raw
     plan = load_plan(raw)
-    assert plan.schema_version == 1
+    assert plan.schema_version == 2
     assert plan.farm is Farm.LEGACY_FARM
     assert plan.hostnames == {"hub": "hub.example.test"}
 

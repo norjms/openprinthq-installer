@@ -12,14 +12,19 @@ import pytest
 
 from traceability import parse_requirements, write_results
 
-DEFAULT_REQUIREMENTS = Path(__file__).resolve().parents[1] / "docs" / "requirements-v0.md"
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+# Every release's list is in force at once: v1 builds on v0 (requirements-v1.md, scope).
+DEFAULT_REQUIREMENTS = (DOCS / "requirements-v0.md", DOCS / "requirements-v1.md")
 
 _ids_by_test: dict[str, tuple[str, ...]] = {}
 _outcomes: dict[str, str] = {}
 
 
-def _requirements_path() -> Path:
-    return Path(os.environ.get("AHI_REQUIREMENTS", DEFAULT_REQUIREMENTS))
+def _requirements_paths() -> tuple[Path, ...]:
+    configured = os.environ.get("AHI_REQUIREMENTS")
+    if configured:
+        return tuple(Path(p) for p in configured.split(os.pathsep) if p)
+    return DEFAULT_REQUIREMENTS
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -27,7 +32,9 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    known = parse_requirements(_requirements_path())
+    known = {}
+    for path in _requirements_paths():
+        known.update(parse_requirements(path))
     unknown = []
     for item in items:
         ids: list[str] = []
