@@ -68,8 +68,8 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
     view = installer.answer_components(
         {"database": NEED, "auth": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="skip")}
     )
-    assert _steps(view) == ["auth.signin", "reach.outside"]
-    assert view["pending"] == {"blocking": [], "later": ["auth.signin", "reach.outside"]}
+    assert _steps(view) == ["auth.signin", "reach.outside", "backup.setup"]
+    assert view["pending"] == {"blocking": [], "later": ["auth.signin", "reach.outside", "backup.setup"]}
 
 
 @pytest.mark.req("V1-PROXY-01", "V1-PROXY-04")
@@ -148,8 +148,12 @@ def test_an_existing_proxy_reaches_the_hub_on_its_published_port_or_the_upstream
     installer, driver, *_ = make_installer(tmp_path)
     _answer(installer, proxy=ComponentChoice(choice="have", hub_port=18080))
     view = installer.start_apply(background=False)
-    assert _steps(view) == ["proxy.adopt", "auth.signin"]
-    assert view["stage"] == "summary" and view["pending"]["later"] == ["proxy.adopt", "auth.signin"]
+    assert _steps(view) == ["proxy.adopt", "auth.signin", "backup.setup"]
+    assert view["stage"] == "summary" and view["pending"]["later"] == [
+        "proxy.adopt",
+        "auth.signin",
+        "backup.setup",
+    ]
     hub = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "hub")
     assert hub.ports == ((18080, 8080),)
     assert not any("-proxy-" in name for name in driver.containers)
@@ -189,7 +193,7 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     view = installer.verify_step("proxy.adopt", {})
     result = view["steps"][0]["result"]
     assert result["status"] == "passed", result
-    assert view["pending"]["later"] == ["auth.signin"]
+    assert view["pending"]["later"] == ["auth.signin", "backup.setup"]
 
 
 @pytest.mark.req("V1-PROXY-02")
@@ -464,7 +468,7 @@ def test_the_check_from_outside_shows_a_command_and_passes_when_the_hub_sees_it(
     hub.hit(token)
     view = installer.verify_step("reach.outside", {})
     assert _step(view, "reach.outside")["result"]["status"] == "passed"
-    assert view["pending"]["later"] == ["auth.signin"]
+    assert view["pending"]["later"] == ["auth.signin", "backup.setup"]
 
 
 @pytest.mark.req("V1-PROXY-07")

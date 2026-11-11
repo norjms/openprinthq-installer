@@ -193,3 +193,95 @@ Authentik. The e2e tests sign in for real without a browser. They start at the h
 answer Authentik's flows through its flow executor API, the same API Authentik's own pages use. Then they
 follow the authorization back to the hub, and check the hub's `/api/me` reports the person as the
 workspace's owner.
+
+## Slice 3: backup and restore, the install guide, the screens
+
+### The data is encrypted too (decision 100)
+
+Decision 36 encrypts the secrets with the passphrase. A database dump holds password hashes, and
+Authentik's holds the hub's client secret in the clear, so the data is encrypted as well, with the same
+key. The plan and a manifest stay plain, so anyone can see what a backup holds and reuse the plan. The file
+is a tar; each encrypted part is AES-256-GCM in 1 MiB chunks bound to the part's name and position, so a
+backup cannot be cut short or rearranged without the key, and memory stays flat whatever the size. The
+manifest carries a key check, so a wrong passphrase is told apart from a damaged file. Details are in
+`backend/manager/archive.py`.
+
+### Nightly backups run without the passphrase
+
+Backups run unattended, so the manager keeps a key derived from the passphrase (scrypt) and its salt, in
+its secrets, never the passphrase. Restoring needs the passphrase. The folder and passphrase are asked by
+an after-install step, `backup.setup`, listed with the others on the summary.
+
+### The backup folder is reached through helper containers
+
+The manager runs in a container and cannot mount a new host folder without being restarted. Each read or
+write of the backup folder is a short-lived helper container that binds it (busybox, the probe image).
+That is also how the folder can change after install (V1-BACK-07). A backup is written under a hidden
+name and renamed when complete.
+
+### What each tier holds
+
+- Databases: the hub's PostgreSQL, whether the installer runs it or not, dumped with `pg_dump` from a
+  helper on the stack network; Authentik's database when the installer runs it; Spoolman's data volume,
+  copied with Spoolman briefly stopped because it is a SQLite file.
+- Full: also the hub's data volume and Authentik's data volume. The model library only when asked.
+
+The proxy's data is not backed up: apply rebuilds the proxy host and its certificate from the plan.
+
+### Restore
+
+A restore fetches the backup, checks every encrypted chunk and decrypts it to the manager's volume before
+it changes anything. Anything on this machine labelled with the backup's or the current install ID is
+replaced only when confirmed. The manager takes on the backup's install ID. The secrets and the interview
+state are written, the data volumes are refilled from the backup, and a normal apply runs with two hooks:
+the hub's dump is loaded once its database answers and before the hub first starts, and Authentik's
+database is started alone and loaded before Authentik first starts. A dump is only loaded into an empty
+database (`RESTORE_DATABASE_NOT_EMPTY`), and each load is recorded so a resumed apply does not repeat it.
+
+A new hostname is written through the plan. Steps that depend on it (`proxy.adopt`, `reach.outside`,
+`auth.signin`, `auth.connect`, `auth.blueprint`) are marked to run again and are verified from the summary.
+When a new name falls outside the install's authority's name constraint, the authority is remade, and
+devices have to trust the new one. The folder the backup came from becomes this machine's backup folder.
+
+### The nightly schedule
+
+A thread in the manager checks every minute whether tonight's backup is due: backups set up, the
+installation finished, past `AHI_BACKUP_HOUR` (03:00 by default, in the manager's `TZ`), and not yet run
+today. It runs the full tier without the library, then applies retention. A failed backup is recorded with
+its catalogue code and shown on the summary; a backup that worked but could not remove older ones shows the
+warning `BACKUP_PRUNE_FAILED`. Retention reads the date from each file's name, so it only ever touches
+backups the installer named for this installation.
+
+### Changing the backup folder
+
+The new folder is checked by writing to it first. Moving uses one helper that binds both folders; `mv`
+across disks copies and then removes. The choice, moved or left, is recorded with the date in the backup
+journal and shown in the state.
+
+### The install guide (V1-DOC-01)
+
+`manager/guide.py` writes `backend/tests/golden/manual/install-guide.md` from the installer's own
+definitions: the containers with their pinned images, aliases, volumes and published ports; the apply
+phases in order, each with how to do it by hand; every container's settings, with secrets described rather
+than given; and every v1 guide-and-verify step. Each apply phase must have its manual text, so a new phase
+cannot ship without one.
+
+### Errors are always catalogue entries (V1-DOC-02)
+
+The API answers every error from the catalogue: refusals, malformed bodies, unknown paths and methods,
+and unexpected exceptions, whose message is never shown or logged, only its type. The UI shows the
+catalogue message and what to check, with the detail folded away. The one error the UI makes itself, when
+it cannot reach the manager, is in the catalogue too, with the same words.
+
+### The screens (V1-UI-01 to V1-UI-04)
+
+The UI is a SvelteKit single-page app and only a client of the install API. One page follows the
+interview's stages; a stage's heading takes focus when the stage changes, so a screen reader hears where it
+is. Steps after apply, and steps a restore asks to run again, are listed on the summary as still to do and
+verified there. Backups and changing their folder are on the summary; restoring has its own page.
+
+The Playwright tests drive the screens against `backend/tests/support/uiserver.py`: the real install API
+and interview over the unit tests' fakes, with a test-only route to start a scenario. So the screens are
+tested against the real state machine, and no UI test touches Docker. Each screen is checked with axe for
+serious and critical violations, and the main path is walked from the keyboard.
+
