@@ -1,4 +1,4 @@
-# Nginx Proxy Manager or NPMplus: the hub at hub.example.lan
+# Nginx Proxy Manager or NPMplus: ArtisanHub at hub.example.lan
 
 1. Open your proxy manager and go to Hosts, then Proxy Hosts, then Add Proxy Host.
 2. Domain Names: `hub.example.lan`.
@@ -7,10 +7,7 @@
 4. Turn on Websockets Support. Leave Block Common Exploits off: it can refuse model file names.
 5. On the SSL tab, choose a certificate you have added for this name and turn on Force SSL.
 6. On the Advanced tab, add: `client_max_body_size 0;` so model uploads are never cut short.
-7. Save, then go back to the installer and check the proxy.
-
-## Authentik at auth.example.lan
-
-Add a second proxy host the same way: Domain Names `auth.example.lan`, Scheme `http`,
-Forward Hostname / IP `127.0.0.1`, Forward Port `9000`, Websockets Support on,
-and a certificate for this name.
+7. On the Custom Locations tab, add one location for each app under the hub's name:
+   - Authentik, for signing in: Location `/apps/auth`, Scheme `http`, Forward Hostname / IP `127.0.0.1`, Forward Port `9000`
+   Add no access list or forward-auth to them: the apps sign people in themselves.
+8. Save, then go back to the installer and check the proxy.

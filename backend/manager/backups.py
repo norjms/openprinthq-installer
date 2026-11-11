@@ -5,8 +5,10 @@ What a backup holds, by tier (decision 37):
 - databases: the hub's PostgreSQL, dumped from a throwaway container on the stack network, whether the
   installer runs the database or the user brought it; Authentik's database when the installer runs
   Authentik; and Spoolman's data volume when the installer runs Spoolman.
-- full: the above, plus the hub's data volume and, when the installer runs Authentik, its data volume.
-  The model library only when asked for.
+  When the installer runs OpenPrintHQ, its two databases, the control-plane's and the engine's.
+- full: the above, plus the hub's data volume and, when the installer runs Authentik, its data volume, and
+  when it runs OpenPrintHQ, the engine's files (uploads, archives, timelapses). The model library only when
+  asked for.
 
 Every backup also holds the plan (plain), and the secrets and interview state (encrypted). The file format
 is in ``manager.archive``.
@@ -82,10 +84,15 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         out.append(Item("data/authentik.pgdump", "postgres", "auth"))
     if "spoolman" in managed:
         out.append(Item("data/spoolman-data.tar", "volume", "spoolman", "data"))
+    if "openprinthq" in managed:
+        out.append(Item("data/openprinthq.pgdump", "postgres", "openprinthq"))
+        out.append(Item("data/openprinthq-engine.pgdump", "postgres", OPHQ_ENGINE))
     if tier == "full":
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
         if "auth" in managed:
             out.append(Item("data/auth-data.tar", "volume", "auth", "data"))
+        if "openprinthq" in managed:
+            out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
     if include_library:
         out.append(Item("data/hub-library.tar", "volume", "hub", "library"))
     return out
@@ -104,9 +111,18 @@ class PgTarget:
     password: str
 
 
+# OpenPrintHQ keeps two databases in its one Postgres; the engine's is told apart by this name.
+OPHQ_ENGINE = "openprinthq-engine"
+
+
 def pg_target(plan: Plan, secrets: SecretStore, component: str) -> PgTarget:
     if component == "auth":
         return PgTarget("authentik-db", 5432, "authentik", "authentik", secrets.get(comp.AUTH_DB_PASSWORD))
+    if component in ("openprinthq", OPHQ_ENGINE):
+        database = comp.OPHQ_CONTROL_DB if component == "openprinthq" else comp.OPHQ_ENGINE_DB
+        return PgTarget(
+            comp.OPHQ_DB_HOST, 5432, comp.OPHQ_DB_USER, database, secrets.get(comp.OPHQ_DB_PASSWORD)
+        )
     database = plan.components["database"]
     password = secrets.get(comp.DATABASE_PASSWORD)
     if database.mode is Mode.MANAGED:
@@ -654,14 +670,29 @@ class Restorer:
     def database(self, plan: Plan, env: Any) -> None:
         self._load(plan, env, "database")
 
+    def openprinthq_db(self, plan: Plan, env: Any) -> None:
+        """Start OpenPrintHQ's database alone and load both its databases, before the control-plane and the
+        engine first start."""
+        if not self.has("openprinthq") or {"openprinthq", OPHQ_ENGINE} <= self._done():
+            return
+        self._start_db_alone(
+            plan, env, "openprinthq", f"-openprinthq-{comp.OPHQ_DB_HOST}", "OpenPrintHQ's database"
+        )
+        self._load(plan, env, "openprinthq")
+        self._load(plan, env, OPHQ_ENGINE)
+
     def authentik_db(self, plan: Plan, env: Any) -> None:
         """Start Authentik's database alone and load it, so Authentik's first start finds its data."""
         if not self.has("auth") or "auth" in self._done():
             return
+        self._start_db_alone(plan, env, "auth", "-auth-authentik-db", "Authentik's database")
+        self._load(plan, env, "auth")
+
+    def _start_db_alone(self, plan: Plan, env: Any, component: str, suffix: str, what: str) -> None:
         from manager.apply.runner import _wait
 
-        stack = desired_stack(plan, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
-        spec = next(c for c in stack.containers if c.name.endswith("-auth-authentik-db"))
+        stack = desired_stack(plan, comp.CATALOGUE, env.secrets, scope=frozenset({component}))
+        spec = next(c for c in stack.containers if c.name.endswith(suffix))
         state = env.driver.inspect(spec.name)
         if state is None:
             for volume in stack.volumes:
@@ -669,7 +700,7 @@ class Restorer:
             env.driver.create_container(spec)
         if state is None or not state.running:
             env.driver.start(spec.name)
-        t = pg_target(plan, env.secrets, "auth")
+        t = pg_target(plan, env.secrets, component)
         connect = env.pg
         if connect is None:
             from manager.pg import connect
@@ -683,5 +714,4 @@ class Restorer:
             finally:
                 conn.close()
 
-        _wait(env, "Authentik's database", ready)
-        self._load(plan, env, "auth")
+        _wait(env, what, ready)

@@ -122,15 +122,11 @@ def test_an_existing_proxy_also_serves_the_managed_authentik(kind):
     from manager.plan import Component
 
     plan = _adopt_plan(False, auth_port="9000")
-    plan = plan.model_copy(
-        update={
-            "hostnames": {**plan.hostnames, "auth": "auth.example.lan"},
-            "components": {**plan.components, "auth": Component(mode=Mode.MANAGED)},
-        }
-    )
+    plan = plan.model_copy(update={"components": {**plan.components, "auth": Component(mode=Mode.MANAGED)}})
     text = proxyconf.render(kind, plan)
     check_golden(f"proxy/{kind}-lan-auth.txt", text)
-    assert "auth.example.lan" in text and "9000" in text
+    # A path of the hub's name, not a name of its own (decision 133).
+    assert "/apps/auth" in text and "9000" in text and "auth.example.lan" not in text
 
 
 @pytest.mark.req("V1-PROXY-06")
@@ -182,8 +178,8 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     installer, hub = _adopted(tmp_path)
 
     def through_proxy(request):
-        if request.url.path == "/-/health/live/":
-            assert request.url.host == "auth.example.lan"
+        if request.url.path == "/apps/auth/-/health/live/":
+            assert request.url.host == "hub.example.lan"
             return httpx.Response(200)
         assert request.url.host == "hub.example.lan"
         hub.hit(request.url.path.rsplit("/", 1)[-1], via_proxy=True)
@@ -281,10 +277,10 @@ def test_the_managed_proxy_publishes_only_web_ports_and_is_set_up_through_its_ow
     password = installer.store.load_secrets().get(comp.PROXY_ADMIN_PASSWORD)
     assert env["INITIAL_ADMIN_PASSWORD"] == password and len(password) >= 32
     assert proxy.credentials == (env["INITIAL_ADMIN_EMAIL"], password)
-    assert [h["body"]["forward"] for h in proxy.hosts.values()] == [
-        (comp.HUB_HOST, comp.HUB_PORT),
-        (comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT),
-    ]
+    # One proxy host, the hub's name; Authentik is a location of it (decision 133).
+    (host,) = proxy.hosts.values()
+    assert host["body"]["forward"] == (comp.HUB_HOST, comp.HUB_PORT)
+    assert host["body"]["locations"] == [("/apps/auth", comp.AUTHENTIK_HOST, comp.AUTHENTIK_PORT)]
     assert password not in json.dumps(view)
 
 
@@ -316,7 +312,7 @@ def test_a_failed_public_certificate_stops_apply_with_what_to_check_and_resumes_
     proxy.acme_fails = False
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done"
-    assert [c["provider"] for c in proxy.certificates.values()] == ["letsencrypt", "letsencrypt"]
+    assert [c["provider"] for c in proxy.certificates.values()] == ["letsencrypt"]
 
 
 @pytest.mark.req("V1-PROXY-05")
@@ -331,7 +327,7 @@ def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(t
     assert leaf.issuer == ca.subject
     leaf.verify_directly_issued_by(ca)
     san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    assert san.get_values_for_type(x509.DNSName) == ["hub.example.lan", "auth.example.lan"]
+    assert san.get_values_for_type(x509.DNSName) == ["hub.example.lan"]
     constraints = ca.extensions.get_extension_for_class(x509.NameConstraints)
     assert constraints.critical
     assert [n.value for n in constraints.value.permitted_subtrees] == ["example.lan"]
@@ -430,6 +426,18 @@ def test_the_npmplus_client_signs_in_and_creates_the_proxy_host_once(tmp_path):
     body = state["posts"][0]
     assert body["forward_host"] == "hub" and body["forward_port"] == 8080 and body["ssl_forced"] is True
     assert body["advanced_config"] == "client_max_body_size 0;"
+
+
+@pytest.mark.req("V1-OPHQ-06")
+def test_the_npmplus_client_sends_paths_of_a_name_elsewhere_with_what_npmplus_requires(tmp_path):
+    state, client = _npm_server()
+    with NPMplus("npmplus", "admin@hub.example.lan", "pw", client=client) as npm:
+        npm.proxy_host(["hub.example.lan"], "hub", 8080, 3, [("/farm", "openprinthq-router", 80)])
+    (location,) = state["posts"][0]["locations"]
+    assert location["path"] == "/farm" and location["location_type"] == "^~ "
+    assert (location["forward_host"], location["forward_port"]) == ("openprinthq-router", 80)
+    # NPMplus refuses a location without these (found by the end-to-end install).
+    assert location["npmplus_access_list_ids"] == [] and location["npmplus_access_list_type"] == "global"
 
 
 @pytest.mark.req("V1-PROXY-03")

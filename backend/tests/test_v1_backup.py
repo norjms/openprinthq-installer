@@ -297,10 +297,8 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     assert [b["name"] for b in listing["backups"]] == [name]
     check = target.restore_check(FOLDER, name, PASS)
     assert check["install_id"] == plan.install_id and check["replaces"] == []
-    assert check["hostnames"] == {"hub": "hub.workshop.lan", "auth": "auth.workshop.lan"}
-    view = target.restore(
-        FOLDER, name, PASS, {"hub": "hub.newshop.lan", "auth": "auth.newshop.lan"}, background=False
-    )
+    assert check["hostnames"] == {"hub": "hub.workshop.lan"}
+    view = target.restore(FOLDER, name, PASS, {"hub": "hub.newshop.lan"}, background=False)
     assert view["apply"]["state"] == "done", view["apply"]
     assert view["stage"] == "summary" and view["install_id"] == plan.install_id
     # The data is back: both databases, loaded before the hub and Authentik first started.
@@ -323,15 +321,15 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     # The new name is everywhere it matters.
     hub_env = d2.containers[hub_name].spec.env_dict()
     assert hub_env["HUB_PUBLIC_URL"] == "https://hub.newshop.lan"
-    assert hub_env["HUB_OIDC_ISSUER"].startswith("https://auth.newshop.lan/")
+    assert hub_env["HUB_OIDC_ISSUER"].startswith("https://hub.newshop.lan/apps/auth/")
     assert auth2.provider["callback"] == "https://hub.newshop.lan/auth/callback"
-    assert {tuple(h["names"]) for h in proxy2.hosts.values()} >= {("hub.newshop.lan",), ("auth.newshop.lan",)}
+    assert {tuple(h["names"]) for h in proxy2.hosts.values()} == {("hub.newshop.lan",)}
     # The secrets came back, so the hub's key still works; the authority was remade for the new domain.
     secrets = target.store.load_secrets()
     assert secrets.get(comp.HUB_API_KEY) == old_secrets.get(comp.HUB_API_KEY)
     assert hub2.initialize_calls == 0
     assert secrets.get(tls.CA_CERT) != old_secrets.get(tls.CA_CERT)
-    assert tls.authority_covers(secrets.get(tls.CA_CERT), ["hub.newshop.lan", "auth.newshop.lan"])
+    assert tls.authority_covers(secrets.get(tls.CA_CERT), ["hub.newshop.lan"])
     assert hub_env["HUB_OIDC_CA_PEM"] == secrets.get(tls.CA_CERT)
     # Steps that checked the old name are pending again, from the summary.
     assert view["rerun"] == ["auth.signin"]
@@ -359,7 +357,7 @@ def test_a_restore_onto_the_same_name_in_the_same_domain_keeps_the_authority(tmp
     secrets = target.store.load_secrets()
     assert secrets.get(tls.CA_CERT) == old.get(tls.CA_CERT)
     assert secrets.get(tls.HUB_CERT) != old.get(tls.HUB_CERT)
-    assert view["plan"]["hostnames"] == {"hub": "hub2.workshop.lan", "auth": "auth.workshop.lan"}
+    assert view["plan"]["hostnames"] == {"hub": "hub2.workshop.lan"}
 
 
 @pytest.mark.req("V1-BACK-04")
@@ -378,9 +376,6 @@ def test_a_restore_with_the_wrong_passphrase_or_a_bad_name_changes_nothing(tmp_p
         assert exc.value.code == code
     with pytest.raises(InstallerError) as exc:
         target.restore(FOLDER, name, PASS, {"hub": "not a hostname"}, background=False)
-    assert exc.value.code == "RESTORE_HOSTNAME_INVALID"
-    with pytest.raises(InstallerError) as exc:
-        target.restore(FOLDER, name, PASS, {"hub": "auth.workshop.lan"}, background=False)
     assert exc.value.code == "RESTORE_HOSTNAME_INVALID"
     # Only the helpers that read the folder ran: no volume, network or service was made.
     made = {op for op, n in d2.mutating_calls() if "-backup-read" not in n}

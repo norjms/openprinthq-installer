@@ -109,6 +109,18 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-SPOOL-03 | Skip: the installer says what the hub loses without it. | unit |
 | V1-SPOOL-04 | The chosen Spoolman is registered in the hub through the hub's connection API, and the hub's own connection test passes. | e2e-docker |
 
+## OPHQ: OpenPrintHQ, installed as the farm (decisions 121 to 127)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V1-OPHQ-01 | With OpenPrintHQ as the farm, the interview asks "I already run it" or "Install it for me" for it, and only then. Installed, it is ArtisanHub Farm, the public AGPL fork of OpenPrintHQ, served at `/apps/farm` of the hub's name with no name of its own (decisions 128, 129 and 133); the interview shows that address. Installing it needs the Authentik the installer runs. | unit, ui |
+| V1-OPHQ-02 | Installed: ArtisanHub Farm's router, web app (built for `/apps/farm`), control-plane in single-tenant mode, one engine, the slicing service, go2rtc and its own Postgres, each pinned, with their own volumes. No container gets the Docker socket, and only the router is ever published. The engine uses the installation's Spoolman. | unit, e2e-docker |
+| V1-OPHQ-03 | Sign-in: the router sends people through the managed Authentik's forward-auth, with the farm's provider (for the hub's name), application (opening at `/apps/farm/`) and groups made in Authentik and akadmin in the owners' group; requests carrying an OpenPrintHQ API key skip it and carry no identity. The control-plane gets requests without `/apps/farm`; the rest of the hub's name is never sent to the router. | unit, e2e-docker |
+| V1-OPHQ-04 | The installer makes OpenPrintHQ's owner (akadmin's address), mints a control-scope key for the hub, and connects the hub to OpenPrintHQ as its farm; the hub's own connection test passes. | unit, e2e-docker |
+| V1-OPHQ-05 | A guide-and-verify step after installing: add the printers in OpenPrintHQ, verified by OpenPrintHQ reporting at least one, asked with the hub's key. | unit |
+| V1-OPHQ-06 | The path `/apps/farm` of the hub's name is sent to the farm's router, and `/apps/auth` and `/outpost.goauthentik.io` to Authentik, by the managed proxy (custom locations of the hub's proxy host), or by the configuration generated for an existing proxy (Caddy, nginx, Traefik, Nginx Proxy Manager). | unit |
+| V1-OPHQ-07 | Backups hold OpenPrintHQ's two databases, and the full tier its engine's files; a restore loads them before OpenPrintHQ first starts. | unit |
+
 ## PROXY: reverse proxy and TLS (decisions 13 and 16, invariant 9)
 
 | ID | Requirement | Verified by |

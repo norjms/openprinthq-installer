@@ -96,12 +96,18 @@ class HubClient:
             api_key=body["api_key"], team_name=str(team.get("name", "")), farm=str(body.get("farm"))
         )
 
-    def set_connection(self, api_key: str, kind: str, config: dict[str, str]) -> None:
+    def set_connection(
+        self, api_key: str, kind: str, config: dict[str, Any], secrets: dict[str, str] | None = None
+    ) -> None:
+        body: dict[str, Any] = {"config": config}
+        if secrets:
+            # Kept by the hub as the connection's secrets, never shown back.
+            body["secrets"] = secrets
         response = self._request(
             "PUT",
             f"/api/connections/{kind}",
             headers={"Authorization": f"Bearer {api_key}"},
-            json={"config": config},
+            json=body,
         )
         if response.status_code == 400:
             detail = self._json(response, kind).get("detail")

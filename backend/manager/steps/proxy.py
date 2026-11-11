@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import httpx
 
 from manager import components as comp
+from manager.plan import Mode
 from manager.proxyconf import KINDS
 from manager.steps.base import Act, StepContext, StepResult, step
 
@@ -49,9 +50,9 @@ def adopt(ctx: StepContext, values: dict[str, str]) -> StepResult:
     response, warning, problem = _through_proxy(ctx, url)
     if response is None:
         return StepResult.fail("PROXY_NOT_REACHED", problem)
-    # The Authentik the installer runs is served by the same proxy, so check its name too.
-    if "auth" in ctx.plan.hostnames:  # type: ignore[union-attr]
-        auth_url = f"https://{ctx.plan.hostnames['auth']}/-/health/live/"  # type: ignore[union-attr]
+    # The Authentik the installer runs is served by the same proxy, at its path of the hub's name.
+    if comp.auth_mode(ctx.plan) is Mode.MANAGED:  # type: ignore[arg-type]
+        auth_url = f"{comp.auth_public_url(ctx.plan)}/-/health/live/"  # type: ignore[arg-type]
         auth_response, auth_warning, auth_problem = _through_proxy(ctx, auth_url)
         if auth_response is None or auth_response.status_code >= 400:
             return StepResult.fail(

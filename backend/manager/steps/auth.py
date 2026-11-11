@@ -122,14 +122,14 @@ def _signin_variant(plan: Plan) -> Variant | None:
     closed, because Authentik started with a bootstrap token."""
     if comp.auth_mode(plan) is not Mode.MANAGED:
         return None
-    auth = f"https://{plan.hostnames['auth']}/"
+    auth = f"{comp.auth_public_url(plan)}/"
     return Variant(
         explain=(
             "First choose the administrator's password. The button below opens Authentik's own page for it, "
             f"so the installer never sees the password. The link works once, for {ak.LINK_MINUTES} minutes. "
             "Then open the hub and sign in as akadmin with that password. You become the hub's owner."
         ),
-        act=Act(link=auth, link_label=f"Authentik at {plan.hostnames['auth']}"),
+        act=Act(link=auth, link_label=f"Authentik at {auth}"),
         action=PASSWORD_ACTION,
     )
 

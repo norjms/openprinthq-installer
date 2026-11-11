@@ -909,3 +909,51 @@ check = [
   "Scripts send the API token as Authorization: Bearer instead of a browser's sign-in.",
 ]
 telemetry = true
+
+[codes.OPHQ_NEEDS_MANAGED_AUTH]
+message = "The installer can install ArtisanHub Farm only with the Authentik it runs itself."
+check = [
+  "Choose \"Install it for me\" for Authentik, or connect an OpenPrintHQ you already run.",
+  "ArtisanHub Farm's sign-in goes through the Authentik the installer runs, on its private network.",
+]
+telemetry = true
+
+[codes.OPHQ_UNREACHABLE]
+message = "The installer could not reach ArtisanHub Farm."
+check = [
+  "Check the farm's openprinthq-* containers are running in Docker.",
+  "Read the detail for which call failed.",
+]
+telemetry = true
+
+[codes.OPHQ_NOT_READY]
+message = "ArtisanHub Farm is not ready yet."
+check = [
+  "Wait a minute and try again: its first start sets up its databases.",
+  "Check the logs of the openprinthq-control-plane and openprinthq-engine containers.",
+]
+telemetry = true
+
+[codes.OPHQ_API_REFUSED]
+message = "ArtisanHub Farm refused a request from the installer."
+check = [
+  "Read the detail for the call and its answer.",
+  "Check the openprinthq-control-plane container's log.",
+]
+telemetry = true
+
+[codes.OPHQ_OWNER_TAKEN]
+message = "ArtisanHub Farm already has an owner, so the installer did not make one."
+check = [
+  "Someone signed in to the farm before the installer set it up. Sign in as that person.",
+  "To start again, remove the farm's data and install it again.",
+]
+telemetry = true
+
+[codes.OPHQ_NO_PRINTERS]
+message = "ArtisanHub Farm has no printers yet."
+check = [
+  "Open the farm at /farm of the hub's name and add your printers, then verify again.",
+  "A Bambu Lab printer needs LAN mode on and its access code, both on the printer's screen.",
+]
+telemetry = true

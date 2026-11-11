@@ -156,6 +156,10 @@
     for (const q of st.components.questions) {
       if (!answers[q.name]) answers[q.name] = { choice: '', ...(st.components.answers[q.name] ?? {}) };
     }
+    // A question that is no longer asked (OpenPrintHQ, after the farm changed) is not answered.
+    for (const name of Object.keys(answers)) {
+      if (!st.components.questions.some((/** @type {any} */ q) => q.name === name)) delete answers[name];
+    }
   });
 
   function componentBody() {
@@ -166,8 +170,8 @@
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'auth' && a.choice === 'have') body.method = a.method || 'token';
-      if (name === 'auth' && a.choice === 'need' && a.hostname) body.hostname = a.hostname;
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
+      if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
       out[name] = body;
     }
     return { answers: out };
@@ -236,14 +240,13 @@
   }
 
   const authHelp = $derived(
-    st
-      ? `The name for signing in. Leave it empty to use ${st.access.auth_default_hostname}.` +
-          (st.access.auth_default_hostname?.startsWith('auth-')
-            ? ` The usual name, ${st.access.auth_default_hostname.replace(/^auth-[^.]+/, 'auth')}, is already in use.`
-            : '') +
-          (st.access.away_from_home === false
-            ? " Devices must find this name at this machine too, like the hub's."
-            : '')
+    st?.access.auth_url ? `Signing in happens at ${st.access.auth_url}, part of the hub's name.` : '',
+  );
+
+  const ophqHelp = $derived(
+    st?.access.farm_url
+      ? `Installed as ArtisanHub Farm, part of ArtisanHub, at ${st.access.farm_url}.` +
+          ' It signs people in through the Authentik the installer runs, so choose "Install it for me" for Authentik too.'
       : '',
   );
 
@@ -573,18 +576,16 @@
                   </fieldset>
                 {/if}
                 {#if q.name === 'auth' && answers.auth.choice === 'need'}
-                  <div class="field sub">
-                    <label for="auth-hostname">Authentik's name (optional)</label>
-                    <input
-                      id="auth-hostname"
-                      bind:value={answers.auth.hostname}
-                      placeholder={st.access.auth_default_hostname ?? ''}
-                      aria-describedby="auth-hostname-help"
-                    />
-                    <p class="help" id="auth-hostname-help" data-testid="auth-default">
-                      {authHelp}
-                    </p>
-                  </div>
+                  <p class="help sub" data-testid="auth-default">{authHelp}</p>
+                {/if}
+                {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'need'}
+                  <p class="help sub" data-testid="ophq-default">{ophqHelp}</p>
+                {/if}
+                {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'have'}
+                  <p class="help sub">
+                    Connect the hub to it in the hub's settings once the hub is installed: Connections,
+                    OpenPrintHQ.
+                  </p>
                 {/if}
                 {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
                   <div class="field sub">
@@ -597,6 +598,19 @@
                       placeholder="8080"
                     />
                   </div>
+                  {#if answers.openprinthq?.choice === 'need'}
+                    <div class="field sub">
+                      <label for="ophq-port"
+                        >Port on this machine your proxy reaches ArtisanHub Farm at (optional)</label
+                      >
+                      <input
+                        id="ophq-port"
+                        inputmode="numeric"
+                        bind:value={answers.proxy.ophq_port}
+                        placeholder="8088"
+                      />
+                    </div>
+                  {/if}
                 {/if}
               </div>
             </fieldset>
@@ -626,8 +640,10 @@
           <div>
             <dt>Print farm</dt>
             <dd data-review="farm">
-              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for the workspace {st.farm.workspace_name}. The
-              hub connects to the farm you run.
+              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for the workspace {st.farm.workspace_name}.
+              {st.components.answers.openprinthq?.choice === 'need'
+                ? 'Installed for you, and the hub connected to it.'
+                : 'The hub connects to the farm you run.'}
             </dd>
           </div>
           <div>
@@ -642,10 +658,16 @@
             <dt>The hub's name</dt>
             <dd data-review="hub-name">{st.access.hub_hostname}</dd>
           </div>
-          {#if st.access.hostnames?.auth}
+          {#if st.access.auth_url && st.components.answers.auth?.choice === 'need'}
             <div>
-              <dt>Authentik's name</dt>
-              <dd data-review="auth-name">{st.access.hostnames.auth}</dd>
+              <dt>Authentik</dt>
+              <dd data-review="auth-url">{st.access.auth_url}</dd>
+            </div>
+          {/if}
+          {#if st.access.farm_url && st.components.answers.openprinthq?.choice === 'need'}
+            <div>
+              <dt>ArtisanHub Farm</dt>
+              <dd data-review="farm-url">{st.access.farm_url}</dd>
             </div>
           {/if}
           <div>
