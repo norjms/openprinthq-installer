@@ -19,6 +19,7 @@ from typing import Any
 from manager import backups, proxyconf, tls
 from manager import components as comp
 from manager import interview as iv
+from manager import license as lic
 from manager.apply.engine import teardown
 from manager.apply.runner import ApplyEnv, join_network, run_apply
 from manager.config import Settings
@@ -178,7 +179,15 @@ class Installer:
         return self._change(lambda s: iv.answer_farm(s, farm, workspace_name))
 
     def answer_access(self, away_from_home: bool, hub_hostname: str) -> dict[str, Any]:
-        return self._change(lambda s: iv.answer_access(s, away_from_home, hub_hostname))
+        def change(state: iv.InterviewState) -> None:
+            iv.answer_access(state, away_from_home, hub_hostname)
+            # Reached from away, the hub's name needs a DNS record before its certificate can be had (B11).
+            # Checked now, so the person hears it before the install, not from a failed step at its end.
+            state.hub_name_resolves = (
+                self._name_taken(state.hub_hostname) if away_from_home and state.hub_hostname else None
+            )
+
+        return self._change(change)
 
     def answer_components(self, answers: dict[str, iv.ComponentChoice]) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
@@ -218,6 +227,9 @@ class Installer:
         for key, value in self._apply_overrides.items():
             setattr(env, key, value)
         env.restore = self._restorer or self._pending_restore()
+        if "name_resolves" not in self._apply_overrides and not self.settings.acme_server:
+            # Let's Encrypt itself: it needs the name in public DNS (B11).
+            env.name_resolves = self._name_taken
         return env
 
     def _busy(self) -> None:
@@ -670,6 +682,20 @@ class Installer:
             view["trust_instructions"] = tls.TRUST_INSTRUCTIONS
         return view
 
+    # The license agreement (B9): accepted once per installation, before the install API changes anything
+
+    def license_view(self) -> dict[str, Any]:
+        return lic.view(self.store.load_license())
+
+    def license_accepted(self) -> bool:
+        return self.store.load_license() is not None
+
+    def accept_license(self, version: str, by: str) -> dict[str, Any]:
+        """Records the acceptance. Asked once: accepting again keeps the first record."""
+        if not self.license_accepted():
+            self.store.save_license(lic.acceptance(version, by))
+        return self.license_view()
+
     # The view the API and UI read
 
     def view(self, state: iv.InterviewState | None = None) -> dict[str, Any]:
@@ -730,6 +756,7 @@ class Installer:
         return {
             "api_version": 1,
             "install_id": state.install_id,
+            "license": {"accepted": self.license_accepted(), "version": lic.LICENSE_VERSION},
             "stage": state.stage.value,
             "stages": [s.value for s in iv.ORDER],
             "preflight": {
@@ -756,6 +783,13 @@ class Installer:
             "access": {
                 "away_from_home": state.away_from_home,
                 "hub_hostname": state.hub_hostname,
+                # Away from home, the hub's name has no DNS record yet (B11): said, not refused, since the
+                # record may be on its way.
+                "name_warning": (
+                    iv.no_dns_warning(state.hub_hostname)
+                    if state.away_from_home and state.hub_name_resolves is False
+                    else None
+                ),
                 # Where the apps the installer runs are served: paths of the hub's name (decision 133).
                 "auth_url": f"https://{state.hub_hostname}{comp.AUTH_PATH}" if state.hub_hostname else None,
                 "farm_url": (
