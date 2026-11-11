@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from manager import components as comp
-from manager.apply.engine import apply_plan, desired_stack, network_name
+from manager.apply.engine import apply_plan, desired_stack, network_name, prefix
 from manager.driver.base import COMPONENT_LABEL, INSTALL_LABEL, Driver
 from manager.errors import InstallerError
 from manager.hubclient import HubClient
@@ -40,8 +40,11 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
+    ("dns", "Create the DNS records at Cloudflare"),
     ("proxy", "Start the reverse proxy"),
     ("proxy_host", "Route the hub's address through the proxy, with its certificate"),
+    ("store", "Set up the store and connect it to the hub"),
+    ("tunnel", "Connect the store through Cloudflare Tunnel"),
 )
 
 
@@ -72,6 +75,10 @@ class ApplyEnv:
     http_get: Callable[[str], int] | None = None
     # Opens the managed proxy's admin API: (host, email, password) to a client.
     proxy_client: Callable[[str, str, str], Any] | None = None
+    # Runs WP-CLI for the store: (plan, driver) to a runner of scripts (manager.store.wp_cli).
+    wp_cli: Callable[[Plan, Any], Any] | None = None
+    # Makes the WooCommerce REST client for an existing store: (url, key, secret) to a client.
+    woo_client: Callable[[str, str, str], Any] | None = None
     # Opens the managed Authentik's API: (base url, token) to a client.
     auth_client: Callable[[str, str], Any] | None = None
     # Opens OpenPrintHQ's control-plane: (base url, gateway secret, email) to a client.
@@ -89,6 +96,9 @@ class ApplyEnv:
     # cannot check a name without a DNS record and counts every failed try against its limits (B11). None
     # skips the check, as for a test's own ACME server.
     name_resolves: Callable[[str], bool] | None = None
+    # Cloudflare's API, (token) to a client, and this network's public address (manager.cloudflare).
+    cloudflare: Callable[[str], Any] | None = None
+    public_ip: Callable[[], str] | None = None
 
 
 def _now(env: ApplyEnv) -> str:
@@ -257,16 +267,20 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
     env.save_secrets(env.secrets)
 
 
+def _tested(env: ApplyEnv, key: str, kind: str) -> None:
+    def passes() -> None:
+        ok, message = env.hub.test_connection(key, kind)
+        if not ok:
+            raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"{kind}: {message}")
+
+    _wait(env, f"{kind} connection test", passes)
+
+
 def _connections(plan: Plan, env: ApplyEnv) -> None:
     key = env.secrets.get(comp.HUB_API_KEY)
 
     def tested(kind: str) -> None:
-        def passes() -> None:
-            ok, message = env.hub.test_connection(key, kind)
-            if not ok:
-                raise InstallerError("HUB_CONNECTION_TEST_FAILED", f"{kind}: {message}")
-
-        _wait(env, f"{kind} connection test", passes)
+        _tested(env, key, kind)
 
     url = comp.spoolman_url(plan)
     if url is not None:
@@ -343,7 +357,7 @@ def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
 def _proxy(plan: Plan, env: ApplyEnv) -> None:
     if comp.proxy_mode(plan) is not Mode.MANAGED:
         return
-    if comp.proxy_option(plan, "tls", "lan") == "lan":
+    if not comp.needs_acme(plan):
         seed_lan_proxy(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
     client = _proxy_client(env, plan)
@@ -371,13 +385,28 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
 
     hub_name = plan.hostnames["hub"]
     client = _proxy_client(env, plan)
+    acme = set(comp.acme_names(plan))
     try:
         client.sign_in()
-        # One name: the hub at its root and the other apps at their paths (decision 133).
+        # One name: the hub at its root and the other apps at their paths (decision 133). The store is
+        # the business's public site, on a name of its own (round 28).
         routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, comp.app_paths(plan))]
+        if comp.store_mode(plan) is Mode.MANAGED:
+            routes.append((plan.hostnames["store"], comp.STORE_WP_HOST, comp.STORE_WP_PORT, []))
         lan_cert = None
         for name, target, port, locations in routes:
-            if comp.proxy_option(plan, "tls") == "acme":
+            if name in acme and comp.dns_cloudflare(plan):
+                # Proven by a DNS record at Cloudflare: no port has to be open, and no A record is needed
+                # yet (V2-CF-03).
+                from manager import cloudflare as cf
+
+                dns = (
+                    "cloudflare",
+                    cf.credentials(env.secrets.get(comp.CLOUDFLARE_TOKEN)),
+                    cf.PROPAGATION_SECONDS,
+                )
+                cert_id = client.acme_certificate([name], dns=dns)
+            elif name in acme:
                 if env.name_resolves is not None and not env.name_resolves(name):
                     raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
                 cert_id = client.acme_certificate([name])
@@ -506,6 +535,97 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
         env.save_secrets(env.secrets)
 
 
+def _store(plan: Plan, env: ApplyEnv) -> None:
+    """The store the installer runs, set up with WP-CLI and connected to the hub; or an existing WooCommerce,
+    given the hub's webhook and connected (V2-STORE-04, V2-STORE-05, V2-STORE-08)."""
+    from manager import store
+
+    shop = comp.store_mode(plan)
+    if shop not in (Mode.MANAGED, Mode.CONNECT):
+        return
+    key = env.secrets.get(comp.HUB_API_KEY)
+    webhook_secret = env.secrets.get(comp.STORE_WEBHOOK_SECRET)
+    if shop is Mode.CONNECT:
+        url = store.public_url(plan)
+        rest_key, rest_secret = (
+            env.secrets.get(comp.STORE_CONNECT_KEY),
+            env.secrets.get(comp.STORE_CONNECT_SECRET),
+        )
+        factory = env.woo_client or (lambda u, k, s: store.Woo(u, k, s, store_http))
+        factory(url, rest_key, rest_secret).ensure_webhooks(store.hub_hook_url_public(plan), webhook_secret)
+        env.hub.set_connection(
+            key,
+            "woo",
+            {"url": url, "verify_tls": True},
+            secrets={"key": rest_key, "secret": rest_secret, "webhook_secret": webhook_secret},
+        )
+        _tested(env, key, "woo")
+        return
+    if env.restore is not None:
+        env.restore.store_db(plan, env)
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"store"}))
+    cli = (env.wp_cli or store.wp_cli)(plan, env.driver)
+    _wait(env, "the store's WordPress", lambda: store.ready(plan, cli, env.secrets))
+    if not env.secrets.has(comp.STORE_HUB_KEY):
+        # The connector asks the hub for supply at checkout with a read-only key of its own.
+        env.secrets.put(comp.STORE_HUB_KEY, env.hub.make_key(key, "WooCommerce store", ["read"]))
+        env.save_secrets(env.secrets)
+    store.setup(plan, cli, env.secrets, env.secrets.get(comp.STORE_HUB_KEY))
+    # The hub reaches the store at its own name, which on the stack network is the proxy (decision 23).
+    env.hub.set_connection(
+        key,
+        "woo",
+        {"url": store.public_url(plan), "verify_tls": comp.store_public(plan)},
+        secrets={
+            "key": env.secrets.get(comp.STORE_WOO_KEY),
+            "secret": env.secrets.get(comp.STORE_WOO_SECRET),
+            "webhook_secret": webhook_secret,
+        },
+    )
+    _tested(env, key, "woo")
+
+
+def _dns(plan: Plan, env: ApplyEnv) -> None:
+    """The public names' records at Cloudflare: the hub's, not proxied, since uploads never go through
+    Cloudflare; the store's, proxied, since the storefront does (decision 16, V2-CF-02)."""
+    if not comp.dns_cloudflare(plan):
+        return
+    from manager import cloudflare as cf
+
+    api = (env.cloudflare or cf.Cloudflare)(env.secrets.get(comp.CLOUDFLARE_TOKEN))
+    address = (env.public_ip or cf.public_ip)()
+    zones = dict(
+        pair.split("=", 1)
+        for pair in plan.components["dns"].options.get("zones", "").split(";")
+        if "=" in pair
+    )
+    hub = plan.hostnames["hub"]
+    if comp.public(plan) and hub in zones:
+        api.upsert(zones[hub], "A", hub, address, proxied=False)
+    if comp.store_public(plan) and plan.hostnames.get("store") in zones:
+        api.upsert(zones[plan.hostnames["store"]], "A", plan.hostnames["store"], address, proxied=True)
+
+
+def _tunnel(plan: Plan, env: ApplyEnv) -> None:
+    """cloudflared, with the tunnel's token, connected to Cloudflare (V2-CF-04)."""
+    if "tunnel" not in plan.managed():
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"tunnel"}))
+    name = f"{prefix(plan)}-tunnel-cloudflared"
+
+    def connected() -> None:
+        if "Registered tunnel connection" not in env.driver.logs(name, tail=200):
+            raise InstallerError("TUNNEL_NOT_CONNECTED", "cloudflared has not registered a connection yet")
+
+    _wait(env, "Cloudflare Tunnel", connected)
+
+
+def store_http() -> Any:
+    import httpx
+
+    return httpx.Client(timeout=30)
+
+
 def _engine_running(control: Any) -> None:
     status = control.instance().get("status")
     if status != "running":
@@ -526,6 +646,9 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "connections": _connections,
     "proxy": _proxy,
     "proxy_host": _proxy_host,
+    "store": _store,
+    "dns": _dns,
+    "tunnel": _tunnel,
 }
 
 

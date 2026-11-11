@@ -49,6 +49,19 @@ reading is open. It is accepted once per installation.
 | `GET /license` | none | `version`, `title`, `text` (Markdown), its `sha256`, the `components` the installer can set up (`name`, `what`, `license`, `url`), and `accepted`: `null`, or the record kept (`version`, `sha256`, `accepted_at`, `by`: `browser session` or `api token`). |
 | `POST /license/accept` | `{"version": "1"}` | Accepts the agreement shown. A version other than the current one is `409` `LICENSE_VERSION_CHANGED`. Accepting again keeps the first record, and an installation that accepted an earlier version is not asked again. |
 
+## The store
+
+| Call | Body | Does |
+|---|---|---|
+| `POST /store/password-link` | none | For the store the installer runs, once it is set up: `{"link", "expires_in_minutes", "user"}`, a one-time link to WordPress's own page for choosing the store administrator's password (V2-STORE-07). Handed back only, never stored. `STORE_LINK_NOT_YET` before then. |
+| `GET /store-connector` | none | The hub's connector for an existing WooCommerce, made for this hub, as `artisanhub-connector.php` to put in its `wp-content/mu-plugins` (V2-STORE-08). |
+
+The store's answer in `POST /components` is `{"store": {"choice": "have" or "need" or "skip"}}`; left out, it is
+`skip`. Installed (`need`), it also carries `hostname` (its own public name), `store_title`, `store_email`,
+`store_country` (`US` or `US:IA`), `store_currency` (`USD`), `store_weight_unit` (`kg`, `g`, `lbs`, `oz`),
+`store_dimension_unit` (`m`, `cm`, `mm`, `in`, `yd`), `store_taxes` and `store_public` (customers reach it from
+the internet); it needs the proxy the installer runs (`STORE_NEEDS_MANAGED_PROXY`).
+
 ## The state
 
 `GET /api/v1/install/state` returns everything a client needs, and every `POST` returns the same

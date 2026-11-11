@@ -14,7 +14,7 @@ from traceability import parse_requirements, write_results
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 # Every release's list is in force at once: v1 builds on v0 (requirements-v1.md, scope).
-DEFAULT_REQUIREMENTS = (DOCS / "requirements-v0.md", DOCS / "requirements-v1.md")
+DEFAULT_REQUIREMENTS = (DOCS / "requirements-v0.md", DOCS / "requirements-v1.md", DOCS / "requirements-v2.md")
 
 _ids_by_test: dict[str, tuple[str, ...]] = {}
 _outcomes: dict[str, str] = {}
