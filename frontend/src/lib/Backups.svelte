@@ -2,6 +2,7 @@
   // Backups on the summary: where they go, the last one, a backup now, and changing the folder after
   // install, moving the backups or leaving them (V1-BACK-03, V1-BACK-07).
   import ErrorBox from './ErrorBox.svelte';
+  import Icon from './Icon.svelte';
 
   /**
    * @type {{
@@ -42,41 +43,50 @@
         : `${Math.ceil(n / 1e3)} kB`;
 </script>
 
-<section aria-labelledby="backups-title" data-testid="backups">
-  <h3 id="backups-title">Backups</h3>
+<section class="panel backups" aria-labelledby="backups-title" data-testid="backups">
+  <h3 class="panel-title" id="backups-title">Backups</h3>
   {#if !backup.set_up}
-    <p>Backups start once you choose a folder and passphrase above, in "Choose where backups go".</p>
+    <p class="body-2">
+      Backups start once you choose a folder and passphrase above, in "Choose where backups go".
+    </p>
   {:else}
-    <p>
+    <p class="body-2">
       Every night after {backup.schedule.hour}:00 to <code data-testid="backup-folder">{backup.folder}</code>,
       keeping the last {backup.schedule.keep_daily} days and {backup.schedule.keep_weekly} weeks.
     </p>
     {#if backup.running}
-      <p role="status">A backup is running.</p>
+      <p role="status"><span class="chip live">A backup is running.</span></p>
     {:else if backup.last}
       {#if backup.last.state === 'done'}
-        <p role="status" data-testid="backup-last">
-          Last backup: {backup.last.name}, {size(backup.last.size)}.
+        <p role="status" data-testid="backup-last" class="last">
+          <span class="chip ok"><Icon name="check" size={12} />Done</span>
+          <span>Last backup: {backup.last.name}, {size(backup.last.size)}.</span>
         </p>
         {#if backup.last.warning}<ErrorBox error={backup.last.warning} kind="warning" />{/if}
       {:else}
-        <p data-testid="backup-last">The last backup did not work.</p>
+        <p data-testid="backup-last" class="last">
+          <span class="chip bad">Failed</span><span>The last backup did not work.</span>
+        </p>
         <ErrorBox error={backup.last.error} />
       {/if}
     {/if}
-    <button
-      type="button"
-      disabled={busy || backup.running}
-      onclick={() => act(() => withState(call('POST', '/backups', { tier: 'full' })))}>Back up now</button
-    >
-    <button type="button" class="secondary" onclick={list}>Show backups</button>
+    <div class="actions">
+      <button
+        type="button"
+        class="sm"
+        disabled={busy || backup.running}
+        onclick={() => act(() => withState(call('POST', '/backups', { tier: 'full' })))}>Back up now</button
+      >
+      <button type="button" class="secondary sm" onclick={list}>Show backups</button>
+    </div>
     {#if listError}<ErrorBox error={listError} />{/if}
     {#if listing}
-      <ul aria-label="Backups in the folder">
+      <ul class="rows listing" aria-label="Backups in the folder">
         {#each listing as b (b.name)}<li>{b.name}, {size(b.size)}</li>{:else}<li>None yet.</li>{/each}
       </ul>
     {/if}
     <form
+      class="change"
       onsubmit={(e) => {
         e.preventDefault();
         act(() => withState(call('POST', '/backups/folder', { folder, move: move === 'move' })));
@@ -88,17 +98,55 @@
         <input id="new-folder" bind:value={folder} required placeholder="/mnt/nas/artisanhub-backups" />
       </div>
       <fieldset>
-        <legend>The backups already made</legend>
-        <div>
-          <input type="radio" id="move-yes" name="move" value="move" bind:group={move} required />
-          <label for="move-yes">Move them to the new folder</label>
-        </div>
-        <div>
-          <input type="radio" id="move-no" name="move" value="leave" bind:group={move} />
-          <label for="move-no">Leave them where they are</label>
+        <legend class="label">The backups already made</legend>
+        <div class="options">
+          <div class="option">
+            <input type="radio" id="move-yes" name="move" value="move" bind:group={move} required />
+            <label for="move-yes">Move them to the new folder</label>
+          </div>
+          <div class="option">
+            <input type="radio" id="move-no" name="move" value="leave" bind:group={move} />
+            <label for="move-no">Leave them where they are</label>
+          </div>
         </div>
       </fieldset>
-      <button type="submit" disabled={busy}>Change folder</button>
+      <div class="actions">
+        <button type="submit" class="secondary sm" disabled={busy}>Change folder</button>
+      </div>
     </form>
   {/if}
 </section>
+
+<style>
+  .backups {
+    flex: none;
+  }
+  .last {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 14px;
+  }
+  .listing {
+    font-size: 13px;
+  }
+  .listing li {
+    padding: 6px 0;
+  }
+  .change {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 14px;
+    margin-top: 4px;
+    border-top: 1px solid var(--row-line);
+  }
+  h4 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  legend {
+    margin-bottom: 8px;
+  }
+</style>
