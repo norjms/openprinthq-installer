@@ -332,8 +332,8 @@
     {#if st.stage === 'preflight'}
       <p class="lede" data-testid="preflight-lede">
         The installer checks this machine first: the Docker Engine and Docker Compose versions, the processor
-        type, free disk space, and that ports 80 and 443 are free. Nothing is changed. <a href="/restore"
-          >Restoring from a backup instead?</a
+        type, free disk space, memory, and that ports 80 and 443 are free. Nothing is changed. <a
+          href="/restore">Restoring from a backup instead?</a
         >
       </p>
     {:else if st.stage === 'steps'}
