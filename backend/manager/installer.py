@@ -664,6 +664,32 @@ class Installer:
             client.close()
         return {"link": link, "expires_in_minutes": ak.LINK_MINUTES}
 
+    def store_password_link(self) -> dict[str, Any]:
+        """A one-time link to WordPress's own page where the owner chooses the store administrator's password
+        (V2-STORE-07). Handed back only, never stored or logged."""
+        from manager import store
+
+        plan = self.load().plan
+        if plan is None or comp.store_mode(plan) is not Mode.MANAGED:
+            raise InstallerError("STORE_LINK_NOT_YET", "the installer does not run a store here")
+        phases = {p["id"]: p["status"] for p in (self.store.load_apply() or {}).get("phases", [])}
+        if phases.get("store") != "done":
+            raise InstallerError("STORE_LINK_NOT_YET", "the store is not set up yet")
+        cli = (self._apply_overrides.get("wp_cli") or store.wp_cli)(plan, self.driver())
+        link = store.password_link(plan, cli, self.store.load_secrets())
+        return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.ADMIN_USER}
+
+    def store_connector(self) -> str:
+        """The hub's connector for an existing WooCommerce, made for this hub (V2-STORE-08). It calls the hub
+        at
+        its own name, from wherever that store runs."""
+        from manager import store
+
+        state = self.load()
+        if not state.hub_hostname:
+            raise InstallerError("INTERVIEW_INCOMPLETE", "the hub's name is not known yet")
+        return store.connector(state.hub_hostname, f"https://{state.hub_hostname}")
+
     def ca_certificate(self) -> str:
         secrets = self.store.load_secrets()
         if not secrets.has(tls.CA_CERT):

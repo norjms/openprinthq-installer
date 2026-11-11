@@ -1,0 +1,69 @@
+# Installer v2 requirements
+
+v2 adds what decision 43 holds back from v1: the store (WordPress and WooCommerce), Cloudflare automation, email,
+the add-on handoffs, and managed WordPress updates. The decisions behind each section are named in its heading;
+round 28 of the decision log records how v2 reads them. v0 and v1 requirements stay in force; v2 builds on them,
+on the branch stacked on v1 (`feat/v1-license`).
+
+## How to read this
+
+Same as v1: each requirement has an ID, the requirement, and how it is verified (unit, ui, e2e-docker, build).
+`unit` runs over the fakes in `backend/tests/support`; `e2e-docker` runs real containers on the dev box; a
+third-party API that cannot run locally (Cloudflare, Resend) is checked against recorded fixtures (decision 46).
+
+## STORE: WordPress and WooCommerce (decisions 21 to 27)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-STORE-01 | The interview asks about the store with three answers: "Install it for me" (a WordPress and WooCommerce store the installer runs), "I already run it" (an existing WooCommerce) and "Skip it", whose consequence says the hub then keeps no store and that Shopify and Etsy stay the way to sell without a site. | unit, ui |
+| V2-STORE-02 | Installed, the store has its own public name (round 28), asked with the store's title, country, currency, weight and dimension units and whether customers reach it from the internet; the store needs the proxy the installer runs. | unit, ui |
+| V2-STORE-03 | Installed: a pinned MariaDB and a pinned WordPress, each with its own volume, on the stack network, nothing published but through the proxy; the database password, the administrator's first password and WooCommerce's REST keys are generated into the secret store; WordPress keeps its own salts in its volume. | unit, e2e-docker |
+| V2-STORE-04 | The installer sets WordPress up with WP-CLI, with nothing for the user to do: core installed at the store's name, the pinned WooCommerce installed and activated, the store's country, currency, units and tax setting from the interview, pretty permalinks so the REST API works, and the hub's connector placed in `mu-plugins`, made for this installation's hub. Running it again changes nothing that is already right. | unit, e2e-docker |
+| V2-STORE-05 | The installer makes WooCommerce REST keys for the hub and a signed order webhook to the hub, and gives the hub its store connection (`woo`) with them, so the user never sees a key. The hub reaches the store at its own name on the stack network, through the proxy, and the store reaches the hub's webhook on the stack network; neither needs the internet. | unit, e2e-docker |
+| V2-STORE-06 | The proxy the installer runs serves the store's name to WordPress with its own certificate: from Let's Encrypt when customers reach it from the internet (checked in DNS first, as V1-PROXY-08), from the installation's own authority otherwise. A hub used only at home keeps its own certificate. | unit, e2e-docker |
+| V2-STORE-07 | The store's owner gets a one-time link to choose the WordPress administrator's password, as for Authentik (V1-AUTH-06); the installer never shows or keeps a password a person uses. | unit, e2e-docker |
+| V2-STORE-08 | An existing WooCommerce is connected by a guided step: the store's address, a deep link to its REST key page, the key and secret pasted back, verified with a real call; the installer then makes the order webhook to the hub's public address and offers the connector, made for this hub, as a download. | unit, ui |
+| V2-STORE-09 | Backups hold the store's database and, in the full tier, its `wp-content`; a restore loads them before WordPress first starts, and a new store name is set in WordPress. | unit |
+| V2-STORE-10 | Managed WordPress allows plugins and themes the owner adds (round 28): setting the store up again never deactivates or removes a plugin or theme. | unit |
+
+## CF: Cloudflare (decisions 14, 15, 17 and 89)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-CF-01 | Cloudflare is optional and recommended. With a scoped API token (Zone DNS edit on the zones in use), checked against Cloudflare's token verify and zone listing, the installer finds the zone of each public name. | unit |
+| V2-CF-02 | With Cloudflare, the installer creates or updates the DNS records the installation needs: the hub's name when used away from home, the store's name, and the email records (V2-MAIL). Without it, the same records are shown to copy, and each is checked by a DNS lookup. | unit, ui |
+| V2-CF-03 | With Cloudflare, the managed proxy gets its certificates by the DNS challenge, so no port has to be open for a certificate. | unit, e2e-docker |
+| V2-CF-04 | Cloudflare Tunnel, for a storefront behind a router that cannot forward ports: with a tunnel token, the installer runs `cloudflared` on the stack network and routes the store's name through it; nothing is published on the host for the store. | unit |
+| V2-CF-05 | The public reachability check (decision 17): a small self-hostable service and the installer's client, with the hardening of decision 17. The installer uses it only when a checker address is configured; none is configured by default until the owner hosts one. | unit |
+
+## MAIL: email (decisions 28 to 32)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-MAIL-01 | The interview asks how the hub and the store send email: Resend (recommended), the user's own SMTP server, or not yet. | unit, ui |
+| V2-MAIL-02 | Resend: with the user's API key, the installer adds the sending domain, shows or creates (V2-CF-02) its DNS records, polls until Resend reports it verified, then sends a real test message to an address the user gives. | unit |
+| V2-MAIL-03 | Own SMTP: host, port, TLS mode, user, password and from address; a real message is sent and the user confirms it arrived; SPF and DKIM on the from domain are checked at the same time; Gmail and Microsoft app passwords get the throttling warning. | unit |
+| V2-MAIL-04 | The hub sends through the chosen service, and the managed WordPress's mail is wired to it by an mu-plugin, with no SMTP plugin and nothing to configure. | unit, e2e-docker |
+| V2-MAIL-05 | DMARC is created (or shown) at monitor only (`p=none`) beside SPF and DKIM. | unit |
+
+## ADD: add-on handoffs (decision 19)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-ADD-01 | For each companion (the Orca add-on, the browser add-on and the phone app), the summary offers a step that mints a key for it in the hub, with the scopes it needs, and shows it once with a copy button and the hub's address. | unit, ui |
+| V2-ADD-02 | The step stays pending until the hub reports the key's first authenticated use, then passes on its own; a key can be replaced, which revokes the old one. | unit |
+
+## UPD: managed WordPress updates (decision 24)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-UPD-01 | The manager checks the store's WordPress, WooCommerce and the plugins it installed for updates; minor and security releases apply automatically, major ones wait for the owner on the summary. | unit |
+| V2-UPD-02 | Before any update, the manager snapshots the store's database and `wp-content`; a failed update rolls back on its own, and the summary offers a one-click rollback to the last snapshot. | unit, e2e-docker |
+| V2-UPD-03 | Updates only touch a store the installer installed (decision 25). | unit |
+
+## Out of scope for v2
+
+- Hosting anyone's WordPress (non-goal) and the hosted control plane.
+- Shopify and Etsy connections in the installer (the hub's own settings are the path).
+- An existing WordPress's updates (decision 25), an existing MySQL or MariaDB for the store (decision 12 applies
+  later), and a store behind a proxy the user runs.

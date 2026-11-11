@@ -983,3 +983,75 @@ check = [
   "Run the installation again once that is fixed; it carries on from this step.",
 ]
 telemetry = true
+
+[codes.STORE_NEEDS_MANAGED_PROXY]
+message = "The store the installer runs needs the proxy the installer runs too."
+check = [
+  "Choose \"Install it for me\" for the reverse proxy: it serves the store at its own name with its certificate.",
+  "Or connect a store you already run instead.",
+]
+telemetry = true
+
+[codes.STORE_NOT_READY]
+message = "The store's WordPress or its database is not answering yet."
+check = [
+  "Wait a minute: the database's first start takes a little while.",
+  "Run the installation again; it carries on from this step.",
+]
+telemetry = true
+
+[codes.STORE_SETUP_FAILED]
+message = "Setting the store up with WP-CLI failed."
+check = [
+  "Read the detail: it is WP-CLI's last lines.",
+  "WooCommerce comes from wordpress.org: check this machine can reach it.",
+  "Run the installation again; every part of the setup is safe to repeat.",
+]
+telemetry = true
+
+[codes.STORE_LINK_NOT_YET]
+message = "The store is not set up yet."
+check = [
+  "Finish the installation first: the store is set up in its last step.",
+]
+telemetry = true
+
+[codes.STORE_LINK_FAILED]
+message = "WordPress did not give a link to choose the administrator's password."
+check = [
+  "Read the detail: it is WP-CLI's last lines.",
+  "Try the button again in a minute.",
+]
+telemetry = true
+
+[codes.STORE_UNREACHABLE]
+message = "The installer cannot reach the store."
+check = [
+  "Check the store's address opens in a browser, with https://.",
+  "Check this machine can reach it: the installer calls its REST API from here.",
+]
+telemetry = true
+
+[codes.STORE_KEY_REFUSED]
+message = "WooCommerce refused the REST key."
+check = [
+  "Make the key again in WooCommerce: Settings, Advanced, REST API, with Read/Write permission.",
+  "Paste both the consumer key (ck_...) and the consumer secret (cs_...).",
+]
+telemetry = true
+
+[codes.STORE_NOT_WOOCOMMERCE]
+message = "That address does not answer as a WooCommerce store."
+check = [
+  "Give the store's own address, the one its shop opens at.",
+  "Check WooCommerce is active, and that pretty permalinks are on so /wp-json works.",
+]
+telemetry = true
+
+[codes.STORE_API_REFUSED]
+message = "WooCommerce refused a change the installer asked for."
+check = [
+  "Read the detail for the call that failed.",
+  "Check the REST key has Read/Write permission.",
+]
+telemetry = true

@@ -36,6 +36,16 @@ OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-662890c@sha256:b0e2f25
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-662890c@sha256:ace9242649a5537fecc72d96622a13566db546d5c743eab00b76562affe38f31"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 OPHQ_SLICER_IMAGE = "ghcr.io/maziggy/orca-slicer-api:latest@sha256:cbe114741495e873d3723888edc48df6e3961e766ccd38986c4384cdd8423990"  # noqa: E501
+# The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
+STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
+WORDPRESS_IMAGE = (
+    "wordpress:7.1.4-php8.4-apache@sha256:543d2b75f287c76f387cd17dcf2ca5e69745a1c30b754e32414a5e1ef5b8da87"  # noqa: E501
+)
+WP_CLI_IMAGE = (
+    "wordpress:cli-2.12.0-php8.4@sha256:37b7e3ed9b537788756f9b5c6dd8ec7c3f3053ee707abc67c776e453ba8f9e55"  # noqa: E501
+)
+# The WooCommerce WP-CLI installs from wordpress.org, pinned like the images.
+WOOCOMMERCE_VERSION = "11.2.2"
 GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d"
 
 # Aliases on the stack network. The hub reaches the others by these names.
@@ -67,6 +77,12 @@ OPHQ_CONTROL_DB = "ophq_control"
 OPHQ_ENGINE_DB = "ophq_engine"
 # The router's port on the host when an existing proxy forwards to it.
 DEFAULT_OPHQ_HOST_PORT = 8088
+# The store's services on the stack network. The proxy reaches WordPress; nothing else does from outside.
+STORE_DB_HOST = "store-db"
+STORE_WP_HOST = "store-wordpress"
+STORE_WP_PORT = 80
+STORE_DB_NAME = "wordpress"
+STORE_DB_USER = "wordpress"
 MANAGED_DB_NAME = "hub"
 MANAGED_DB_USER = "hub"
 
@@ -84,6 +100,18 @@ OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
 OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
 # The control-scope key the hub uses for OpenPrintHQ, minted by the manager (decision 121).
 OPHQ_API_KEY = "secret:openprinthq.api_key"
+# The store (V2-STORE): its database, the administrator's first password (the owner chooses their own from a
+# one-time link), WooCommerce's REST key pair and webhook secret for the hub, and the hub key the connector
+# uses.
+STORE_DB_PASSWORD = "secret:store.db_password"
+STORE_ADMIN_PASSWORD = "secret:store.admin_password"
+STORE_WOO_KEY = "secret:store.woo_key"
+STORE_WOO_SECRET = "secret:store.woo_secret"
+STORE_WEBHOOK_SECRET = "secret:store.webhook_secret"
+STORE_HUB_KEY = "secret:store.hub_key"
+# An existing store's REST keys, as its step keeps them.
+STORE_CONNECT_KEY = "secret:store.connect.key"
+STORE_CONNECT_SECRET = "secret:store.connect.secret"
 
 
 @dataclass(frozen=True)
@@ -127,6 +155,16 @@ COMPONENTS: dict[str, ComponentInfo] = {
             "filament used by prints, and no low-stock warnings. You can add it later."
         ),
     ),
+    "store": ComponentInfo(
+        name="store",
+        title="Store, a WordPress and WooCommerce shop for your products",
+        choices=("have", "need", "skip"),
+        skip_consequence=(
+            "Without a store the hub keeps no shop: products are not published anywhere and orders do not "
+            "reach the print queue. Shopify and Etsy stay the way to sell without a site of your own. You "
+            "can add a store later."
+        ),
+    ),
 }
 
 # The hub is the product, so it is always installed and never a question.
@@ -157,6 +195,11 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
         wanted.append(PROXY_ADMIN_PASSWORD)
     if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
         wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
+    shop = plan.components.get("store")
+    if shop and shop.mode in (Mode.MANAGED, Mode.CONNECT):
+        wanted.append(STORE_WEBHOOK_SECRET)
+    if shop and shop.mode is Mode.MANAGED:
+        wanted += [STORE_DB_PASSWORD, STORE_ADMIN_PASSWORD]
     if plan.components.get("auth"):
         wanted.append(AUTH_CLIENT_SECRET)
         if plan.components["auth"].mode is Mode.MANAGED:
@@ -166,6 +209,11 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
         if not store.has(ref):
             store.put(ref, random_secrets.token_urlsafe(32))
             created.append(ref)
+    shop = plan.components.get("store")
+    if shop and shop.mode is Mode.MANAGED and not store.has(STORE_WOO_KEY):
+        store.put(STORE_WOO_KEY, f"ck_{random_secrets.token_hex(20)}")
+        store.put(STORE_WOO_SECRET, f"cs_{random_secrets.token_hex(20)}")
+        created += [STORE_WOO_KEY, STORE_WOO_SECRET]
     return created
 
 
@@ -239,6 +287,39 @@ LAN_ACME_SERVER = "https://acme.invalid/directory"
 LAN_ACME_ACCOUNT_DIR = "/data/tls/certbot/accounts/acme.invalid"
 
 
+def store_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("store")
+    return component.mode if component else None
+
+
+def store_public(plan: Plan) -> bool:
+    """The store the installer runs, reached by customers from the internet: its certificate is public."""
+    return (
+        store_mode(plan) is Mode.MANAGED and plan.components["store"].options.get("public", "true") == "true"
+    )
+
+
+def needs_acme(plan: Plan) -> bool:
+    """Whether the proxy asks a public authority for any certificate: the hub's when it is used away from
+    home, or a public store's even when the hub is used only at home (V2-STORE-06)."""
+    return proxy_option(plan, "tls", "lan") == "acme" or store_public(plan)
+
+
+def acme_names(plan: Plan) -> list[str]:
+    names = [plan.hostnames["hub"]] if proxy_option(plan, "tls", "lan") == "acme" else []
+    if store_public(plan):
+        names.append(plan.hostnames["store"])
+    return names
+
+
+def store_wordpress_db_env() -> dict[str, str]:
+    return {
+        "WORDPRESS_DB_HOST": STORE_DB_HOST,
+        "WORDPRESS_DB_USER": STORE_DB_USER,
+        "WORDPRESS_DB_NAME": STORE_DB_NAME,
+    }
+
+
 def _npmplus_env(plan: Plan) -> dict[str, str]:
     env = {
         "TZ": "Etc/UTC",
@@ -246,7 +327,7 @@ def _npmplus_env(plan: Plan) -> dict[str, str]:
         # Nothing shows on a name the proxy does not know.
         "INITIAL_DEFAULT_PAGE": "444",
     }
-    if proxy_option(plan, "tls", "lan") == "lan":
+    if not needs_acme(plan):
         env["ACME_SERVER"] = LAN_ACME_SERVER
         return env
     if proxy_option(plan, "acme_server"):
@@ -457,6 +538,29 @@ def _ophq_router_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
 
 
 CATALOGUE: dict[str, ComponentTemplate] = {
+    "store": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=STORE_DB_HOST,
+                image=STORE_DB_IMAGE,
+                env=lambda plan: {
+                    "MARIADB_DATABASE": STORE_DB_NAME,
+                    "MARIADB_USER": STORE_DB_USER,
+                    # Nothing uses the root account: the store's own user does everything it needs.
+                    "MARIADB_RANDOM_ROOT_PASSWORD": "1",
+                },
+                secret_env=lambda plan, store: {"MARIADB_PASSWORD": store.get(STORE_DB_PASSWORD)},
+                volumes=(("db", "/var/lib/mysql"),),
+            ),
+            ServiceTemplate(
+                name=STORE_WP_HOST,
+                image=WORDPRESS_IMAGE,
+                env=lambda plan: store_wordpress_db_env(),
+                secret_env=lambda plan, store: {"WORDPRESS_DB_PASSWORD": store.get(STORE_DB_PASSWORD)},
+                volumes=(("html", "/var/www/html"),),
+            ),
+        )
+    ),
     # OpenPrintHQ in single-tenant mode. Its router signs people in through Authentik's forward-auth
     # itself (manager.ophq), so whatever proxy is in front only forwards to it, as for the hub. No service
     # here gets the Docker socket (invariant 5, decision 122).

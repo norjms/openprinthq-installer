@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { FAKE, signIn } from './signin-helper.js';
+
+// The store in the interview (V2-STORE-01, V2-STORE-02), against the real install API over fakes
+// (backend/tests/support/uiserver.py).
+
+test.beforeEach(async ({ page, request }) => {
+  const response = await request.post(`${FAKE}/__test/scenario/fresh`);
+  expect(response.ok()).toBeTruthy();
+  await signIn(page);
+});
+
+test('the store is asked with its own name and settings, and shows on the review @V2-STORE-01 @V2-STORE-02 @V1-UI-04', async ({
+  page,
+}) => {
+  const heading = page.getByTestId('stage-heading');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'Legacy farm' }).check();
+  await page.getByLabel('Workspace name').fill('Store workshop');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Only at home or in the workshop').check();
+  await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(heading).toHaveText('Components');
+  for (const name of ['database', 'auth', 'proxy']) {
+    await page
+      .locator(`fieldset[data-component="${name}"]`)
+      .getByRole('radio', { name: /Install it for me/ })
+      .check();
+  }
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  const store = page.locator('fieldset[data-component="store"]');
+  await store.getByRole('radio', { name: 'Skip it' }).check();
+  await expect(store.getByText('Shopify and Etsy stay the way to sell')).toBeVisible();
+  await store.getByRole('radio', { name: /Install it for me/ }).check();
+  const fields = page.getByTestId('store-fields');
+  await expect(fields).toBeVisible();
+  await expect(fields.getByLabel('Country (and state)')).toHaveValue('US');
+  await expect(fields.getByLabel('Weight unit')).toHaveValue('lbs');
+  await fields.getByLabel("The store's name").fill('shop.workshop.lan');
+  await fields.getByLabel('Shop title').fill('Workshop prints');
+  await fields.getByLabel('Shop email, for orders and the administrator').fill('owner@workshop.lan');
+  await fields.getByLabel('Customers reach the store from the internet', { exact: false }).uncheck();
+  const bad = (await new AxeBuilder({ page }).analyze()).violations.filter((v) =>
+    ['serious', 'critical'].includes(v.impact ?? ''),
+  );
+  expect(bad.map((v) => v.id)).toEqual([]);
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(heading).toHaveText('Guide and verify');
+  const review = page.getByRole('region', { name: 'What will be installed' });
+  await expect(review.locator('[data-review="store-url"]')).toHaveText('https://shop.workshop.lan');
+  await expect(review.locator('[data-review="store"]')).toHaveText('Installed for you');
+});

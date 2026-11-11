@@ -191,6 +191,26 @@ def auth_password_link(request: Request) -> dict[str, Any]:
     return _installer(request).password_link()
 
 
+@router.post("/store/password-link")
+def store_password_link(request: Request) -> dict[str, Any]:
+    """A one-time link to WordPress's own page where the owner chooses the store administrator's password
+    (V2-STORE-07): ``{"link": ..., "expires_in_minutes": ..., "user": ...}``. Handed back only, never
+    stored."""
+    return _installer(request).store_password_link()
+
+
+@router.get("/store-connector", response_class=PlainTextResponse)
+def store_connector(request: Request) -> PlainTextResponse:
+    """The hub's connector for an existing WooCommerce, made for this hub, as a must-use plugin
+    (V2-STORE-08)."""
+    from manager.store import CONNECTOR_FILE
+
+    return PlainTextResponse(
+        _installer(request).store_connector(),
+        headers={"Content-Disposition": f'attachment; filename="{CONNECTOR_FILE}"'},
+    )
+
+
 @router.get("/ca.crt")
 def ca_certificate(request: Request) -> Response:
     """This installation's own certificate authority, to trust on devices that use the hub at home

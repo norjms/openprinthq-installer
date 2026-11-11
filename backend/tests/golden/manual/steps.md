@@ -216,3 +216,35 @@ The hub keeps its filament inventory in Spoolman. Give the address you open Spoo
 **How it is checked:** Asks Spoolman's API for its version at the address followed by /api/v1/info.
 
 This step must pass before the installation can finish.
+
+## Connect your WooCommerce store
+
+Step ID: `store.connect`
+
+The hub publishes products to your store and takes its orders into the print queue. In your store's admin, open WooCommerce, Settings, Advanced, REST API, and add a key for ArtisanHub with Read/Write permission. Paste its consumer key and consumer secret here. The installer then adds the order webhook to the hub, and offers the hub's connector to put in your store's mu-plugins folder.
+
+**Where:** [WooCommerce's guide to REST API keys](https://woocommerce.com/document/woocommerce-rest-api/)
+
+**Download:** [The hub's connector for your store (artisanhub-connector.php)](store-connector)
+
+**You will need:**
+
+- Store address (web address, required). The address your shop opens at, with https://, for example https://shop.example.com.
+- Consumer key (secret, kept encrypted, required). Starts with ck_.
+- Consumer secret (secret, kept encrypted, required). Starts with cs_.
+
+**How it is checked:** Asks the store's WooCommerce REST API for its system status with the key.
+
+This step must pass before the installation can finish.
+
+## Open your store
+
+Step ID: `store.owner`
+
+Choose the store administrator's password, then sign in to the store's admin.
+
+**How it is checked:** Asks the hub to test its connection to the store.
+
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.

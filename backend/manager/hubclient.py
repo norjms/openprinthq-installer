@@ -115,6 +115,19 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"connection {kind} answered {response.status_code}")
 
+    def make_key(self, api_key: str, name: str, scopes: list[str]) -> str:
+        """A new hub API key, for a companion such as the store's connector. Shown by the hub once."""
+        response = self._request(
+            "POST",
+            "/api/keys",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"name": name, "scopes": scopes},
+        )
+        body = self._json(response, "/api/keys")
+        if response.status_code != 200 or not body.get("key"):
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/keys answered {response.status_code}")
+        return str(body["key"])
+
     def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
         response = self._request(
             "POST", f"/api/connections/{kind}/test", headers={"Authorization": f"Bearer {api_key}"}
