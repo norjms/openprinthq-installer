@@ -12,6 +12,7 @@ import ssl
 
 import pytest
 
+from manager import components as comp
 from manager.apply.engine import teardown
 from manager.authentik import PASSWORD_FLOW
 from manager.config import Settings
@@ -64,7 +65,7 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         plan = installer.load().plan
         step = _step(view, "auth.signin")
         assert step["action"]["path"] == "auth/password-link"
-        assert step["act"]["link"] == f"https://{plan.hostnames['auth']}/"
+        assert step["act"]["link"] == f"{comp.auth_public_url(plan)}/"
         assert step["result"]["status"] != "passed"
 
         # The owner presses the button: the screen posts to the install API and opens the link it gets.
@@ -74,7 +75,7 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         body = answer.json()
         assert body["expires_in_minutes"] == 30
         link = body["link"]
-        assert link.startswith(f"https://{plan.hostnames['auth']}/if/flow/{PASSWORD_FLOW}/?flow_token=")
+        assert link.startswith(f"{comp.auth_public_url(plan)}/if/flow/{PASSWORD_FLOW}/?flow_token=")
         stored = [p.name for p in data.rglob("*") if p.is_file() and link.encode() in p.read_bytes()]
         assert stored == []
 

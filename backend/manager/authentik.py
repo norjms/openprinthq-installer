@@ -181,6 +181,60 @@ class Authentik:
         )
         return list(self.changes)
 
+    def configure_forward_auth(
+        self,
+        name: str,
+        slug: str,
+        external_host: str,
+        groups: tuple[str, ...],
+        public_url: str,
+        launch_url: str | None = None,
+    ) -> list[str]:
+        """Forward-auth for an application behind a router that asks Authentik's embedded outpost, such as
+        OpenPrintHQ (decision 121): its groups, a proxy provider in forward-auth mode for its address, an
+        application, and that provider on the embedded outpost. ``public_url`` is Authentik's own public
+        address, where the outpost sends people to sign in. ``launch_url`` is where Authentik's library
+        opens the application, when that is not ``external_host`` itself (ArtisanHub Farm, at a path of the
+        hub's name). Returns what changed."""
+        self.changes = []
+        for group in groups:
+            self.group(group)
+        provider = self._ensure(
+            "/providers/proxy/",
+            self._one("/providers/proxy/", name=name),
+            {
+                "name": name,
+                "authorization_flow": self._flow(AUTHORIZATION_FLOW),
+                "invalidation_flow": self._flow(INVALIDATION_FLOW),
+                "mode": "forward_single",
+                "external_host": external_host.rstrip("/"),
+            },
+            f"{name} provider",
+        )
+        found = self._one("/core/applications/", slug=slug)
+        self._ensure(
+            "/core/applications/",
+            {**found, "pk": slug} if found else None,
+            {"name": name, "slug": slug, "provider": provider["pk"]}
+            | ({"meta_launch_url": launch_url} if launch_url else {}),
+            f"{name} application",
+        )
+        outpost = self._one("/outposts/instances/", managed="goauthentik.io/outposts/embedded")
+        if outpost is None:
+            raise InstallerError("AUTH_MISSING_DEFAULTS", "the embedded outpost")
+        providers = sorted({int(p) for p in outpost.get("providers", [])} | {int(provider["pk"])})
+        config = dict(outpost.get("config") or {})
+        changed: dict[str, Any] = {}
+        if providers != sorted(int(p) for p in outpost.get("providers", [])):
+            changed["providers"] = providers
+        if config.get("authentik_host") != public_url.rstrip("/") + "/":
+            config["authentik_host"] = public_url.rstrip("/") + "/"
+            changed["config"] = config
+        if changed:
+            self.changes.append(f"embedded outpost: {', '.join(sorted(changed))}")
+            self._call("PATCH", f"/outposts/instances/{outpost['pk']}/", json=changed)
+        return list(self.changes)
+
     def _application(self) -> dict[str, Any] | None:
         found = self._one("/core/applications/", slug=SLUG)
         if found is not None:
@@ -292,11 +346,13 @@ class Authentik:
         )
         link = urlsplit(str((answer or {}).get("link", "")))
         public = urlsplit(public_url.rstrip("/"))
-        if not link.path.startswith(f"/if/flow/{PASSWORD_FLOW}/"):
+        # Authentik may serve under a path of the hub's name (decision 133); keep what follows that path.
+        at = link.path.find(f"/if/flow/{PASSWORD_FLOW}/")
+        if at < 0:
             raise InstallerError(
                 "AUTH_API_REFUSED", "Authentik did not answer with a link into the password flow"
             )
-        return urlunsplit((public.scheme, public.netloc, link.path, link.query, ""))
+        return urlunsplit((public.scheme, public.netloc, public.path + link.path[at:], link.query, ""))
 
     def add_to_group(self, username: str, group: str) -> None:
         user = self._one("/core/users/", username=username)

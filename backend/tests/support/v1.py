@@ -101,7 +101,10 @@ class FakeHub:
     initialize_calls: int = 0
     health_calls: int = 0
     connections: dict[str, dict[str, str]] = field(default_factory=dict)
-    reachable: set[str] = field(default_factory=lambda: {"http://spoolman:8000"})
+    reachable: set[str] = field(
+        default_factory=lambda: {"http://spoolman:8000", "http://openprinthq-router:80/apps/farm"}
+    )
+    connection_secrets: dict[str, dict[str, str]] = field(default_factory=dict)
     fail_status_once: bool = False
     key: str = "ahk_fake_installer_key_0123456789"
 
@@ -124,12 +127,16 @@ class FakeHub:
         self.complete, self.farm = True, farm
         return SetupResult(api_key=self.key, team_name=team_name, farm=farm)
 
-    def set_connection(self, api_key: str, kind: str, config: dict[str, str]) -> None:
+    def set_connection(
+        self, api_key: str, kind: str, config: dict[str, str], secrets: dict[str, str] | None = None
+    ) -> None:
         assert api_key == self.key
         other = {"watchtower": "openprinthq", "openprinthq": "watchtower"}.get(kind)
         if other and self.farm == other:
             raise InstallerError("HUB_CONNECTION_REFUSED", f"{kind}: one installation runs exactly one farm")
         self.connections[kind] = dict(config)
+        if secrets:
+            self.connection_secrets[kind] = dict(secrets)
 
     def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
         url = self.connections[kind]["url"]
@@ -178,6 +185,7 @@ class FakeAuthentik:
     configured: int = 0
     password_flow: bool = False
     links: int = 0
+    forward_auth: dict = field(default_factory=dict)
 
     def client(self, base_url: str, token: str) -> "FakeAuthentik":
         self.base_url, self.token = base_url, token
@@ -206,6 +214,22 @@ class FakeAuthentik:
 
     def add_to_group(self, username: str, group: str) -> None:
         self.groups.setdefault(group, set()).add(username)
+
+    def configure_forward_auth(
+        self, name, slug, external_host, groups, public_url, launch_url=None
+    ) -> list[str]:
+        for group in groups:
+            self.groups.setdefault(group, set())
+        wanted = {
+            "name": name,
+            "slug": slug,
+            "external_host": external_host,
+            "authentik_host": public_url,
+            "launch_url": launch_url,
+        }
+        changes = [] if self.forward_auth.get(slug) == wanted else [f"{name} forward-auth"]
+        self.forward_auth[slug] = wanted
+        return changes
 
     def ensure_password_flow(self) -> list[str]:
         changes = [] if self.password_flow else ["password flow"]
@@ -278,8 +302,10 @@ class FakeNPMplus:
         self.changes.append(f"acme {cid}")
         return cid
 
-    def proxy_host(self, names, forward_host, forward_port, certificate_id) -> int:
+    def proxy_host(self, names, forward_host, forward_port, certificate_id, locations=None) -> int:
         body = {"forward": (forward_host, forward_port), "certificate_id": certificate_id}
+        if locations:
+            body["locations"] = [tuple(loc) for loc in locations]
         for hid, host in self.hosts.items():
             if host["names"] == names:
                 if host["body"] != body:
@@ -294,7 +320,7 @@ class FakeNPMplus:
 
 def _behaviour(spec, driver):
     # One-shot helpers run to completion; everything else runs until stopped.
-    return (0, "") if spec.name.endswith("-proxy-seed") else None
+    return (0, "") if spec.name.endswith("-seed") else None
 
 
 def all_images_present() -> FakeDriver:
