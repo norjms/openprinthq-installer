@@ -27,11 +27,19 @@
     /** @type {{ kind: string, parts?: { strong: boolean, text: string }[], items?: { strong: boolean, text: string }[][] }[]} */
     const out = [];
     const inline = (/** @type {string} */ s) =>
-      s.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((p) =>
-        p.startsWith('**') && p.endsWith('**') ? { strong: true, text: p.slice(2, -2) } : { strong: false, text: p },
-      );
+      s
+        .split(/(\*\*[^*]+\*\*)/)
+        .filter(Boolean)
+        .map((p) =>
+          p.startsWith('**') && p.endsWith('**')
+            ? { strong: true, text: p.slice(2, -2) }
+            : { strong: false, text: p },
+        );
     for (const chunk of text.split(/\n\s*\n/)) {
-      const lines = chunk.split('\n').map((l) => l.trim()).filter(Boolean);
+      const lines = chunk
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
       if (!lines.length) continue;
       if (lines[0].startsWith('# ')) continue; // the title is the screen's own heading
       if (lines[0].startsWith('## ')) {
@@ -86,6 +94,9 @@
 
   <div class="panel">
     <h3 class="panel-title">{license.title}, version {license.version}</h3>
+    <!-- A scrolling region has to take keyboard focus so it can be scrolled without a mouse (axe's
+         scrollable-region-focusable), which svelte-check reads as a non-interactive element with a tabindex. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="agreement scroll"
       role="region"
@@ -136,12 +147,8 @@
       <input type="checkbox" bind:checked={agreed} data-testid="license-agree" />
       I have read the {license.title} and accept it
     </label>
-    <button
-      type="button"
-      class="btn"
-      disabled={!agreed || busy}
-      onclick={accept}
-      data-testid="license-accept"><Icon name="check" size={16} />Accept and continue</button
+    <button type="button" class="btn" disabled={!agreed || busy} onclick={accept} data-testid="license-accept"
+      ><Icon name="check" size={16} />Accept and continue</button
     >
   </div>
 </section>

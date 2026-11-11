@@ -230,7 +230,10 @@
   // The overall bar counts the running phase's own progress too (B10).
   const overall = $derived(
     st?.apply
-      ? st.apply.phases.reduce((/** @type {number} */ sum, /** @type {any} */ p) => sum + (phaseFraction(p) ?? 0), 0)
+      ? st.apply.phases.reduce(
+          (/** @type {number} */ sum, /** @type {any} */ p) => sum + (phaseFraction(p) ?? 0),
+          0,
+        )
       : 0,
   );
 
@@ -278,7 +281,6 @@
     }
     back?.focus();
   }
-
 
   const ophqHelp = $derived(
     st?.access.farm_url
@@ -330,8 +332,8 @@
     {#if st.stage === 'preflight'}
       <p class="lede" data-testid="preflight-lede">
         The installer checks this machine first: the Docker Engine and Docker Compose versions, the processor
-        type, free disk space, and that ports 80 and 443 are free. Nothing is changed. <a href="/restore"
-          >Restoring from a backup instead?</a
+        type, free disk space, memory, and that ports 80 and 443 are free. Nothing is changed. <a
+          href="/restore">Restoring from a backup instead?</a
         >
       </p>
     {:else if st.stage === 'steps'}
@@ -546,8 +548,8 @@
                       required={q.name !== 'store' && q.name !== 'mail'}
                     />
                     <label for={`${q.name}-${choice}`}
-                      >{q.labels?.[choice] ?? CHOICE_LABELS[choice]}{#if choice === 'need'}<span class="chip live rec"
-                          >Recommended</span
+                      >{q.labels?.[choice] ?? CHOICE_LABELS[choice]}{#if choice === 'need'}<span
+                          class="chip live rec">Recommended</span
                         >{/if}</label
                     >
                   </div>
@@ -603,8 +605,8 @@
                   <!-- The store the installer runs: its own public name and the shop's first settings (V2-STORE-02). -->
                   <div class="store-fields sub" data-testid="store-fields">
                     <p class="help">
-                      Your shop gets a name of its own, the address customers open. It needs the reverse proxy the
-                      installer runs.
+                      Your shop gets a name of its own, the address customers open. It needs the reverse proxy
+                      the installer runs.
                     </p>
                     <div class="field">
                       <label for="store-name">The store's name</label>
@@ -617,7 +619,11 @@
                     </div>
                     <div class="field">
                       <label for="store-title">Shop title</label>
-                      <input id="store-title" bind:value={answers.store.store_title} placeholder="Workshop prints" />
+                      <input
+                        id="store-title"
+                        bind:value={answers.store.store_title}
+                        placeholder="Workshop prints"
+                      />
                     </div>
                     <div class="field">
                       <label for="store-email">Shop email, for orders and the administrator</label>
@@ -626,11 +632,19 @@
                     <div class="field-row">
                       <div class="field">
                         <label for="store-country">Country (and state)</label>
-                        <input id="store-country" bind:value={answers.store.store_country} placeholder="US:IA" />
+                        <input
+                          id="store-country"
+                          bind:value={answers.store.store_country}
+                          placeholder="US:IA"
+                        />
                       </div>
                       <div class="field">
                         <label for="store-currency">Currency</label>
-                        <input id="store-currency" bind:value={answers.store.store_currency} placeholder="USD" />
+                        <input
+                          id="store-currency"
+                          bind:value={answers.store.store_currency}
+                          placeholder="USD"
+                        />
                       </div>
                       <div class="field">
                         <label for="store-weight">Weight unit</label>
@@ -658,15 +672,14 @@
                     </label>
                     <label class="check">
                       <input type="checkbox" bind:checked={answers.store.store_public} />
-                      Customers reach the store from the internet (a public certificate; its name needs a DNS
-                      record)
+                      Customers reach the store from the internet (a public certificate; its name needs a DNS record)
                     </label>
                   </div>
                 {/if}
                 {#if q.name === 'store' && answers.store.choice === 'have'}
                   <p class="help sub">
-                    Connect your WooCommerce with a REST key in the next step. The installer adds the hub's order
-                    webhook to it.
+                    Connect your WooCommerce with a REST key in the next step. The installer adds the hub's
+                    order webhook to it.
                   </p>
                 {/if}
                 {#if q.name === 'proxy' && answers.proxy.choice === 'have'}
@@ -766,7 +779,8 @@
             <div>
               <dt>{q.title}</dt>
               <dd data-review={q.name}>
-                {(st.components.answers[q.name]?.choice && q.labels?.[st.components.answers[q.name].choice]) ||
+                {(st.components.answers[q.name]?.choice &&
+                  q.labels?.[st.components.answers[q.name].choice]) ||
                   (REVIEW_CHOICES[st.components.answers[q.name]?.choice] ?? 'Not answered')}
               </dd>
             </div>

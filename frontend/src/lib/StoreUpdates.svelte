@@ -36,8 +36,8 @@
 <section class="panel stack-sm" aria-labelledby="store-updates-title" data-testid="store-updates">
   <h3 class="panel-title" id="store-updates-title">Store updates</h3>
   <p class="body-2">
-    Minor and security releases of WordPress and WooCommerce apply on their own each night, after a snapshot of
-    the store. A major release waits here for you.
+    Minor and security releases of WordPress and WooCommerce apply on their own each night, after a snapshot
+    of the store. A major release waits here for you.
   </p>
   {#if last}
     <p data-testid="store-updates-last">

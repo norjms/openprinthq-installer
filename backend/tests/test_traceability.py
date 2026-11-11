@@ -154,6 +154,26 @@ def test_several_requirement_lists_report_together_and_require_gates_on_a_subset
 
 
 @pytest.mark.req("V0-TRACE-03")
+def test_a_known_list_lets_tests_use_its_ids_without_requiring_them(tmp_path):
+    (tmp_path / "v0.md").write_text(REQS, encoding="utf-8")
+    (tmp_path / "v2.md").write_text(
+        "| ID | Requirement | Verified by |\n|---|---|---|\n"
+        "| V2-NEW-01 | Done. | unit |\n| V2-LIVE-01 | Needs keys. | e2e |\n",
+        encoding="utf-8",
+    )
+    results = tmp_path / "results"
+    traceability.write_results(
+        results / "unit.json",
+        [{"name": "t", "reqs": ["V0-ABC-01", "V0-ABC-02", "V2-NEW-01"], "outcome": "passed"}],
+    )
+    out = tmp_path / "r.md"
+    base = ["report", "--requirements", str(tmp_path / "v0.md"), "--results", str(results), "--out", str(out)]
+    assert traceability.main([*base, "--require-all"]) == 1, "V2-NEW-01 is unknown without the list"
+    assert traceability.main([*base, "--known", str(tmp_path / "v2.md"), "--require-all"]) == 0
+    assert "| V2-LIVE-01 | NOT COVERED | none |" in out.read_text(encoding="utf-8")
+
+
+@pytest.mark.req("V0-TRACE-03")
 def test_the_hub_contract_runs_inside_the_pinned_image_before_the_report_and_every_requirement_is_required():
     workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert workflow.index("scripts/ci/hub.sh") < workflow.index("scripts/ci/trace.sh")
