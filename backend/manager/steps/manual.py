@@ -21,26 +21,36 @@ def render_manual(steps: Iterable[Step]) -> str:
         "",
     ]
     for current in steps:
-        lines += [f"## {current.title}", "", f"Step ID: `{current.id}`", "", current.explain, ""]
-        if current.act.link:
-            label = current.act.link_label or current.act.link
-            lines += [f"**Where:** [{label}]({current.act.link})", ""]
-        if current.act.download:
-            label = current.act.download_label or current.act.download
-            lines += [f"**Download:** [{label}]({current.act.download})", ""]
-        if current.collect:
-            lines += ["**You will need:**", ""]
-            for f in current.collect:
-                need = "required" if f.required else "optional"
-                extra = f" {f.help}" if f.help else ""
-                lines.append(f"- {f.label} ({KIND_NAMES[f.kind]}, {need}).{extra}")
-            lines.append("")
-        lines += [f"**How it is checked:** {current.verify_description}", ""]
-        if current.deferrable:
-            lines += [
-                "You can leave this step for later; the installation finishes with it listed as pending.",
-                "",
-            ]
-        else:
-            lines += ["This step must pass before the installation can finish.", ""]
+        lines += render_step(current)
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def render_step(current: Step, level: int = 2) -> list[str]:
+    """One step's section of a guide."""
+    lines = [f"{'#' * level} {current.title}", "", f"Step ID: `{current.id}`", "", current.explain, ""]
+    if current.act.link:
+        label = current.act.link_label or current.act.link
+        lines += [f"**Where:** [{label}]({current.act.link})", ""]
+    if current.act.download:
+        label = current.act.download_label or current.act.download
+        lines += [f"**Download:** [{label}]({current.act.download})", ""]
+    for label, path in current.downloads:
+        lines += [f"**Download:** {label} (`{path}` in the install API)", ""]
+    if current.collect:
+        lines += ["**You will need:**", ""]
+        for f in current.collect:
+            need = "required" if f.required else "optional"
+            extra = f" {f.help}" if f.help else ""
+            lines.append(f"- {f.label} ({KIND_NAMES[f.kind]}, {need}).{extra}")
+        lines.append("")
+    lines += [f"**How it is checked:** {current.verify_description}", ""]
+    if current.after_apply:
+        lines += ["This is checked once the hub is running.", ""]
+    if current.deferrable:
+        lines += [
+            "You can leave this step for later; the installation finishes with it listed as pending.",
+            "",
+        ]
+    else:
+        lines += ["This step must pass before the installation can finish.", ""]
+    return lines

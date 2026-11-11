@@ -153,9 +153,9 @@ check = [
 telemetry = true
 
 [codes.BACKUP_TIER_UNSUPPORTED]
-message = "This backup tier is not available yet."
+message = "The installer does not know that backup tier."
 check = [
-  "Use the config tier for now.",
+  "Choose databases, or full to include the hub's files as well.",
 ]
 telemetry = true
 
@@ -698,3 +698,147 @@ check = [
   "With the Authentik the installer runs, first choose the administrator's password at its initial setup page.",
 ]
 telemetry = true
+
+[codes.BACKUP_NOT_SET_UP]
+message = "Backups are not set up yet."
+check = [
+  "Finish the installation, then choose a backup folder and passphrase on the summary page.",
+]
+telemetry = true
+
+[codes.BACKUP_FOLDER_INVALID]
+message = "That backup folder cannot be used."
+check = [
+  "Give a full path starting with /, such as /srv/artisanhub-backups.",
+  "Choose a folder outside the system's own folders and Docker's data folder.",
+]
+telemetry = false
+
+[codes.BACKUP_FOLDER_NOT_WRITABLE]
+message = "The installer could not write to the backup folder."
+check = [
+  "Check the folder's disk is mounted and has free space.",
+  "For a network share, check it is mounted read-write on this machine.",
+  "Read the detail for the system's own message.",
+]
+telemetry = true
+
+[codes.BACKUP_FOLDER_UNREADABLE]
+message = "The installer could not read the backup folder."
+check = [
+  "Check the folder exists on this machine and its disk is mounted.",
+]
+telemetry = true
+
+[codes.BACKUP_NOT_FOUND]
+message = "That backup is not in the folder."
+check = [
+  "Check the folder and the file name. Backup files end in .ahbackup.",
+  "If you copied the backup from another machine, check the copy finished.",
+]
+telemetry = false
+
+[codes.BACKUP_DUMP_FAILED]
+message = "A database could not be backed up."
+check = [
+  "Check the database is running.",
+  "A database you run yourself must be PostgreSQL 16 or older for the installer's backup tools.",
+  "Read the detail for the database's own message.",
+]
+telemetry = true
+
+[codes.BACKUP_PASSPHRASE_MISMATCH]
+message = "The two passphrases are different."
+check = [
+  "Type the same passphrase in both fields.",
+]
+telemetry = false
+
+[codes.BACKUP_PASSPHRASE_WEAK]
+message = "The backup passphrase is too short."
+check = [
+  "Use at least 12 characters. A few unrelated words make a passphrase that is long and easy to type.",
+]
+telemetry = false
+
+[codes.BACKUP_RUNNING]
+message = "A backup is running."
+check = [
+  "Wait for it to finish, then try again.",
+]
+telemetry = true
+
+[codes.BACKUP_FAILED]
+message = "The backup stopped because of an unexpected problem in the installer."
+check = [
+  "Try again. If it happens again, report it with the detail.",
+]
+telemetry = true
+
+[codes.RESTORE_CONFIRM_NEEDED]
+message = "Restoring this backup would replace an installation on this machine."
+check = [
+  "Read the detail for what would be replaced. Its data is removed and cannot be recovered.",
+  "Confirm the restore to go ahead.",
+]
+telemetry = true
+
+[codes.RESTORE_DATABASE_NOT_EMPTY]
+message = "The database to restore into already holds data."
+check = [
+  "Restore into a new, empty database.",
+  "For a database you run yourself, create a new empty one and give its address in the installer.",
+]
+telemetry = true
+
+[codes.RESTORE_DATABASE_FAILED]
+message = "A database could not be loaded from the backup."
+check = [
+  "Read the detail for the database's own message.",
+  "A database you run yourself must be PostgreSQL 16 or newer and its user must be able to create tables.",
+]
+telemetry = true
+
+[codes.BACKUP_PRUNE_FAILED]
+message = "The backup worked, but older backups could not be removed."
+check = [
+  "Check the backup folder is writable and has room.",
+  "Older backups past 7 days and 4 weeks can be removed by hand.",
+]
+telemetry = true
+
+[codes.API_NOT_FOUND]
+message = "The installer has no such page or call."
+check = [
+  "Check the address. The install API is under /api/v1/install/.",
+]
+telemetry = true
+
+[codes.API_METHOD_NOT_ALLOWED]
+message = "That call does not accept this kind of request."
+check = [
+  "Check the method, GET or POST, against the install API's documentation.",
+]
+telemetry = true
+
+[codes.REQUEST_REFUSED]
+message = "The installer refused the request."
+check = [
+  "Read the detail for the call that was refused.",
+]
+telemetry = true
+
+[codes.INTERNAL_ERROR]
+message = "The installer hit an unexpected problem."
+check = [
+  "Try again. If it happens again, report it with the detail, which names the kind of problem.",
+]
+telemetry = true
+
+[codes.MANAGER_UNREACHABLE]
+message = "The installer cannot reach the manager."
+check = [
+  "Check the manager is running: docker ps should list it.",
+  "Reload this page once it is running again.",
+]
+telemetry = false

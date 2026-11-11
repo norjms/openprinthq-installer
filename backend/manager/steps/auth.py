@@ -45,6 +45,7 @@ def _checked(base: str, ctx: StepContext) -> StepResult:
 
 @step(
     id="auth.connect",
+    rerun_on=("hostname",),
     title="Connect your Authentik",
     explain=(
         "The hub signs people in through Authentik. Give the address of yours and an API token, and the "
@@ -78,6 +79,7 @@ def connect(ctx: StepContext, values: dict[str, str]) -> StepResult:
 
 @step(
     id="auth.blueprint",
+    rerun_on=("hostname",),
     title="Set up sign-in in Authentik with a blueprint",
     explain=(
         "If you would rather not give the installer a token, download the blueprint below and import it in "
@@ -107,6 +109,7 @@ def blueprint(ctx: StepContext, values: dict[str, str]) -> StepResult:
 
 @step(
     id="auth.signin",
+    rerun_on=("hostname",),
     title="Sign in to the hub",
     explain=(
         "Open the hub and sign in with an Authentik account in the hub-admins group. The first such person "

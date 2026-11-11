@@ -55,7 +55,7 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
         }
     )
     assert view["stage"] == "steps"
-    assert [s["id"] for s in view["steps"]] == ["auth.signin"]
+    assert [s["id"] for s in view["steps"]] == ["auth.signin", "backup.setup"]
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -70,7 +70,7 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
             "spoolman": ComponentChoice(choice="have"),
         }
     )
-    assert [s["id"] for s in view["steps"]] == ["spoolman.connect", "auth.signin"]
+    assert [s["id"] for s in view["steps"]] == ["spoolman.connect", "auth.signin", "backup.setup"]
     view = installer.go_back(Stage.FARM)
     assert view["stage"] == "farm" and view["farm"]["value"] == "openprinthq"
     with pytest.raises(InstallerError) as excinfo:
@@ -87,9 +87,9 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
         }
     )
     # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
-    assert [s["id"] for s in view["steps"]] == ["auth.signin", "reach.outside"] and view["farm"][
-        "value"
-    ] == "watchtower"
+    assert [s["id"] for s in view["steps"]] == ["auth.signin", "reach.outside", "backup.setup"] and view[
+        "farm"
+    ]["value"] == "watchtower"
 
 
 @pytest.mark.req("V1-MGR-04")
