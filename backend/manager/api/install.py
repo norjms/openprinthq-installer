@@ -1,0 +1,109 @@
+"""The install API, ``/api/v1/install/`` (V1-MGR-04).
+
+The interview is a state machine over the plan; this is its only interface, and the UI is only a client
+of it. The paths and request bodies here carry the stability guarantee in ``docs/install-api.md``: within
+version 1, nothing is removed or renamed, and new fields are optional.
+
+Every call returns the whole state, so a client never has to piece it together. Secrets go in and never
+come out: the state says only which are set.
+"""
+
+from typing import Any
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, ConfigDict, Field
+
+from manager.installer import Installer
+from manager.interview import ComponentChoice, Stage
+from manager.plan import Farm
+
+router = APIRouter(prefix="/api/v1/install", tags=["install"])
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PreflightIn(_Body):
+    printer_address: str | None = Field(default=None, max_length=255)
+
+
+class FarmIn(_Body):
+    farm: Farm
+    workspace_name: str = Field(min_length=1, max_length=120)
+
+
+class AccessIn(_Body):
+    away_from_home: bool
+    hub_hostname: str = Field(min_length=1, max_length=253)
+
+
+class ComponentsIn(_Body):
+    answers: dict[str, ComponentChoice]
+
+
+class StepIn(_Body):
+    values: dict[str, str] = Field(default_factory=dict)
+
+
+class BackIn(_Body):
+    stage: Stage
+
+
+def _installer(request: Request) -> Installer:
+    return request.app.state.installer
+
+
+@router.get("/state")
+def get_state(request: Request) -> dict[str, Any]:
+    return _installer(request).view()
+
+
+@router.post("/preflight")
+def run_preflight(body: PreflightIn, request: Request) -> dict[str, Any]:
+    return _installer(request).preflight(body.printer_address)
+
+
+@router.post("/preflight/continue")
+def continue_preflight(request: Request) -> dict[str, Any]:
+    return _installer(request).continue_preflight()
+
+
+@router.post("/farm")
+def answer_farm(body: FarmIn, request: Request) -> dict[str, Any]:
+    return _installer(request).answer_farm(body.farm, body.workspace_name)
+
+
+@router.post("/access")
+def answer_access(body: AccessIn, request: Request) -> dict[str, Any]:
+    return _installer(request).answer_access(body.away_from_home, body.hub_hostname)
+
+
+@router.post("/components")
+def answer_components(body: ComponentsIn, request: Request) -> dict[str, Any]:
+    return _installer(request).answer_components(body.answers)
+
+
+@router.post("/steps/{step_id}/verify")
+def verify_step(step_id: str, body: StepIn, request: Request) -> dict[str, Any]:
+    return _installer(request).verify_step(step_id, body.values)
+
+
+@router.post("/steps/{step_id}/defer")
+def defer_step(step_id: str, request: Request) -> dict[str, Any]:
+    return _installer(request).defer_step(step_id)
+
+
+@router.post("/back")
+def go_back(body: BackIn, request: Request) -> dict[str, Any]:
+    return _installer(request).go_back(body.stage)
+
+
+@router.post("/apply", status_code=202)
+def start_apply(request: Request) -> dict[str, Any]:
+    return _installer(request).start_apply()
+
+
+@router.get("/apply")
+def apply_progress(request: Request) -> dict[str, Any]:
+    return _installer(request).store.load_apply() or {"state": "not started", "phases": []}

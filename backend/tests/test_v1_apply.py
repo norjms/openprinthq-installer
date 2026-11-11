@@ -1,0 +1,217 @@
+"""Apply against the fake driver, a fake hub and a fake PostgreSQL: the order of work, the hub's setup,
+the connections, and resuming after an interruption (V1-MGR-05)."""
+
+import pytest
+
+from manager import components as comp
+from manager.apply.runner import PHASES
+from manager.driver.base import COMPONENT_LABEL
+from manager.interview import ComponentChoice, Stage
+from manager.plan import Farm
+from tests.support.v1 import make_installer
+
+
+def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(farm, "Apply workshop")
+    installer.answer_access(False, "hub.example.test")
+    installer.answer_components(
+        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice=spoolman)}
+    )
+
+
+def _phases(journal):
+    return {p["id"]: p["status"] for p in journal["phases"]}
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_apply_reports_progress_phase_by_phase(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    saved = []
+    original = installer.store.save_apply
+    installer.store.save_apply = lambda j: (saved.append(_phases(j).copy()), original(j))[1]
+    view = installer.start_apply(background=False)
+    assert view["stage"] == "summary"
+    journal = view["apply"]
+    assert journal["state"] == "done"
+    assert [p["id"] for p in journal["phases"]] == [pid for pid, _ in PHASES]
+    assert all(p["status"] == "done" and p["started"] and p["finished"] for p in journal["phases"])
+    assert all(p["title"] for p in journal["phases"])
+    # Progress was saved as it went: each phase seen running before it was done.
+    running = [next(k for k, v in s.items() if v == "running") for s in saved if "running" in s.values()]
+    assert running == [pid for pid, _ in PHASES]
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    started = [name for op, name in driver.calls if op == "start"]
+    components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
+    assert components == ["database", "spoolman", "hub", "hub"]
+    assert hub.initialize_calls == 1
+    assert hub.farm == "openprinthq"
+    assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_an_interrupted_apply_resumes_without_repeating_finished_work(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    hub.fail_status_once = True  # the hub vanishes just as setup starts, as on a manager restart
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "failed"
+    assert view["apply"]["error"]["code"] == "HUB_UNREACHABLE"
+    phases = _phases(view["apply"])
+    assert phases["hub"] == "done" and phases["hub_setup"] == "failed"
+    assert view["stage"] == "apply"
+    work_before = len(driver.mutating_calls())
+
+    # A new manager on the same data folder picks it up.
+    again, _, _, _ = make_installer(tmp_path, driver=driver, hub=hub, pg=pg)
+    view = again.start_apply(background=False)
+    assert view["apply"]["state"] == "done"
+    assert driver.mutating_calls()[work_before:] == []  # no container created, started or pulled again
+    assert hub.initialize_calls == 1
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_the_hubs_one_time_setup_is_never_attempted_twice(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    hub.reachable = set()  # the connection test fails after setup has happened
+    view = installer.start_apply(background=False)
+    assert view["apply"]["error"]["code"] == "SERVICE_NOT_READY"
+    assert _phases(view["apply"])["hub_setup"] == "done"
+    hub.reachable = {"http://spoolman:8000"}
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "done"
+    assert hub.initialize_calls == 1
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_a_manager_restarted_mid_apply_resumes_on_startup(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    journal = installer.store.load_apply()
+    # Make it look as if the manager died while the hub phase was running.
+    for phase in journal["phases"][5:]:
+        phase["status"] = "pending"
+    journal["phases"][5]["status"] = "running"
+    journal["state"] = "running"
+    installer.store.save_apply(journal)
+    state = installer.load()
+    state.stage = Stage.APPLY
+    installer.save(state)
+
+    again, _, _, _ = make_installer(tmp_path, driver=driver, hub=hub, pg=pg)
+    assert again.resume_if_interrupted() is True
+    again.wait(10)
+    assert again.store.load_apply()["state"] == "done"
+    assert again.view()["stage"] == "summary"
+
+
+@pytest.mark.req("V1-MGR-05")
+def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    hub.fail_status_once = True
+    installer.start_apply(background=False)
+    digest = installer.store.load_apply()["plan_digest"]
+    installer.go_back(Stage.COMPONENTS)
+    installer.answer_components(
+        {"database": ComponentChoice(choice="need"), "spoolman": ComponentChoice(choice="skip")}
+    )
+    view = installer.start_apply(background=False)
+    assert view["apply"]["plan_digest"] != digest
+    assert view["apply"]["state"] == "done"
+    # Spoolman went from managed to skipped: its container is gone, its data volume kept.
+    assert not any("-spoolman-" in name for name in driver.containers)
+    assert any(v.endswith("-spoolman-data") for v in driver.volumes)
+
+
+@pytest.mark.req("V1-FARM-02")
+def test_the_farm_is_set_in_the_hub_through_its_setup_api(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer, farm=Farm.LEGACY_FARM)
+    installer.start_apply(background=False)
+    assert (hub.farm, hub.initialize_calls) == ("legacy_farm", 1)
+    assert installer.store.load_secrets().get(comp.HUB_API_KEY) == hub.key
+
+
+@pytest.mark.req("V1-FARM-03")
+def test_a_hub_already_running_the_other_farm_is_refused(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer, farm=Farm.OPENPRINTHQ)
+    hub.complete, hub.farm = True, "legacy_farm"
+    view = installer.start_apply(background=False)
+    assert view["apply"]["error"]["code"] == "FARM_LOCKED"
+    assert hub.initialize_calls == 0
+
+
+@pytest.mark.req("V1-DB-01")
+def test_the_managed_database_is_pinned_owns_its_volume_and_publishes_nothing(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    db = [c for c in driver.containers.values() if c.spec.label_dict()[COMPONENT_LABEL] == "database"]
+    assert len(db) == 1
+    spec = db[0].spec
+    assert spec.image == comp.POSTGRES_IMAGE and "@sha256:" in spec.image
+    assert spec.ports == ()
+    assert [m.target for m in spec.mounts] == ["/var/lib/postgresql/data"]
+    assert spec.mounts[0].volume in driver.volumes
+    password = installer.store.load_secrets().get(comp.DATABASE_PASSWORD)
+    assert spec.env_dict()["POSTGRES_PASSWORD"] == password
+    assert len(password) >= 32
+    assert all(c.spec.ports == () for c in driver.containers.values())
+
+
+@pytest.mark.req("V1-SPOOL-01")
+def test_the_managed_spoolman_is_pinned_with_its_own_volume(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    spool = [c.spec for c in driver.containers.values() if c.spec.label_dict()[COMPONENT_LABEL] == "spoolman"]
+    assert len(spool) == 1
+    assert spool[0].image == comp.SPOOLMAN_IMAGE and "@sha256:" in spool[0].image
+    assert [m.target for m in spool[0].mounts] == ["/home/app/.local/share/spoolman"]
+    assert spool[0].mounts[0].volume.endswith("-spoolman-data")
+
+
+@pytest.mark.req("V1-SPOOL-04")
+def test_spoolman_is_registered_in_the_hub_and_its_test_must_pass(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    hub.reachable = set()
+    view = installer.start_apply(background=False)
+    assert view["apply"]["error"]["code"] == "SERVICE_NOT_READY"
+    assert "HUB_CONNECTION_TEST_FAILED" in view["apply"]["error"]["detail"]
+    assert hub.connections["spoolman"] == {"url": "http://spoolman:8000"}
+
+
+@pytest.mark.req("V1-HUB-05")
+def test_apply_waits_for_the_hub_to_report_ready(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    hub.ready_after = 2
+    _ready(installer)
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "done"
+    assert hub.health_calls == 3
+
+
+@pytest.mark.req("V1-HUB-01")
+def test_the_hub_web_and_worker_run_one_image_pinned_by_digest(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    specs = [c.spec for c in driver.containers.values() if c.spec.label_dict()[COMPONENT_LABEL] == "hub"]
+    assert sorted(s.aliases[0] for s in specs) == ["hub", "hub-worker"]
+    assert {s.image for s in specs} == {comp.HUB_IMAGE}
+    assert comp.HUB_IMAGE.startswith("ghcr.io/") and "@sha256:" in comp.HUB_IMAGE
+    worker = next(s for s in specs if s.aliases[0] == "hub-worker")
+    assert worker.command == ("python", "-m", "app.worker")

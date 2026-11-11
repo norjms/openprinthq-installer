@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 HOSTNAME_RE = re.compile(
@@ -83,12 +83,18 @@ class Verification(_Model):
     status: StepStatus
     at: datetime | None = None
     error_code: str | None = None
+    # A check that passed but below a recommendation, such as free disk under 50 GB (V1-PRE-02).
+    warning_code: str | None = None
+    # What was found, for display: a version, a size, an address. Never a secret.
+    detail: str = ""
 
 
 class Plan(_Model):
-    schema_version: Literal[1] = SCHEMA_VERSION
+    schema_version: Literal[2] = SCHEMA_VERSION
     install_id: str = Field(pattern=INSTALL_ID_PATTERN)
     farm: Farm
+    # The name of the first team in the hub, set through the hub's setup API (V1-HUB-03).
+    workspace_name: str | None = Field(default=None, min_length=1, max_length=120)
     hostnames: dict[str, str]
     components: dict[str, Component] = Field(default_factory=dict)
     features: dict[str, bool] = Field(default_factory=dict)

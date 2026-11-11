@@ -23,6 +23,7 @@ from manager.driver.base import (
 )
 from manager.errors import InstallerError
 from manager.plan.models import Plan
+from manager.secrets import SecretStore
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,11 @@ class ServiceTemplate:
     image: str
     command: tuple[str, ...] = ()
     env: Callable[[Plan], dict[str, str]] = lambda plan: {}
+    # Environment built from the secret store, such as a database password. Kept apart from ``env`` so a
+    # template states plainly which of its values are secrets.
+    secret_env: Callable[[Plan, SecretStore], dict[str, str]] = lambda plan, secrets: {}
     volumes: tuple[tuple[str, str], ...] = ()  # (volume suffix, mount target)
+    ports: tuple[tuple[int, int], ...] = ()  # (host port, container port)
 
 
 @dataclass(frozen=True)
@@ -62,13 +67,31 @@ def prefix(plan: Plan) -> str:
     return f"ahi-{plan.install_id}"
 
 
-def desired_stack(plan: Plan, catalogue: Catalogue) -> DesiredStack:
+def network_name(plan: Plan) -> str:
+    return f"{prefix(plan)}-net"
+
+
+def container_name(plan: Plan, component: str, service: str) -> str:
+    return f"{prefix(plan)}-{component}-{service}"
+
+
+def desired_stack(
+    plan: Plan,
+    catalogue: Catalogue,
+    secrets: SecretStore | None = None,
+    scope: frozenset[str] | None = None,
+) -> DesiredStack:
+    """The stack a plan implies. ``scope`` limits it to some managed components, so apply can bring the
+    stack up in order (the database before the hub) without disturbing the components outside it."""
     base = prefix(plan)
     labels = install_labels(plan.install_id)
-    network = f"{base}-net"
+    network = network_name(plan)
+    secrets = secrets if secrets is not None else SecretStore()
     volumes: list[str] = []
     containers: list[ContainerSpec] = []
     for comp_name in plan.managed():
+        if scope is not None and comp_name not in scope:
+            continue
         template = catalogue.get(comp_name)
         if template is None:
             raise InstallerError("APPLY_UNKNOWN_COMPONENT", comp_name)
@@ -82,14 +105,18 @@ def desired_stack(plan: Plan, catalogue: Catalogue) -> DesiredStack:
                 name=f"{base}-{comp_name}-{service.name}",
                 image=service.image,
                 command=service.command,
-                env=tuple(sorted(service.env(plan).items())),
+                env=tuple(sorted({**service.env(plan), **service.secret_env(plan, secrets)}.items())),
                 network=network,
                 aliases=(service.name,),
                 mounts=tuple(mounts),
                 labels=tuple(sorted({**labels, COMPONENT_LABEL: comp_name}.items())),
                 restart=DEFAULT_RESTART,
+                ports=service.ports,
             )
             containers.append(spec.with_spec_label())
+    if scope is not None:
+        # A scoped apply always has the network: other components may already be on it.
+        return DesiredStack(network, tuple(sorted(set(volumes))), tuple(containers))
     return DesiredStack(
         network=network if containers else None,
         volumes=tuple(sorted(set(volumes))),
@@ -97,8 +124,14 @@ def desired_stack(plan: Plan, catalogue: Catalogue) -> DesiredStack:
     )
 
 
-def apply_plan(plan: Plan, driver: Driver, catalogue: Catalogue) -> ApplyResult:
-    desired = desired_stack(plan, catalogue)
+def apply_plan(
+    plan: Plan,
+    driver: Driver,
+    catalogue: Catalogue,
+    secrets: SecretStore | None = None,
+    scope: frozenset[str] | None = None,
+) -> ApplyResult:
+    desired = desired_stack(plan, catalogue, secrets, scope)
     selector = {INSTALL_LABEL: plan.install_id}
     labels = install_labels(plan.install_id)
     result = ApplyResult()
@@ -114,7 +147,11 @@ def apply_plan(plan: Plan, driver: Driver, catalogue: Catalogue) -> ApplyResult:
             driver.create_volume(volume, labels)
             result.changes.append(f"create volume {volume}")
 
-    existing = {c.name: c for c in driver.list_containers(selector)}
+    existing = {
+        c.name: c
+        for c in driver.list_containers(selector)
+        if scope is None or c.labels.get(COMPONENT_LABEL) in scope
+    }
     wanted = {spec.name for spec in desired.containers}
 
     # A component moved to "connect" or "skip" no longer has containers here. Its volumes are data and
@@ -142,21 +179,29 @@ def apply_plan(plan: Plan, driver: Driver, catalogue: Catalogue) -> ApplyResult:
             driver.start(spec.name)
             result.changes.append(f"start container {spec.name}")
 
-    if desired.network is None:
+    if desired.network is None and scope is None:
         for network in driver.list_networks(selector):
             driver.remove_network(network.name)
             result.changes.append(f"remove network {network.name}")
     return result
 
 
-def teardown(install_id: str, driver: Driver, remove_data: bool = False) -> list[str]:
-    """Remove everything labelled with this install ID; volumes only when ``remove_data`` is set."""
+def teardown(
+    install_id: str, driver: Driver, remove_data: bool = False, detach: tuple[str, ...] = ()
+) -> list[str]:
+    """Remove everything labelled with this install ID; volumes only when ``remove_data`` is set.
+
+    ``detach`` names containers the installer did not create but joined to the stack network, such as the
+    manager itself, which are detached rather than removed.
+    """
     selector = {INSTALL_LABEL: install_id}
     removed = []
     for container in driver.list_containers(selector):
         driver.remove(container.name)
         removed.append(f"container {container.name}")
     for network in driver.list_networks(selector):
+        for name in detach:
+            driver.disconnect(network.name, name)
         driver.remove_network(network.name)
         removed.append(f"network {network.name}")
     if remove_data:

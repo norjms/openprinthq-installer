@@ -27,7 +27,11 @@ from manager.secrets import SecretStore
 
 # Modules that define steps. They are imported by name, so nothing imports them directly; a compiled
 # build has to be told to include them, which V0-BUILD-04 checks.
-STEP_MODULES: tuple[str, ...] = ("manager.steps.examples",)
+STEP_MODULES: tuple[str, ...] = (
+    "manager.steps.examples",
+    "manager.steps.database",
+    "manager.steps.spoolman",
+)
 
 FieldKind = Literal["text", "url", "secret", "bool"]
 
@@ -39,6 +43,10 @@ class Field:
     kind: FieldKind = "text"
     required: bool = True
     help: str = ""
+    # A secret with keep=False is used during verify and then dropped, never stored: the privileged
+    # database credential of V1-DB-02 is the case it exists for.
+    keep: bool = True
+    default: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,10 +62,13 @@ class StepResult:
     ok: bool
     error_code: str | None = None
     detail: str = ""
+    # Non-secret facts a step established, such as the address of a database it set up. The interview
+    # writes them into the plan's component.
+    outputs: tuple[tuple[str, str], ...] = ()
 
     @classmethod
-    def passed(cls) -> "StepResult":
-        return cls(ok=True)
+    def passed(cls, detail: str = "", **outputs: str) -> "StepResult":
+        return cls(ok=True, detail=detail, outputs=tuple(sorted(outputs.items())))
 
     @classmethod
     def fail(cls, code: str, detail: str = "") -> "StepResult":
@@ -69,11 +80,18 @@ def _default_http() -> httpx.Client:
     return httpx.Client(timeout=10, follow_redirects=False)
 
 
+def _default_pg(**kwargs: object) -> object:
+    from manager.pg import connect
+
+    return connect(**kwargs)
+
+
 @dataclass
 class StepContext:
     data_dir: Path
     secrets: SecretStore = field(default_factory=SecretStore)
     http: Callable[[], httpx.Client] = _default_http
+    pg: Callable[..., object] = _default_pg
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 
@@ -153,25 +171,34 @@ def get_step(step_id: str) -> Step:
         raise InstallerError("STEP_UNKNOWN", step_id) from None
 
 
-def _record(plan: Plan, step_id: str, status: StepStatus, at: datetime, code: str | None) -> Plan:
+def _record(
+    plan: Plan, step_id: str, status: StepStatus, at: datetime, code: str | None, detail: str = ""
+) -> Plan:
     verifications = dict(plan.verifications)
-    verifications[step_id] = Verification(status=status, at=at, error_code=code)
+    verifications[step_id] = Verification(status=status, at=at, error_code=code, detail=detail)
     return plan.model_copy(update={"verifications": verifications})
 
 
 def run_step(plan: Plan, step_id: str, values: dict[str, str], ctx: StepContext) -> tuple[Plan, StepResult]:
     """Collect, verify and record one step. Running a deferred step later is how it is resumed."""
+    result = evaluate_step(step_id, values, ctx)
+    status = StepStatus.PASSED if result.ok else StepStatus.FAILED
+    return _record(plan, step_id, status, ctx.clock(), result.error_code, result.detail), result
+
+
+def evaluate_step(step_id: str, values: dict[str, str], ctx: StepContext) -> StepResult:
+    """Collect and verify one step without recording it."""
     current = get_step(step_id)
     missing = [f.name for f in current.collect if f.required and not str(values.get(f.name, "")).strip()]
     if missing:
         result = StepResult.fail("STEP_FIELD_MISSING", ", ".join(missing))
     else:
+        values = {f.name: str(values.get(f.name) or f.default) for f in current.collect}
         for f in current.collect:
-            if f.kind == "secret" and f.name in values:
+            if f.kind == "secret" and f.keep and values.get(f.name):
                 ctx.secrets.put(f"secret:{step_id}.{f.name}".lower(), values[f.name])
         result = current.verify(ctx, values)
-    status = StepStatus.PASSED if result.ok else StepStatus.FAILED
-    return _record(plan, step_id, status, ctx.clock(), result.error_code), result
+    return result
 
 
 def defer_step(plan: Plan, step_id: str, ctx: StepContext) -> Plan:
