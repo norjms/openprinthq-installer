@@ -79,10 +79,24 @@ class BackupFolderIn(_Body):
     move: bool
 
 
+class Credentials(_Body):
+    """For a bucket or an SFTP server the installer has no credentials for yet, as on a new machine."""
+
+    access_key: str = Field(default="", max_length=1024)
+    secret_key: str = Field(default="", max_length=1024)
+    password: str = Field(default="", max_length=1024)
+
+
+class ListIn(_Body):
+    folder: str = Field(min_length=1, max_length=1024)
+    credentials: Credentials = Field(default_factory=Credentials)
+
+
 class RestoreSourceIn(_Body):
     folder: str = Field(min_length=1, max_length=1024)
     name: str = Field(min_length=1, max_length=255)
     passphrase: str = Field(min_length=1, max_length=1024)
+    credentials: Credentials = Field(default_factory=Credentials)
 
 
 class RestoreIn(RestoreSourceIn):
@@ -173,19 +187,9 @@ def proxy_config(kind: str, request: Request) -> PlainTextResponse:
     return PlainTextResponse(text, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.get("/auth-blueprint", response_class=PlainTextResponse)
-def auth_blueprint(request: Request) -> PlainTextResponse:
-    """The Authentik blueprint for this install (V1-AUTH-03). It carries the hub's client secret, so it is a
-    download for the person running the installer, never shown in the state."""
-    text = _installer(request).auth_blueprint()
-    return PlainTextResponse(
-        text, headers={"Content-Disposition": 'attachment; filename="artisanhub-blueprint.yaml"'}
-    )
-
-
 @router.post("/auth/password-link")
 def auth_password_link(request: Request) -> dict[str, Any]:
-    """A one-time link to the page of the Authentik the installer runs where its owner chooses akadmin's
+    """A one-time link to the hub's own page where the owner chooses the password of their login
     password (V1-AUTH-06): ``{"link": ..., "expires_in_minutes": 30}``. The installer never sees the password,
     and the link is handed back only, never stored or logged."""
     return _installer(request).password_link()
@@ -259,6 +263,12 @@ def list_backups(request: Request, folder: str | None = None) -> dict[str, Any]:
     return _installer(request).list_backups(folder)
 
 
+@router.post("/backups/list")
+def list_backups_at(body: ListIn, request: Request) -> dict[str, Any]:
+    """The same listing, with credentials for a bucket or an SFTP server, which never go in a URL."""
+    return _installer(request).list_backups(body.folder, body.credentials.model_dump())
+
+
 @router.post("/backups", status_code=202)
 def start_backup(body: BackupIn, request: Request) -> dict[str, Any]:
     return _installer(request).start_backup(body.tier, body.include_library)
@@ -271,9 +281,14 @@ def change_backup_folder(body: BackupFolderIn, request: Request) -> dict[str, An
 
 @router.post("/restore/check")
 def restore_check(body: RestoreSourceIn, request: Request) -> dict[str, Any]:
-    return _installer(request).restore_check(body.folder, body.name, body.passphrase)
+    return _installer(request).restore_check(
+        body.folder, body.name, body.passphrase, body.credentials.model_dump()
+    )
 
 
 @router.post("/restore", status_code=202)
 def restore(body: RestoreIn, request: Request) -> dict[str, Any]:
-    return _installer(request).restore(body.folder, body.name, body.passphrase, body.hostnames, body.confirm)
+    return _installer(request).restore(
+        body.folder, body.name, body.passphrase, body.hostnames, body.confirm,
+        credentials=body.credentials.model_dump(),
+    )  # fmt: skip

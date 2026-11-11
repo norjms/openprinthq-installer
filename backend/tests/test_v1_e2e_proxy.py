@@ -1,7 +1,7 @@
-"""v1 end to end for the hub's front door: NPMplus getting a public certificate from a throwaway ACME server
+"""v1 end to end for the hub's front door: Caddy getting a public certificate from a throwaway ACME server
 (V1-PROXY-04), and the generated configuration working in real Caddy, nginx and Traefik (V1-PROXY-02).
 
-The ACME server is Pebble, Let's Encrypt's test server, on the stack network; NPMplus is pointed at it
+The ACME server is Pebble, Let's Encrypt's test server, on the stack network; Caddy is pointed at it
 through the manager's ACME setting. No real certificate authority is ever contacted. Pebble is told to
 treat every challenge as passed, because a test machine cannot be reached from the internet; the request,
 order and issue of the certificate are still real.
@@ -61,9 +61,8 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
             "proxy": proxy,
-            "auth": ComponentChoice(choice="need"),
         }
     )
     view = installer.start_apply(background=False)
@@ -90,7 +89,7 @@ def cleanup(docker_driver, e2e_install_id):
 
 
 @pytest.mark.req("V1-PROXY-04")
-def test_npmplus_gets_the_hubs_public_certificate_by_acme_from_a_throwaway_server(
+def test_caddy_gets_the_hubs_public_certificate_by_acme_from_a_throwaway_server(
     docker_driver, e2e_install_id, tmp_path, cleanup
 ):
     labels = install_labels(e2e_install_id)
@@ -154,7 +153,7 @@ def _write_files(driver, volume, labels, files: dict[str, str]):
 
 
 def _proxy_spec(kind, plan, prefix, labels, volume):
-    # The proxy answers for every name it serves: the hub's and Authentik's.
+    # The proxy answers for every name it serves: the hub's.
     common = {
         "network": network_name(plan),
         "aliases": tuple(sorted(set(plan.hostnames.values()))),
@@ -213,7 +212,7 @@ def test_the_generated_configuration_works_in_caddy_nginx_and_traefik(
             hub_port=18081,
             upstream="http://hub:8080",
             auth_port=19081,
-            auth_upstream="http://authentik-server:9000",
+            auth_upstream="http://authelia:9091",
         ),
     )
     plan = installer.load().plan

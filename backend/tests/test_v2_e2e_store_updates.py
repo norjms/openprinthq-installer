@@ -55,9 +55,8 @@ def test_the_store_is_snapshotted_updated_and_rolled_back(docker_driver, e2e_ins
         installer.answer_components(
             {
                 "database": need,
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
                 "proxy": need,
-                "auth": need,
                 "store": ComponentChoice(
                     choice="need",
                     hostname=shop,

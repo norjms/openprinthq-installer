@@ -1,6 +1,6 @@
 """Signing in to the installer itself, ``/api/v1/auth/`` (V1-MGR-06, V1-MGR-07).
 
-Not to be confused with Authentik, which signs people in to the hub. See manager/signin.py.
+Not to be confused with Authelia, which signs people in to the hub. See manager/signin.py.
 """
 
 from fastapi import APIRouter, Request, Response

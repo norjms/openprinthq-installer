@@ -54,9 +54,8 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "auth": ComponentChoice(choice="need"),
                 "store": ComponentChoice(
                     choice="need",
                     hostname=shop,

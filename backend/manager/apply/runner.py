@@ -34,15 +34,15 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("network", "Create the private network"),
     ("database", "Start the database"),
     ("spoolman", "Start Spoolman"),
-    ("auth", "Start Authentik"),
-    ("auth_config", "Set up sign-in for the hub in Authentik"),
+    ("auth", "Start the directory of logins (LLDAP) and set up the owner's"),
+    ("auth_config", "Start Authelia, the hub's sign-in"),
     ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
     ("dns", "Create the DNS records at Cloudflare"),
-    ("proxy", "Start the reverse proxy"),
-    ("proxy_host", "Route the hub's address through the proxy, with its certificate"),
+    ("proxy", "Start the reverse proxy (Caddy) with the installation's names"),
+    ("proxy_host", "Check each name through the proxy, with its certificate"),
     ("store", "Set up the store and connect it to the hub"),
     ("tunnel", "Connect the store through Cloudflare Tunnel"),
 )
@@ -73,14 +73,16 @@ class ApplyEnv:
     restore: Any = None
     pg: Callable[..., Any] | None = None
     http_get: Callable[[str], int] | None = None
-    # Opens the managed proxy's admin API: (host, email, password) to a client.
-    proxy_client: Callable[[str, str, str], Any] | None = None
+    # Reads a component's log, to say why a certificate was refused: container name to text.
+    logs: Callable[[str], str] | None = None
     # Runs WP-CLI for the store: (plan, driver) to a runner of scripts (manager.store.wp_cli).
     wp_cli: Callable[[Plan, Any], Any] | None = None
     # Makes the WooCommerce REST client for an existing store: (url, key, secret) to a client.
     woo_client: Callable[[str, str, str], Any] | None = None
-    # Opens the managed Authentik's API: (base url, token) to a client.
-    auth_client: Callable[[str, str], Any] | None = None
+    # Opens LLDAP's API as its administrator: (url, ldap url, base dn, admin, password) to a client.
+    directory_client: Callable[..., Any] | None = None
+    # Fetches the certificate an ACME server presents, when the manager is told not to verify it.
+    acme_root: Callable[[str], str] | None = None
     # Opens OpenPrintHQ's control-plane: (base url, gateway secret, email) to a client.
     ophq_client: Callable[[str, str, str], Any] | None = None
     # Requests the hub's public address through the proxy, from inside the stack: url to status code.
@@ -200,10 +202,59 @@ def join_network(plan: Plan, env: ApplyEnv) -> None:
         env.driver.connect(network, env.self_container)
 
 
+def _connector(env: ApplyEnv) -> Callable[..., Any]:
+    if env.pg is not None:
+        return env.pg
+    from manager.pg import connect
+
+    return connect
+
+
+def _ident(name: str) -> str:
+    return '"' + name.replace('"', "") + '"'
+
+
+def ensure_databases(plan: Plan, env: ApplyEnv) -> None:
+    """Each component's database and role in the stack's Postgres, as its superuser. A role's password is set
+    every time, so it always matches the secret store; a database is only made when missing."""
+    connect = _connector(env)
+    admin = connect(
+        host=comp.POSTGRES_HOST, port=5432, user=comp.POSTGRES_ADMIN,
+        password=env.secrets.get(comp.DATABASE_ADMIN_PASSWORD), database="postgres", timeout=5,
+    )  # fmt: skip
+    try:
+        for database, role, ref in comp.stack_databases(plan):
+            password = env.secrets.get(ref).replace("'", "''")
+            exists = admin.run("SELECT 1 FROM pg_roles WHERE rolname = :name", name=role)
+            verb = "ALTER" if exists else "CREATE"
+            admin.run(f"{verb} ROLE {_ident(role)} WITH LOGIN PASSWORD '{password}'")
+            if not admin.run("SELECT 1 FROM pg_database WHERE datname = :name", name=database):
+                admin.run(f"CREATE DATABASE {_ident(database)} OWNER {_ident(role)}")
+    finally:
+        admin.close()
+
+
 def _database(plan: Plan, env: ApplyEnv) -> None:
-    mode = _mode(plan, "database")
-    if mode is Mode.MANAGED:
-        apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"database"}))
+    """The stack's one Postgres (round 29), with a database for each component that needs one; then the hub's
+    database, the managed one or the user's own, answering."""
+    apply_plan(
+        plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({comp.postgres_component(plan)})
+    )
+    connect = _connector(env)
+
+    def admin_ready() -> None:
+        conn = connect(
+            host=comp.POSTGRES_HOST, port=5432, user=comp.POSTGRES_ADMIN,
+            password=env.secrets.get(comp.DATABASE_ADMIN_PASSWORD), database="postgres", timeout=5,
+        )  # fmt: skip
+        try:
+            conn.run("SELECT 1")
+        finally:
+            conn.close()
+
+    _wait(env, "database", admin_ready)
+    ensure_databases(plan, env)
+    if _mode(plan, "database") is Mode.MANAGED:
         host, port, user, database = comp.POSTGRES_HOST, 5432, comp.MANAGED_DB_USER, comp.MANAGED_DB_NAME
     else:
         from urllib.parse import urlsplit
@@ -212,9 +263,6 @@ def _database(plan: Plan, env: ApplyEnv) -> None:
         host, port = parts.hostname or "", parts.port or 5432
         user, database = parts.username or "", parts.path.lstrip("/")
     password = env.secrets.get(comp.DATABASE_PASSWORD)
-    connect = env.pg
-    if connect is None:
-        from manager.pg import connect
 
     def ready() -> None:
         conn = connect(host=host, port=port, user=user, password=password, database=database, timeout=5)
@@ -223,10 +271,11 @@ def _database(plan: Plan, env: ApplyEnv) -> None:
         finally:
             conn.close()
 
-    _wait(env, "database", ready)
+    _wait(env, "the hub's database", ready)
     if env.restore is not None:
-        # The dump goes in before the hub first starts, so the hub finds its data rather than creating it.
-        env.restore.database(plan, env)
+        # The dumps go in before anything that uses them first starts, so each finds its data rather than
+        # creating it.
+        env.restore.databases(plan, env)
 
 
 def _spoolman(plan: Plan, env: ApplyEnv) -> None:
@@ -302,15 +351,6 @@ def _connections(plan: Plan, env: ApplyEnv) -> None:
         tested("openprinthq")
 
 
-def _proxy_client(env: ApplyEnv, plan: Plan) -> Any:
-    factory = env.proxy_client
-    if factory is None:
-        from manager.npmplus import NPMplus as factory  # noqa: N813
-    return factory(
-        comp.NPMPLUS_HOST, comp.proxy_admin_email(plan), env.secrets.get(comp.PROXY_ADMIN_PASSWORD)
-    )
-
-
 def seed_volume(plan: Plan, env: ApplyEnv, volume_suffix: str, target: str, command: tuple[str, ...]) -> None:
     """Run ``command`` in a short-lived container with a component's volume at ``target``, before the
     component first starts: files a service reads at start, such as a configuration."""
@@ -342,29 +382,30 @@ def seed_volume(plan: Plan, env: ApplyEnv, volume_suffix: str, target: str, comm
         raise InstallerError("DRIVER_OPERATION_FAILED", f"preparing {volume_suffix} exited {code}")
 
 
-def seed_lan_proxy(plan: Plan, env: ApplyEnv) -> None:
-    """Put an ACME account placeholder in the proxy's data volume before it first starts, for a hub used
-    only at home, so NPMplus does not try to register with a public authority (see LAN_ACME_SERVER)."""
-    seed_volume(
-        plan,
-        env,
-        "proxy-data",
-        "/data",
-        ("sh", "-c", f"mkdir -p {comp.LAN_ACME_ACCOUNT_DIR} && touch {comp.LAN_ACME_ACCOUNT_DIR}/lan-only"),
-    )
-
-
 def _proxy(plan: Plan, env: ApplyEnv) -> None:
+    """Caddy, with its configuration written from the plan (round 29). A name proven over HTTP is checked in
+    DNS first, since Let's Encrypt cannot check a name without a record and counts every failed try (B11)."""
     if comp.proxy_mode(plan) is not Mode.MANAGED:
         return
-    if not comp.needs_acme(plan):
-        seed_lan_proxy(plan, env)
+    from manager import caddy, ophq, tls
+
+    for name in comp.acme_names(plan):
+        if comp.dns_cloudflare(plan):
+            break
+        if env.name_resolves is not None and not env.name_resolves(name):
+            raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
+    changed = False
+    if set(plan.hostnames.values()) - set(comp.acme_names(plan)):
+        changed = tls.ensure_lan_certificates(plan, env.secrets) or changed
+    server = comp.proxy_option(plan, "acme_server")
+    if comp.needs_acme(plan) and server and comp.proxy_option(plan, "acme_server_tls_verify") == "false":
+        if not env.secrets.has(caddy.ACME_CA_ROOT):
+            env.secrets.put(caddy.ACME_CA_ROOT, (env.acme_root or caddy.presented_root)(server))
+            changed = True
+    if changed:
+        env.save_secrets(env.secrets)
+    seed_volume(plan, env, "proxy-config", "/seed", ophq.seed_files(caddy.files(plan, env.secrets)))
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
-    client = _proxy_client(env, plan)
-    try:
-        _wait(env, "proxy admin", client.ready)
-    finally:
-        client.close()
 
 
 def _https_status(url: str) -> int:
@@ -379,130 +420,105 @@ def _https_status(url: str) -> int:
 
 
 def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
+    """Every name answers through the proxy with its certificate: the hub's health, Authelia's, and the farm's
+    router on to Authelia. Inside the stack the names are aliases of the proxy, so this needs no DNS. Caddy
+    gets certificates from an authority on its own; when one refuses, its log says why."""
     if comp.proxy_mode(plan) is not Mode.MANAGED:
         return
-    from manager import tls
+    from manager import caddy
 
     hub_name = plan.hostnames["hub"]
-    client = _proxy_client(env, plan)
-    acme = set(comp.acme_names(plan))
-    try:
-        client.sign_in()
-        # One name: the hub at its root and the other apps at their paths (decision 133). The store is
-        # the business's public site, on a name of its own (round 28).
-        routes = [(hub_name, comp.HUB_HOST, comp.HUB_PORT, comp.app_paths(plan))]
-        if comp.store_mode(plan) is Mode.MANAGED:
-            routes.append((plan.hostnames["store"], comp.STORE_WP_HOST, comp.STORE_WP_PORT, []))
-        lan_cert = None
-        for name, target, port, locations in routes:
-            if name in acme and comp.dns_cloudflare(plan):
-                # Proven by a DNS record at Cloudflare: no port has to be open, and no A record is needed
-                # yet (V2-CF-03).
-                from manager import cloudflare as cf
-
-                dns = (
-                    "cloudflare",
-                    cf.credentials(env.secrets.get(comp.CLOUDFLARE_TOKEN)),
-                    cf.PROPAGATION_SECONDS,
-                )
-                cert_id = client.acme_certificate([name], dns=dns)
-            elif name in acme:
-                if env.name_resolves is not None and not env.name_resolves(name):
-                    raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
-                cert_id = client.acme_certificate([name])
-            else:
-                if lan_cert is None:
-                    if tls.ensure_lan_certificates(plan, env.secrets):
-                        env.save_secrets(env.secrets)
-                    # One certificate for all the install's names, from its own authority.
-                    lan_cert = client.custom_certificate(
-                        f"ArtisanHub {plan.install_id}",
-                        tls.lan_hostnames(plan),
-                        env.secrets.get(tls.HUB_CERT) + env.secrets.get(tls.CA_CERT),
-                        env.secrets.get(tls.HUB_KEY),
-                    )
-                cert_id = lan_cert
-            client.proxy_host([name], target, port, cert_id, locations)
-    finally:
-        client.close()
-    # The route works when the hub's own health answers at its public name, through the proxy. Inside the
-    # stack that name is an alias of the proxy, so this needs no DNS.
     get = env.https_get or _https_status
-    checks = [f"https://{hub_name}/healthz"]
-    if comp.auth_mode(plan) is Mode.MANAGED:
-        # The hub signs people in through Authentik's public name, so that route has to work too.
-        checks.append(f"{comp.auth_public_url(plan)}/-/health/live/")
+    checks = [f"https://{hub_name}/healthz", f"{comp.auth_public_url(plan)}/api/health"]
     if comp.ophq_mode(plan) is Mode.MANAGED:
-        # Through the proxy, the farm's router and on to Authentik's outpost, which answers without a
-        # sign-in: the whole way a person signing in to the farm goes.
-        checks.append(f"https://{hub_name}{comp.OPHQ_PATH}/__outpost_ping")
+        # Through the proxy, the farm's router and on to Authelia: the way a person signing in to the farm
+        # goes.
+        checks.append(f"https://{hub_name}{comp.OPHQ_PATH}/__auth_ping")
+    name = f"{prefix(plan)}-proxy-{comp.CADDY_HOST}"
 
     def routed() -> None:
         for url in checks:
             status = get(url)
             if not 200 <= status < 300:
+                failure = caddy.acme_failure((env.logs or (lambda n: env.driver.logs(n, tail=300)))(name))
+                if failure and comp.needs_acme(plan):
+                    raise InstallerError("PROXY_ACME_FAILED", failure)
                 raise InstallerError("PROXY_NOT_REACHED", f"{url} answered {status}")
 
-    _wait(env, "proxy route", routed)
+    try:
+        _wait(env, "proxy route", routed)
+    except InstallerError as exc:
+        if "PROXY_ACME_FAILED" in exc.detail:
+            raise InstallerError(
+                "PROXY_ACME_FAILED", exc.detail.split("PROXY_ACME_FAILED", 1)[1].strip()
+            ) from None
+        raise
 
 
-def authentik_client(secrets: SecretStore, factory: Any = None) -> Any:
-    """The API of the Authentik the installer runs, as its first administrator, on the stack network."""
+def directory_client(secrets: SecretStore, factory: Any = None) -> Any:
+    """LLDAP's API, as its administrator, on the stack network."""
+    from manager import authelia
+
     if factory is None:
-        from manager.authentik import Authentik as factory  # noqa: N813
-    return factory(comp.auth_internal_url(), secrets.get(comp.AUTH_BOOTSTRAP_TOKEN))
-
-
-def _authentik_client(env: ApplyEnv) -> Any:
-    return authentik_client(env.secrets, env.auth_client)
+        from manager.lldap import Lldap as factory  # noqa: N813
+    return factory(
+        comp.lldap_url(), f"ldap://{comp.LLDAP_HOST}:{comp.LLDAP_LDAP_PORT}", authelia.BASE_DN,
+        authelia.LLDAP_ADMIN, secrets.get(comp.LLDAP_ADMIN_PASSWORD),
+    )  # fmt: skip
 
 
 def _auth(plan: Plan, env: ApplyEnv) -> None:
-    if comp.auth_mode(plan) is not Mode.MANAGED:
-        return
-    if env.restore is not None:
-        # Authentik's database is started alone and loaded before Authentik itself first starts.
-        env.restore.authentik_db(plan, env)
-    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
-    client = _authentik_client(env)
+    """LLDAP, then the groups and the accounts in it: the hub's and Authelia's, with their passwords, and the
+    owner's, with none (the owner chooses it on the hub's one-time page, V1-AUTH-06)."""
+    from manager import authelia
+
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"directory"}))
+    client = directory_client(env.secrets, env.directory_client)
     try:
-        # Authentik's first start runs its own migrations, which can take a few minutes.
-        _wait(env, "Authentik", client.ready)
+        _wait(env, "LLDAP", client.ready)
+        hub = plan.hostnames["hub"]
+        groups = [
+            authelia.ADMIN_GROUP,
+            authelia.USER_GROUP,
+            authelia.OPHQ_OWNER_GROUP,
+            authelia.OPHQ_USER_GROUP,
+        ]
+        for group in groups:
+            client.ensure_group(group)
+        client.ensure_user(authelia.HUB_ACCOUNT, f"hub-service@{hub}", "ArtisanHub hub")
+        client.ensure_member(authelia.HUB_ACCOUNT, "lldap_admin")
+        client.ensure_password(authelia.HUB_ACCOUNT, env.secrets.get(comp.HUB_LLDAP_PASSWORD))
+        client.ensure_user(authelia.AUTHELIA_ACCOUNT, f"authelia-service@{hub}", "Authelia")
+        client.ensure_member(authelia.AUTHELIA_ACCOUNT, "lldap_strict_readonly")
+        client.ensure_password(authelia.AUTHELIA_ACCOUNT, env.secrets.get(comp.AUTH_LDAP_PASSWORD))
+        client.ensure_user(authelia.OWNER, authelia.owner_email(plan), "Owner")
+        owner_groups = [authelia.ADMIN_GROUP, authelia.USER_GROUP]
+        if comp.ophq_mode(plan) is Mode.MANAGED:
+            owner_groups.append(authelia.OPHQ_OWNER_GROUP)
+        for group in owner_groups:
+            client.ensure_member(authelia.OWNER, group)
     finally:
         client.close()
 
 
 def _auth_config(plan: Plan, env: ApplyEnv) -> None:
-    if comp.auth_mode(plan) is not Mode.MANAGED:
-        return
-    from manager.authentik import ADMIN_GROUP
+    """Authelia, with its configuration written from the plan, answering its health check."""
+    from manager import authelia, ophq
 
-    client = _authentik_client(env)
-    try:
-        client.configure(plan.hostnames["hub"], comp.OIDC_CLIENT_ID, env.secrets.get(comp.AUTH_CLIENT_SECRET))
-        # Authentik's first administrator becomes the hub's first owner: the hub makes the first person in
-        # its admin group the owner.
-        client.add_to_group("akadmin", ADMIN_GROUP)
-        # Authentik keeps its initial setup closed once it starts with a bootstrap token, so the owner
-        # chooses akadmin's password through this flow, from a one-time link (V1-AUTH-06).
-        client.ensure_password_flow()
-        if comp.ophq_mode(plan) is Mode.MANAGED:
-            from manager import ophq
+    seed_volume(
+        plan, env, "auth-config", "/seed",
+        ophq.seed_files({authelia.CONFIG_FILE: authelia.configuration(plan, env.secrets)}),
+    )  # fmt: skip
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
+    get = env.http_get or _http_status
+    url = f"{comp.auth_internal_url()}/api/health"
 
-            # The farm's router signs people in by forward-auth through the embedded outpost, for the hub's
-            # name, where the farm is served (decision 129), and the farm reads its roles from these groups.
-            # akadmin, the owner, is in the owners' group.
-            client.configure_forward_auth(
-                ophq.PROVIDER_NAME,
-                ophq.APP_SLUG,
-                f"https://{plan.hostnames['hub']}",
-                (ophq.OWNER_GROUP, ophq.USER_GROUP),
-                comp.auth_public_url(plan),
-                launch_url=comp.ophq_public_url(plan) + "/",
-            )
-            client.add_to_group("akadmin", ophq.OWNER_GROUP)
-    finally:
-        client.close()
+    def ready() -> None:
+        status = get(url)
+        if status != 200:
+            raise InstallerError("AUTH_UNREACHABLE", f"{url} answered {status}")
+
+    _wait(env, "Authelia", ready)
 
 
 def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
@@ -517,10 +533,6 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
         "/seed",
         ophq.seed_files({ophq.ROUTER_TEMPLATE: ophq.router_template(plan)}),
     )
-    seed_volume(plan, env, "openprinthq-db-init", "/seed", ophq.seed_files({ophq.DB_INIT: ophq.db_init()}))
-    if env.restore is not None:
-        # Both databases go in before the control-plane and the engine first start.
-        env.restore.openprinthq_db(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"openprinthq"}))
     factory = env.ophq_client or ophq.ControlPlane
     control = factory(

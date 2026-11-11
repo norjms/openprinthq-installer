@@ -58,21 +58,21 @@ COMPONENTS: tuple[Component, ...] = (
     ),
     Component("go2rtc", "Printer cameras for the farm", "MIT", "https://github.com/AlexxIT/go2rtc"),
     Component(
-        "authentik",
-        "Signing in to the hub and the farm",
-        "MIT, except its enterprise features, which are under authentik's own enterprise license",
-        "https://github.com/goauthentik/authentik",
+        "Authelia", "Signing in to the hub and the farm", "Apache-2.0", "https://github.com/authelia/authelia"
+    ),
+    Component(
+        "LLDAP", "The logins and groups behind signing in", "GNU GPL-3.0", "https://github.com/lldap/lldap"
     ),
     Component("Spoolman", "Filament inventory", "MIT", "https://github.com/Donkie/Spoolman"),
     Component(
-        "NPMplus",
-        "The reverse proxy and certificates",
-        "GNU AGPL-3.0",
-        "https://github.com/ZoeyVid/NPMplus",
+        "Caddy", "The reverse proxy and certificates", "Apache-2.0", "https://github.com/caddyserver/caddy"
+    ),
+    Component(
+        "rclone", "Backups to S3-compatible storage and SFTP", "MIT", "https://github.com/rclone/rclone"
     ),
     Component(
         "PostgreSQL",
-        "The hub's and the farm's databases",
+        "The stack's databases: the hub's, the logins' and the farm's",
         "PostgreSQL License",
         "https://www.postgresql.org",
     ),

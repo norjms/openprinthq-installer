@@ -95,7 +95,7 @@ docker rm -f artisanhub-manager
 ```
 
 A new container is not on the installation's private network at first. The manager joins it again by
-itself as it starts, so it can reach the hub, Authentik and the databases as before.
+itself as it starts, so it can reach the hub, Authelia, LLDAP and the databases as before.
 
 ## Environment
 

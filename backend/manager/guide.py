@@ -29,8 +29,9 @@ PHASE_MANUAL: dict[str, str] = {
     "secrets": (
         "Generate a long random value for every setting below shown as a secret, for example with "
         "`openssl rand -base64 36`, and keep them somewhere safe. For a hub used only at home, also make "
-        "a certificate authority limited to your own domain and a certificate for the hub's and "
-        "Authentik's names from it, for the last step."
+        "a certificate authority limited to your own domain and a certificate for the hub's name from it, "
+        "for the proxy. Authelia also needs an RSA key to sign with: "
+        "`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`."
     ),
     "images": (
         "Pull each image by the exact digest in the table, so you run what the installer was tested with."
@@ -41,38 +42,34 @@ PHASE_MANUAL: dict[str, str] = {
         "nothing but the proxy publishes a port."
     ),
     "database": (
-        "Start PostgreSQL with its volume and wait until it accepts connections. If you bring your own "
-        "PostgreSQL instead, create a role and database for the hub owned by that role."
+        "Start PostgreSQL with its volume and wait until it accepts connections. As its superuser, create a "
+        "role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP "
+        "(lldap), and with ArtisanHub Farm, ophq owning both ophq_control and ophq_engine. If you bring your "
+        "own PostgreSQL for the hub, create the hub's role and database there instead; the others stay here."
     ),
     "spoolman": "Start Spoolman with its volume and wait until /api/v1/info answers.",
     "auth": (
-        "Start Authentik's database, then its server and worker, with the settings below. Never give the "
-        "worker the Docker socket. The first start runs Authentik's migrations and takes a few minutes."
+        "Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, "
+        "create "
+        "the groups hub-admins, hub-users, openprinthq-owners and openprinthq-users; the user hub, in "
+        "lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; "
+        f"and the owner's user, owner, with the address admin@{EXAMPLE_HUB}, in hub-admins and hub-users "
+        "(and "
+        "openprinthq-owners with ArtisanHub Farm)."
     ),
     "auth_config": (
-        "Authentik's first start gives akadmin the API token you generated and no password, and with a "
-        "bootstrap token it keeps its initial setup page closed. To choose that password, run "
-        "`docker exec artisanhub-auth-authentik-server ak create_recovery_key 30 akadmin`. Within 30 "
-        f"minutes, open the path it prints on Authentik's address, such as `https://{EXAMPLE_AUTH}"
-        "/recovery/use-token/...`, and set the password under Directory, Users. Then create the "
-        "groups hub-admins and hub-users, an OAuth2/OpenID provider for the hub (confidential, client ID "
-        f"`{comp.OIDC_CLIENT_ID}`, the client secret you generated, redirect URI "
-        f"`https://{EXAMPLE_HUB}/auth/callback`, the default implicit-consent authorization flow) and an "
-        "application using it. Put akadmin in hub-admins: the first person in that group to sign in becomes "
-        "the hub's owner. The blueprint the installer offers for an existing Authentik does the same."
+        "Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place "
+        "of "
+        "the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs "
+        "people in through it; the first person in hub-admins to sign in becomes the hub's owner."
     ),
     "openprinthq": (
         "Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at "
-        f"`https://{EXAMPLE_FARM}`. In Authentik, create the groups openprinthq-owners and "
-        "openprinthq-users and put akadmin in openprinthq-owners, then a proxy provider in forward-auth "
-        f"(single application) mode for `https://{EXAMPLE_HUB}`, an application using it with the launch URL "
-        f"`https://{EXAMPLE_FARM}/`, and add that provider to the embedded outpost, whose Authentik "
-        "address is "
-        f"`https://{EXAMPLE_AUTH}/`. Put the router configuration below in the router's template volume and "
-        "the engine's database script in the database's init volume, then start the farm's containers. "
-        "Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network "
-        "with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (akadmin's "
-        "address), and an API key for the hub with `POST /api/api-keys` and the scope control."
+        f"`https://{EXAMPLE_FARM}`. Put the router configuration below in the router's template volume, then "
+        "start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the "
+        "control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and "
+        "`X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and "
+        "the scope control."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "hub_setup": (
@@ -85,12 +82,17 @@ PHASE_MANUAL: dict[str, str] = {
         f"ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `{comp.ophq_internal_url()}`, "
         f"public address `https://{EXAMPLE_FARM}`, use as farm on, and the API key; then test it."
     ),
-    "proxy": "Start the reverse proxy, publishing ports 80 and 443 only.",
+    "proxy": (
+        "Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub "
+        "used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the "
+        "hub, "
+        f"the path {comp.AUTH_PATH} to Authelia and, with ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's "
+        "router, each whole, and allows uploads of any size."
+    ),
     "proxy_host": (
-        "Route the hub's name to the hub on port 8080, with its certificate: from Let's Encrypt for a hub "
-        "used away from home, or from your own authority for one used at home. Send the path "
-        f"{comp.AUTH_PATH} of that name to Authentik on port 9000, and with ArtisanHub Farm the path "
-        f"{comp.OPHQ_PATH} to the farm's router on port 80, each whole. Allow uploads of any size."
+        "Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check "
+        "each name's certificate: from Let's Encrypt for a name used away from home, or from your own "
+        "authority for one used at home."
     ),
     "dns": (
         "For names reached from the internet, add an A record for each pointing at your home's public "
@@ -127,7 +129,7 @@ class _Placeholders(SecretStore):
 
 
 def example_plan() -> Plan:
-    """A full install: everything the installer can run, at home, with Authentik beside the hub."""
+    """A full install: everything the installer can run, at home, with Authelia and LLDAP beside the hub."""
     return Plan(
         install_id="example",
         farm=Farm.OPENPRINTHQ,
@@ -138,6 +140,7 @@ def example_plan() -> Plan:
             "database": Component(mode=Mode.MANAGED),
             "spoolman": Component(mode=Mode.MANAGED),
             "auth": Component(mode=Mode.MANAGED),
+            "directory": Component(mode=Mode.MANAGED),
             "openprinthq": Component(mode=Mode.MANAGED, options={"owner_email": f"admin@{EXAMPLE_HUB}"}),
             "proxy": Component(mode=Mode.MANAGED, options={"tls": "lan"}),
         },
@@ -146,7 +149,7 @@ def example_plan() -> Plan:
 
 
 def _services(plan: Plan) -> list[tuple[str, ServiceTemplate]]:
-    order = ("database", "spoolman", "auth", "openprinthq", "hub", "proxy")
+    order = ("database", "spoolman", "directory", "auth", "openprinthq", "hub", "proxy")
     return [(name, service) for name in order for service in comp.CATALOGUE[name].services]
 
 
@@ -162,7 +165,7 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
         "",
         f"Generated from the {PRODUCT_NAME}'s own definitions: the same components, settings, order and "
         "checks it uses. Follow it to install the open hub without the installer. The example uses "
-        f"`{EXAMPLE_HUB}` for the hub, with Authentik at `{EXAMPLE_AUTH}`, a hub used at home, and every "
+        f"`{EXAMPLE_HUB}` for the hub, with Authelia at `{EXAMPLE_AUTH}`, a hub used at home, and every "
         "component run alongside the hub; leave out any component you already run.",
         "",
         "## What you are building",
@@ -210,7 +213,7 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
                 )
                 scheme = "postgresql" if service.name == comp.OPHQ_CONTROL_HOST else "postgresql+asyncpg"
                 value = (
-                    f"{scheme}://{comp.OPHQ_DB_USER}:<secret: openprinthq.db_password>@{comp.OPHQ_DB_HOST}"
+                    f"{scheme}://{comp.OPHQ_DB_USER}:<secret: openprinthq.db_password>@{comp.POSTGRES_HOST}"
                     f":5432/{database}"
                 )
             lines.append(f"| `{key}` | {_cell(value)} |")
@@ -223,20 +226,37 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
             "",
             f"Put this in the router's template volume as `{ophq.ROUTER_TEMPLATE}`. nginx fills in the "
             "gateway secret from the router's settings when it starts. It sends everyone through "
-            "Authentik's forward-auth, except requests that carry an OpenPrintHQ API key and print-host "
+            "Authelia's forward-auth, except requests that carry an OpenPrintHQ API key and print-host "
             "uploads, which OpenPrintHQ checks itself.",
             "",
             "```nginx",
             ophq.router_template(plan).rstrip("\n"),
             "```",
             "",
-            f"And this in the database's init volume as `{ophq.DB_INIT}`:",
-            "",
-            "```sql",
-            ophq.db_init().rstrip("\n"),
-            "```",
-            "",
         ]
+    from manager import authelia, caddy
+
+    lines += [
+        "## Authelia's configuration",
+        "",
+        f"Put this in Authelia's volume as `{authelia.CONFIG_FILE}`, with your secrets in place of the "
+        "placeholders.",
+        "",
+        "```yaml",
+        authelia.configuration(plan, secrets).rstrip("\n"),
+        "```",
+        "",
+        "## Caddy's configuration",
+        "",
+        f"Put this in Caddy's config volume as `{caddy.CADDYFILE}`, with `{caddy.LAN_CERT}` (the hub's "
+        "certificate"
+        f" followed by your authority's) and `{caddy.LAN_KEY}` beside it for a hub used at home.",
+        "",
+        "```",
+        caddy.caddyfile(plan, secrets).rstrip("\n"),
+        "```",
+        "",
+    ]
     lines += [
         "## Checks",
         "",

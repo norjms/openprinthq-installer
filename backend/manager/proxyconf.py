@@ -28,9 +28,7 @@ def upstream(plan: Plan) -> str:
 
 
 def auth_upstream(plan: Plan) -> str | None:
-    """Where the proxy reaches the Authentik the installer runs, when it runs one."""
-    if comp.auth_mode(plan) is not Mode.MANAGED:
-        return None
+    """Where the proxy reaches the Authelia the installer runs."""
     explicit = comp.proxy_option(plan, "auth_upstream")
     port = comp.proxy_option(plan, "auth_port", str(comp.DEFAULT_AUTH_HOST_PORT))
     return explicit.rstrip("/") if explicit else f"http://127.0.0.1:{port}"
@@ -50,13 +48,10 @@ def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     out = []
     auth = auth_upstream(plan)
     if auth:
-        out.append(("artisanhub-auth", "Authentik, for signing in", comp.AUTH_PATH, auth))
+        out.append(("artisanhub-auth", "Authelia, for signing in", comp.AUTH_PATH, auth))
     farm = farm_upstream(plan)
     if farm:
         out.append(("artisanhub-farm", "ArtisanHub Farm, the print farm", comp.OPHQ_PATH, farm))
-        if auth:
-            # Authentik serves its forward-auth outpost at the root of the name, not under its own path.
-            out.append(("artisanhub-outpost", "Authentik's sign-in for the farm", comp.OUTPOST_PATH, auth))
     return out
 
 

@@ -183,7 +183,6 @@
       /** @type {Record<string, any>} */
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
-      if (name === 'auth' && a.choice === 'have') body.method = a.method || 'token';
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
       if (name === 'store' && a.choice === 'need') {
@@ -280,14 +279,11 @@
     back?.focus();
   }
 
-  const authHelp = $derived(
-    st?.access.auth_url ? `Signing in happens at ${st.access.auth_url}, part of the hub's name.` : '',
-  );
 
   const ophqHelp = $derived(
     st?.access.farm_url
       ? `Installed as ArtisanHub Farm, part of ArtisanHub, at ${st.access.farm_url}.` +
-          ' It signs people in through the Authentik the installer runs, so choose "Install it for me" for Authentik too.'
+          ' People sign in to it as they do to the hub.'
       : '',
   );
 
@@ -594,37 +590,6 @@
                     </div>
                   </fieldset>
                 {/if}
-                {#if q.name === 'auth' && answers.auth.choice === 'have'}
-                  <fieldset class="sub">
-                    <legend class="label">How should the hub's sign-in be set up in your Authentik?</legend>
-                    <div class="options">
-                      <div class="option">
-                        <input
-                          type="radio"
-                          id="auth-token"
-                          name="auth-method"
-                          value="token"
-                          bind:group={answers.auth.method}
-                          required
-                        />
-                        <label for="auth-token">With an API token, used once and not kept</label>
-                      </div>
-                      <div class="option">
-                        <input
-                          type="radio"
-                          id="auth-blueprint"
-                          name="auth-method"
-                          value="blueprint"
-                          bind:group={answers.auth.method}
-                        />
-                        <label for="auth-blueprint">I will import a blueprint myself</label>
-                      </div>
-                    </div>
-                  </fieldset>
-                {/if}
-                {#if q.name === 'auth' && answers.auth.choice === 'need'}
-                  <p class="help sub" data-testid="auth-default">{authHelp}</p>
-                {/if}
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'need'}
                   <p class="help sub" data-testid="ophq-default">{ophqHelp}</p>
                 {/if}
@@ -775,9 +740,9 @@
             <dt>The hub's name</dt>
             <dd data-review="hub-name">{st.access.hub_hostname}</dd>
           </div>
-          {#if st.access.auth_url && st.components.answers.auth?.choice === 'need'}
+          {#if st.access.auth_url}
             <div>
-              <dt>Authentik</dt>
+              <dt>Signing in</dt>
               <dd data-review="auth-url">{st.access.auth_url}</dd>
             </div>
           {/if}
