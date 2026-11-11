@@ -1,0 +1,66 @@
+# Keep the installer's two OrcaSlicer images at one version (round 30).
+#
+# Every Monday, and on demand: tools/orcaslicer_bump.py reads the version ArtisanHub Farm's slicer runs, and
+# when both the farm's slicer image and linuxserver/orcaslicer are published at it, pins both together. A
+# change is opened as a pull request, whose CI runs the full suite before anything merges.
+name: orcaslicer-bump
+
+on:
+  schedule:
+    - cron: "41 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    # The self-hosted homelab runner ci01 (decision 77). Private repositories only.
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: bump
+        name: Pin both images at the farm's OrcaSlicer version
+        run: |
+          set -euo pipefail
+          status=0
+          python3 tools/orcaslicer_bump.py --write || status=$?
+          if [ "$status" = 2 ]; then exit 0; fi
+          test "$status" = 0
+          if git diff --quiet; then exit 0; fi
+          # The golden files name the images; write them again for the new pins.
+          source scripts/ci/lib.sh
+          in_dev --network none -e AHI_UPDATE_GOLDEN=1 "$(dev_image)" \
+            pytest -p no:cacheprovider -q tests/test_golden.py tests/test_v1_docs.py
+          version="$(sed -n 's/^ORCASLICER_VERSION = "\(.*\)"$/\1/p' backend/manager/components.py)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="orcaslicer-$VERSION"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "a pull request for OrcaSlicer $VERSION is already open"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -A backend
+          git commit -m "OrcaSlicer $VERSION for the farm's slicer and the desktop"
+          git push origin "$branch"
+          body="Pins ArtisanHub Farm's slicing service and linuxserver/orcaslicer at OrcaSlicer $VERSION, together, by tools/orcaslicer_bump.py. The golden files are written again for the new pins; review their diff."
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls" \
+            -d "$(jq -n --arg h "$branch" --arg t "OrcaSlicer $VERSION" --arg b "$body" \
+              '{head: $h, base: "main", title: $t, body: $b}')" > /dev/null ||
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/issues" \
+            -d "$(jq -n --arg t "OrcaSlicer $VERSION is ready to pin" --arg b "$body Branch: $branch" \
+              '{title: $t, body: $b}')" > /dev/null

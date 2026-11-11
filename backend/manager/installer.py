@@ -981,6 +981,10 @@ class Installer:
                     if state.hub_hostname and state.farm is Farm.OPENPRINTHQ
                     else None
                 ),
+                # Where the OrcaSlicer desktop is opened, when it is installed (round 30).
+                "orcaslicer_url": (
+                    f"https://{state.hub_hostname}{comp.ORCASLICER_PATH}/" if state.hub_hostname else None
+                ),
                 "hostnames": iv.hostnames(state),
             },
             "components": {
@@ -991,6 +995,7 @@ class Installer:
                         "choices": list(info.choices),
                         "skip_consequence": info.skip_consequence,
                         "labels": dict(info.labels),
+                        "recommended": info.recommended,
                     }
                     for name, info in comp.COMPONENTS.items()
                     if name in comp.components_for(state.farm.value if state.farm else None)

@@ -245,6 +245,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     if "store" in wanted and "store" not in answers:
         # Left unanswered, there is no store, as before the installer had one (v1).
         answers = {**answers, "store": ComponentChoice(choice="skip")}
+    if "orcaslicer" in wanted and "orcaslicer" not in answers:
+        # Left unanswered, there is no OrcaSlicer desktop: it is optional (round 30).
+        answers = {**answers, "orcaslicer": ComponentChoice(choice="skip")}
     if "mail" in wanted and "mail" not in answers:
         # Left unanswered, nothing sends email yet, as in v1.
         answers = {**answers, "mail": ComponentChoice(choice="skip")}
@@ -268,13 +271,13 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
         # for.
         if ophq.hostname:
             raise InstallerError("INTERVIEW_ANSWER_INVALID", "openprinthq: the farm uses the hub's name")
-        from manager.preflight import is_arm
-
-        if is_arm(preflight_results(state)):
-            # Its slicer is built for amd64 only (round 29).
-            raise InstallerError("OPHQ_NOT_ON_ARM", "arm64")
+        # Every image of the farm is built for ARM too since round 30, its slicer included.
     proxy = answers.get("proxy")
     _check_store(state, answers.get("store"), proxy)
+    orca = answers.get("orcaslicer")
+    if orca and orca.choice == "need" and (not proxy or proxy.choice != "need"):
+        # It has no sign-in of its own: the proxy the installer runs asks Authelia before it (round 30).
+        raise InstallerError("ORCASLICER_NEEDS_MANAGED_PROXY")
     if proxy and proxy.choice == "need":
         busy = [
             k.removeprefix("preflight.port_")

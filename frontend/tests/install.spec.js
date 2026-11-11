@@ -459,3 +459,15 @@ test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and th
   await expect(review.locator('[data-review="openprinthq"]')).toHaveText('Installed for you');
   await expect(page.getByText('Add your printers to ArtisanHub Farm')).toBeVisible();
 });
+
+test('the OrcaSlicer desktop is optional, not marked recommended, and says what happens without it @V2-ORCA-01', async ({
+  page,
+}) => {
+  await toComponents(page);
+  const orca = page.locator('fieldset[data-component="orcaslicer"]');
+  await expect(orca.getByRole('radio', { name: 'Install it' })).toBeVisible();
+  await expect(orca.getByText('Recommended')).toHaveCount(0);
+  await orca.getByRole('radio', { name: 'Not now' }).check();
+  await expect(orca.getByText('slices on the server', { exact: false })).toBeVisible();
+  await accessible(page, 'orcaslicer question');
+});

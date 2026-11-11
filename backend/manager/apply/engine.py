@@ -43,6 +43,8 @@ class ServiceTemplate:
     extra_aliases: Callable[[Plan], tuple[str, ...]] = lambda plan: ()
     # False turns off the health check the image declares (see ContainerSpec.no_healthcheck).
     image_healthcheck: bool = True
+    # Shared memory in bytes, when Docker's 64 MB default is too small (see ContainerSpec.shm_size).
+    shm_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,7 @@ def desired_stack(
                 restart=DEFAULT_RESTART,
                 ports=service.ports(plan) if callable(service.ports) else service.ports,
                 no_healthcheck=not service.image_healthcheck,
+                shm_size=service.shm_size,
             )
             containers.append(spec.with_spec_label())
     if scope is not None:
