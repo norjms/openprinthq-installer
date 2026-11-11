@@ -32,7 +32,10 @@ test('the store is asked with its own name and settings, and shows on the review
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
+  await page
+    .locator('fieldset[data-component="spoolman"]')
+    .getByRole('radio', { name: /Install it for me/ })
+    .check();
   const store = page.locator('fieldset[data-component="store"]');
   await store.getByRole('radio', { name: 'Skip it' }).check();
   await expect(store.getByText('Shopify and Etsy stay the way to sell')).toBeVisible();

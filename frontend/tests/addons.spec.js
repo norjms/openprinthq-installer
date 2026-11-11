@@ -17,7 +17,7 @@ test('a companion gets its key once, with the hub address, and passes on its own
   test.setTimeout(60000);
   await page.goto('/');
   const companions = page.getByTestId('companions');
-  await expect(companions.getByRole('heading', { name: 'Connect the hub\'s companions' })).toBeVisible();
+  await expect(companions.getByRole('heading', { name: "Connect the hub's companions" })).toBeVisible();
   const phone = companions.locator('section[data-step="addon.phone"]');
   const browser = companions.locator('section[data-step="addon.browser"]');
   await expect(browser.getByRole('link', { name: "The hub's Add-on page" })).toHaveAttribute(

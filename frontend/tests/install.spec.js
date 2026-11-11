@@ -369,7 +369,10 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
+  await page
+    .locator('fieldset[data-component="spoolman"]')
+    .getByRole('radio', { name: /Install it for me/ })
+    .check();
   await page
     .locator('fieldset[data-component="openprinthq"]')
     .getByRole('radio', { name: 'I already run it' })
@@ -440,7 +443,10 @@ test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and th
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
+  await page
+    .locator('fieldset[data-component="spoolman"]')
+    .getByRole('radio', { name: /Install it for me/ })
+    .check();
   const help = page.getByTestId('ophq-default');
   await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
   await expect(help).toContainText('/apps/farm.');
