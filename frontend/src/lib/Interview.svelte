@@ -180,6 +180,8 @@
       if (name === 'store' && !a.choice) continue;
       // Email left unanswered is not yet (V2-MAIL-01).
       if (name === 'mail' && !a.choice) continue;
+      // The OrcaSlicer desktop left unanswered is not installed (round 30).
+      if (name === 'orcaslicer' && !a.choice) continue;
       /** @type {Record<string, any>} */
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
@@ -545,10 +547,11 @@
                       name={q.name}
                       value={choice}
                       bind:group={answers[q.name].choice}
-                      required={q.name !== 'store' && q.name !== 'mail'}
+                      required={!['store', 'mail', 'orcaslicer'].includes(q.name)}
                     />
                     <label for={`${q.name}-${choice}`}
-                      >{q.labels?.[choice] ?? CHOICE_LABELS[choice]}{#if choice === 'need'}<span
+                      >{q.labels?.[choice] ??
+                        CHOICE_LABELS[choice]}{#if choice === 'need' && q.recommended !== false}<span
                           class="chip live rec">Recommended</span
                         >{/if}</label
                     >
@@ -763,6 +766,12 @@
             <div>
               <dt>ArtisanHub Farm</dt>
               <dd data-review="farm-url">{st.access.farm_url}</dd>
+            </div>
+          {/if}
+          {#if st.access.orcaslicer_url && st.components.answers.orcaslicer?.choice === 'need'}
+            <div>
+              <dt>OrcaSlicer in your browser</dt>
+              <dd data-review="orcaslicer-url">{st.access.orcaslicer_url}</dd>
             </div>
           {/if}
           {#if st.components.answers.store?.choice === 'need' && st.components.answers.store.hostname}

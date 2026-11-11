@@ -59,6 +59,8 @@ class ContainerSpec:
     user: str | None = None
     # The program the container runs, when not the image's own: a shell in rclone's image (round 29).
     entrypoint: tuple[str, ...] | None = None
+    # Shared memory in bytes, when not Docker's 64 MB: the OrcaSlicer desktop's browser engine (round 30).
+    shm_size: int | None = None
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -79,6 +81,9 @@ class ContainerSpec:
             del body["user"]
         if self.entrypoint is None:
             del body["entrypoint"]
+        if self.shm_size is None:
+            # Containers with Docker's default keep the hash they had before this existed.
+            del body["shm_size"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":

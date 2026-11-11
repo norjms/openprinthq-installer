@@ -24,7 +24,7 @@ from manager.printers import Printer, identify
 DOCKER_FLOOR = (24, 0)
 COMPOSE_FLOOR = (2, 20)
 SUPPORTED_ARCH = {"x86_64", "amd64", "aarch64", "arm64"}
-# 64-bit ARM runs everything but ArtisanHub Farm, whose slicer is built for amd64 only (round 29).
+# 64-bit ARM runs everything, ArtisanHub Farm included since its slicer is built for ARM too (round 30).
 ARM_ARCH = {"aarch64", "arm64"}
 GB = 1000**3
 DISK_FLOOR = 20 * GB
@@ -134,7 +134,7 @@ def _arch(env: PreflightEnv, arch: str) -> Verification:
     if arch.lower() not in SUPPORTED_ARCH:
         return _result(env, StepStatus.FAILED, arch or "unknown", "PRE_ARCH_UNSUPPORTED")
     if arch.lower() in ARM_ARCH:
-        return _result(env, StepStatus.PASSED, "arm64", "PRE_ARCH_ARM_NO_FARM")
+        return _result(env, StepStatus.PASSED, "arm64")
     return _result(env, StepStatus.PASSED, "amd64")
 
 

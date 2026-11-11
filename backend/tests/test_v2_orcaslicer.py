@@ -1,0 +1,205 @@
+"""OrcaSlicer (round 30): the farm's one slicer, and the optional OrcaSlicer desktop in the browser, kept at
+one version (V2-ORCA). Fakes only."""
+
+import re
+
+import pytest
+
+from manager import authelia, backups
+from manager import components as comp
+from manager.driver.base import COMPONENT_LABEL
+from manager.errors import InstallerError
+from manager.interview import ComponentChoice
+from manager.plan import Farm
+from tests.support.v1 import FakeLldap, make_installer, seeded
+from tests.test_v1_ophq import FakeControlPlane
+
+NEED = ComponentChoice(choice="need")
+SKIP = ComponentChoice(choice="skip")
+HUB = "hub.workshop.lan"
+
+
+def _answers(orca=NEED, proxy=NEED, farm="need"):
+    answers = {
+        "database": NEED,
+        "proxy": proxy,
+        "spoolman": NEED,
+        "openprinthq": ComponentChoice(choice=farm),
+    }
+    if orca is not None:
+        answers["orcaslicer"] = orca
+    return answers
+
+
+def _ready(installer, answers):
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
+    installer.answer_access(False, HUB)
+    return installer.answer_components(answers)
+
+
+def _install(tmp_path, answers=None):
+    installer, driver, *_ = make_installer(tmp_path, auth=FakeLldap())
+    installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
+    _ready(installer, answers or _answers())
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "done", view["apply"]
+    return installer, driver
+
+
+def _specs(driver, component):
+    return {
+        c.spec.aliases[0]: c.spec
+        for c in driver.containers.values()
+        if c.spec.label_dict().get(COMPONENT_LABEL) == component
+    }
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_the_desktop_is_an_optional_question_left_unanswered_it_is_not_installed(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    view = _ready(installer, _answers(orca=None))
+    question = next(q for q in view["components"]["questions"] if q["name"] == "orcaslicer")
+    assert question["choices"] == ["need", "skip"]
+    assert question["recommended"] is False
+    assert "slices on the server" in question["skip_consequence"]
+    assert view["components"]["answers"]["orcaslicer"]["choice"] == "skip"
+    # Asked whichever the farm is: it is a slicer for anyone.
+    installer2, *_ = make_installer(tmp_path / "w")
+    installer2.preflight(None)
+    installer2.continue_preflight()
+    installer2.answer_farm(Farm.WATCHTOWER, "Watchtower workshop")
+    installer2.answer_access(False, HUB)
+    names = [q["name"] for q in installer2.view()["components"]["questions"]]
+    assert "orcaslicer" in names
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_the_desktop_needs_the_proxy_the_installer_runs(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    with pytest.raises(InstallerError) as refused:
+        _ready(installer, _answers(proxy=ComponentChoice(choice="have")))
+    assert refused.value.code == "ORCASLICER_NEEDS_MANAGED_PROXY"
+
+
+@pytest.mark.req("V2-ORCA-02")
+def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_path):
+    installer, driver = _install(tmp_path)
+    desktop = _specs(driver, "orcaslicer")["orcaslicer"]
+    assert desktop.image == comp.ORCASLICER_DESKTOP_IMAGE and "@sha256:" in desktop.image
+    env = desktop.env_dict()
+    assert env["SUBFOLDER"] == "/apps/orcaslicer/"
+    assert (env["PUID"], env["PGID"]) == ("1000", "1000")
+    assert not desktop.ports, "reached only through the proxy"
+    assert desktop.shm_size == 1024**3
+    assert [m.target for m in desktop.mounts] == ["/config"]
+    assert all("docker.sock" not in m.volume for m in desktop.mounts)
+
+
+@pytest.mark.req("V2-ORCA-02")
+def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_get_in(tmp_path):
+    installer, driver = _install(tmp_path)
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    block = text.split("@apps_orcaslicer path /apps/orcaslicer /apps/orcaslicer/*\n")[1].split("\n\t}\n")[0]
+    assert "forward_auth authelia:9091" in block
+    assert "uri /authelia/api/authz/forward-auth" in block
+    assert block.index("forward_auth") < block.index("reverse_proxy orcaslicer:3000")
+    # The farm keeps its own forward-auth at its router, so the proxy only forwards to it.
+    farm = text.split("@apps_farm path /apps/farm /apps/farm/*\n")[1].split("\n\t}\n")[0]
+    assert "forward_auth" not in farm
+    rules = authelia.configuration(installer.load().plan, installer.store.load_secrets()).split(
+        "access_control:"
+    )[1]
+    assert "default_policy: deny" in rules
+    orca = rules.split("^/apps/orcaslicer")[1].split("policy:")[0]
+    assert '"group:hub-admins"' in orca and '"group:openprinthq-owners"' in orca
+    assert "hub-users" not in orca and "openprinthq-users" not in orca
+
+
+@pytest.mark.req("V2-ORCA-02")
+def test_without_the_desktop_nothing_of_it_is_installed_or_routed(tmp_path):
+    installer, driver = _install(tmp_path, _answers(orca=SKIP))
+    assert _specs(driver, "orcaslicer") == {}
+    assert "orcaslicer" not in seeded(driver, "proxy-config")["Caddyfile"]
+    farm = _specs(driver, "openprinthq")["openprinthq-control-plane"].env_dict()
+    assert "OPHQ_ORCASLICER_DESKTOP_URL" not in farm
+
+
+@pytest.mark.req("V2-ORCA-03")
+def test_the_farm_shows_the_desktop_and_takes_its_plates_on_the_stack_network(tmp_path):
+    installer, driver = _install(tmp_path)
+    farm = _specs(driver, "openprinthq")["openprinthq-control-plane"].env_dict()
+    assert farm["OPHQ_ORCASLICER_DESKTOP_URL"] == f"https://{HUB}/apps/orcaslicer"
+    # Past the proxy, so the installation's own certificate authority never matters to the desktop.
+    assert farm["OPHQ_ORCASLICER_PRINTHOST_URL"] == "http://openprinthq-router:80/apps/farm/printhost"
+    # And the farm slices with the same OrcaSlicer.
+    slicer = _specs(driver, "openprinthq")["openprinthq-slicer"]
+    assert slicer.image == comp.OPHQ_SLICER_IMAGE
+
+
+@pytest.mark.req("V2-ORCA-03")
+def test_the_full_backup_keeps_the_desktops_settings(tmp_path):
+    installer, _ = _install(tmp_path)
+    plan = installer.load().plan
+    assert "data/orcaslicer-config.tar" not in [i.name for i in backups.items(plan, "databases")]
+    assert "data/orcaslicer-config.tar" in [i.name for i in backups.items(plan, "full")]
+
+
+def _version(image: str) -> str:
+    match = re.match(r"^[^@]+:([0-9][0-9.]*)@sha256:[0-9a-f]{64}$", image)
+    assert match, f"{image} is not pinned by version and digest"
+    return match.group(1)
+
+
+@pytest.mark.req("V2-ORCA-04")
+def test_both_orcaslicer_images_are_one_version():
+    assert _version(comp.OPHQ_SLICER_IMAGE) == comp.ORCASLICER_VERSION
+    assert _version(comp.ORCASLICER_DESKTOP_IMAGE) == comp.ORCASLICER_VERSION
+    assert comp.OPHQ_SLICER_IMAGE.startswith("ghcr.io/norjms/artisan-hub-farm-slicer:")
+    assert comp.ORCASLICER_DESKTOP_IMAGE.startswith("lscr.io/linuxserver/orcaslicer:")
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
+    from manager.driver.base import HostInfo
+    from tests.support.v1 import all_images_present
+
+    driver = all_images_present()
+    driver.host = HostInfo(
+        engine_version="27.3.1",
+        arch="aarch64",
+        os="Linux",
+        root_dir="/var/lib/docker",
+        memory_bytes=4 * 1000**3,
+    )
+    installer, *_ = make_installer(tmp_path, driver=driver)
+    view = _ready(installer, _answers())
+    assert view["components"]["answers"]["openprinthq"]["choice"] == "need"
+    arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
+    assert "arm64" in str(arch) and "PRE_ARCH_ARM_NO_FARM" not in str(arch)
+
+
+@pytest.mark.req("V2-ORCA-04")
+def test_the_bump_tool_moves_the_version_and_both_digests_together(monkeypatch, tmp_path):
+    import orcaslicer_bump as bump
+
+    text = comp_source = (bump.COMPONENTS).read_text(encoding="utf-8")
+    farm, desktop = "a" * 64, "b" * 64
+    after = bump.rewrite(text, "2.6.0", farm, desktop)
+    assert 'ORCASLICER_VERSION = "2.6.0"' in after
+    assert f"artisan-hub-farm-slicer:{{ORCASLICER_VERSION}}@sha256:{farm}" in after
+    assert f"linuxserver/orcaslicer:{{ORCASLICER_VERSION}}@sha256:{desktop}" in after
+    assert comp_source.count("\n") == after.count("\n"), "only the pins change"
+
+    # A version only one of the two images has is refused, and nothing is written.
+    target = tmp_path / "components.py"
+    target.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(bump, "COMPONENTS", target)
+    monkeypatch.setattr(bump, "digest", lambda repo, tag: None if repo == bump.DESKTOP_REPO else farm)
+    assert bump.main(["--version", "2.6.0", "--write"]) == 2
+    assert target.read_text(encoding="utf-8") == text
+    # Both published: both move.
+    monkeypatch.setattr(bump, "digest", lambda repo, tag: farm if repo == bump.FARM_REPO else desktop)
+    assert bump.main(["--version", "2.6.0", "--write"]) == 0
+    assert 'ORCASLICER_VERSION = "2.6.0"' in target.read_text(encoding="utf-8")
