@@ -98,6 +98,9 @@ class ComponentChoice(_Model):
     store_dimension_unit: Literal["m", "cm", "mm", "in", "yd"] | None = None
     store_taxes: bool | None = None
     store_public: bool | None = None
+    # Customers reach the store through a Cloudflare Tunnel the owner made, for a router that cannot forward
+    # ports (V2-CF-04).
+    store_tunnel: bool | None = None
 
 
 class InterviewState(_Model):
@@ -241,6 +244,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     if "store" in wanted and "store" not in answers:
         # Left unanswered, there is no store, as before the installer had one (v1).
         answers = {**answers, "store": ComponentChoice(choice="skip")}
+    if "mail" in wanted and "mail" not in answers:
+        # Left unanswered, nothing sends email yet, as in v1.
+        answers = {**answers, "mail": ComponentChoice(choice="skip")}
     missing = sorted(set(wanted) - set(answers))
     if missing:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"no answer for {', '.join(missing)}")
@@ -308,6 +314,18 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
         # Guide and verify: the printers are added in OpenPrintHQ, then counted (decision 121).
         steps.append("openprinthq.printers")
     store = answers.get("store")
+    public_store = bool(store and store.choice == "need" and store.store_public is not False)
+    if away_from_home or (public_store and not store.store_tunnel):
+        # Optional: deferred, the records are shown to copy (V2-CF-01, V2-CF-02).
+        steps.append("dns.cloudflare")
+    if public_store and store.store_tunnel:
+        steps.append("cloudflare.tunnel")
+    mail_choice = answers.get("mail")
+    if mail_choice and mail_choice.choice == "need":
+        # After Cloudflare, whose token makes the sending domain's records (V2-MAIL-02).
+        steps.append("mail.resend")
+    elif mail_choice and mail_choice.choice == "have":
+        steps.append("mail.smtp")
     if store and store.choice == "have":
         # An existing WooCommerce: its REST keys, made by its owner, verified before apply (V2-STORE-08).
         steps.append("store.connect")
@@ -329,8 +347,13 @@ def required_steps(state: InterviewState) -> list[str]:
 # Steps
 
 
+# The hub's companions, offered on the summary once the hub runs (V2-ADD-01). Optional, and not part of the
+# install's own steps.
+COMPANION_STEPS = ("addon.orca", "addon.browser", "addon.phone")
+
+
 def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx: StepContext) -> StepResult:
-    if step_id not in required_steps(state):
+    if step_id not in required_steps(state) and step_id not in COMPANION_STEPS:
         raise InstallerError("STEP_UNKNOWN", f"{step_id} is not part of this installation")
     if get_step(step_id).after_apply or step_id in state.rerun:
         # Checked against the running hub, so only once the installation has finished.
@@ -374,6 +397,8 @@ def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
         if status is StepStatus.PASSED:
             continue
         definition = get_step(step_id)
+        if definition.optional:
+            continue
         if (
             definition.after_apply
             or step_id in state.rerun
@@ -386,6 +411,11 @@ def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
 
 
 # Plan and apply
+
+
+def _passed(state: InterviewState, step_id: str) -> bool:
+    found = state.verifications.get(step_id)
+    return found is not None and found.status is StepStatus.PASSED
 
 
 def _output(state: InterviewState, step_id: str, key: str) -> str:
@@ -407,6 +437,19 @@ def hostnames(state: InterviewState) -> dict[str, str]:
     return names
 
 
+def public_names(state: InterviewState) -> list[str]:
+    """The names this installation serves on the internet through the proxy: the hub's when it is used away
+    from home, and the store's when customers reach it directly. A tunnelled store's name is Cloudflare's."""
+    names = []
+    if state.away_from_home and state.hub_hostname:
+        names.append(state.hub_hostname)
+    store = state.components.get("store")
+    if store and store.choice == "need" and store.hostname and store.store_public is not False:
+        if not store.store_tunnel:
+            names.append(store.hostname)
+    return names
+
+
 def _check_store(state: InterviewState, store: ComponentChoice | None, proxy: ComponentChoice | None) -> None:
     """The store the installer runs needs its own name, its settings, and the proxy the installer runs."""
     if store is None or store.choice != "need":
@@ -420,6 +463,10 @@ def _check_store(state: InterviewState, store: ComponentChoice | None, proxy: Co
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "store: the store needs a name of its own")
     if store.store_public is not False and host.endswith(LOCAL_SUFFIXES):
         raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    if store.store_tunnel and store.store_public is False:
+        raise InstallerError(
+            "INTERVIEW_ANSWER_INVALID", "store: a tunnel is for a store reached from the internet"
+        )
     missing = [
         name
         for name in ("store_title", "store_email", "store_country", "store_currency")
@@ -427,6 +474,41 @@ def _check_store(state: InterviewState, store: ComponentChoice | None, proxy: Co
     ]
     if missing:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"store: {', '.join(missing)} needed")
+
+
+def _mail_component(state: InterviewState, answer: ComponentChoice) -> Component:
+    """Both ways send by SMTP with STARTTLS: Resend's relay, or the owner's server (V2-MAIL-04)."""
+    from manager import mail
+
+    if answer.choice == "need":
+        return Component(
+            mode=Mode.CONNECT,
+            url=f"smtp://{mail.RESEND_SMTP_HOST}:{mail.RESEND_SMTP_PORT}",
+            options={
+                "provider": "resend",
+                "host": mail.RESEND_SMTP_HOST,
+                "port": str(mail.RESEND_SMTP_PORT),
+                "user": mail.RESEND_SMTP_USER,
+                "from": _output(state, "mail.resend", "sender"),
+            },
+            secret_refs={"password": comp.MAIL_RESEND_KEY},
+        )
+    if answer.choice == "have":
+        host, port = _output(state, "mail.smtp", "host"), _output(state, "mail.smtp", "port")
+        user = state.outputs.get("mail.smtp", {}).get("user", "")
+        return Component(
+            mode=Mode.CONNECT,
+            url=f"smtp://{host}:{port}",
+            options={
+                "provider": "smtp",
+                "host": host,
+                "port": port,
+                "user": user,
+                "from": _output(state, "mail.smtp", "sender"),
+            },
+            secret_refs={"password": comp.MAIL_SMTP_PASSWORD} if user else {},
+        )
+    return Component(mode=Mode.SKIP)
 
 
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
@@ -460,8 +542,15 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                         "dimension_unit": answer.store_dimension_unit or "cm",
                         "taxes": "true" if answer.store_taxes else "false",
                         "public": "false" if answer.store_public is False else "true",
+                        "tunnel": "true" if answer.store_tunnel else "false",
                     },
                 )
+                if answer.store_tunnel and _passed(state, "cloudflare.tunnel"):
+                    components["tunnel"] = Component(
+                        mode=Mode.MANAGED,
+                        options={"tunnel": _output(state, "cloudflare.tunnel", "tunnel")},
+                        secret_refs={"token": comp.TUNNEL_TOKEN},
+                    )
             elif answer.choice == "have":
                 components[name] = Component(
                     mode=Mode.CONNECT,
@@ -470,6 +559,9 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                 )
             else:
                 components[name] = Component(mode=Mode.SKIP)
+            continue
+        if name == "mail":
+            components[name] = _mail_component(state, answer)
             continue
         if answer.choice == "need" and name == "auth":
             components[name] = Component(mode=Mode.MANAGED)
@@ -513,6 +605,14 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             )
         else:
             components[name] = Component(mode=Mode.CONNECT, url=_output(state, f"{name}.connect", "url"))
+    if _passed(state, "dns.cloudflare"):
+        # The installer makes the records and proves names by DNS records (V2-CF-02, V2-CF-03).
+        components["dns"] = Component(
+            mode=Mode.CONNECT,
+            url="https://api.cloudflare.com",
+            options={"provider": "cloudflare", "zones": _output(state, "dns.cloudflare", "zones")},
+            secret_refs={"token": comp.CLOUDFLARE_TOKEN},
+        )
     try:
         return Plan(
             install_id=state.install_id,

@@ -6,6 +6,7 @@
   import { shell, tone } from './shell.svelte.js';
   import ErrorBox from './ErrorBox.svelte';
   import StepCard from './StepCard.svelte';
+  import StoreUpdates from './StoreUpdates.svelte';
   import Backups from './Backups.svelte';
   import Icon from './Icon.svelte';
 
@@ -177,6 +178,8 @@
     for (const [name, a] of Object.entries(answers)) {
       // The store left unanswered is no store, as before v2 asked about it.
       if (name === 'store' && !a.choice) continue;
+      // Email left unanswered is not yet (V2-MAIL-01).
+      if (name === 'mail' && !a.choice) continue;
       /** @type {Record<string, any>} */
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
@@ -544,10 +547,10 @@
                       name={q.name}
                       value={choice}
                       bind:group={answers[q.name].choice}
-                      required={q.name !== 'store'}
+                      required={q.name !== 'store' && q.name !== 'mail'}
                     />
                     <label for={`${q.name}-${choice}`}
-                      >{CHOICE_LABELS[choice]}{#if choice === 'need'}<span class="chip live rec"
+                      >{q.labels?.[choice] ?? CHOICE_LABELS[choice]}{#if choice === 'need'}<span class="chip live rec"
                           >Recommended</span
                         >{/if}</label
                     >
@@ -798,7 +801,8 @@
             <div>
               <dt>{q.title}</dt>
               <dd data-review={q.name}>
-                {REVIEW_CHOICES[st.components.answers[q.name]?.choice] ?? 'Not answered'}
+                {(st.components.answers[q.name]?.choice && q.labels?.[st.components.answers[q.name].choice]) ||
+                  (REVIEW_CHOICES[st.components.answers[q.name]?.choice] ?? 'Not answered')}
               </dd>
             </div>
           {/each}
@@ -941,6 +945,21 @@
           </details>
         {/if}
       </section>
+      {#if st.companions?.length}
+        <!-- The hub's companions, each with its key shown once (V2-ADD-01, V2-ADD-02). -->
+        <section class="stack-sm" aria-labelledby="companions-title" data-testid="companions">
+          <div class="section-head">
+            <h3 class="panel-title" id="companions-title">Connect the hub's companions</h3>
+            <p class="body-2">Optional. Each passes on its own once the companion has used its key.</p>
+          </div>
+          {#each st.companions as step (step.id)}
+            <StepCard {step} onverify={verify} {busy} />
+          {/each}
+        </section>
+      {/if}
+      {#if st.store_updates}
+        <StoreUpdates updates={st.store_updates} {busy} {act} {call} />
+      {/if}
       {#if st.backup}
         <Backups backup={st.backup} {busy} {act} {call} />
       {/if}

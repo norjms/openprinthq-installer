@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from manager import components as comp
-from manager.apply.engine import apply_plan, desired_stack, network_name
+from manager.apply.engine import apply_plan, desired_stack, network_name, prefix
 from manager.driver.base import COMPONENT_LABEL, INSTALL_LABEL, Driver
 from manager.errors import InstallerError
 from manager.hubclient import HubClient
@@ -40,9 +40,11 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("connections", "Connect the hub to the other components"),
+    ("dns", "Create the DNS records at Cloudflare"),
     ("proxy", "Start the reverse proxy"),
     ("proxy_host", "Route the hub's address through the proxy, with its certificate"),
     ("store", "Set up the store and connect it to the hub"),
+    ("tunnel", "Connect the store through Cloudflare Tunnel"),
 )
 
 
@@ -94,6 +96,9 @@ class ApplyEnv:
     # cannot check a name without a DNS record and counts every failed try against its limits (B11). None
     # skips the check, as for a test's own ACME server.
     name_resolves: Callable[[str], bool] | None = None
+    # Cloudflare's API, (token) to a client, and this network's public address (manager.cloudflare).
+    cloudflare: Callable[[str], Any] | None = None
+    public_ip: Callable[[], str] | None = None
 
 
 def _now(env: ApplyEnv) -> str:
@@ -390,7 +395,18 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
             routes.append((plan.hostnames["store"], comp.STORE_WP_HOST, comp.STORE_WP_PORT, []))
         lan_cert = None
         for name, target, port, locations in routes:
-            if name in acme:
+            if name in acme and comp.dns_cloudflare(plan):
+                # Proven by a DNS record at Cloudflare: no port has to be open, and no A record is needed
+                # yet (V2-CF-03).
+                from manager import cloudflare as cf
+
+                dns = (
+                    "cloudflare",
+                    cf.credentials(env.secrets.get(comp.CLOUDFLARE_TOKEN)),
+                    cf.PROPAGATION_SECONDS,
+                )
+                cert_id = client.acme_certificate([name], dns=dns)
+            elif name in acme:
                 if env.name_resolves is not None and not env.name_resolves(name):
                     raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
                 cert_id = client.acme_certificate([name])
@@ -569,6 +585,41 @@ def _store(plan: Plan, env: ApplyEnv) -> None:
     _tested(env, key, "woo")
 
 
+def _dns(plan: Plan, env: ApplyEnv) -> None:
+    """The public names' records at Cloudflare: the hub's, not proxied, since uploads never go through
+    Cloudflare; the store's, proxied, since the storefront does (decision 16, V2-CF-02)."""
+    if not comp.dns_cloudflare(plan):
+        return
+    from manager import cloudflare as cf
+
+    api = (env.cloudflare or cf.Cloudflare)(env.secrets.get(comp.CLOUDFLARE_TOKEN))
+    address = (env.public_ip or cf.public_ip)()
+    zones = dict(
+        pair.split("=", 1)
+        for pair in plan.components["dns"].options.get("zones", "").split(";")
+        if "=" in pair
+    )
+    hub = plan.hostnames["hub"]
+    if comp.public(plan) and hub in zones:
+        api.upsert(zones[hub], "A", hub, address, proxied=False)
+    if comp.store_public(plan) and plan.hostnames.get("store") in zones:
+        api.upsert(zones[plan.hostnames["store"]], "A", plan.hostnames["store"], address, proxied=True)
+
+
+def _tunnel(plan: Plan, env: ApplyEnv) -> None:
+    """cloudflared, with the tunnel's token, connected to Cloudflare (V2-CF-04)."""
+    if "tunnel" not in plan.managed():
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"tunnel"}))
+    name = f"{prefix(plan)}-tunnel-cloudflared"
+
+    def connected() -> None:
+        if "Registered tunnel connection" not in env.driver.logs(name, tail=200):
+            raise InstallerError("TUNNEL_NOT_CONNECTED", "cloudflared has not registered a connection yet")
+
+    _wait(env, "Cloudflare Tunnel", connected)
+
+
 def store_http() -> Any:
     import httpx
 
@@ -596,6 +647,8 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "proxy": _proxy,
     "proxy_host": _proxy_host,
     "store": _store,
+    "dns": _dns,
+    "tunnel": _tunnel,
 }
 
 

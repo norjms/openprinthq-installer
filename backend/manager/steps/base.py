@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 
@@ -36,6 +36,9 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.backup",
     "manager.steps.openprinthq",
     "manager.steps.store",
+    "manager.steps.dns",
+    "manager.steps.mail",
+    "manager.steps.addons",
 )
 
 FieldKind = Literal["text", "url", "secret", "bool"]
@@ -116,6 +119,12 @@ def _default_pg(**kwargs: object) -> object:
     return connect(**kwargs)
 
 
+def _default_smtp(host: str, port: int) -> Any:
+    import smtplib
+
+    return smtplib.SMTP(host, port, timeout=20)
+
+
 def _default_https(verify: bool) -> httpx.Client:
     return httpx.Client(timeout=15, follow_redirects=False, verify=verify)
 
@@ -139,6 +148,12 @@ class StepContext:
     https: Callable[[bool], httpx.Client] = _default_https
     # The Docker driver, for steps that run a helper container, such as checking the backup folder.
     driver: Callable[[], object] | None = None
+    # The names this installation serves on the internet, for steps about DNS (V2-CF-01).
+    public_names: list[str] = field(default_factory=list)
+    # Asks the public reachability checker to fetch a URL (V2-CF-05); None when none is configured.
+    reach_checker: Callable[[str], dict[str, Any]] | None = None
+    # Opens an SMTP session, (host, port) to a client; tests give a fake (V2-MAIL-03).
+    smtp: Callable[[str, int], Any] = field(default_factory=lambda: _default_smtp)
 
 
 Verify = Callable[[StepContext, dict[str, str]], StepResult]
@@ -158,6 +173,9 @@ class Step:
     rerun_on: frozenset[str] = frozenset()
     # Checked once the hub is running, from the summary, rather than before apply.
     after_apply: bool = False
+    # Optional: until it passes it neither holds up the installation nor waits on the summary, such as
+    # letting the installer manage DNS at Cloudflare (V2-CF-01).
+    optional: bool = False
     # Files the installer generates for this step, as (label, path under the install API).
     downloads: tuple[tuple[str, str], ...] = ()
     # How the step reads for a given plan, where that differs from the above.
@@ -197,6 +215,7 @@ def step(
     deferrable: bool = True,
     rerun_on: tuple[str, ...] = (),
     after_apply: bool = False,
+    optional: bool = False,
     downloads: tuple[tuple[str, str], ...] = (),
     variant: Callable[[Plan], Variant | None] | None = None,
     rerun_note: str = "",
@@ -214,6 +233,7 @@ def step(
                 deferrable=deferrable,
                 rerun_on=frozenset(rerun_on),
                 after_apply=after_apply,
+                optional=optional,
                 downloads=downloads,
                 variant=variant,
                 rerun_note=rerun_note,
