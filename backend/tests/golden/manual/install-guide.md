@@ -11,8 +11,8 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-auth-authentik-db` | `authentik-db` | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` | `artisanhub-auth-db` at `/var/lib/postgresql/data` | none |
 | `artisanhub-auth-authentik-server` | `authentik-server` | `ghcr.io/goauthentik/server:2026.8.5@sha256:602227a86455d6772e3d16b7d852713c4f864f40df5df894abd1285bb53979a5` | `artisanhub-auth-data` at `/data` | none |
 | `artisanhub-auth-authentik-worker` | `authentik-worker` | `ghcr.io/goauthentik/server:2026.8.5@sha256:602227a86455d6772e3d16b7d852713c4f864f40df5df894abd1285bb53979a5` | `artisanhub-auth-data` at `/data` | none |
-| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:pr-10@sha256:92d061fb98061527ce661c02278fe8f78d3b54371ecfde53a17a55a42e4f5f00` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
-| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:pr-10@sha256:92d061fb98061527ce661c02278fe8f78d3b54371ecfde53a17a55a42e4f5f00` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:7006c0b@sha256:e70aa73ae715e8c0ce5bc1e507fbee30104d6c490e72363627ba3c5ecfe68a6d` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:7006c0b@sha256:e70aa73ae715e8c0ce5bc1e507fbee30104d6c490e72363627ba3c5ecfe68a6d` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-npmplus` | `npmplus` | `zoeyvid/npmplus:2026-10-22-r1@sha256:244fbf14f0c8bfb969434bfacba14ba71f8eee9911a2466035e640d64e594178` | `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order

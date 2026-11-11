@@ -14,8 +14,40 @@ docker run -d --name artisanhub-manager --restart unless-stopped \
   ghcr.io/norjms/artisan-hub-installer:latest
 ```
 
-Then open `http://<this machine>:18367` from a browser on your network. The manager serves the installer's
-screens itself, on the same port as its API (V1-UI-05). There is nothing else to start.
+The manager serves the installer's screens itself, on the same port as its API (V1-UI-05). There is
+nothing else to start.
+
+## Sign in
+
+The manager can change everything on this machine, so its screens and API need its own sign-in
+(V1-MGR-06). There is no account to create: on its first start the manager makes its own service account,
+`installer`. Every time it starts while no browser is signed in, it writes a new one-time sign-in link to
+its log (once a browser is signed in, it writes none):
+
+```sh
+docker logs artisanhub-manager
+```
+
+```text
+Sign in to the installer: open http://<this machine>:18367/signin#... (replace <this machine> with ...)
+```
+
+Replace `<this machine>` with this computer's name or address on your network (the manager runs in a
+container and cannot know it), and open the link in a browser. That browser is then signed in for 30 days,
+renewed while it is used. Each link works once, within 24 hours.
+
+These commands run on the host, inside the running manager's container (V1-MGR-07):
+
+| What | With the image above | With the compiled image |
+|---|---|---|
+| A new sign-in link | `docker exec artisanhub-manager python -m manager signin-link` | `docker exec artisanhub-manager /app/artisanhub-manager signin-link` |
+| A new API token for scripts, shown once; the previous one stops working | `docker exec artisanhub-manager python -m manager api-token` | `docker exec artisanhub-manager /app/artisanhub-manager api-token` |
+| Sign every browser out, and cancel links not used yet | `docker exec artisanhub-manager python -m manager signout-all` | `docker exec artisanhub-manager /app/artisanhub-manager signout-all` |
+
+Scripts send the token as `Authorization: Bearer <token>`. In the screens, Sign out in the left rail
+signs that browser out. The sign-in does not change where the port may be reached from: it is still for
+your own network only, as below. The cookie is not marked Secure, because the manager is served over plain
+HTTP on your network.
 
 - **`artisanhub-manager:/data`** is the manager's data volume: the interview's progress, the plan, the
   apply journal and the secret store. Keep it; it is what lets the manager pick up where it left off after
@@ -37,6 +69,7 @@ installer is an open item.
 | `interview.json` | Answers, check and step results, and the plan once built. No secrets. | the manager |
 | `apply.json` | The apply journal: each phase, when it started and finished, and any error. | the manager |
 | `secrets.json` | Generated passwords, the hub's setup token and the installer's hub API key. | the manager only (0600) |
+| `signin.json` | The installer's service account: hashes of its sign-in links, sessions and API token, never the values. | the manager only (0600) |
 
 Each file is replaced whole on every change, so a crash leaves the previous version, never half a file.
 
