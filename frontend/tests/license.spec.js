@@ -11,14 +11,16 @@ test.beforeEach(async ({ page, request }) => {
   await signIn(page);
 });
 
-test('the license agreement comes first and is asked once @V1-LIC-01 @V1-LIC-03 @V1-UI-04', async ({ page }) => {
+test('the license agreement comes first and is asked once @V1-LIC-01 @V1-LIC-03 @V1-UI-04', async ({
+  page,
+}) => {
   await page.goto('/');
   const heading = page.getByTestId('stage-heading');
   await expect(heading).toHaveText('License agreement');
   await expect(page.getByTestId('license-text')).toContainText('What you may do');
-  await expect(page.getByRole('table', { name: 'Open-source software the installer can set up' })).toContainText(
-    'GNU AGPL-3.0',
-  );
+  await expect(
+    page.getByRole('table', { name: 'Open-source software the installer can set up' }),
+  ).toContainText('GNU AGPL-3.0');
   const bad = (await new AxeBuilder({ page }).analyze()).violations.filter((v) =>
     ['serious', 'critical'].includes(v.impact ?? ''),
   );
