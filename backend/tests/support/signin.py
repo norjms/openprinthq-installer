@@ -35,7 +35,7 @@ def _run_flow(
     for _ in range(12):
         if response.is_redirect:
             target = urljoin(base + "/", response.headers["location"])
-            if urlsplit(target).path == f"/api/v3/flows/executor/{slug}/":
+            if urlsplit(target).path.endswith(f"/api/v3/flows/executor/{slug}/"):
                 # A stage passed and the executor sends the browser back to itself for the next one.
                 url = target
                 response = client.get(url)
@@ -51,8 +51,8 @@ def _run_flow(
             )
         if component == "xak-flow-redirect":
             target = challenge["to"]
-            if target.startswith("/api/v3/flows/executor/"):
-                response = client.get(base + target)
+            if "/api/v3/flows/executor/" in target:
+                response = client.get(urljoin(base + "/", target))
                 continue
             return urljoin(base + "/", target)
         if component == "ak-stage-identification":
@@ -70,6 +70,26 @@ def _run_flow(
     raise AssertionError("Authentik's flow did not finish")
 
 
+_FLOW = "/if/flow/"
+_EXECUTOR = "/api/v3/flows/executor/"
+
+
+def _flow_at(location: str) -> tuple[str, str, str] | None:
+    """(Authentik's base address, flow slug, flow query) when the location is one of Authentik's flows.
+    Authentik may be at the root of its own name or at a path of another (decision 133), so the base is
+    everything before the flow's own path."""
+    parts = urlsplit(location)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    if _FLOW in parts.path:
+        prefix, rest = parts.path.split(_FLOW, 1)
+        return origin + prefix, rest.split("/")[0], parts.query
+    if _EXECUTOR in parts.path:
+        # Authentik may send a client that does not ask for a page straight to its flow executor.
+        prefix, rest = parts.path.split(_EXECUTOR, 1)
+        return origin + prefix, rest.split("/")[0], parse_qs(parts.query).get("query", [""])[0]
+    return None
+
+
 def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Client:
     """Sign in to the hub as this person; returns a client holding the hub's session."""
     client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
@@ -78,22 +98,15 @@ def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Cl
     location = response.headers["location"]
     for _ in range(10):
         parts = urlsplit(location)
-        if parts.netloc == urlsplit(hub_url).netloc:
+        if parts.netloc == urlsplit(hub_url).netloc and parts.path.startswith("/auth/callback"):
             response = client.get(location)  # the hub's callback: it exchanges the code with Authentik
             assert response.status_code in (302, 303, 307), (
                 f"callback answered {response.status_code}: {response.text[:300]}"
             )
             return client
-        base = f"{parts.scheme}://{parts.netloc}"
-        if parts.path.startswith("/if/flow/"):
-            slug = parts.path.split("/")[3]
-            location = _run_flow(client, base, slug, parts.query, username, password)
-            continue
-        if parts.path.startswith("/api/v3/flows/executor/"):
-            # Authentik may send a client that does not ask for a page straight to its flow executor.
-            slug = parts.path.split("/")[5]
-            query = parse_qs(parts.query).get("query", [""])[0]
-            location = _run_flow(client, base, slug, query, username, password)
+        flow = _flow_at(location)
+        if flow:
+            location = _run_flow(client, *flow, username, password)
             continue
         response = client.get(location)
         assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
@@ -104,18 +117,18 @@ def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Cl
 def choose_password(link: str, password: str, verify: Any) -> str:
     """Follow a one-time password link from Authentik, as the owner does in a browser: Authentik's page asks
     for the new password twice, writes it and signs the person in. Returns where Authentik sends them."""
-    parts = urlsplit(link)
-    assert parts.path.startswith("/if/flow/"), link
-    slug = parts.path.split("/")[3]
+    flow = _flow_at(link)
+    assert flow, link
+    base, slug, query = flow
     seen: list[str] = []
     with httpx.Client(verify=verify, follow_redirects=False, timeout=60) as client:
         page = client.get(link)
-        assert page.status_code == 200, f"{parts.path} answered {page.status_code}"
+        assert page.status_code == 200, f"{link} answered {page.status_code}"
         done = _run_flow(
             client,
-            f"{parts.scheme}://{parts.netloc}",
+            base,
             slug,
-            parts.query,
+            query,
             prompt={"password": password, "password_repeat": password},
             seen=seen,
         )
@@ -149,27 +162,23 @@ def sign_in_forward(app_url: str, username: str, password: str, verify: Any) -> 
     follow the outpost's redirect to Authentik, answer the flows, follow the outpost's callback, and end with
     the outpost's session cookie for the application's own address."""
     client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
-    app = urlsplit(app_url).netloc
+    app_parts = urlsplit(app_url)
     location = f"{app_url}/"
     for _ in range(14):
         parts = urlsplit(location)
-        if parts.netloc == app and not parts.path.startswith("/outpost.goauthentik.io"):
+        flow = _flow_at(location)
+        if flow:
+            location = _run_flow(client, *flow, username, password)
+            continue
+        if parts.netloc == app_parts.netloc and parts.path.startswith(app_parts.path + "/"):
+            # The application's own page: through forward-auth, with the outpost's cookie once signed in.
             response = client.get(location)
             if response.status_code == 200:
                 return client
             assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
             location = urljoin(location, response.headers["location"])
             continue
-        base = f"{parts.scheme}://{parts.netloc}"
-        if parts.path.startswith("/if/flow/"):
-            slug = parts.path.split("/")[3]
-            location = _run_flow(client, base, slug, parts.query, username, password)
-            continue
-        if parts.path.startswith("/api/v3/flows/executor/"):
-            slug = parts.path.split("/")[5]
-            query = parse_qs(parts.query).get("query", [""])[0]
-            location = _run_flow(client, base, slug, query, username, password)
-            continue
+        # Anything else (the outpost's start and callback, Authentik's authorization) only redirects.
         response = client.get(location)
         assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
         location = urljoin(location, response.headers["location"])

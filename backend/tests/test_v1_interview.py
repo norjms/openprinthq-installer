@@ -416,20 +416,17 @@ def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
 
 
 @pytest.mark.req("V1-MGR-04")
-def test_the_view_gives_authentiks_default_name_and_every_name_served(tmp_path):
+def test_the_view_gives_authentiks_address_and_every_name_served(tmp_path):
     installer, *_ = make_installer(tmp_path)
-    assert installer.view()["access"]["auth_default_hostname"] is None
+    assert installer.view()["access"]["auth_url"] is None
     _to_components(installer)
     access = installer.view()["access"]
-    assert access["auth_default_hostname"] == "auth.example.test"
+    assert access["auth_url"] == "https://hub.example.test/apps/auth"
     assert access["hostnames"] == {"hub": "hub.example.test"}
     answers = {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
     installer.answer_components(answers)
-    assert installer.view()["access"]["hostnames"] == {"hub": "hub.example.test", "auth": "auth.example.test"}
-    answers["auth"] = ComponentChoice(choice="need", hostname="Login.Example.Test")
-    installer.answer_components(answers)
-    view = installer.view()
-    assert view["access"]["hostnames"]["auth"] == "login.example.test"
+    # One name, whatever is installed (decision 133).
+    assert installer.view()["access"]["hostnames"] == {"hub": "hub.example.test"}
     # The plan serves exactly the names the view lists.
     installer.start_apply(background=False)
     view = installer.view()

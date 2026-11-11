@@ -76,7 +76,7 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authentik(
                 assert answer.headers["location"].startswith("/outpost.goauthentik.io/start?rd="), path
             # The farm's path without its slash, and the hub, which is not behind forward-auth, beside it.
             bare = http.get(farm)
-            assert bare.status_code == 301 and bare.headers["location"] == "/farm/", bare.headers
+            assert bare.status_code == 301 and bare.headers["location"] == "/apps/farm/", bare.headers
             assert http.get(hub_url + "/healthz").status_code == 200
             # Identity a client sends itself is not believed.
             owner = "admin@" + plan.hostnames["hub"]

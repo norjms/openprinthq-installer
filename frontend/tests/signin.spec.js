@@ -24,15 +24,17 @@ test('the owner gets a one-time link to choose the administrator password @V1-AU
   const signin = page.locator('[data-step="auth.signin"]');
   await expect(signin).toContainText('First choose the administrator');
   await expect(signin).not.toContainText('initial setup');
-  await expect(signin.getByRole('link', { name: 'Authentik at auth.workshop.lan' })).toHaveAttribute(
+  await expect(
+    signin.getByRole('link', { name: 'Authentik at https://hub.workshop.lan/apps/auth/' }),
+  ).toHaveAttribute(
     'href',
-    'https://auth.workshop.lan/',
+    'https://hub.workshop.lan/apps/auth/',
   );
   await expect(signin.getByTestId('step-action')).toContainText('Use the same button again');
   await signin.getByRole('button', { name: "Choose the administrator's password" }).click();
   const link = signin.getByTestId('step-action-link');
   await expect(link).toHaveValue(
-    /^https:\/\/auth\.workshop\.lan\/if\/flow\/artisanhub-set-password\/\?flow_token=/,
+    /^https:\/\/hub\.workshop\.lan\/apps\/auth\/if\/flow\/artisanhub-set-password\/\?flow_token=/,
   );
   // @ts-ignore
   const opened = await page.evaluate(() => window.__opened);

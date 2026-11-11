@@ -93,61 +93,32 @@ def test_the_hub_is_told_where_to_sign_in_and_to_trust_the_installs_authority(tm
     _answer(installer)
     view = installer.start_apply(background=False)
     plan = view["plan"]
-    assert plan["hostnames"] == {"hub": "hub.workshop.lan", "auth": "auth.workshop.lan"}
+    assert plan["hostnames"] == {"hub": "hub.workshop.lan"}, "one name: Authentik is a path of it"
     hub_spec = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "hub")
     env = hub_spec.env_dict()
     secrets = installer.store.load_secrets()
-    assert env["HUB_OIDC_ISSUER"] == "https://auth.workshop.lan/application/o/artisanhub/"
+    assert env["HUB_OIDC_ISSUER"] == "https://hub.workshop.lan/apps/auth/application/o/artisanhub/"
     assert env["HUB_OIDC_CLIENT_ID"] == "artisanhub"
     assert env["HUB_OIDC_CLIENT_SECRET"] == secrets.get(comp.AUTH_CLIENT_SECRET)
     assert env["HUB_OIDC_CA_PEM"] == secrets.get(tls.CA_CERT)
     assert (env["HUB_ADMIN_GROUP"], env["HUB_USER_GROUPS"]) == ("hub-admins", "hub-users")
     proxy = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.NPMPLUS_HOST)
-    assert "auth.workshop.lan" in proxy.aliases
+    assert "hub.workshop.lan" in proxy.aliases and not [a for a in proxy.aliases if a.startswith("auth.")]
+    authentik = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.AUTHENTIK_HOST)
+    assert authentik.env_dict()["AUTHENTIK_WEB__PATH"] == "/apps/auth/"
 
 
 @pytest.mark.req("V1-AUTH-04")
-def test_the_authentik_name_defaults_beside_the_hub_and_must_differ_from_it(tmp_path):
-    from manager.interview import default_auth_hostname
-
-    assert default_auth_hostname("hub.example.org") == "auth.example.org"
-    assert default_auth_hostname("hub.lan") == "auth.hub.lan"
+def test_authentik_has_no_name_of_its_own_and_is_served_at_apps_auth_of_the_hubs(tmp_path):
+    """Decision 133 replaces the separate auth. name (decisions 98 and 118, B1): one name per installation."""
     installer, *_ = make_installer(tmp_path)
-    with pytest.raises(InstallerError) as excinfo:
-        _answer(installer, auth=ComponentChoice(choice="need", hostname="hub.workshop.lan"))
-    assert excinfo.value.code == "INTERVIEW_ANSWER_INVALID"
-
-
-@pytest.mark.req("V1-AUTH-04")
-def test_a_suggested_authentik_name_already_in_use_is_replaced_by_one_paired_with_the_hub(tmp_path):
-    """B1: on the beta, the auth. name beside the hub was already taken. The suggestion avoids a name that
-    resolves, and the name suggested is the one kept."""
-    from manager.interview import default_auth_hostname
-
-    taken = {"auth.example.org"}.__contains__
-    assert default_auth_hostname("beta-hub.example.org", taken) == "auth-beta-hub.example.org"
-    assert default_auth_hostname("beta-hub.example.net", taken) == "auth.example.net"
-    assert (
-        default_auth_hostname("example.org", taken) == "auth.example.org"
-    )  # nothing beside it to collide with
-
-    installer, *_ = make_installer(tmp_path)
-    installer._name_taken = taken
-    view = _answer(installer, away=True, host="beta-hub.example.org")
-    assert view["access"]["auth_default_hostname"] == "auth-beta-hub.example.org"
-    assert view["access"]["hostnames"] == {"hub": "beta-hub.example.org", "auth": "auth-beta-hub.example.org"}
-    assert view["components"]["answers"]["auth"]["hostname"] == "auth-beta-hub.example.org"
-
-    # A name typed in is kept as typed, whether or not it resolves.
+    view = _answer(installer)
+    assert view["access"]["auth_url"] == "https://hub.workshop.lan/apps/auth"
+    assert view["access"]["hostnames"] == {"hub": "hub.workshop.lan"}
     installer2, *_ = make_installer(tmp_path / "typed")
-    installer2._name_taken = taken
-    view = _answer(
-        installer2,
-        auth=ComponentChoice(choice="need", hostname="beta-auth.example.org"),
-        away=True,
-        host="beta-hub.example.org",
-    )
-    assert view["access"]["hostnames"]["auth"] == "beta-auth.example.org"
+    with pytest.raises(InstallerError) as excinfo:
+        _answer(installer2, auth=ComponentChoice(choice="need", hostname="auth.workshop.lan"))
+    assert excinfo.value.code == "INTERVIEW_ANSWER_INVALID"
 
 
 @pytest.mark.req("V1-AUTH-04")
@@ -473,7 +444,7 @@ def test_a_managed_authentik_gets_the_password_flow_and_the_owner_a_link_the_ins
     step = _step(view, "auth.signin")
     assert "initial setup" not in step["explain"]
     assert step["explain"].startswith("First choose the administrator's password.")
-    assert step["act"]["link"] == "https://auth.workshop.lan/"
+    assert step["act"]["link"] == "https://hub.workshop.lan/apps/auth/"
     assert step["action"] == {
         "id": "auth-password-link",
         "label": "Choose the administrator's password",
@@ -486,7 +457,7 @@ def test_a_managed_authentik_gets_the_password_flow_and_the_owner_a_link_the_ins
         assert answer.status_code == 200
         body = answer.json()
         assert body == {
-            "link": f"https://auth.workshop.lan/if/flow/artisanhub-set-password/?flow_token=fake-one-time-{n}-akadmin",
+            "link": f"https://hub.workshop.lan/apps/auth/if/flow/artisanhub-set-password/?flow_token=fake-one-time-{n}-akadmin",
             "expires_in_minutes": 30,
         }
         token = f"fake-one-time-{n}"

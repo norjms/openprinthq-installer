@@ -20,7 +20,8 @@ from manager.steps.base import Step
 from manager.steps.manual import render_step
 
 EXAMPLE_HUB = "hub.example.org"
-EXAMPLE_AUTH = "auth.example.org"
+EXAMPLE_AUTH = f"{EXAMPLE_HUB}{comp.AUTH_PATH}"
+EXAMPLE_FARM = f"{EXAMPLE_HUB}{comp.OPHQ_PATH}"
 
 # How to do each apply phase by hand. Every phase must have one (the test checks), so a new phase cannot
 # ship without its manual counterpart.
@@ -62,10 +63,10 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "openprinthq": (
         "Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at "
-        f"`https://{EXAMPLE_HUB}/farm`. In Authentik, create the groups openprinthq-owners and "
+        f"`https://{EXAMPLE_FARM}`. In Authentik, create the groups openprinthq-owners and "
         "openprinthq-users and put akadmin in openprinthq-owners, then a proxy provider in forward-auth "
         f"(single application) mode for `https://{EXAMPLE_HUB}`, an application using it with the launch URL "
-        f"`https://{EXAMPLE_HUB}/farm/`, and add that provider to the embedded outpost, whose Authentik "
+        f"`https://{EXAMPLE_FARM}/`, and add that provider to the embedded outpost, whose Authentik "
         "address is "
         f"`https://{EXAMPLE_AUTH}/`. Put the router configuration below in the router's template volume and "
         "the engine's database script in the database's init volume, then start the farm's containers. "
@@ -82,14 +83,14 @@ PHASE_MANUAL: dict[str, str] = {
     "connections": (
         "In the hub's settings, connect Spoolman at its address on the stack network and test it. With "
         f"ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `{comp.ophq_internal_url()}`, "
-        f"public address `https://{EXAMPLE_HUB}/farm`, use as farm on, and the API key; then test it."
+        f"public address `https://{EXAMPLE_FARM}`, use as farm on, and the API key; then test it."
     ),
     "proxy": "Start the reverse proxy, publishing ports 80 and 443 only.",
     "proxy_host": (
-        "Route the hub's name to the hub on port 8080 and Authentik's name to Authentik on port 9000, each "
-        "with its certificate: from Let's Encrypt for a hub used away from home, or from your own authority "
-        "for one used at home. With ArtisanHub Farm, also send the paths /farm and /outpost.goauthentik.io "
-        "of the hub's name to the farm's router on port 80. Allow uploads of any size."
+        "Route the hub's name to the hub on port 8080, with its certificate: from Let's Encrypt for a hub "
+        "used away from home, or from your own authority for one used at home. Send the path "
+        f"{comp.AUTH_PATH} of that name to Authentik on port 9000, and with ArtisanHub Farm the path "
+        f"{comp.OPHQ_PATH} to the farm's router on port 80, each whole. Allow uploads of any size."
     ),
 }
 
@@ -110,7 +111,7 @@ def example_plan() -> Plan:
         install_id="example",
         farm=Farm.OPENPRINTHQ,
         workspace_name="My workshop",
-        hostnames={"hub": EXAMPLE_HUB, "auth": EXAMPLE_AUTH},
+        hostnames={"hub": EXAMPLE_HUB},
         components={
             "hub": Component(mode=Mode.MANAGED),
             "database": Component(mode=Mode.MANAGED),
@@ -140,7 +141,7 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
         "",
         f"Generated from the {PRODUCT_NAME}'s own definitions: the same components, settings, order and "
         "checks it uses. Follow it to install the open hub without the installer. The example uses "
-        f"`{EXAMPLE_HUB}` for the hub and `{EXAMPLE_AUTH}` for Authentik, a hub used at home, and every "
+        f"`{EXAMPLE_HUB}` for the hub, with Authentik at `{EXAMPLE_AUTH}`, a hub used at home, and every "
         "component run alongside the hub; leave out any component you already run.",
         "",
         "## What you are building",

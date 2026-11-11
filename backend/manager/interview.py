@@ -233,14 +233,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     auth = answers.get("auth")
     if auth and auth.choice == "have" and auth.method not in ("token", "blueprint"):
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "auth: choose token or blueprint")
-    if auth and auth.choice == "need":
-        host = (auth.hostname or default_auth_hostname(state.hub_hostname or "")).strip().lower().rstrip(".")
-        if not valid_hostname(host) or "." not in host or host == state.hub_hostname:
-            raise InstallerError(
-                "INTERVIEW_ANSWER_INVALID", f"auth: {host!r} is not a separate full host name"
-            )
-        if state.away_from_home and host.endswith(LOCAL_SUFFIXES):
-            raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    if auth and auth.choice == "need" and auth.hostname:
+        # Served at /apps/auth of the hub's name (decision 133), so there is no name of its own to ask for.
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "auth: Authentik uses the hub's name")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
         # Its router signs people in through the Authentik the installer runs (decision 127).
@@ -368,38 +363,11 @@ def _output(state: InterviewState, step_id: str, key: str) -> str:
         raise InstallerError("INTERVIEW_INCOMPLETE", f"{step_id} has not passed") from None
 
 
-def default_hostname(label: str, hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
-    """``label.`` beside the hub: hub.example.org gives auth.example.org; a two-label name gets the label in
-    front.
-
-    When that name is already taken (it resolves, so something else uses it), the suggestion is paired with
-    the hub's own first label instead: beta-hub.example.org gives auth-beta-hub.example.org
-    (B1, decision 118; decision 125 for OpenPrintHQ)."""
-    labels = hub_hostname.split(".")
-    if len(labels) <= 2:
-        return f"{label}.{hub_hostname}"
-    parent = ".".join(labels[1:])
-    beside = f"{label}.{parent}"
-    if taken is not None and taken(beside):
-        return f"{label}-{labels[0]}.{parent}"
-    return beside
-
-
-def default_auth_hostname(hub_hostname: str, taken: Callable[[str], bool] | None = None) -> str:
-    return default_hostname("auth", hub_hostname, taken)
-
-
 def hostnames(state: InterviewState) -> dict[str, str]:
-    """The names this installation serves: the hub's, and Authentik's when the installer runs it."""
+    """The names this installation serves: only the hub's. The other apps are paths of it (decision 133)."""
     if not state.hub_hostname:
         return {}
-    names = {"hub": state.hub_hostname}
-    auth = state.components.get("auth")
-    if auth and auth.choice == "need":
-        names["auth"] = (
-            (auth.hostname or default_auth_hostname(state.hub_hostname)).strip().lower().rstrip(".")
-        )
-    return names
+    return {"hub": state.hub_hostname}
 
 
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
