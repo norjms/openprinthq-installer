@@ -11,7 +11,7 @@ from manager import cloudflare as cf
 from manager import components as comp
 from manager.interview import ComponentChoice
 from manager.plan import Farm
-from tests.support.v1 import FakeNPMplus, make_installer
+from tests.support.v1 import make_installer, seeded
 from tests.test_v2_store import SHOP, FakeWpCli, shop
 
 NEED = ComponentChoice(choice="need")
@@ -75,8 +75,8 @@ class FakeCloudflare:
         return httpx.Client(transport=httpx.MockTransport(self))
 
 
-def _installer(tmp_path, fake: FakeCloudflare, proxy=None):
-    installer, driver, hub, pg = make_installer(tmp_path, proxy=proxy or FakeNPMplus())
+def _installer(tmp_path, fake: FakeCloudflare):
+    installer, driver, hub, pg = make_installer(tmp_path)
     installer._apply_overrides.update(  # noqa: SLF001
         wp_cli=FakeWpCli(),
         cloudflare=lambda token: cf.Cloudflare(token, fake.client),
@@ -102,9 +102,8 @@ def _answer(installer, store_choice, away=True, hub=None):
     return installer.answer_components(
         {
             "database": NEED,
-            "auth": NEED,
             "proxy": NEED,
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
             "store": store_choice,
         }  # fmt: skip
     )
@@ -146,8 +145,8 @@ def test_a_name_outside_the_tokens_zones_is_refused(tmp_path):
 
 @pytest.mark.req("V2-CF-02", "V2-CF-03")
 def test_with_cloudflare_the_records_are_made_and_certificates_proven_by_dns(tmp_path):
-    fake, proxy = FakeCloudflare(), FakeNPMplus()
-    installer, *_ = _installer(tmp_path, fake, proxy)
+    fake = FakeCloudflare()
+    installer, driver, _ = _installer(tmp_path, fake)
     # No name resolves yet: with Cloudflare that holds nothing up, since the proof is a DNS record.
     installer._apply_overrides["name_resolves"] = lambda name: False  # noqa: SLF001
     _answer(installer, shop(hostname=SHOP, store_public=True))
@@ -157,11 +156,11 @@ def test_with_cloudflare_the_records_are_made_and_certificates_proven_by_dns(tmp
     records = sorted((r["type"], r["name"], r["content"], r["proxied"]) for r in fake.records.values())
     # The hub's not proxied (uploads never go through Cloudflare); the storefront's proxied (decision 16).
     assert records == [("A", "hub.workshop.example", "203.0.113.7", False), ("A", SHOP, "203.0.113.7", True)]
-    credentials = f"dns_cloudflare_api_token = {TOKEN}"
-    assert sorted(proxy.acme_requests) == [
-        (["hub.workshop.example"], ("cloudflare", credentials, cf.PROPAGATION_SECONDS)),
-        ([SHOP], ("cloudflare", credentials, cf.PROPAGATION_SECONDS)),
-    ]
+    # Caddy proves both names with a record at Cloudflare, the token in its environment only.
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    assert text.count("\t\tdns cloudflare {env.CF_API_TOKEN}\n") == 2 and TOKEN not in text
+    caddy_spec = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.CADDY_HOST)
+    assert caddy_spec.env_dict()["CF_API_TOKEN"] == TOKEN
     plan = installer.load().plan
     assert plan.components["dns"].secret_refs == {"token": comp.CLOUDFLARE_TOKEN}
     assert TOKEN not in json.dumps(view)
@@ -175,13 +174,16 @@ def test_with_cloudflare_the_records_are_made_and_certificates_proven_by_dns(tmp
 
 @pytest.mark.req("V2-CF-02")
 def test_without_cloudflare_nothing_is_made_and_the_name_is_checked_first(tmp_path):
-    fake, proxy = FakeCloudflare(), FakeNPMplus()
-    installer, *_ = _installer(tmp_path, fake, proxy)
+    fake = FakeCloudflare()
+    installer, driver, _ = _installer(tmp_path, fake)
     installer._apply_overrides["name_resolves"] = lambda name: True  # noqa: SLF001
     _answer(installer, ComponentChoice(choice="skip"))
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"].get("error")
-    assert fake.calls == [] and proxy.acme_requests == [(["hub.workshop.example"], None)]
+    assert fake.calls == []
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    # Proven over HTTP: no tls line, Caddy asks Let's Encrypt itself.
+    assert "https://hub.workshop.example {\n\t@authelia" in text and "dns cloudflare" not in text
 
 
 def _tunnel_token(account="acct1", tunnel="tun1") -> str:
@@ -190,8 +192,8 @@ def _tunnel_token(account="acct1", tunnel="tun1") -> str:
 
 @pytest.mark.req("V2-CF-04")
 def test_a_store_behind_a_router_goes_out_through_its_tunnel(tmp_path):
-    fake, proxy = FakeCloudflare(), FakeNPMplus()
-    installer, driver, _ = _installer(tmp_path, fake, proxy)
+    fake = FakeCloudflare()
+    installer, driver, _ = _installer(tmp_path, fake)
     view = _answer(installer, shop(hostname=SHOP, store_public=True, store_tunnel=True), away=False)
     ids = [s["id"] for s in view["steps"]]
     assert "cloudflare.tunnel" in ids and "dns.cloudflare" not in ids
@@ -214,4 +216,5 @@ def test_a_store_behind_a_router_goes_out_through_its_tunnel(tmp_path):
     driver.containers[name].logs = "INF Registered tunnel connection connIndex=0 location=ord08\n"
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
     # The store is reached through Cloudflare, so the proxy asks no one for its certificate.
-    assert proxy.acme_requests == [] and not comp.store_public(plan)
+    assert not comp.store_public(plan)
+    assert "auto_https disable_certs" in seeded(driver, "proxy-config")["Caddyfile"]

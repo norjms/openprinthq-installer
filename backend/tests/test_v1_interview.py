@@ -8,7 +8,7 @@ from manager import components as comp
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice, Stage
 from manager.main import create_app
-from manager.plan import Farm, Mode
+from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.samples import check_golden
 from tests.support.v1 import FakePostgres, make_installer
@@ -49,9 +49,8 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
         }
     )
     assert view["stage"] == "steps"
@@ -65,7 +64,6 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice="have"),
         }
@@ -81,9 +79,8 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
         }
     )
     # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
@@ -104,18 +101,16 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="skip"),
-                "auth": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
             }
         )
     assert _code(excinfo) == "COMPONENT_NOT_SKIPPABLE"
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_components(
             {
-                "auth": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
             }
         )
     assert _code(excinfo) == "INTERVIEW_ANSWER_INVALID"
@@ -123,9 +118,8 @@ def test_a_component_answer_is_checked_against_its_choices(tmp_path):
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="have"),
-                "auth": ComponentChoice(choice="need"),
                 "proxy": ComponentChoice(choice="need"),
-                "spoolman": ComponentChoice(choice="skip"),
+                "spoolman": ComponentChoice(choice="need"),
             }
         )
     assert "adopt or manual" in excinfo.value.detail
@@ -200,9 +194,8 @@ def test_once_the_hub_is_set_up_changing_the_farm_is_refused(tmp_path):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
         }
     )
     installer.start_apply(background=False)
@@ -214,14 +207,10 @@ def test_once_the_hub_is_set_up_changing_the_farm_is_refused(tmp_path):
 
 
 @pytest.mark.req("V1-SPOOL-03")
-def test_skipping_spoolman_says_what_the_hub_loses(tmp_path):
+def test_spoolman_is_always_part_of_the_installation_installed_or_the_users_own(tmp_path):
     installer, *_ = make_installer(tmp_path)
     questions = {q["name"]: q for q in installer.view()["components"]["questions"]}
-    assert questions["spoolman"]["choices"] == ["have", "need", "skip"]
-    consequence = questions["spoolman"]["skip_consequence"]
-    assert "no filament inventory" in consequence
-    assert "deduction of filament" in consequence
-    assert questions["database"]["skip_consequence"] == ""
+    assert questions["spoolman"]["choices"] == ["have", "need"]
     assert "skip" not in questions["database"]["choices"]
 
 
@@ -234,9 +223,8 @@ def _to_database_step(tmp_path, method, pg=None):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="have", method=method),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
         }
     )
     return installer, pg
@@ -385,21 +373,18 @@ def test_an_unreachable_spoolman_or_a_bare_host_fails(tmp_path):
 
 
 @pytest.mark.req("V1-SPOOL-03")
-def test_a_skipped_spoolman_is_neither_installed_nor_connected(tmp_path):
+def test_spoolman_cannot_be_skipped(tmp_path):
     installer, driver, hub, _ = make_installer(tmp_path)
     _to_components(installer)
-    installer.answer_components(
-        {
-            "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
-            "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
-        }
-    )
-    view = installer.start_apply(background=False)
-    assert view["plan"]["components"]["spoolman"]["mode"] == Mode.SKIP.value
-    assert not any("spoolman" in name for name in driver.containers)
-    assert hub.connections == {}
+    with pytest.raises(InstallerError) as excinfo:
+        installer.answer_components(
+            {
+                "database": ComponentChoice(choice="need"),
+                "proxy": ComponentChoice(choice="need"),
+                "spoolman": ComponentChoice(choice="skip"),
+            }
+        )
+    assert _code(excinfo) == "COMPONENT_NOT_SKIPPABLE"
 
 
 @pytest.mark.req("V1-FARM-01")
@@ -420,14 +405,14 @@ def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
 
 
 @pytest.mark.req("V1-MGR-04")
-def test_the_view_gives_authentiks_address_and_every_name_served(tmp_path):
+def test_the_view_gives_authelias_address_and_every_name_served(tmp_path):
     installer, *_ = make_installer(tmp_path)
     assert installer.view()["access"]["auth_url"] is None
     _to_components(installer)
     access = installer.view()["access"]
-    assert access["auth_url"] == "https://hub.example.test/apps/auth"
+    assert access["auth_url"] == "https://hub.example.test/authelia"
     assert access["hostnames"] == {"hub": "hub.example.test"}
-    answers = {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
+    answers = {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "proxy")}
     installer.answer_components(answers)
     # One name, whatever is installed (decision 133).
     assert installer.view()["access"]["hostnames"] == {"hub": "hub.example.test"}

@@ -6,7 +6,8 @@
 # are static files copied next to the distribution, never fed through Nuitka:
 #   docker build --build-context ui=frontend -f backend/Dockerfile.compiled backend
 
-FROM node:22-bookworm-slim AS ui-build
+# The screens are plain files, the same on every processor, so they are built on the build machine's own.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS ui-build
 WORKDIR /ui
 COPY --from=ui package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund

@@ -25,13 +25,13 @@ test('email is asked with its own choices, left unanswered is not yet, and Resen
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(heading).toHaveText('Components');
-  for (const name of ['database', 'auth', 'proxy']) {
+  for (const name of ['database', 'proxy']) {
     await page
       .locator(`fieldset[data-component="${name}"]`)
       .getByRole('radio', { name: /Install it for me/ })
       .check();
   }
-  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: 'Skip it' }).check();
+  await page.locator('fieldset[data-component="spoolman"]').getByRole('radio', { name: /Install it for me/ }).check();
   const mail = page.locator('fieldset[data-component="mail"]');
   await expect(mail.getByRole('radio', { name: /Send with Resend/ })).toBeVisible();
   await expect(mail.getByRole('radio', { name: 'My own mail server' })).toBeVisible();

@@ -1,185 +1,144 @@
-"""A real sign-in to the hub through Authentik, without a browser (V1-AUTH-02).
+"""A real sign-in through Authelia, without a browser (V1-AUTH-02, round 29).
 
-It does what a browser does: starts at the hub's /auth/login, follows the redirect to Authentik, answers
-Authentik's flows through its flow executor API (the same API Authentik's own pages use), follows the
-authorization back to the hub's callback, and ends with the hub's session cookie. Nothing is short-cut: the
-hub exchanges the code with Authentik and reads the person's groups exactly as it would for anyone.
+It does what a browser does: starts at the hub's /auth/login (or at a page of the farm, behind forward-auth),
+follows the redirects to Authelia's sign-in page, answers it through Authelia's own API (the one its page
+uses), and follows Authelia back. Nothing is short-cut: the hub exchanges the code with Authelia and reads the
+person's groups from the ID token exactly as it would for anyone.
 """
 
 from typing import Any
-from urllib.parse import parse_qs, quote, urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpx
 
-from manager import authentik as ak
+AUTH_PATH = "/authelia"
 
 
-def _executor(base: str, slug: str, query: str) -> str:
-    return f"{base}/api/v3/flows/executor/{slug}/?query={quote(query)}"
+def _auth_base(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}{AUTH_PATH}"
 
 
-def _run_flow(
-    client: httpx.Client,
-    base: str,
-    slug: str,
-    query: str,
-    username: str = "",
-    password: str = "",
-    prompt: dict[str, str] | None = None,
-    seen: list[str] | None = None,
-) -> str:
-    """Answer one Authentik flow; return where it sends the browser when done. ``prompt`` answers a prompt
-    stage, such as the password flow's (V1-AUTH-06)."""
-    url = _executor(base, slug, query)
-    response = client.get(url)
-    for _ in range(12):
-        if response.is_redirect:
-            target = urljoin(base + "/", response.headers["location"])
-            if urlsplit(target).path.endswith(f"/api/v3/flows/executor/{slug}/"):
-                # A stage passed and the executor sends the browser back to itself for the next one.
-                url = target
-                response = client.get(url)
+def _is_portal(url: str) -> bool:
+    """Authelia's sign-in or consent page: under its path, and not its API."""
+    path = urlsplit(url).path
+    return path.startswith(AUTH_PATH) and not path.startswith(f"{AUTH_PATH}/api/")
+
+
+def _first_factor(client: httpx.Client, portal: str, username: str, password: str) -> str | None:
+    """Sign in on Authelia's page; returns where Authelia sends the browser next, if anywhere."""
+    query = {k: v[0] for k, v in parse_qs(urlsplit(portal).query).items()}
+    body: dict[str, Any] = {"username": username, "password": password, "keepMeLoggedIn": False}
+    if "rd" in query:
+        body["targetURL"] = query["rd"]
+        body["requestMethod"] = "GET"
+    if "flow_id" in query:
+        body["flowID"] = query["flow_id"]
+        body["flow"] = query.get("flow", "openid_connect")
+        if "subflow" in query:
+            body["subflow"] = query["subflow"]
+    answer = client.post(f"{_auth_base(portal)}/api/firstfactor", json=body)
+    assert answer.status_code == 200, (
+        f"Authelia refused the sign-in: {answer.status_code} {answer.text[:300]}"
+    )
+    data = answer.json()
+    assert data.get("status") == "OK", data
+    return (data.get("data") or {}).get("redirect")
+
+
+def _consent(client: httpx.Client, portal: str) -> str:
+    """Authelia's consent page for the hub: implicit consent normally skips it; if shown, accept it."""
+    query = {k: v[0] for k, v in parse_qs(urlsplit(portal).query).items()}
+    flow = query.get("flow_id") or query.get("id")
+    details = client.get(f"{_auth_base(portal)}/api/oidc/consent", params={"flow_id": flow})
+    assert details.status_code == 200, details.text[:300]
+    client_id = details.json()["data"]["client_id"]
+    answer = client.post(
+        f"{_auth_base(portal)}/api/oidc/consent",
+        json={"flow_id": flow, "client_id": client_id, "consent": True, "pre_configuration": False},
+    )
+    assert answer.status_code == 200, answer.text[:300]
+    return answer.json()["data"]["redirect_uri"]
+
+
+def _follow(
+    client: httpx.Client, start: str, username: str, password: str, done: Any, steps: int = 16
+) -> httpx.Response:
+    location = start
+    signed_in = False
+    for _ in range(steps):
+        if _is_portal(location):
+            if "consent" in urlsplit(location).path:
+                location = _consent(client, location)
                 continue
-            return target
-        challenge = response.json()
-        component = challenge.get("component")
-        if seen is not None:
-            seen.append(str(component))
-        if challenge.get("response_errors"):
-            raise AssertionError(
-                f"Authentik refused the answer to {component}: {challenge['response_errors']}"
-            )
-        if component == "xak-flow-redirect":
-            target = challenge["to"]
-            if "/api/v3/flows/executor/" in target:
-                response = client.get(urljoin(base + "/", target))
-                continue
-            return urljoin(base + "/", target)
-        if component == "ak-stage-identification":
-            response = client.post(url, json={"component": component, "uid_field": username})
-        elif component == "ak-stage-password":
-            response = client.post(url, json={"component": component, "password": password})
-        elif component == "ak-stage-consent":
-            response = client.post(url, json={"component": component, "token": challenge.get("token", "")})
-        elif component == "ak-stage-prompt" and prompt is not None:
-            response = client.post(url, json={"component": component, **prompt})
-        elif component == "ak-stage-access-denied":
-            raise AssertionError(f"Authentik denied access: {challenge.get('error_message')}")
-        else:
-            raise AssertionError(f"unexpected Authentik challenge {component}: {challenge}")
-    raise AssertionError("Authentik's flow did not finish")
-
-
-_FLOW = "/if/flow/"
-_EXECUTOR = "/api/v3/flows/executor/"
-
-
-def _flow_at(location: str) -> tuple[str, str, str] | None:
-    """(Authentik's base address, flow slug, flow query) when the location is one of Authentik's flows.
-    Authentik may be at the root of its own name or at a path of another (decision 133), so the base is
-    everything before the flow's own path."""
-    parts = urlsplit(location)
-    origin = f"{parts.scheme}://{parts.netloc}"
-    if _FLOW in parts.path:
-        prefix, rest = parts.path.split(_FLOW, 1)
-        return origin + prefix, rest.split("/")[0], parts.query
-    if _EXECUTOR in parts.path:
-        # Authentik may send a client that does not ask for a page straight to its flow executor.
-        prefix, rest = parts.path.split(_EXECUTOR, 1)
-        return origin + prefix, rest.split("/")[0], parse_qs(parts.query).get("query", [""])[0]
-    return None
+            if signed_in:
+                raise AssertionError(f"Authelia asked to sign in again: {location}")
+            redirect = _first_factor(client, location, username, password)
+            signed_in = True
+            location = redirect or parse_qs(urlsplit(location).query).get("rd", [location])[0]
+            continue
+        response = client.get(location)
+        if done(location, response):
+            return response
+        assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
+        location = urljoin(location, response.headers["location"])
+    raise AssertionError(f"sign-in did not finish, last at {location}")
 
 
 def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Client:
     """Sign in to the hub as this person; returns a client holding the hub's session."""
     client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
-    response = client.get(f"{hub_url}/auth/login")
-    assert response.status_code in (302, 303, 307), f"/auth/login answered {response.status_code}"
-    location = response.headers["location"]
-    for _ in range(10):
+    hub = urlsplit(hub_url).netloc
+
+    def at_callback(location: str, response: httpx.Response) -> bool:
         parts = urlsplit(location)
-        if parts.netloc == urlsplit(hub_url).netloc and parts.path.startswith("/auth/callback"):
-            response = client.get(location)  # the hub's callback: it exchanges the code with Authentik
+        if parts.netloc == hub and parts.path.startswith("/auth/callback"):
+            # The hub's callback: it exchanges the code with Authelia and starts its own session.
             assert response.status_code in (302, 303, 307), (
                 f"callback answered {response.status_code}: {response.text[:300]}"
             )
-            return client
-        flow = _flow_at(location)
-        if flow:
-            location = _run_flow(client, *flow, username, password)
-            continue
-        response = client.get(location)
-        assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
-        location = urljoin(location, response.headers["location"])
-    raise AssertionError("sign-in did not reach the hub's callback")
+            return True
+        return False
 
-
-def choose_password(link: str, password: str, verify: Any) -> str:
-    """Follow a one-time password link from Authentik, as the owner does in a browser: Authentik's page asks
-    for the new password twice, writes it and signs the person in. Returns where Authentik sends them."""
-    flow = _flow_at(link)
-    assert flow, link
-    base, slug, query = flow
-    seen: list[str] = []
-    with httpx.Client(verify=verify, follow_redirects=False, timeout=60) as client:
-        page = client.get(link)
-        assert page.status_code == 200, f"{link} answered {page.status_code}"
-        done = _run_flow(
-            client,
-            base,
-            slug,
-            query,
-            prompt={"password": password, "password_repeat": password},
-            seen=seen,
-        )
-    assert "ak-stage-prompt" in seen, f"Authentik's page never asked for the password: {seen}, then {done}"
-    return done
-
-
-def create_person(
-    base_url: str, token: str, username: str, password: str, group: str = ak.ADMIN_GROUP
-) -> None:
-    """A test person in Authentik, in the hub's admin group, with a password."""
-    with ak.Authentik(base_url, token) as api:
-        group_pk = api.group(group)
-        found = api._one("/core/users/", username=username)  # noqa: SLF001
-        if found is None:
-            found = api._call(  # noqa: SLF001
-                "POST",
-                "/core/users/",
-                json={
-                    "username": username,
-                    "name": "Test Person",
-                    "email": f"{username}@example.test",
-                    "groups": [group_pk],
-                },
-            )
-        api._call("POST", f"/core/users/{found['pk']}/set_password/", json={"password": password})  # noqa: SLF001
+    _follow(client, f"{hub_url}/auth/login", username, password, at_callback)
+    return client
 
 
 def sign_in_forward(app_url: str, username: str, password: str, verify: Any) -> httpx.Client:
-    """Sign in to an application behind Authentik's forward-auth, such as OpenPrintHQ: start at its page,
-    follow the outpost's redirect to Authentik, answer the flows, follow the outpost's callback, and end with
-    the outpost's session cookie for the application's own address."""
+    """Sign in to an application behind Authelia's forward-auth, such as the farm: start at its page, follow
+    the redirect to Authelia's sign-in page, sign in there, and end on the application's page, with
+    Authelia's session cookie for the hub's name."""
     client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
-    app_parts = urlsplit(app_url)
-    location = f"{app_url}/"
-    for _ in range(14):
+    app = urlsplit(app_url)
+
+    def on_app(location: str, response: httpx.Response) -> bool:
         parts = urlsplit(location)
-        flow = _flow_at(location)
-        if flow:
-            location = _run_flow(client, *flow, username, password)
-            continue
-        if parts.netloc == app_parts.netloc and parts.path.startswith(app_parts.path + "/"):
-            # The application's own page: through forward-auth, with the outpost's cookie once signed in.
-            response = client.get(location)
-            if response.status_code == 200:
-                return client
-            assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
-            location = urljoin(location, response.headers["location"])
-            continue
-        # Anything else (the outpost's start and callback, Authentik's authorization) only redirects.
-        response = client.get(location)
-        assert response.is_redirect, f"{location} answered {response.status_code}: {response.text[:300]}"
-        location = urljoin(location, response.headers["location"])
-    raise AssertionError(f"forward-auth sign-in did not reach {app_url}")
+        return parts.netloc == app.netloc and parts.path.startswith(app.path) and response.status_code == 200
+
+    _follow(client, f"{app_url}/", username, password, on_app)
+    return client
+
+
+def choose_password(link: str, password: str, verify: Any) -> str:
+    """Follow the hub's one-time password link as the owner does in a browser: the hub's page asks for the
+    new password twice and sets it in LLDAP. Returns where the hub sends them (its sign-in)."""
+    with httpx.Client(verify=verify, follow_redirects=False, timeout=60) as client:
+        page = client.get(link)
+        assert page.status_code == 200 and 'name="password"' in page.text, (
+            f"{link} answered {page.status_code}"
+        )
+        answer = client.post(link, data={"password": password, "again": password})
+        assert answer.status_code == 303, (
+            f"the hub refused the password: {answer.status_code} {answer.text[:300]}"
+        )
+        return answer.headers["location"]
+
+
+def create_person(directory: Any, username: str, password: str, groups: tuple[str, ...]) -> None:
+    """A test person in LLDAP, in these groups, with a password; ``directory`` is the manager's LLDAP "
+    "client."""
+    directory.ready()
+    directory.ensure_user(username, f"{username}@example.test", "Test Person")
+    for group in groups:
+        directory.ensure_member(username, group)
+    directory.ensure_password(username, password)

@@ -27,7 +27,7 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
     command = spec.command
     if spec.image == comp.POSTGRES_IMAGE and command and command[0] in ("pg_dump", "pg_restore"):
         host, database = _arg(command, "--host"), _arg(command, "--dbname")
-        if host in (comp.POSTGRES_HOST, "authentik-db") and driver.resolve(spec.network, host) is None:
+        if host == comp.POSTGRES_HOST and driver.resolve(spec.network, host) is None:
             return 1, f'pg: could not translate host name "{host}" to address'
         if command[0] == "pg_dump":
             body = json.dumps({"database": database, "tables": pg.tables.get(database, {})}).encode()

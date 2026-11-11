@@ -4,8 +4,9 @@ OpenPrintHQ runs in its single-tenant mode: one engine and one Spoolman by addre
 anything (decision 122). Three things here are particular to it:
 
 - **Its router signs people in.** The router configuration is generated here and put in a volume as an nginx
-  template. It sends every request through the Authentik the installer runs, by forward-auth, and passes the
-  identity Authentik answers on, with the gateway secret that tells OpenPrintHQ to believe it. Requests that
+  template. It asks the Authelia the installer runs about every request, by forward-auth, and passes the
+  identity Authelia answers on, under the header names OpenPrintHQ reads (X-authentik-*, from when it was
+  Authentik), with the gateway secret that tells OpenPrintHQ to believe it. Requests that
   carry an OpenPrintHQ API key, and print-host uploads with their own token, skip forward-auth and are
   judged by OpenPrintHQ alone, as OpenPrintHQ's own documentation asks of the proxy in front. So whatever
   proxy is in front of the router only forwards to it, the same as for the hub.
@@ -22,7 +23,7 @@ import httpx
 
 from manager import components as comp
 from manager.errors import InstallerError
-from manager.plan import Mode, Plan
+from manager.plan import Plan
 
 ROUTER_TEMPLATE = "default.conf.template"
 DB_INIT = "10-openprinthq-engine.sql"
@@ -34,11 +35,8 @@ APP_SLUG = "artisanhub-farm"
 
 
 def auth_upstream(plan: Plan) -> str:
-    """Where the router finds Authentik's forward-auth: the embedded outpost of the Authentik the installer
-    runs, on the stack network. OpenPrintHQ is only installed alongside that Authentik (decision 127)."""
-    if comp.auth_mode(plan) is not Mode.MANAGED:
-        raise InstallerError("OPHQ_NEEDS_MANAGED_AUTH")
-    return f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}"
+    """Where the router finds forward-auth: Authelia's auth-request endpoint, on the stack network."""
+    return f"http://{comp.AUTHELIA_HOST}:{comp.AUTHELIA_PORT}{comp.AUTH_PATH}"
 
 
 def _proxy_to(var: str, upstream: str) -> str:
@@ -57,21 +55,20 @@ def _proxy_to(var: str, upstream: str) -> str:
     )
 
 
-# What forward-auth hands on for a signed-in person. Each header is always set, so a value a client sent
-# itself never reaches OpenPrintHQ: an empty value drops the header.
+# What forward-auth hands on for a signed-in person, from Authelia's Remote-* headers. Each header is always
+# set,
+# so a value a client sent itself never reaches OpenPrintHQ: an empty value drops the header.
 _SIGNED_IN = (
-    f"        auth_request {comp.OUTPOST_PATH}/auth/nginx;\n"
+    "        auth_request /__authelia;\n"
     "        error_page 401 = @signin;\n"
-    "        auth_request_set $auth_cookie $upstream_http_set_cookie;\n"
-    "        add_header Set-Cookie $auth_cookie;\n"
-    "        auth_request_set $ak_email $upstream_http_x_authentik_email;\n"
-    "        auth_request_set $ak_name $upstream_http_x_authentik_name;\n"
-    "        auth_request_set $ak_username $upstream_http_x_authentik_username;\n"
-    "        auth_request_set $ak_groups $upstream_http_x_authentik_groups;\n"
-    "        proxy_set_header X-authentik-email $ak_email;\n"
-    "        proxy_set_header X-authentik-name $ak_name;\n"
-    "        proxy_set_header X-authentik-username $ak_username;\n"
-    "        proxy_set_header X-authentik-groups $ak_groups;\n"
+    "        auth_request_set $ah_email $upstream_http_remote_email;\n"
+    "        auth_request_set $ah_name $upstream_http_remote_name;\n"
+    "        auth_request_set $ah_username $upstream_http_remote_user;\n"
+    "        auth_request_set $ah_groups $upstream_http_remote_groups;\n"
+    "        proxy_set_header X-authentik-email $ah_email;\n"
+    "        proxy_set_header X-authentik-name $ah_name;\n"
+    "        proxy_set_header X-authentik-username $ah_username;\n"
+    "        proxy_set_header X-authentik-groups $ah_groups;\n"
     "        proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};\n"
 )
 
@@ -99,18 +96,17 @@ def router_template(plan: Plan) -> str:
     the only placeholder; every other ``$name`` is an nginx variable, left alone.
 
     The proxy in front sends it the farm's path of the hub's name (decisions 129 and 133). Forward-auth asks
-    Authentik's embedded outpost on the stack network, and a person who has to sign in is sent to the
-    outpost's path of the same name, which the proxy sends to Authentik. The web app is built for the farm's
-    path and gets it whole; the control-plane gets requests without it."""
+    Authelia on the stack network, and a person who has to sign in is sent to Authelia's sign-in page under
+    the hub's name, which brings them back. The web app is built for the farm's path and gets it whole; the
+    control-plane gets requests without it."""
     control = f"http://{comp.OPHQ_CONTROL_HOST}:{comp.OPHQ_CONTROL_PORT}"
     web = f"http://{comp.OPHQ_WEB_HOST}:3000"
     auth = auth_upstream(plan)
     path = comp.OPHQ_PATH
-    outpost = comp.OUTPOST_PATH
     return (
         f"# ArtisanHub Farm at {comp.ophq_public_url(plan)}, generated by the ArtisanHub installer for"
         f" {plan.install_id}.\n"
-        "# People sign in through Authentik's forward-auth here; the proxy in front only forwards.\n\n"
+        "# People sign in through Authelia's forward-auth here; the proxy in front only forwards.\n\n"
         'map $http_upgrade $connection_upgrade {\n    default upgrade;\n    "" "";\n}\n\n'
         "# A request carrying an OpenPrintHQ API key is judged by the key alone.\n"
         'map $http_authorization $ophq_bearer {\n    default 0;\n    "~*^Bearer ophqk_" 1;\n}\n'
@@ -124,29 +120,25 @@ def router_template(plan: Plan) -> str:
         "    # TLS ends at the proxy in front, so a redirect stays relative rather than naming http://.\n"
         "    absolute_redirect off;\n"
         "    resolver 127.0.0.11 valid=10s ipv6=off;\n\n"
-        # Only for forward-auth's own questions; the proxy sends people's outpost requests to Authentik.
-        f"    location {outpost} {{\n"
+        # Only for forward-auth's own questions.
+        "    location = /__authelia {\n"
         "        internal;\n"
-        f"        set $authentik {auth};\n"
-        "        proxy_pass $authentik;\n"
-        "        proxy_set_header Host $host;\n"
-        "        proxy_set_header X-Original-URL https://$host$request_uri;\n"
-        "        add_header Set-Cookie $auth_cookie;\n"
-        "        auth_request_set $auth_cookie $upstream_http_set_cookie;\n"
+        f"        set $authelia {auth}/api/authz/auth-request;\n"
+        "        proxy_pass $authelia;\n"
         "        proxy_pass_request_body off;\n"
         '        proxy_set_header Content-Length "";\n'
+        "        proxy_set_header X-Original-Method $request_method;\n"
+        "        proxy_set_header X-Original-URL https://$host$request_uri;\n"
+        "        proxy_set_header X-Forwarded-For $remote_addr;\n"
         "    }\n\n"
         "    location @signin {\n"
         "        internal;\n"
-        "        add_header Set-Cookie $auth_cookie;\n"
-        f"        return 302 {outpost}/start?rd=https://$host$request_uri;\n"
+        f"        return 302 https://$host{comp.AUTH_PATH}/?rd=https://$host$request_uri;\n"
         "    }\n\n"
-        "    # For the installer's check: through here to the outpost, which answers without a sign-in.\n"
-        f"    location = {path}/__outpost_ping {{\n"
-        f"        set $authentik_ping {auth};\n"
-        f"        rewrite ^ {outpost}/ping break;\n"
-        "        proxy_pass $authentik_ping;\n"
-        "        proxy_set_header Host $host;\n"
+        "    # For the installer's check: through here to Authelia, which answers without a sign-in.\n"
+        f"    location = {path}/__auth_ping {{\n"
+        f"        set $authelia_ping {auth}/api/health;\n"
+        "        proxy_pass $authelia_ping;\n"
         "    }\n\n"
         "    # Only ever called between the farm's own containers.\n"
         f"    location {path}/api/internal/ {{\n        return 404;\n    }}\n\n"

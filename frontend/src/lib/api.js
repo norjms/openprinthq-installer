@@ -70,7 +70,7 @@ async function request(method, url, body) {
  */
 export const call = (method, path, body) => request(method, `${BASE}${path}`, body);
 
-// Signing in to the installer itself, not to the hub (that is Authentik's).
+// Signing in to the installer itself, not to the hub (that is Authelia's).
 /** @returns {Promise<{ signed_in: boolean }>} */
 export const authStatus = () => request('GET', `${AUTH}/status`);
 /** @param {string} code */
@@ -88,7 +88,7 @@ export const post = (/** @type {string} */ path, /** @type {unknown} */ body) =>
 
 /**
  * A step's action (V1-AUTH-06): a POST to its path under the install API. The answer carries a `link` to
- * open, such as the one-time page where the owner chooses Authentik's administrator password. The link is
+ * open, such as the hub's one-time page where the owner chooses the password of their login. The link is
  * only handed to the screen, never kept.
  * @param {string} path
  * @returns {Promise<{ link: string, expires_in_minutes?: number }>}

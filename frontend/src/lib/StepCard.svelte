@@ -33,7 +33,7 @@
     for (const field of step.collect) if (field.kind === 'secret') values[field.name] = '';
   }
 
-  // A step's action, such as asking for the one-time link where the owner chooses Authentik's password. The
+  // A step's action, such as asking for the one-time link where the owner chooses the password of their login. The
   // link opens in a new tab and is also shown with a copy button, since a browser can block the tab.
   /** @type {{ link?: string, expires_in_minutes?: number, key?: string, hub?: string } | null} */
   let actionResult = $state(null);

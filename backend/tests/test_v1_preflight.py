@@ -45,6 +45,7 @@ def test_preflight_checks_docker_compose_arch_disk_ports_and_a_printer():
         "preflight.compose",
         "preflight.arch",
         "preflight.disk",
+        "preflight.memory",
         "preflight.port_80",
         "preflight.port_443",
         "preflight.printer",
@@ -118,13 +119,71 @@ def test_compose_floor_is_2_20_and_an_unreported_version_warns(compose, status, 
 
 @pytest.mark.req("V1-PRE-02")
 @pytest.mark.parametrize(
-    "arch, ok", [("x86_64", True), ("amd64", True), ("aarch64", False), ("armv7l", False)]
+    "arch, ok, detail, warning",
+    [
+        ("x86_64", True, "amd64", None),
+        ("amd64", True, "amd64", None),
+        # 64-bit ARM runs everything but the farm (round 29).
+        ("aarch64", True, "arm64", "PRE_ARCH_ARM_NO_FARM"),
+        ("arm64", True, "arm64", "PRE_ARCH_ARM_NO_FARM"),
+        ("armv7l", False, "armv7l", None),
+    ],
 )
-def test_only_amd64_is_supported(arch, ok):
+def test_amd64_and_64_bit_arm_are_supported(arch, ok, detail, warning):
     host = HostInfo(engine_version="27.3.1", arch=arch, os="Linux", root_dir="/var/lib/docker")
     result = run_preflight(_env(driver=FakeDriver(host=host)))["preflight.arch"]
     assert (result.status is StepStatus.PASSED) is ok
     assert result.error_code == (None if ok else "PRE_ARCH_UNSUPPORTED")
+    assert (result.detail, result.warning_code) == (detail, warning)
+
+
+@pytest.mark.req("V1-PRE-02")
+@pytest.mark.parametrize(
+    "memory, status, error, warning",
+    [
+        (8 * GB, StepStatus.PASSED, None, None),
+        (int(1.95 * GB), StepStatus.PASSED, None, None),
+        (int(1.8 * GB), StepStatus.PASSED, None, "PRE_MEMORY_BELOW_RECOMMENDED"),
+        # What a machine sold as 1 GB reports.
+        (int(0.96 * GB), StepStatus.PASSED, None, "PRE_MEMORY_BELOW_RECOMMENDED"),
+        (int(0.5 * GB), StepStatus.FAILED, "PRE_MEMORY_TOO_SMALL", None),
+        (0, StepStatus.PASSED, None, None),  # not reported
+    ],
+)
+def test_memory_floor_is_1_gb_and_2_gb_is_recommended(memory, status, error, warning):
+    host = HostInfo(
+        engine_version="27.3.1", arch="x86_64", os="Linux", root_dir="/var/lib/docker", memory_bytes=memory
+    )
+    result = run_preflight(_env(driver=FakeDriver(host=host)))["preflight.memory"]
+    assert (result.status, result.error_code, result.warning_code) == (status, error, warning)
+
+
+@pytest.mark.req("V1-PRE-02", "V1-OPHQ-01")
+def test_on_arm_the_farm_is_refused_and_the_rest_installs(tmp_path):
+    from manager.errors import InstallerError
+    from manager.interview import ComponentChoice
+    from manager.plan import Farm
+
+    arm = HostInfo(engine_version="27.3.1", arch="aarch64", os="Linux", root_dir="/var/lib/docker",
+                   memory_bytes=4 * GB)  # fmt: skip
+    from tests.support.v1 import all_images_present
+
+    driver = all_images_present()
+    driver.host = arm
+    installer, *_ = make_installer(tmp_path, driver=driver)
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(Farm.OPENPRINTHQ, "ARM workshop")
+    installer.answer_access(False, "hub.workshop.lan")
+    need = ComponentChoice(choice="need")
+    with pytest.raises(InstallerError) as excinfo:
+        installer.answer_components({"database": need, "proxy": need, "spoolman": need, "openprinthq": need})
+    assert excinfo.value.code == "OPHQ_NOT_ON_ARM"
+    # The farm the user runs elsewhere is fine, and everything else installs.
+    installer.answer_components(
+        {"database": need, "proxy": need, "spoolman": need, "openprinthq": ComponentChoice(choice="have")}
+    )
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
 
 
 @pytest.mark.req("V1-PRE-02")
@@ -220,6 +279,7 @@ def test_checks_are_shown_in_a_fixed_order_with_what_each_needs(tmp_path):
         "preflight.compose",
         "preflight.arch",
         "preflight.disk",
+        "preflight.memory",
         "preflight.port_80",
         "preflight.port_443",
         "preflight.printer",
@@ -228,7 +288,8 @@ def test_checks_are_shown_in_a_fixed_order_with_what_each_needs(tmp_path):
     # The thresholds come from the checks themselves (decision 83), not from the screen.
     assert needs["preflight.docker_engine"] == "needs 24.0 or newer"
     assert needs["preflight.compose"] == "needs 2.20 or newer"
-    assert needs["preflight.arch"] == "needs amd64 (x86_64)"
+    assert needs["preflight.arch"] == "needs amd64 (x86_64) or arm64 (aarch64)"
+    assert needs["preflight.memory"] == "needs 1 GB, 2 GB recommended with the store or the farm"
     assert needs["preflight.disk"] == "needs 20 GB, 50 GB or more recommended"
     assert "reverse proxy" in needs["preflight.port_443"]
     assert needs["preflight.printer"] is None

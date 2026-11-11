@@ -30,7 +30,16 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     assert body["sha256"] == lic.fingerprint()
     assert body["accepted"] is None
     names = {c["name"] for c in body["components"]}
-    assert {"ArtisanHub", "ArtisanHub Farm", "authentik", "Spoolman", "NPMplus", "PostgreSQL"} <= names
+    assert {
+        "ArtisanHub",
+        "ArtisanHub Farm",
+        "Authelia",
+        "LLDAP",
+        "Spoolman",
+        "Caddy",
+        "rclone",
+        "PostgreSQL",
+    } <= names
     assert all(c["license"] and c["url"].startswith("https://") for c in body["components"])
     # The state can be read too, and says the agreement is not accepted yet.
     state = client.get("/api/v1/install/state").json()

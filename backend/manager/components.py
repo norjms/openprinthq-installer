@@ -17,14 +17,20 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:7006c0b@sha256:e70aa73ae715e8c0ce5bc1e507fbee30104d6c490e72363627ba3c5ecfe68a6d"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:1a25bc2@sha256:f84e481a2404b0c4137b7695354782e44080d2f3fd05b25b08efe1e4d0b91d0a"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
-AUTHENTIK_IMAGE = "ghcr.io/goauthentik/server:2026.8.5@sha256:602227a86455d6772e3d16b7d852713c4f864f40df5df894abd1285bb53979a5"  # noqa: E501
-NPMPLUS_IMAGE = (
-    "zoeyvid/npmplus:2026-10-22-r1@sha256:244fbf14f0c8bfb969434bfacba14ba71f8eee9911a2466035e640d64e594178"
+# Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
+AUTHELIA_IMAGE = (
+    "authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54"
 )
+LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
+# The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
+# record (V2-CF-03).
+CADDY_IMAGE = "caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6"  # noqa: E501
+# Backups to S3-compatible storage or SFTP go through rclone (round 29).
+RCLONE_IMAGE = "rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5"
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
@@ -56,18 +62,21 @@ GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0
 POSTGRES_HOST = "postgres"
 SPOOLMAN_HOST = "spoolman"
 HUB_HOST = "hub"
-NPMPLUS_HOST = "npmplus"
-AUTHENTIK_HOST = "authentik-server"
-AUTHENTIK_PORT = 9000
+CADDY_HOST = "caddy"
+AUTHELIA_HOST = "authelia"
+AUTHELIA_PORT = 9091
+LLDAP_HOST = "lldap"
+LLDAP_LDAP_PORT = 3890
+LLDAP_HTTP_PORT = 17170
 OIDC_CLIENT_ID = "artisanhub"
 # The hub's port on the host when an existing proxy forwards to it (V1-PROXY-02).
 DEFAULT_HUB_HOST_PORT = 8080
-# Authentik's port on the host when an existing proxy forwards to the Authentik the installer runs.
-DEFAULT_AUTH_HOST_PORT = 9000
+# Authelia's port on the host when an existing proxy forwards to it.
+DEFAULT_AUTH_HOST_PORT = 9091
 HUB_PORT = 8080
 SPOOLMAN_PORT = 8000
-# OpenPrintHQ's services on the stack network. Only the router is ever reached from outside the stack.
-OPHQ_DB_HOST = "openprinthq-db"
+# OpenPrintHQ's services on the stack network. Only the router is ever reached from outside the stack. Its
+# two databases are in the stack's one Postgres (round 29).
 OPHQ_ENGINE_HOST = "openprinthq-engine"
 OPHQ_CONTROL_HOST = "openprinthq-control-plane"
 OPHQ_WEB_HOST = "openprinthq-web"
@@ -89,16 +98,33 @@ STORE_DB_NAME = "wordpress"
 STORE_DB_USER = "wordpress"
 MANAGED_DB_NAME = "hub"
 MANAGED_DB_USER = "hub"
+# The stack's one Postgres (round 29): its superuser, which only the manager uses, and the databases of the
+# other components, each with a role of its own.
+POSTGRES_ADMIN = "postgres"
+AUTHELIA_DB = "authelia"
+LLDAP_DB = "lldap"
 
 DATABASE_PASSWORD = "secret:database.password"
+DATABASE_ADMIN_PASSWORD = "secret:database.admin_password"
 HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
 HUB_API_KEY = "secret:hub.api_key"
-PROXY_ADMIN_PASSWORD = "secret:proxy.admin_password"
+# Authelia: the hub's client secret, its database, its session and storage keys, the key of identity checks,
+# the OpenID Connect HMAC secret and signing key, and its read-only account in LLDAP.
 AUTH_CLIENT_SECRET = "secret:auth.client_secret"
 AUTH_DB_PASSWORD = "secret:auth.db_password"
-AUTH_SECRET_KEY = "secret:auth.secret_key"
-AUTH_BOOTSTRAP_TOKEN = "secret:auth.bootstrap_token"
+AUTH_SESSION_SECRET = "secret:auth.session_secret"
+AUTH_STORAGE_KEY = "secret:auth.storage_key"
+AUTH_RESET_SECRET = "secret:auth.reset_secret"
+AUTH_HMAC_SECRET = "secret:auth.hmac_secret"
+AUTH_JWKS_KEY = "secret:auth.jwks_key"
+AUTH_LDAP_PASSWORD = "secret:auth.ldap_password"
+# LLDAP: its database, its token and key seeds, its administrator, and the hub's account in it.
+LLDAP_DB_PASSWORD = "secret:directory.db_password"
+LLDAP_JWT_SECRET = "secret:directory.jwt_secret"
+LLDAP_KEY_SEED = "secret:directory.key_seed"
+LLDAP_ADMIN_PASSWORD = "secret:directory.admin_password"
+HUB_LLDAP_PASSWORD = "secret:directory.hub_password"
 OPHQ_DB_PASSWORD = "secret:openprinthq.db_password"
 OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
 OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
@@ -139,15 +165,9 @@ COMPONENTS: dict[str, ComponentInfo] = {
         title="Database for the hub",
         choices=("have", "need"),
     ),
-    "auth": ComponentInfo(
-        name="auth",
-        title="Authentik, for signing in to the hub",
-        # Not skippable while the hub signs people in only through Authentik (decision 80, V1-AUTH-05).
-        choices=("have", "need"),
-    ),
     "proxy": ComponentInfo(
         name="proxy",
-        title="Reverse proxy, the hub's front door with its certificate",
+        title="Reverse proxy, the hub's front door with its certificate (Caddy)",
         choices=("have", "need"),
     ),
     "openprinthq": ComponentInfo(
@@ -160,11 +180,8 @@ COMPONENTS: dict[str, ComponentInfo] = {
     "spoolman": ComponentInfo(
         name="spoolman",
         title="Spoolman, the filament inventory",
-        choices=("have", "need", "skip"),
-        skip_consequence=(
-            "Without Spoolman the hub keeps no filament inventory: no spool tracking, no deduction of "
-            "filament used by prints, and no low-stock warnings. You can add it later."
-        ),
+        # Part of every installation (round 29): installed, or the one the user already runs.
+        choices=("have", "need"),
     ),
     "store": ComponentInfo(
         name="store",
@@ -188,8 +205,9 @@ COMPONENTS: dict[str, ComponentInfo] = {
     ),
 }
 
-# The hub is the product, so it is always installed and never a question.
-ALWAYS_MANAGED = ("hub",)
+# The hub is the product, so it is always installed and never a question; so are signing in (Authelia) and
+# its directory (LLDAP), since round 29.
+ALWAYS_MANAGED = ("hub", "auth", "directory")
 
 
 def components_for(farm: str | None) -> list[str]:
@@ -209,11 +227,14 @@ def check_choice(name: str, choice: str) -> None:
 def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     """Create the secrets a managed install needs, once. Existing values are kept, so applying again never
     changes a password a running database already uses."""
-    wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN]
+    wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD]
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
-    if plan.components.get("proxy") and plan.components["proxy"].mode is Mode.MANAGED:
-        wanted.append(PROXY_ADMIN_PASSWORD)
+    wanted += [
+        AUTH_CLIENT_SECRET, AUTH_DB_PASSWORD, AUTH_SESSION_SECRET, AUTH_STORAGE_KEY, AUTH_RESET_SECRET,
+        AUTH_HMAC_SECRET, AUTH_LDAP_PASSWORD, LLDAP_DB_PASSWORD, LLDAP_JWT_SECRET, LLDAP_KEY_SEED,
+        LLDAP_ADMIN_PASSWORD, HUB_LLDAP_PASSWORD,
+    ]  # fmt: skip
     if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
         wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
     shop = plan.components.get("store")
@@ -221,15 +242,16 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
         wanted.append(STORE_WEBHOOK_SECRET)
     if shop and shop.mode is Mode.MANAGED:
         wanted += [STORE_DB_PASSWORD, STORE_ADMIN_PASSWORD]
-    if plan.components.get("auth"):
-        wanted.append(AUTH_CLIENT_SECRET)
-        if plan.components["auth"].mode is Mode.MANAGED:
-            wanted += [AUTH_DB_PASSWORD, AUTH_SECRET_KEY, AUTH_BOOTSTRAP_TOKEN]
     created = []
     for ref in wanted:
         if not store.has(ref):
             store.put(ref, random_secrets.token_urlsafe(32))
             created.append(ref)
+    if not store.has(AUTH_JWKS_KEY):
+        from manager.authelia import new_jwks_key
+
+        store.put(AUTH_JWKS_KEY, new_jwks_key())
+        created.append(AUTH_JWKS_KEY)
     shop = plan.components.get("store")
     if shop and shop.mode is Mode.MANAGED and not store.has(STORE_WOO_KEY):
         store.put(STORE_WOO_KEY, f"ck_{random_secrets.token_hex(20)}")
@@ -258,6 +280,27 @@ def database_url(plan: Plan, store: SecretStore) -> str:
             f"{parts.path or '/' + MANAGED_DB_NAME}"
         )
     raise InstallerError("COMPONENT_NOT_SKIPPABLE", "database")
+
+
+def postgres_component(plan: Plan) -> str:
+    """The component that runs the stack's one Postgres: the hub's database when the installer runs it, else
+    a Postgres of the stack's own for the other components (round 29)."""
+    database = plan.components.get("database")
+    return "database" if database is not None and database.mode is Mode.MANAGED else "stackdb"
+
+
+def stack_databases(plan: Plan) -> list[tuple[str, str, str]]:
+    """(database, role, password reference) for each database in the stack's Postgres."""
+    out = []
+    if postgres_component(plan) == "database":
+        out.append((MANAGED_DB_NAME, MANAGED_DB_USER, DATABASE_PASSWORD))
+    out += [(AUTHELIA_DB, AUTHELIA_DB, AUTH_DB_PASSWORD), (LLDAP_DB, LLDAP_DB, LLDAP_DB_PASSWORD)]
+    if ophq_mode(plan) is Mode.MANAGED:
+        out += [
+            (OPHQ_CONTROL_DB, OPHQ_DB_USER, OPHQ_DB_PASSWORD),
+            (OPHQ_ENGINE_DB, OPHQ_DB_USER, OPHQ_DB_PASSWORD),
+        ]
+    return out
 
 
 def spoolman_url(plan: Plan) -> str | None:
@@ -289,23 +332,11 @@ def public(plan: Plan) -> bool:
     return bool(plan.features.get("away_from_home"))
 
 
-def proxy_admin_email(plan: Plan) -> str:
-    return f"admin@{plan.hostnames['hub']}"
-
-
 def _hub_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
     # Only an existing proxy needs the hub on a host port. The managed proxy reaches it on the stack network.
     if proxy_mode(plan) is Mode.CONNECT:
         return ((int(proxy_option(plan, "hub_port", str(DEFAULT_HUB_HOST_PORT))), HUB_PORT),)
     return ()
-
-
-# NPMplus registers an ACME account every time it starts without one, and stops for good if that fails.
-# A hub used only at home never asks a public authority for anything, so its proxy is pointed at a name
-# that cannot exist, with an account placeholder already in place (see seed_lan_proxy), and so never
-# contacts Let's Encrypt or any other authority.
-LAN_ACME_SERVER = "https://acme.invalid/directory"
-LAN_ACME_ACCOUNT_DIR = "/data/tls/certbot/accounts/acme.invalid"
 
 
 def store_mode(plan: Plan) -> Mode | None:
@@ -349,31 +380,65 @@ def store_wordpress_db_env() -> dict[str, str]:
     }
 
 
-def _npmplus_env(plan: Plan) -> dict[str, str]:
-    env = {
-        "TZ": "Etc/UTC",
-        "INITIAL_ADMIN_EMAIL": proxy_admin_email(plan),
-        # Nothing shows on a name the proxy does not know.
-        "INITIAL_DEFAULT_PAGE": "444",
-    }
-    if not needs_acme(plan):
-        env["ACME_SERVER"] = LAN_ACME_SERVER
-        return env
-    if proxy_option(plan, "acme_server"):
-        env["ACME_SERVER"] = proxy_option(plan, "acme_server")
-    if proxy_option(plan, "acme_server_tls_verify") == "false":
-        env["ACME_SERVER_TLS_VERIFY"] = "false"
-    if proxy_option(plan, "acme_email"):
-        env["ACME_EMAIL"] = proxy_option(plan, "acme_email")
+# The stack's one Postgres, tuned for a small server (round 29): a few hundred connections never happen here,
+# and the caches are sized for an installation with a few people.
+POSTGRES_TUNING = (
+    "postgres",
+    "-c", "shared_buffers=32MB",
+    "-c", "effective_cache_size=128MB",
+    "-c", "work_mem=2MB",
+    "-c", "maintenance_work_mem=32MB",
+    "-c", "max_connections=100",
+    "-c", "wal_buffers=1MB",
+    "-c", "max_wal_size=256MB",
+)  # fmt: skip
+
+
+# MariaDB for the store only, tuned for a small shop (round 29): a 32 MB cache and no performance schema.
+MARIADB_TUNING = (
+    "--innodb-buffer-pool-size=32M",
+    "--innodb-log-buffer-size=4M",
+    "--performance-schema=OFF",
+    "--key-buffer-size=8M",
+    "--max-connections=40",
+    "--table-open-cache=400",
+    "--skip-name-resolve",
+)
+# WordPress's Apache with a few workers, written before WordPress's own entrypoint starts it (round 29).
+WORDPRESS_TUNED = (
+    "sh",
+    "-c",
+    "printf '<IfModule mpm_prefork_module>\\n StartServers 1\\n MinSpareServers 1\\n MaxSpareServers 3\\n"
+    " MaxRequestWorkers 12\\n MaxConnectionsPerChild 500\\n</IfModule>\\n'"
+    " > /etc/apache2/conf-enabled/zz-artisanhub.conf && exec docker-entrypoint.sh apache2-foreground",
+)
+
+
+def _lldap_env(plan: Plan) -> dict[str, str]:
+    from manager import authelia
+
+    return authelia.lldap_env(plan)
+
+
+def _lldap_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    from manager import authelia
+
+    return authelia.lldap_secret_env(plan, store)
+
+
+def _caddy_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    """Cloudflare's token when certificates are proven by a DNS record, and a digest of the configuration,
+    which is in Caddy's volume: a changed file replaces the container."""
+    from manager import caddy
+
+    env = {"AHI_CADDY_CONF": caddy.digest(plan, store)}
+    if dns_cloudflare(plan):
+        env["CF_API_TOKEN"] = store.get(CLOUDFLARE_TOKEN)
     return env
 
 
-def _npmplus_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {"INITIAL_ADMIN_PASSWORD": store.get(PROXY_ADMIN_PASSWORD)}
-
-
 def _postgres_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {"POSTGRES_PASSWORD": store.get(DATABASE_PASSWORD)}
+    return {"POSTGRES_PASSWORD": store.get(DATABASE_ADMIN_PASSWORD)}
 
 
 def auth_mode(plan: Plan) -> Mode | None:
@@ -381,17 +446,9 @@ def auth_mode(plan: Plan) -> Mode | None:
     return component.mode if component else None
 
 
-def oidc_issuer(plan: Plan) -> str | None:
-    """Where the hub's sign-in comes from: the managed Authentik under the hub's name, or the issuer the
-    connected Authentik reported."""
-    from manager.authentik import issuer
-
-    mode = auth_mode(plan)
-    if mode is Mode.MANAGED:
-        return issuer(auth_public_url(plan))
-    if mode is Mode.CONNECT:
-        return plan.components["auth"].options.get("issuer")
-    return None
+def oidc_issuer(plan: Plan) -> str:
+    """Where the hub's sign-in comes from: the Authelia the installer runs, under the hub's name."""
+    return auth_public_url(plan)
 
 
 def mail_settings(plan: Plan) -> dict[str, str] | None:
@@ -448,14 +505,21 @@ def _hub_env(plan: Plan) -> dict[str, str]:
             HUB_SMTP_USER=settings["user"],
             HUB_SMTP_FROM=settings["from"],
         )
-    issuer_url = oidc_issuer(plan)
-    if issuer_url:
-        env.update(
-            HUB_OIDC_ISSUER=issuer_url,
-            HUB_OIDC_CLIENT_ID=OIDC_CLIENT_ID,
-            HUB_ADMIN_GROUP="hub-admins",
-            HUB_USER_GROUPS="hub-users",
-        )
+    from manager import authelia
+
+    env.update(
+        HUB_OIDC_ISSUER=oidc_issuer(plan),
+        HUB_OIDC_CLIENT_ID=OIDC_CLIENT_ID,
+        HUB_OIDC_LOGOUT_URL=f"{auth_public_url(plan)}/logout?rd=https://{plan.hostnames['hub']}/",
+        HUB_ADMIN_GROUP=authelia.ADMIN_GROUP,
+        HUB_USER_GROUPS=authelia.USER_GROUP,
+        # Invites make logins in LLDAP, the directory behind Authelia.
+        HUB_LLDAP_URL=f"http://{LLDAP_HOST}:{LLDAP_HTTP_PORT}",
+        HUB_LDAP_URL=f"ldap://{LLDAP_HOST}:{LLDAP_LDAP_PORT}",
+        HUB_LDAP_BASE_DN=authelia.BASE_DN,
+        HUB_LLDAP_USER=authelia.HUB_ACCOUNT,
+        HUB_LLDAP_GROUP=authelia.USER_GROUP,
+    )
     return env
 
 
@@ -465,49 +529,31 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
         "HUB_SESSION_SECRET": store.get(HUB_SESSION_SECRET),
         "HUB_SETUP_TOKEN": store.get(HUB_SETUP_TOKEN),
     }
-    if oidc_issuer(plan):
-        env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
+    env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
+    env["HUB_LLDAP_PASSWORD"] = store.get(HUB_LLDAP_PASSWORD)
     if mail_settings(plan) is not None and mail_password(plan, store):
         env["HUB_SMTP_PASSWORD"] = mail_password(plan, store)
-    # A managed Authentik behind the managed proxy at home carries a certificate from the install's own
-    # authority, which the hub must trust to talk to it (V1-PROXY-05).
+    # Authelia behind the managed proxy at home carries a certificate from the install's own authority, which
+    # the hub must trust to talk to it (V1-PROXY-05).
     from manager.tls import CA_CERT
 
-    if auth_mode(plan) is Mode.MANAGED and proxy_option(plan, "tls") == "lan" and store.has(CA_CERT):
+    if proxy_mode(plan) is Mode.MANAGED and proxy_option(plan, "tls") == "lan" and store.has(CA_CERT):
         env["HUB_OIDC_CA_PEM"] = store.get(CA_CERT)
     return env
 
 
-def _authentik_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+def _authelia_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
     if proxy_mode(plan) is Mode.CONNECT:
-        return ((int(proxy_option(plan, "auth_port", str(DEFAULT_AUTH_HOST_PORT))), AUTHENTIK_PORT),)
+        return ((int(proxy_option(plan, "auth_port", str(DEFAULT_AUTH_HOST_PORT))), AUTHELIA_PORT),)
     return ()
 
 
-def _authentik_env(plan: Plan) -> dict[str, str]:
-    return {
-        "AUTHENTIK_POSTGRESQL__HOST": "authentik-db",
-        "AUTHENTIK_POSTGRESQL__NAME": "authentik",
-        "AUTHENTIK_POSTGRESQL__USER": "authentik",
-        # The first administrator, akadmin, gets this address and an API token for the installer. Its
-        # password is chosen by the owner on Authentik's own page, from a one-time link the installer asks
-        # Authentik for (V1-AUTH-06), so the installer never holds it.
-        "AUTHENTIK_BOOTSTRAP_EMAIL": f"admin@{plan.hostnames['hub']}",
-        # Served under the hub's name at /apps/auth/ (decision 133). Every link Authentik makes carries it.
-        "AUTHENTIK_WEB__PATH": f"{AUTH_PATH}/",
-    }
+def _authelia_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    # Only a digest of the configuration, which is in Authelia's volume: a changed file replaces the
+    # container.
+    from manager import authelia
 
-
-def _authentik_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {
-        "AUTHENTIK_POSTGRESQL__PASSWORD": store.get(AUTH_DB_PASSWORD),
-        "AUTHENTIK_SECRET_KEY": store.get(AUTH_SECRET_KEY),
-        "AUTHENTIK_BOOTSTRAP_TOKEN": store.get(AUTH_BOOTSTRAP_TOKEN),
-    }
-
-
-def _authentik_db_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {"POSTGRES_PASSWORD": store.get(AUTH_DB_PASSWORD)}
+    return {"AHI_AUTHELIA_CONF": authelia.digest(authelia.configuration(plan, store))}
 
 
 def ophq_mode(plan: Plan) -> Mode | None:
@@ -520,31 +566,31 @@ def ophq_mode(plan: Plan) -> Mode | None:
 # app's path to it, whole.
 APPS_PATH = "/apps"
 OPHQ_PATH = f"{APPS_PATH}/farm"
-AUTH_PATH = f"{APPS_PATH}/auth"
-# Authentik's embedded outpost, which forward-auth signs people in through. Authentik serves it at the root
-# of the name whatever its own path (found on 2026.8), so it is the one path of the hub's name outside /apps/,
-# sent to Authentik only when an app behind forward-auth (the farm) is installed.
-OUTPOST_PATH = "/outpost.goauthentik.io"
+# Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
+# is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
+AUTH_PATH = "/authelia"
 
 
 def auth_public_url(plan: Plan) -> str:
-    """The Authentik the installer runs, as people and the hub reach it: under the hub's name."""
+    """Authelia, as people and the hub reach it: under the hub's name."""
     return f"https://{plan.hostnames['hub']}{AUTH_PATH}"
 
 
 def auth_internal_url() -> str:
-    """The same Authentik on the stack network, where the manager reaches its API."""
-    return f"http://{AUTHENTIK_HOST}:{AUTHENTIK_PORT}{AUTH_PATH}"
+    """The same Authelia on the stack network."""
+    return f"http://{AUTHELIA_HOST}:{AUTHELIA_PORT}{AUTH_PATH}"
+
+
+def lldap_url() -> str:
+    """LLDAP's web API on the stack network, where the manager makes the logins and groups."""
+    return f"http://{LLDAP_HOST}:{LLDAP_HTTP_PORT}"
 
 
 def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
     """(path, service, port) for each app this installation serves under the hub's name."""
-    paths = []
-    if auth_mode(plan) is Mode.MANAGED:
-        paths.append((AUTH_PATH, AUTHENTIK_HOST, AUTHENTIK_PORT))
+    paths = [(AUTH_PATH, AUTHELIA_HOST, AUTHELIA_PORT)]
     if ophq_mode(plan) is Mode.MANAGED:
         paths.append((OPHQ_PATH, OPHQ_ROUTER_HOST, OPHQ_ROUTER_PORT))
-        paths.append((OUTPOST_PATH, AUTHENTIK_HOST, AUTHENTIK_PORT))
     return paths
 
 
@@ -564,14 +610,14 @@ def ophq_control_url() -> str:
 
 
 def ophq_owner_email(plan: Plan) -> str:
-    """The first OpenPrintHQ account, made its owner. With the Authentik the installer runs, that is akadmin's
-    address, so the owner signing in as akadmin is that account."""
+    """The first OpenPrintHQ account, made its owner: the owner's login in LLDAP has this address, so the
+    owner signing in is that account."""
     return plan.components["openprinthq"].options.get("owner_email") or f"admin@{plan.hostnames['hub']}"
 
 
 def _ophq_db_url(store: SecretStore, database: str, driver: str = "postgresql") -> str:
     password = quote(store.get(OPHQ_DB_PASSWORD), safe="")
-    return f"{driver}://{OPHQ_DB_USER}:{password}@{OPHQ_DB_HOST}:5432/{database}"
+    return f"{driver}://{OPHQ_DB_USER}:{password}@{POSTGRES_HOST}:5432/{database}"
 
 
 def _ophq_control_env(plan: Plan) -> dict[str, str]:
@@ -643,6 +689,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                     "MARIADB_RANDOM_ROOT_PASSWORD": "1",
                 },
                 secret_env=lambda plan, store: {"MARIADB_PASSWORD": store.get(STORE_DB_PASSWORD)},
+                command=MARIADB_TUNING,
                 volumes=(("db", "/var/lib/mysql"),),
             ),
             ServiceTemplate(
@@ -650,23 +697,16 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 image=WORDPRESS_IMAGE,
                 env=lambda plan: {**store_wordpress_db_env(), **_store_mail_env(plan)},
                 secret_env=_store_wp_secret_env,
+                command=WORDPRESS_TUNED,
                 volumes=(("html", "/var/www/html"),),
             ),
         )
     ),
-    # OpenPrintHQ in single-tenant mode. Its router signs people in through Authentik's forward-auth
-    # itself (manager.ophq), so whatever proxy is in front only forwards to it, as for the hub. No service
-    # here gets the Docker socket (invariant 5, decision 122).
+    # OpenPrintHQ in single-tenant mode. Its router signs people in through Authelia's forward-auth itself
+    # (manager.ophq), so whatever proxy is in front only forwards to it, as for the hub. Its two databases are
+    # in the stack's Postgres. No service here gets the Docker socket (invariant 5, decision 122).
     "openprinthq": ComponentTemplate(
         services=(
-            ServiceTemplate(
-                name=OPHQ_DB_HOST,
-                image=POSTGRES_IMAGE,
-                env=lambda plan: {"POSTGRES_DB": OPHQ_CONTROL_DB, "POSTGRES_USER": OPHQ_DB_USER},
-                secret_env=lambda plan, store: {"POSTGRES_PASSWORD": store.get(OPHQ_DB_PASSWORD)},
-                # The engine's database is made by the script in "db-init" on the first start.
-                volumes=(("db", "/var/lib/postgresql/data"), ("db-init", "/docker-entrypoint-initdb.d")),
-            ),
             ServiceTemplate(
                 name=OPHQ_SLICER_HOST,
                 image=OPHQ_SLICER_IMAGE,
@@ -714,46 +754,60 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ),
         )
     ),
+    # Authelia: the hub's OpenID Connect provider and the farm's forward-auth (round 29). Its whole
+    # configuration is a file in its volume, written by the manager (manager.authelia).
     "auth": ComponentTemplate(
         services=(
             ServiceTemplate(
-                name="authentik-db",
-                image=POSTGRES_IMAGE,
-                env=lambda plan: {"POSTGRES_DB": "authentik", "POSTGRES_USER": "authentik"},
-                secret_env=_authentik_db_secret_env,
-                volumes=(("db", "/var/lib/postgresql/data"),),
+                name=AUTHELIA_HOST,
+                image=AUTHELIA_IMAGE,
+                env=lambda plan: {"TZ": "Etc/UTC", "X_AUTHELIA_CONFIG": "/config/configuration.yml"},
+                secret_env=_authelia_secret_env,
+                volumes=(("config", "/config"),),
+                ports=_authelia_ports,
             ),
+        )
+    ),
+    # LLDAP: the people, their groups and their passwords, behind Authelia. Reached by nothing outside the
+    # stack network.
+    "directory": ComponentTemplate(
+        services=(
             ServiceTemplate(
-                name=AUTHENTIK_HOST,
-                image=AUTHENTIK_IMAGE,
-                command=("server",),
-                env=_authentik_env,
-                secret_env=_authentik_secret_env,
-                volumes=(("data", "/data"),),
-                ports=_authentik_ports,
-            ),
-            # The worker gets no Docker socket: only the manager ever has it (invariant 5).
-            ServiceTemplate(
-                name="authentik-worker",
-                image=AUTHENTIK_IMAGE,
-                command=("worker",),
-                env=_authentik_env,
-                secret_env=_authentik_secret_env,
+                name=LLDAP_HOST,
+                image=LLDAP_IMAGE,
+                env=lambda plan: _lldap_env(plan),
+                secret_env=lambda plan, store: _lldap_secret_env(plan, store),
                 volumes=(("data", "/data"),),
             ),
         )
     ),
+    # Caddy, the managed proxy (round 29): its configuration is a file in its config volume, written by the
+    # manager (manager.caddy); certificates it gets itself live in its data volume.
     "proxy": ComponentTemplate(
         services=(
             ServiceTemplate(
-                name=NPMPLUS_HOST,
-                image=NPMPLUS_IMAGE,
-                env=_npmplus_env,
-                secret_env=_npmplus_secret_env,
-                volumes=(("data", "/data"),),
-                # Web traffic only. The admin interface on 81 is never published (V1-PROXY-03).
+                name=CADDY_HOST,
+                image=CADDY_IMAGE,
+                env=lambda plan: {"TZ": "Etc/UTC"},
+                secret_env=lambda plan, store: _caddy_secret_env(plan, store),
+                volumes=(("config", "/etc/caddy"), ("data", "/data")),
+                # Web traffic only. Caddy's admin API is off (V1-PROXY-03).
                 ports=((80, 80), (443, 443)),
                 extra_aliases=lambda plan: tuple(sorted(set(plan.hostnames.values()))),
+            ),
+        )
+    ),
+    # The stack's Postgres when the hub's database is one the user runs: Authelia's, LLDAP's and the farm's
+    # databases still need one (round 29). The same service, by the same name, as the managed database.
+    "stackdb": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=POSTGRES_HOST,
+                image=POSTGRES_IMAGE,
+                env=lambda plan: {"POSTGRES_DB": "postgres", "POSTGRES_USER": POSTGRES_ADMIN},
+                secret_env=_postgres_env,
+                command=POSTGRES_TUNING,
+                volumes=(("data", "/var/lib/postgresql/data"),),
             ),
         )
     ),
@@ -762,8 +816,10 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ServiceTemplate(
                 name=POSTGRES_HOST,
                 image=POSTGRES_IMAGE,
-                env=lambda plan: {"POSTGRES_DB": MANAGED_DB_NAME, "POSTGRES_USER": MANAGED_DB_USER},
+                # The stack's one Postgres (round 29): the manager makes the hub's database and the others.
+                env=lambda plan: {"POSTGRES_DB": "postgres", "POSTGRES_USER": POSTGRES_ADMIN},
                 secret_env=_postgres_env,
+                command=POSTGRES_TUNING,
                 volumes=(("data", "/var/lib/postgresql/data"),),
             ),
         )

@@ -7,6 +7,15 @@
   import Icon from './Icon.svelte';
 
   let folder = $state('');
+  // A bucket or an SFTP server needs its credentials here, on a machine that has none yet (round 29).
+  let credentials = $state({ access_key: '', secret_key: '', password: '' });
+  const kind = $derived(
+    folder.trim().toLowerCase().startsWith('s3://')
+      ? 's3'
+      : folder.trim().toLowerCase().startsWith('sftp://')
+        ? 'sftp'
+        : 'folder',
+  );
   let name = $state('');
   let passphrase = $state('');
   /** @type {any[] | null} */
@@ -23,8 +32,8 @@
       ? iso
       : when.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
   };
-  // The hub's own name first: it is the one people type; Authentik's follows from it.
-  const order = ['hub', 'auth'];
+  // The hub's own name first: it is the one people type.
+  const order = ['hub', 'store'];
   const hubFirst = (/** @type {string} */ a, /** @type {string} */ b) =>
     (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
   let confirm = $state(false);
@@ -47,12 +56,12 @@
 
   const list = () =>
     act(async () => {
-      listing = (await call('GET', `/backups/list?folder=${encodeURIComponent(folder)}`)).backups;
+      listing = (await call('POST', '/backups/list', { folder, credentials })).backups;
     });
 
   const check = () =>
     act(async () => {
-      checked = await call('POST', '/restore/check', { folder, name, passphrase });
+      checked = await call('POST', '/restore/check', { folder, name, passphrase, credentials });
       hostnames = { ...checked.hostnames };
       confirm = false;
     });
@@ -64,7 +73,7 @@
       for (const [role, value] of Object.entries(hostnames)) {
         if (value && value !== checked.hostnames[role]) changed[role] = value;
       }
-      await call('POST', '/restore', { folder, name, passphrase, hostnames: changed, confirm });
+      await call('POST', '/restore', { folder, name, passphrase, hostnames: changed, confirm, credentials });
       passphrase = '';
       await goto('/');
     });
@@ -92,13 +101,36 @@
   >
     <div class="folder-line">
       <div class="field">
-        <label for="restore-folder">Folder on this machine holding the backup</label>
+        <label for="restore-folder">Where the backup is</label>
         <input id="restore-folder" bind:value={folder} required placeholder="/srv/artisanhub-backups" />
+        <p class="help">
+          A folder on this machine, an S3-compatible bucket such as s3://my-bucket/artisanhub, or an SFTP
+          server such as sftp://user@backup.example.com:22/artisanhub.
+        </p>
       </div>
       <button type="button" class="secondary" disabled={busy || !folder} onclick={list}
         >List the backups there</button
       >
     </div>
+    {#if kind === 's3'}
+      <div class="fields" data-testid="restore-s3">
+        <div class="field">
+          <label for="restore-access">S3 access key</label>
+          <input id="restore-access" type="password" autocomplete="off" bind:value={credentials.access_key} />
+        </div>
+        <div class="field">
+          <label for="restore-secret">S3 secret key</label>
+          <input id="restore-secret" type="password" autocomplete="off" bind:value={credentials.secret_key} />
+        </div>
+      </div>
+    {:else if kind === 'sftp'}
+      <div class="fields" data-testid="restore-sftp">
+        <div class="field">
+          <label for="restore-password">SFTP password</label>
+          <input id="restore-password" type="password" autocomplete="off" bind:value={credentials.password} />
+        </div>
+      </div>
+    {/if}
     {#if listing}
       <fieldset>
         <legend class="label">Backups in the folder</legend>
@@ -146,7 +178,7 @@
             {#each Object.keys(hostnames).sort(hubFirst) as role (role)}
               <div class="field">
                 <label for={`host-${role}`}
-                  >{role === 'hub' ? "The hub's name" : role === 'auth' ? "Authentik's name" : role}</label
+                  >{role === 'hub' ? "The hub's name" : role === 'store' ? "The store's name" : role}</label
                 >
                 <input id={`host-${role}`} bind:value={hostnames[role]} required />
               </div>

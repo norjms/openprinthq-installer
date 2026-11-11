@@ -3,7 +3,7 @@
 A public certificate authority will not issue a certificate for a name it cannot check from the internet,
 so a LAN-only install gets its own authority: created once per install, its key kept in the secret store,
 and its certificate offered for download with instructions for trusting it on each kind of device. The
-hub's certificate is issued from it and loaded into NPMplus as a custom certificate.
+hub's certificate is issued from it and given to Caddy, the managed proxy, as a file.
 
 The authority is limited to the names of this install (a name constraint), so even if its key leaked it
 could not be used to impersonate any other site to a device that trusts it.

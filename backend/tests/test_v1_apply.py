@@ -21,7 +21,6 @@ def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
             "spoolman": ComponentChoice(choice=spoolman),
         }
@@ -59,7 +58,7 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     # The services, in the order they started; one-shot helpers are gone by now.
     started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
-    assert components == ["database", "spoolman", "auth", "auth", "auth", "hub", "hub", "proxy"]
+    assert components == ["database", "spoolman", "directory", "auth", "hub", "hub", "proxy"]
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
     assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}
@@ -133,21 +132,19 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
     hub.fail_status_once = True
     installer.start_apply(background=False)
     digest = installer.store.load_apply()["plan_digest"]
-    installer.go_back(Stage.COMPONENTS)
+    installer.go_back(Stage.ACCESS)
+    installer.answer_access(False, "hub2.example.test")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
-            "auth": ComponentChoice(choice="need"),
             "proxy": ComponentChoice(choice="need"),
-            "spoolman": ComponentChoice(choice="skip"),
+            "spoolman": ComponentChoice(choice="need"),
         }
     )
     view = installer.start_apply(background=False)
     assert view["apply"]["plan_digest"] != digest
     assert view["apply"]["state"] == "done"
-    # Spoolman went from managed to skipped: its container is gone, its data volume kept.
-    assert not any("-spoolman-" in name for name in driver.containers)
-    assert any(v.endswith("-spoolman-data") for v in driver.volumes)
+    assert view["plan"]["hostnames"] == {"hub": "hub2.example.test"}
 
 
 @pytest.mark.req("V1-FARM-02")
@@ -181,9 +178,13 @@ def test_the_managed_database_is_pinned_owns_its_volume_and_publishes_nothing(tm
     assert spec.ports == ()
     assert [m.target for m in spec.mounts] == ["/var/lib/postgresql/data"]
     assert spec.mounts[0].volume in driver.volumes
-    password = installer.store.load_secrets().get(comp.DATABASE_PASSWORD)
-    assert spec.env_dict()["POSTGRES_PASSWORD"] == password
-    assert len(password) >= 32
+    # One Postgres for the stack (round 29): started with its superuser, the hub's role made in it.
+    secrets = installer.store.load_secrets()
+    admin = secrets.get(comp.DATABASE_ADMIN_PASSWORD)
+    assert spec.env_dict()["POSTGRES_USER"] == "postgres" and spec.env_dict()["POSTGRES_PASSWORD"] == admin
+    password = secrets.get(comp.DATABASE_PASSWORD)
+    assert pg.roles["hub"][0] == password and len(password) >= 32 and len(admin) >= 32
+    assert pg.databases["hub"] == "hub"
     # Only the proxy publishes anything, and only web traffic.
     published = {
         c.spec.label_dict()[COMPONENT_LABEL]: c.spec.ports for c in driver.containers.values() if c.spec.ports
