@@ -53,6 +53,14 @@ Read from the hub's code before writing this list. Each point below drives requi
 | V1-MGR-06 | The manager's screens and API need its own service account sign-in, made by the manager itself with nothing to create by hand: a one-time link from its log or a host command signs a browser in, and scripts use its API token. Only `/health` and the sign-in calls are open. | unit, build, ui |
 | V1-MGR-07 | Host commands run in the manager's container, from the source and the compiled image, make a new sign-in link, make a new API token (the old one stops working) and sign every browser out; a browser can sign itself out or sign out everywhere. | unit, build, ui |
 
+## LIC: the installer's license agreement (B9, decision 134)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V1-LIC-01 | Once signed in, the first screen is the installer's license agreement and the open-source software the installer can set up, each with its license and a link; the API serves both, and the compiled image carries the text. | unit, build, ui |
+| V1-LIC-02 | Until the agreement is accepted, no call under the install API changes anything (`403` `LICENSE_NOT_ACCEPTED`), restores included; reading is open. Accepting records the version, the text's SHA-256, the time and the sign-in used, in the data volume. | unit, ui |
+| V1-LIC-03 | The agreement is accepted once per installation: accepting again keeps the first record, and an installation that accepted an earlier version is not asked again. | unit, ui |
+
 ## UI: interview screens
 
 | ID | Requirement | Verified by |
@@ -62,6 +70,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 | V1-UI-03 | Deferred and failed deferrable steps are listed as pending on the summary and can be resumed from there. | ui |
 | V1-UI-04 | Every screen is keyboard operable with labelled fields, and an automated accessibility check reports no serious or critical violations. | ui |
 | V1-UI-05 | The manager serves the installer's screens from its own port, from the source and the compiled build, without catching `/api` or `/health`. | unit, build |
+| V1-UI-06 | On the Install step every phase has its own progress bar (B10): the download phase by the bytes each image has downloaded, a phase waiting for a service by the time it is allowed, a phase that cannot measure itself as busy, and a finished one full, with a line saying what the running phase is doing. The overall bar counts the running phase's progress. | unit, ui |
 
 ## PRE: preflight (decision 7)
 
@@ -132,6 +141,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-PROXY-05 | LAN-only TLS (decision 87): the installer creates a certificate authority for this install, issues the hub's certificate from it, loads it into NPMplus as a custom certificate, and offers the root certificate for download with trust instructions for each operating system. The authority's key lives in the secret store. | unit, e2e-docker |
 | V1-PROXY-06 | Model uploads to the hub's own hostname are not limited by the proxy below the hub's own limit. Generated configuration sets it, and a 150 MB upload succeeds through the proxy. | unit (golden), e2e-docker |
 | V1-PROXY-07 | Reachability without a hosted checker (decision 89): a one-line command to run from outside the network, carrying a one-time token; the hub echoing it back marks the step verified. Declaring the hub LAN only skips it. | unit |
+| V1-PROXY-08 | Reached from away (B11): the access step checks the hub's name resolves and says plainly when it has no DNS record yet, without refusing it; with the managed proxy and Let's Encrypt, a name with no record fails its step with `PROXY_NAME_NOT_FOUND` before Let's Encrypt is asked, so failed tries do not count against its limits. | unit |
 
 ## AUTH: Authentik (decision 11)
 

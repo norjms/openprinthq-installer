@@ -5,8 +5,9 @@
   import { PRODUCT_NAME } from '$lib/product.js';
   import { shell } from '$lib/shell.svelte.js';
   import { session } from '$lib/session.svelte.js';
-  import { ApiError, authStatus, signOut } from '$lib/api.js';
+  import { ApiError, authStatus, getLicense, signOut } from '$lib/api.js';
   import Icon from '$lib/Icon.svelte';
+  import License from '$lib/License.svelte';
   import SignInHelp from '$lib/SignInHelp.svelte';
 
   let { children } = $props();
@@ -28,6 +29,22 @@
     }
   });
 
+  // The license agreement comes first once signed in (B9): until it is accepted, the screens show only it.
+  /** @type {any} */
+  let license = $state(null);
+  let licenseChecked = $state(false);
+  $effect(() => {
+    if (session.status !== 'in' || page.url.pathname.startsWith('/signin') || licenseChecked) return;
+    getLicense()
+      .then((l) => (license = l))
+      .catch((e) => {
+        // The manager cannot be reached: the screens below show their own error.
+        if (!(e instanceof ApiError)) throw e;
+      })
+      .finally(() => (licenseChecked = true));
+  });
+  const needsLicense = $derived(license !== null && !license.accepted);
+
   let leaving = $state(false);
   async function leave() {
     leaving = true;
@@ -39,6 +56,8 @@
     leaving = false;
     shell.rail = undefined;
     session.status = 'out';
+    license = null;
+    licenseChecked = false;
   }
 
   onMount(async () => {
@@ -108,7 +127,13 @@
   <main id="content" class="card main">
     {#if signedOut}
       <SignInHelp />
-    {:else if signingIn || session.status === 'in'}
+    {:else if signingIn}
+      {@render children()}
+    {:else if session.status === 'in' && !licenseChecked}
+      <p class="muted" role="status">Checking the license agreement...</p>
+    {:else if session.status === 'in' && needsLicense}
+      <License {license} onaccepted={(l) => (license = l)} />
+    {:else if session.status === 'in'}
       {@render children()}
     {:else}
       <p class="muted" role="status">Checking the sign-in...</p>

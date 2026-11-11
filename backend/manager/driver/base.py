@@ -8,6 +8,7 @@ manager that touches the Docker socket. One contract test suite runs against bot
 import hashlib
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from typing import BinaryIO
 
@@ -124,6 +125,10 @@ def matches(labels: dict[str, str], wanted: dict[str, str]) -> bool:
     return all(labels.get(k) == v for k, v in wanted.items())
 
 
+# Called during a pull with (bytes downloaded, bytes known): see Driver.pull.
+PullProgress = Callable[[int, int], None]
+
+
 class Driver(ABC):
     # Host
     @abstractmethod
@@ -138,7 +143,9 @@ class Driver(ABC):
 
     # Images
     @abstractmethod
-    def pull(self, image: str) -> None: ...
+    def pull(self, image: str, progress: PullProgress | None = None) -> None:
+        """Pull an image. ``progress``, if given, is called with the bytes downloaded so far and the bytes
+        known so far, which grows as Docker learns of more layers (B10)."""
 
     @abstractmethod
     def image_present(self, image: str) -> bool: ...
