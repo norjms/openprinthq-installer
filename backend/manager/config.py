@@ -1,6 +1,7 @@
 """Runtime settings, read from the environment."""
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,24 @@ DEFAULT_PORT = 18367
 # TBD: product naming for the installer and manager UI is an open item in the decision log.
 # Everything that shows the name reads it from here, so the decision lands in one place.
 PRODUCT_NAME = "ArtisanHub installer"
+
+
+# A host name or an IPv4 or IPv6 address, as `hostname -I` or `hostname` prints it. Anything else is ignored,
+# so a mistyped value never ends up inside the sign-in link.
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_HOST = re.compile(rf"^(?:{_LABEL}(?:\.{_LABEL})*|[0-9A-Fa-f:.]+)$")
+
+
+def _host_address(value: str) -> str | None:
+    """The machine's address for the sign-in link (B2). The first word only, since `hostname -I` lists every
+    address; an IPv6 address goes in brackets, as a URL needs."""
+    words = value.split()
+    if not words:
+        return None
+    first = words[0].strip("[]")
+    if len(first) > 253 or not _HOST.match(first):
+        return None
+    return f"[{first}]" if ":" in first else first
 
 
 def _own_container() -> str | None:
@@ -31,6 +50,9 @@ class Settings:
     data_dir: Path
     # The host's `docker compose version --short`, from the documented start command (V1-PRE-01).
     compose_version: str | None = None
+    # The address people use to reach this machine, from the documented start command, so the sign-in link
+    # can be opened as printed. The manager cannot see it from inside its container.
+    host_address: str | None = None
     self_container: str | None = None
     # Resume an apply that a restart interrupted, as soon as the manager starts (V1-MGR-05).
     resume_apply: bool = True
@@ -53,6 +75,7 @@ class Settings:
             port=int(env.get("AHI_PORT", str(DEFAULT_PORT))),
             data_dir=Path(env.get("AHI_DATA_DIR", "/data")),
             compose_version=env.get("AHI_HOST_COMPOSE_VERSION") or None,
+            host_address=_host_address(env.get("AHI_HOST_ADDRESS", "")),
             self_container=env.get("AHI_SELF_CONTAINER") or _own_container(),
             resume_apply=env.get("AHI_RESUME_APPLY", "1") != "0",
             acme_server=env.get("AHI_ACME_SERVER", ""),

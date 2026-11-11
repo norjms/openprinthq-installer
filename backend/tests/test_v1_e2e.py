@@ -316,7 +316,8 @@ def test_preflight_reads_the_real_docker_host_and_probes_real_ports(docker_drive
     assert checks["preflight.docker_engine"]["status"] == "passed"
     assert checks["preflight.arch"]["status"] == "passed"
     assert checks["preflight.port_80"]["status"] == "passed"
-    assert checks["preflight.printer"]["warning"]["code"] == "PRE_PRINTER_UNREACHABLE"
+    # Nothing listens on port 9 here, so the machine answers and refuses: on the network, but no printer (B3).
+    assert checks["preflight.printer"]["warning"]["code"] == "PRE_PRINTER_NO_PORT"
     assert _leftovers(docker_driver, e2e_install_id)[0] == []  # the port probes cleaned up after themselves
 
 
