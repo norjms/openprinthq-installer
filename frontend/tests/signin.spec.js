@@ -23,9 +23,10 @@ test('the owner gets a one-time link to choose the password of their login @V1-A
   await expect(page.getByTestId('stage-heading')).toHaveText('Summary');
   const signin = page.locator('[data-step="auth.signin"]');
   await expect(signin).toContainText("First choose the password of the owner's login, owner.");
-  await expect(
-    signin.getByRole('link', { name: 'The hub at https://hub.workshop.lan/' }),
-  ).toHaveAttribute('href', 'https://hub.workshop.lan/');
+  await expect(signin.getByRole('link', { name: 'The hub at https://hub.workshop.lan/' })).toHaveAttribute(
+    'href',
+    'https://hub.workshop.lan/',
+  );
   await expect(signin.getByTestId('step-action')).toContainText('Use the same button again');
   await signin.getByRole('button', { name: "Choose the owner's password" }).click();
   const link = signin.getByTestId('step-action-link');
