@@ -58,6 +58,8 @@ async function request(method, url, body) {
   }
   if (!response.ok) {
     if (payload?.error?.code === 'AUTH_REQUIRED') session.status = 'out';
+    // The terms changed while this browser was on another screen (B14): show the agreement again.
+    if (payload?.error?.code === 'LICENSE_NOT_ACCEPTED') session.licenseStale = true;
     throw new ApiError(payload?.error ?? { ...UNREACHABLE, detail: `HTTP ${response.status}` });
   }
   return payload;

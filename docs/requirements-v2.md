@@ -75,6 +75,15 @@ add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). Th
 | V2-ORCA-03 | An installed ArtisanHub Farm is told the desktop's address and the print host the desktop sends plates to on the stack network; the full backup keeps the desktop's settings. | unit, e2e-docker |
 | V2-ORCA-04 | The farm's slicing service and the desktop are pinned at one OrcaSlicer version: a test refuses two, and `tools/orcaslicer_bump.py` moves the version and both digests together and refuses a version either image lacks. | unit |
 
+## LIC: the license agreement's terms (B12 to B17, round 31)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-LIC-01 | The agreement names James Norman as the developer and owner of the installer, the hub and ArtisanHub Farm without limiting what the AGPL gives for the hub and the farm; reserves the right to change the terms, binding only once accepted; says what is sent when it is accepted; and caps liability at 1 US dollar for someone who paid nothing. | unit |
+| V2-LIC-02 | The text in force is the one published on GitHub (`AHI_LICENSE_URL`, read at most hourly, the last good copy kept in the data volume), or the copy shipped with the build; a text that is not the agreement (no title or version line, or too large) is never taken. | unit |
+| V2-LIC-03 | A new text is asked again: until it is accepted, the screens show only the agreement, saying the terms have changed, and no call under the install API changes anything; every acceptance is kept. The accept bar stays in view whatever the text's length. | unit, ui |
+| V2-LIC-04 | Each acceptance is sent to the record service (`AHI_LICENSE_RECORD_URL`) with the installation's fingerprint (a one-way hash of its install ID and Docker's identifier for the machine) and nothing else, sent again until recorded; the screen says so before accepting. The record service (`tools/acceptance_recorder`) keeps exactly that. | unit, ui |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.

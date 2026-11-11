@@ -60,7 +60,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 |---|---|---|
 | V1-LIC-01 | Once signed in, the first screen is the installer's license agreement and the open-source software the installer can set up, each with its license and a link; the API serves both, and the compiled image carries the text. | unit, build, ui |
 | V1-LIC-02 | Until the agreement is accepted, no call under the install API changes anything (`403` `LICENSE_NOT_ACCEPTED`), restores included; reading is open. Accepting records the version, the text's SHA-256, the time and the sign-in used, in the data volume. | unit, ui |
-| V1-LIC-03 | The agreement is accepted once per installation: accepting again keeps the first record, and an installation that accepted an earlier version is not asked again. | unit, ui |
+| V1-LIC-03 | The agreement is accepted once per text: accepting the same text again keeps the first record, and a record kept before round 31 still counts for the text it accepted. A new text is asked again (V2-LIC-03, replacing "an earlier version is not asked again"). | unit, ui |
 
 ## UI: interview screens
 

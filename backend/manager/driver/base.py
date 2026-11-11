@@ -122,6 +122,9 @@ class HostInfo:
     os: str
     root_dir: str
     memory_bytes: int = 0  # what the host reports as its total memory; 0 when it does not say
+    engine_id: str = (
+        ""  # Docker's own identifier for this engine, part of the installation's fingerprint (B16)
+    )
 
 
 @dataclass(frozen=True)
