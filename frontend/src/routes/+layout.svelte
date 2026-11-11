@@ -43,6 +43,12 @@
       })
       .finally(() => (licenseChecked = true));
   });
+  // A request refused because the agreement in force is not accepted (a new version, B14) checks it again.
+  $effect(() => {
+    if (!session.licenseStale) return;
+    session.licenseStale = false;
+    licenseChecked = false;
+  });
   const needsLicense = $derived(license !== null && !license.accepted);
 
   let leaving = $state(false);
