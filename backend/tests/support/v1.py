@@ -139,6 +139,42 @@ class FakeHub:
         if secrets:
             self.connection_secrets[kind] = dict(secrets)
 
+    keys_made: list[tuple[str, list[str]]] = field(default_factory=list)
+
+    def make_key(self, api_key: str, name: str, scopes: list[str]) -> str:
+        assert api_key == self.key
+        self.keys_made.append((name, list(scopes)))
+        return f"ahk_fake_{len(self.keys_made)}_{name.replace(' ', '_')}"
+
+    app_keys: list[dict] = field(default_factory=list)
+
+    def mobile_key(self, api_key: str, name: str, scopes: list[str], bind_instance: bool) -> dict:
+        assert api_key == self.key
+        made = {
+            "id": len(self.app_keys) + 100,
+            "name": name,
+            "scopes": list(scopes),
+            "revoked": False,
+            "last_used_at": None,
+            "instance": "binds on first use" if bind_instance else "any",
+        }
+        self.app_keys.append(made)
+        return {"key": f"ahk_app_{made['id']}", "id": made["id"]}
+
+    def keys(self, api_key: str) -> list[dict]:
+        assert api_key == self.key
+        return [dict(k) for k in self.app_keys]
+
+    def revoke_key(self, api_key: str, key_id: str) -> None:
+        for k in self.app_keys:
+            if str(k["id"]) == str(key_id):
+                k["revoked"] = True
+
+    def use_key(self, key_id, at: str = "2026-11-10T12:00:00+00:00") -> None:
+        for k in self.app_keys:
+            if str(k["id"]) == str(key_id):
+                k["last_used_at"] = at
+
     def test_connection(self, api_key: str, kind: str) -> tuple[bool, str]:
         url = self.connections[kind]["url"]
         return (url in self.reachable, "connected" if url in self.reachable else "unreachable")
@@ -251,6 +287,7 @@ class FakeNPMplus:
 
     up_after: int = 0
     acme_fails: bool = False
+    acme_requests: list = field(default_factory=list)
     ready_calls: int = 0
     sign_ins: int = 0
     credentials: tuple[str, str] | None = None
@@ -292,7 +329,8 @@ class FakeNPMplus:
         self.changes.append(f"certificate {cid}")
         return cid
 
-    def acme_certificate(self, names) -> int:
+    def acme_certificate(self, names, dns=None) -> int:
+        self.acme_requests.append((list(names), dns))
         if self.acme_fails:
             raise InstallerError("PROXY_ACME_FAILED", "Some challenges have failed.")
         for cid, cert in self.certificates.items():

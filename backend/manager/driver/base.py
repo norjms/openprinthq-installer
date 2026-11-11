@@ -55,6 +55,8 @@ class ContainerSpec:
     # Turn off a health check the image declares. The hub's worker runs from the hub's image, whose check
     # asks a web server the worker does not run, so Docker would report it unhealthy forever.
     no_healthcheck: bool = False
+    # The user the container runs as, when not the image's own, such as WP-CLI sharing WordPress's files.
+    user: str | None = None
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -70,6 +72,9 @@ class ContainerSpec:
         if not self.no_healthcheck:
             # Containers that keep their image's check keep the hash they had before this existed.
             del body["no_healthcheck"]
+        if self.user is None:
+            # Containers that run as their image's user keep the hash they had before this existed.
+            del body["user"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":

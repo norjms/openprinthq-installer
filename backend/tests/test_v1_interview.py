@@ -87,9 +87,13 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
         }
     )
     # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
-    assert [s["id"] for s in view["steps"]] == ["auth.signin", "reach.outside", "backup.setup"] and view[
-        "farm"
-    ]["value"] == "legacy_farm"
+    # With Cloudflare offered for the public name (V2-CF-01), optional, so it holds nothing up.
+    assert [s["id"] for s in view["steps"]] == [
+        "auth.signin",
+        "dns.cloudflare",
+        "reach.outside",
+        "backup.setup",
+    ] and view["farm"]["value"] == "legacy_farm"
 
 
 @pytest.mark.req("V1-MGR-04")
