@@ -4,9 +4,10 @@ Authentik of the unit tests. The UI is tested against the real state machine wit
     python -m tests.support.uiserver [--port 18368]
 
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
-``fresh`` (nothing answered), ``summary`` (installed, with steps pending), ``restore`` (a fresh manager
-on a machine holding a backup) and ``apply-gap`` (installed, read first as an apply just done). It is
-never part of the manager itself.
+``first-run`` (the license agreement not yet accepted), ``fresh`` (accepted, nothing answered),
+``summary`` (installed, with steps pending), ``restore`` (a fresh manager on a machine holding a
+backup), ``apply-progress`` (an install under way, B10) and ``apply-gap`` (installed, read first as an
+apply just done). It is never part of the manager itself.
 
 The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
 ``POST /__test/signin-code`` hands out a one-time code, as ``signin-link`` does on a real host, so a test
@@ -45,14 +46,20 @@ def _http(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError("connection refused", request=request)
 
 
-def _installer(root: Path, driver=None, hub=None):
+def _installer(root: Path, driver=None, hub=None, license_accepted=True):
     pg = FakePostgres()
     pg.roles["artisanhub"] = (DB_PASSWORD, False)
     pg.databases["artisanhub"] = "artisanhub"
     hub = hub or FakeHub()
     hub.reachable.add(SPOOLMAN)
     installer, driver, hub, pg = make_installer(
-        root, driver=driver, hub=hub, pg=pg, proxy=FakeNPMplus(), auth=FakeAuthentik()
+        root,
+        driver=driver,
+        hub=hub,
+        pg=pg,
+        proxy=FakeNPMplus(),
+        auth=FakeAuthentik(),
+        license_accepted=license_accepted,
     )
     plain = installer._step_context  # noqa: SLF001
 
@@ -78,7 +85,9 @@ def _to_summary(installer) -> None:
 
 def scenario(app: FastAPI, name: str) -> dict:
     root = Path(tempfile.mkdtemp(prefix=f"ahi-ui-{name}-"))
-    if name == "fresh":
+    if name == "first-run":
+        installer, _, _ = _installer(root / "m", license_accepted=False)
+    elif name == "fresh":
         installer, _, _ = _installer(root / "m")
     elif name == "summary":
         installer, _, _ = _installer(root / "m")
@@ -95,6 +104,25 @@ def scenario(app: FastAPI, name: str) -> dict:
         fresh = all_images_present()
         fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
         installer, _, _ = _installer(root / "m", driver=fresh, hub=FakeHub(complete=True, farm="openprinthq"))
+    elif name == "apply-progress":
+        # Installed, but read as an install under way: the passwords made, the third of nine downloads at
+        # 42 per cent, the rest to come (B10).
+        installer, _, _ = _installer(root / "m")
+        _to_summary(installer)
+        real = installer.view
+
+        def view(*args, **kwargs):
+            body = real(*args, **kwargs)
+            phases = [
+                {"id": p["id"], "title": p["title"], "status": "pending"} for p in body["apply"]["phases"]
+            ]
+            phases[0]["status"] = "done"
+            detail = "Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB"
+            phases[1].update(status="running", progress={"fraction": 0.42, "detail": detail})
+            apply = {**body["apply"], "state": "running", "phases": phases}
+            return {**body, "stage": "apply", "apply": apply}
+
+        installer.view = view
     elif name == "apply-gap":
         # Installed, but the first few reads show what a read in the gap between the apply journal saying
         # done and the stage becoming the summary shows: the screen must keep following, not stop there.
