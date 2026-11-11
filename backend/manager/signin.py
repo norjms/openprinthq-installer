@@ -9,8 +9,9 @@ Three kinds of secret, all random with 256 bits of entropy, and all kept only as
 password hash adds nothing to a random secret of that length):
 
 - one-time sign-in codes: printed in the manager's log on every start while no browser is signed in, and
-  by ``signin-link``; each
-  works once, within 24 hours, and gives the browser that uses it a session.
+  by ``signin-link``; each works once, within 24 hours, and gives the browser that uses it a session. Only
+  the newest is valid: making one cancels any older code not yet used (B4), so links left in an old log, or
+  in a snapshot rolled back to, sign nobody in.
 - sessions: the browser's cookie holds the session id; this file holds its hash and when it ends.
 - the API token, for scripts: made and printed once by ``api-token``; a new one replaces the old one.
 
@@ -61,9 +62,15 @@ def _matches(secret: str, stored: str) -> bool:
     return hmac.compare_digest(_hash(secret).encode(), stored.encode())
 
 
-def link_line(code: str, port: int) -> str:
-    """The line the manager logs and ``signin-link`` prints. The manager runs in a container and cannot
-    know the address people use to reach this machine, so the line says to fill it in."""
+def link_line(code: str, port: int, host: str | None = None) -> str:
+    """The line the manager logs and ``signin-link`` prints. The manager runs in a container and cannot see
+    the address people use to reach this machine, so the start command passes it in (``AHI_HOST_ADDRESS``).
+    Without it, the line says to fill it in."""
+    if host:
+        return (
+            f"Sign in to the installer: open http://{host}:{port}/signin#{code} "
+            "(the link works once, within 24 hours)"
+        )
     return (
         f"Sign in to the installer: open http://<this machine>:{port}/signin#{code} "
         "(replace <this machine> with this computer's name or address on your network; "
@@ -152,8 +159,9 @@ class SignIn:
 
     # One-time codes
     def _add_code(self, data: dict[str, Any]) -> str:
+        """A new code replaces every older one, so only the newest link printed can sign anyone in (B4)."""
         code = secrets.token_urlsafe(SECRET_BYTES)
-        data.setdefault("codes", []).append({"hash": _hash(code), "expires": self.clock() + CODE_LIFETIME})
+        data["codes"] = [{"hash": _hash(code), "expires": self.clock() + CODE_LIFETIME}]
         return code
 
     def new_code(self) -> str:
