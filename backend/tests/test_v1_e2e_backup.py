@@ -82,11 +82,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
     run = os.environ.get("AHI_E2E_RUN", "local").lower()
     install_id = f"e2e-{run}-{uuid.uuid4().hex[:6]}"
     folder = f"{PARENT}/{install_id}"
-    old_hub, new_hub, new_auth = (
-        "hub.oldshop.example.test",
-        "hub.newshop.example.test",
-        "auth.newshop.example.test",
-    )
+    old_hub, new_hub = "hub.oldshop.example.test", "hub.newshop.example.test"
     first = _manager(tmp_path, docker_driver, "first")
     state = first.load()
     state.install_id = install_id
@@ -107,7 +103,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         key = secrets.get(comp.HUB_API_KEY)
 
         # A person signs in, and the workshop gets data in each place a backup must cover.
-        internal = f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}"
+        internal = comp.auth_internal_url()
         create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), PERSON, PERSON_PW)
         session = sign_in(f"https://{old_hub}", PERSON, PERSON_PW, _trusting(first))
         assert session.get(f"https://{old_hub}/api/me").json()["team"]["role"] == "owner"
@@ -148,10 +144,10 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert [b["name"] for b in listed] == [name]
         check = second.restore_check(folder, name, PASS)
         assert check["install_id"] == install_id and check["replaces"] == []
-        view = second.restore(folder, name, PASS, {"hub": new_hub, "auth": new_auth}, background=False)
+        view = second.restore(folder, name, PASS, {"hub": new_hub}, background=False)
         if view["apply"]["state"] != "done":
             _fail_with_logs(view, docker_driver, install_id)
-        assert view["plan"]["hostnames"] == {"hub": new_hub, "auth": new_auth}
+        assert view["plan"]["hostnames"] == {"hub": new_hub}
         assert view["rerun"] == ["auth.signin"]
 
         # The same person signs in at the new name, trusting the new authority, and finds their data.

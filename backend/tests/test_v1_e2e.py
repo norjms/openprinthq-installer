@@ -387,7 +387,7 @@ def test_a_person_signs_in_through_the_managed_authentik_and_the_hub_knows_their
 
     installer, driver = installed
     secrets = installer.store.load_secrets()
-    internal = f"http://{comp.AUTHENTIK_HOST}:{comp.AUTHENTIK_PORT}"
+    internal = comp.auth_internal_url()
     create_person(internal, secrets.get(comp.AUTH_BOOTSTRAP_TOKEN), "tester", "Tester-password-1!")
     trusting = ssl.create_default_context(cadata=installer.ca_certificate())
     session = sign_in(_hub_https(installer), "tester", "Tester-password-1!", trusting)
