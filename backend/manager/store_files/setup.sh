@@ -22,6 +22,7 @@ test -f .htaccess || printf '%s' "$AHI_HTACCESS" > .htaccess
 wp rewrite flush >/dev/null
 mkdir -p wp-content/mu-plugins
 printf '%s' "$AHI_CONNECTOR" > wp-content/mu-plugins/__CONNECTOR__
+printf '%s' "$AHI_MAIL_PLUGIN" > wp-content/mu-plugins/__MAIL__
 if [ -n "${AHI_CA:-}" ]; then
   { cat wp-includes/certificates/ca-bundle.crt; printf '\n%s\n' "$AHI_CA"; } > wp-content/__CA_BUNDLE__
 else

@@ -199,6 +199,29 @@ def store_password_link(request: Request) -> dict[str, Any]:
     return _installer(request).store_password_link()
 
 
+@router.post("/addons/{companion}/key")
+def addon_key(companion: str, request: Request) -> dict[str, Any]:
+    """A key in the hub for a companion, the OrcaSlicer add-on or the phone app (V2-ADD-01):
+    ``{"key": ..., "hub": ..., "name": ...}``. Shown once: handed back only, never stored or logged."""
+    return _installer(request).addon_key(companion)
+
+
+class StoreUpdateIn(_Body):
+    include_major: bool = False
+
+
+@router.post("/store/updates")
+def store_update(body: StoreUpdateIn, request: Request) -> dict[str, Any]:
+    """Checks the store and applies its updates now, the major ones too when asked (V2-UPD-01, V2-UPD-02)."""
+    return _installer(request).store_update(include_major=body.include_major)
+
+
+@router.post("/store/updates/rollback")
+def store_rollback(request: Request) -> dict[str, Any]:
+    """Puts the store back to the snapshot taken before its last update (V2-UPD-02)."""
+    return _installer(request).store_rollback()
+
+
 @router.get("/store-connector", response_class=PlainTextResponse)
 def store_connector(request: Request) -> PlainTextResponse:
     """The hub's connector for an existing WooCommerce, made for this hub, as a must-use plugin
