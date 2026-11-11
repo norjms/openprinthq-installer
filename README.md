@@ -53,6 +53,10 @@ In development the screens come from the Vite dev server on 5173, which proxies 
 the manager. The release images build the screens in and serve them from the manager's own port, 18367
 (`AHI_UI_DIR`). `scripts/ci/build.sh` builds both images with the frontend as the named build context `ui`.
 
+The manager needs its own sign-in (V1-MGR-06). In development, each start with no browser signed in prints a one-time link in
+`docker compose logs manager`; open it on port 5173 instead of 18367. For a new one, run
+`docker compose exec manager python -m manager signin-link`. See `docs/running-the-manager.md`.
+
 Tests mark the requirements they prove with `@pytest.mark.req("V0-DRV-01")`; Playwright tests put
 `@V0-...` tags in their titles. An ID that is not in the requirement list fails the run.
 

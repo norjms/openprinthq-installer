@@ -11,7 +11,6 @@ import socket
 import ssl
 
 import pytest
-from fastapi.testclient import TestClient
 
 from manager.apply.engine import teardown
 from manager.authentik import PASSWORD_FLOW
@@ -20,6 +19,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
+from tests.support.api import signed_in
 from tests.support.signin import choose_password, sign_in
 
 pytestmark = pytest.mark.e2e_docker
@@ -68,7 +68,7 @@ def test_the_owner_chooses_akadmins_password_from_a_one_time_link_and_signs_in_t
         assert step["result"]["status"] != "passed"
 
         # The owner presses the button: the screen posts to the install API and opens the link it gets.
-        api = TestClient(create_app(installer.settings, installer))
+        api = signed_in(create_app(installer.settings, installer))
         answer = api.post(f"/api/v1/install/{step['action']['path']}")
         assert answer.status_code == 200, answer.text[:300]
         body = answer.json()

@@ -50,6 +50,8 @@ Read from the hub's code before writing this list. Each point below drives requi
 | V1-MGR-03 | Secrets persist in the data volume in a file readable only by the manager, never in the plan, never in logs and never in API responses (which say only whether a secret is set). | unit |
 | V1-MGR-04 | The interview is a state machine over the plan, exposed under `/api/v1/install/` with a stability guarantee. The UI is only a client of it. | unit |
 | V1-MGR-05 | Apply reports progress step by step and, if the manager restarts mid-apply, resumes without repeating finished work. | e2e-docker |
+| V1-MGR-06 | The manager's screens and API need its own service account sign-in, made by the manager itself with nothing to create by hand: a one-time link from its log or a host command signs a browser in, and scripts use its API token. Only `/health` and the sign-in calls are open. | unit, build, ui |
+| V1-MGR-07 | Host commands run in the manager's container, from the source and the compiled image, make a new sign-in link, make a new API token (the old one stops working) and sign every browser out; a browser can sign itself out or sign out everywhere. | unit, build, ui |
 
 ## UI: interview screens
 

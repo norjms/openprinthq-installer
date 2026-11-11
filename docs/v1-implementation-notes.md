@@ -68,9 +68,8 @@ volumes, where the installer keeps data, are never touched by this.
 
 ### Which hub image
 
-The hub image is pinned by digest. Until artisan-hub PR #8 merges, the pin is that PR's own build. It is
-private until the hub repository goes public, so CI pulls it with the job's own short-lived token
-(`packages: read`), which needs the package to grant this repository read access.
+The hub image is pinned by digest, to a build of the public hub repository from GitHub Container Registry. The
+package is public, so CI and installs pull it without signing in.
 
 ### Traceability while v1 is built
 
@@ -334,3 +333,57 @@ and interview over the unit tests' fakes, with a test-only route to start a scen
 tested against the real state machine, and no UI test touches Docker. Each screen is checked with axe for
 serious and critical violations, and the main path is walked from the keyboard.
 
+## The installer's own sign-in (V1-MGR-06, V1-MGR-07)
+
+### Why a service account of its own
+
+The manager holds the Docker socket and can make a one-time administrator link for the Authentik it runs,
+so anyone who could reach port 18367 could take over the machine. It cannot sign people in through
+Authentik: it is the tool that installs Authentik and repairs it when it is broken, before it exists and
+after it fails. So it keeps one service account of its own, `installer`, which it makes on its first start.
+Nothing is created by hand: every start while no browser is signed in writes a new one-time link to the
+manager's log, so a link lost with rotated logs comes back with a restart, and host commands
+(`docker exec ... signin-link`, `api-token`, `signout-all`) cover a lost link, scripts and a leaked link.
+The commands run the same entry point as the manager, `python -m manager` in the source image and
+`/app/artisanhub-manager` in the compiled one, and the build stage runs them in both.
+
+### Sessions are kept on the server
+
+Sessions are random ids in the cookie, with their SHA-256 hashes and end times in `signin.json` in the data
+directory (mode 0600). Signed tokens with a per-install key and a generation counter would avoid the file,
+but the server store was chosen because revoking is exact and simple: signing one browser out removes one
+entry, signing out everywhere empties the list, and a host command in another process does the same by
+editing the same file. There are only ever a few sessions, and the file is written at most once an hour per
+session when it is renewed, so the cost is nothing. There is no key to protect or rotate.
+
+The file is separate from the secret store on purpose. The install reads, changes and saves the secret store
+whole, so a host command writing it while an apply runs could be undone; every change to `signin.json` is a
+read, change and atomic write under an exclusive lock on `signin.lock`. The secret store also goes into
+backups, and a restore should not bring back who was signed in.
+
+### The secrets
+
+Sign-in codes, session ids and the API token are each 256 random bits. Only their SHA-256 hashes are kept:
+a slow password hash adds nothing to a random secret of that length. They are compared in constant time.
+The code travels in the link's fragment (`/signin#<code>`), which a browser never sends to a server, so it
+never reaches an access log; the sign-in page takes it out of the address before posting it.
+
+### What is open and what is protected
+
+The middleware protects every path under `/api/` (and any route added later) except the three sign-in and
+health calls listed in `install-api.md`; the screens load without sign-in so the sign-in screen can show.
+FastAPI's ReDoc and OAuth redirect pages, which sat outside `/api`, are turned off; the API docs stay at
+`/api/docs`, behind the sign-in. A unit test walks every route the app has and fails if one outside `/api`
+appears or one under it answers without sign-in.
+
+The cookie is HttpOnly and SameSite=Strict but not Secure: the manager is served over plain HTTP on the
+owner's own network (decision 74), and a Secure cookie would never come back. Against cross-site requests,
+a change made with the cookie must also carry `X-Installer: 1` or a JSON body, which a page on another site
+cannot send without the browser asking first; signing in needs the same, and signing out needs a session.
+Failed sign-in attempts are limited to 10 a minute per client, kept in memory.
+
+### Tests
+
+The unit tests use a client signed in with the API token (`tests/support/api.py`) rather than weakening the
+sign-in. The fake manager for the UI tests runs the real sign-in and has a test-only route that hands out a
+code, as `signin-link` does; each UI test signs in first through the screens' own call.
