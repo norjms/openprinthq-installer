@@ -36,6 +36,7 @@
           "ffc5c6809ef8ccb8"
         ]
       ],
+      "memory": null,
       "mounts": [],
       "name": "ahi-golden-ophq-demo-web",
       "network": "ahi-golden-ophq-net",
@@ -76,10 +77,12 @@
           "8174fbcecc937622"
         ]
       ],
+      "memory": null,
       "mounts": [
         {
           "bind": false,
           "read_only": false,
+          "subpath": "",
           "target": "/data",
           "volume": "ahi-golden-ophq-demo-data"
         }

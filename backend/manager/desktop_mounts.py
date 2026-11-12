@@ -94,5 +94,11 @@ def desktop_mounts(
 
 def hub_outbox_mounts(plan: Plan, secrets: SecretStore | None) -> list[DesktopMount]:
     """What the hub's worker mounts to take files out of the outboxes: the shared desktop's (step 1). Step 2
-    adds ``SRC_OUTBOX_PEOPLE`` at ``HUB_OUTBOX_PEOPLE`` when desktops are per person."""
-    return [DesktopMount(SRC_OUTBOX, HUB_OUTBOX_SHARED, read_only=False)]
+    adds ``SRC_OUTBOX_PEOPLE`` at ``HUB_OUTBOX_PEOPLE`` when desktops are per person (V2-ORCA-09); the shared
+    outbox stays, so files left there from before are still sent."""
+    from manager import components as comp
+
+    out = [DesktopMount(SRC_OUTBOX, HUB_OUTBOX_SHARED, read_only=False)]
+    if comp.per_person(plan):
+        out.append(DesktopMount(SRC_OUTBOX_PEOPLE, HUB_OUTBOX_PEOPLE, read_only=False))
+    return out

@@ -104,6 +104,10 @@ class Installer:
         # How acceptances reach the record service, and the key its receipts are checked with (B19).
         self.license_post: Callable[..., Any] | None = None
         self.license_public_key = lic.RECORD_PUBLIC_KEY
+        # People's OrcaSlicer desktops (V2-ORCA-09, V2-ORCA-10).
+        from manager.desktops import Desktops
+
+        self.desktops = Desktops(self, idle_seconds=settings.desktop_idle_seconds)
 
     # Plumbing
 
@@ -237,6 +241,7 @@ class Installer:
             save_journal=self.store.save_apply,
             hub=self._hub or HubClient(comp.hub_url()),
             self_container=self.settings.self_container,
+            host_address=self.settings.host_address or "",
         )
         for key, value in self._apply_overrides.items():
             setattr(env, key, value)
@@ -283,6 +288,67 @@ class Installer:
             self.save(state)
             if journal.get("state") == "done":
                 self._finish_restore()
+        if journal.get("state") == "done":
+            try:
+                self.desktops.reconcile()
+            except InstallerError as exc:
+                log.warning("OrcaSlicer desktops not set up after the apply: %s", exc.code)
+
+    # OrcaSlicer desktops, after the install (V2-ORCA-09)
+
+    def desktops_view(self, state: iv.InterviewState) -> dict[str, Any]:
+        """Whether this machine can give each person a desktop, and how it is set now."""
+        from manager import desktops
+
+        refused = desktops.refused_by_preflight(iv.preflight_results(state))
+        current = None
+        if state.plan is not None and comp.orcaslicer_mode(state.plan) is Mode.MANAGED:
+            current = comp.orcaslicer_desktops(state.plan)
+        return {
+            "per_person_allowed": refused is None,
+            "refused": _error_view(refused),
+            "default": comp.DESKTOPS_SHARED if refused else comp.DESKTOPS_PER_PERSON,
+            "current": current,
+        }
+
+    def change_desktops(self, mode: str, background: bool = True) -> dict[str, Any]:
+        """One desktop for everyone, or one for each person, on an installed OrcaSlicer desktop: the plan
+        changes and is applied again. People's desktop files are kept either way (V2-ORCA-09)."""
+        from manager import desktops
+
+        if mode not in (comp.DESKTOPS_SHARED, comp.DESKTOPS_PER_PERSON):
+            raise InstallerError("INTERVIEW_ANSWER_INVALID", f"desktops: {mode!r}")
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            if comp.orcaslicer_mode(state.plan) is not Mode.MANAGED:
+                raise InstallerError("INTERVIEW_ANSWER_INVALID", "OrcaSlicer in the browser is not installed")
+            if mode == comp.DESKTOPS_PER_PERSON:
+                refused = desktops.per_person_refused(self.driver().host_info())
+                if refused:
+                    raise InstallerError(refused)
+            if comp.orcaslicer_desktops(state.plan) == mode:
+                return self.view(state)
+            answer = state.components["orcaslicer"].model_copy(update={"orcaslicer_desktops": mode})
+            state.components = {**state.components, "orcaslicer": answer}
+            options = {
+                k: v
+                for k, v in state.plan.components["orcaslicer"].options.items()
+                if k != comp.ORCASLICER_DESKTOPS_OPTION
+            }
+            if mode == comp.DESKTOPS_PER_PERSON:
+                options[comp.ORCASLICER_DESKTOPS_OPTION] = mode
+            orca = state.plan.components["orcaslicer"].model_copy(update={"options": options})
+            state.plan = state.plan.model_copy(
+                update={"components": {**state.plan.components, "orcaslicer": orca}}
+            )
+            # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
 
     def rejoin_stack_network(self) -> bool:
         """Called at startup. The manager joins its install's network during apply, so a manager
@@ -411,6 +477,11 @@ class Installer:
             if outcome["state"] == "done":
                 journal["last_success"] = journal["last"]
             self._save_backup_journal(journal)
+        if outcome["state"] == "done":
+            try:
+                self.desktops.after_backup(tier)
+            except InstallerError as exc:
+                log.warning("the shared desktop's settings were kept after the backup: %s", exc.code)
 
     def _prune(self, install_id: str, folder: str) -> list[str]:
         secrets = self.store.load_secrets()
@@ -1064,6 +1135,8 @@ class Installer:
             "apply": self.store.load_apply(),
             "rerun": list(state.rerun),
             "backup": self.backup_view() if state.stage is iv.Stage.SUMMARY else None,
+            # One OrcaSlicer desktop for everyone or one each (V2-ORCA-09).
+            "orcaslicer_desktops": self.desktops_view(state),
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # Whether each secret is set. Never a value (V1-MGR-03).
