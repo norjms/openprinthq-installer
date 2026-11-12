@@ -40,6 +40,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("orcaslicer", "Start OrcaSlicer in the browser"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
+    ("models", "Start the model library and wait for it to be ready"),
     ("connections", "Connect the hub to the other components"),
     ("dns", "Create the DNS records at Cloudflare"),
     ("proxy", "Start the reverse proxy (Caddy) with the installation's names"),
@@ -555,6 +556,23 @@ def _orcaslicer(plan: Plan, env: ApplyEnv) -> None:
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"orcaslicer"}))
 
 
+def _models(plan: Plan, env: ApplyEnv) -> None:
+    """The model library (round 34), over the hub's library, which the hub has made by now. It signs people
+    in through Authelia itself, so there is nothing to set up but waiting for it to answer."""
+    if comp.models_mode(plan) is not Mode.MANAGED:
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"models"}))
+    get = env.http_get or _http_status
+    url = f"http://{comp.MODELS_HOST}:{comp.MODELS_PORT}{comp.MODELS_PATH}/healthz"
+
+    def ready() -> None:
+        status = get(url)
+        if status != 200:
+            raise InstallerError("MODELS_UNREACHABLE", f"{url} answered {status}")
+
+    _wait(env, "the model library", ready)
+
+
 def _store(plan: Plan, env: ApplyEnv) -> None:
     """The store the installer runs, set up with WP-CLI and connected to the hub; or an existing WooCommerce,
     given the hub's webhook and connected (V2-STORE-04, V2-STORE-05, V2-STORE-08)."""
@@ -662,6 +680,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "auth_config": _auth_config,
     "openprinthq": _openprinthq,
     "orcaslicer": _orcaslicer,
+    "models": _models,
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,

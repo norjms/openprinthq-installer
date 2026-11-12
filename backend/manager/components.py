@@ -47,6 +47,11 @@ OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3
 # refuses two versions.
 ORCASLICER_VERSION = "2.5.0"
 OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b"  # noqa: E501
+# The model library (round 34): gyroidhub, GyroidVault's latest release converted for ArtisanHub by a script
+# (norjms/gyroidhub), built from its release tag by artisan-hub-deploy's build/release.sh.
+GYROIDHUB_IMAGE = (
+    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:3c7acecd0b19242c30914d7178628c9943d39c4c4857669173ce051e37ca2f09"  # noqa: E501
+)
 ORCASLICER_DESKTOP_IMAGE = f"lscr.io/linuxserver/orcaslicer:{ORCASLICER_VERSION}@sha256:4cb6ec5e296898969be71c0a997a375835e268b8cb6bdb59968e7fe3cd6b571b"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
@@ -97,6 +102,14 @@ OPHQ_DB_USER = "ophq"
 ORCASLICER_HOST = "orcaslicer"
 ORCASLICER_PORT = 3000
 ORCASLICER_UID = "1000"
+# The model library (round 34): on the stack network, under the hub's name at its own path, signing people in
+# through Authelia with a client of its own. It reads the hub's library and never writes to it.
+MODELS_HOST = "models"
+MODELS_PORT = 3000
+MODELS_OIDC_CLIENT_ID = "artisanhub-models"
+MODELS_LIBRARY = "/library"
+# Its port on the host when an existing proxy forwards to it.
+DEFAULT_MODELS_HOST_PORT = 8089
 OPHQ_CONTROL_DB = "ophq_control"
 OPHQ_ENGINE_DB = "ophq_engine"
 # The router's port on the host when an existing proxy forwards to it.
@@ -123,6 +136,8 @@ HUB_API_KEY = "secret:hub.api_key"
 # Authelia: the hub's client secret, its database, its session and storage keys, the key of identity checks,
 # the OpenID Connect HMAC secret and signing key, and its read-only account in LLDAP.
 AUTH_CLIENT_SECRET = "secret:auth.client_secret"
+# The model library's client at Authelia (round 34).
+MODELS_CLIENT_SECRET = "secret:models.client_secret"
 AUTH_DB_PASSWORD = "secret:auth.db_password"
 AUTH_SESSION_SECRET = "secret:auth.session_secret"
 AUTH_STORAGE_KEY = "secret:auth.storage_key"
@@ -231,8 +246,8 @@ COMPONENTS: dict[str, ComponentInfo] = {
 }
 
 # The hub is the product, so it is always installed and never a question; so are signing in (Authelia) and
-# its directory (LLDAP), since round 29.
-ALWAYS_MANAGED = ("hub", "auth", "directory")
+# its directory (LLDAP), since round 29, and the model library, since round 34.
+ALWAYS_MANAGED = ("hub", "auth", "directory", "models")
 
 
 def components_for(farm: str | None) -> list[str]:
@@ -256,7 +271,8 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
     wanted += [
-        AUTH_CLIENT_SECRET, AUTH_DB_PASSWORD, AUTH_SESSION_SECRET, AUTH_STORAGE_KEY, AUTH_RESET_SECRET,
+        AUTH_CLIENT_SECRET, MODELS_CLIENT_SECRET, AUTH_DB_PASSWORD, AUTH_SESSION_SECRET, AUTH_STORAGE_KEY,
+        AUTH_RESET_SECRET,
         AUTH_HMAC_SECRET, AUTH_LDAP_PASSWORD, LLDAP_DB_PASSWORD, LLDAP_JWT_SECRET, LLDAP_KEY_SEED,
         LLDAP_ADMIN_PASSWORD, HUB_LLDAP_PASSWORD,
     ]  # fmt: skip
@@ -592,6 +608,7 @@ def ophq_mode(plan: Plan) -> Mode | None:
 APPS_PATH = "/apps"
 OPHQ_PATH = f"{APPS_PATH}/farm"
 ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
+MODELS_PATH = f"{APPS_PATH}/models"
 # Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
 # is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
 AUTH_PATH = "/authelia"
@@ -619,7 +636,25 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
         paths.append((OPHQ_PATH, OPHQ_ROUTER_HOST, OPHQ_ROUTER_PORT))
     if orcaslicer_mode(plan) is Mode.MANAGED:
         paths.append((ORCASLICER_PATH, ORCASLICER_HOST, ORCASLICER_PORT))
+    if models_mode(plan) is Mode.MANAGED:
+        # It takes its path whole, like the farm, and signs people in itself, through Authelia (round 34).
+        paths.append((MODELS_PATH, MODELS_HOST, MODELS_PORT))
     return paths
+
+
+def models_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("models")
+    return component.mode if component else None
+
+
+def models_public_url(plan: Plan) -> str:
+    """The model library as people open it: under the hub's name, with the trailing slash its page needs."""
+    return f"https://{plan.hostnames['hub']}{MODELS_PATH}/"
+
+
+def models_redirect_uri(plan: Plan) -> str:
+    """Where Authelia sends people back to the model library after signing in."""
+    return f"https://{plan.hostnames['hub']}{MODELS_PATH}/api/auth/oidc/callback"
 
 
 def guarded_paths(plan: Plan) -> set[str]:
@@ -732,7 +767,71 @@ def _orcaslicer_env(plan: Plan) -> dict[str, str]:
     }
 
 
+def _models_env(plan: Plan) -> dict[str, str]:
+    """The model library's settings (round 34). AHI_SETTING_* are written into its own settings at every start
+    (norjms/gyroidhub), so sign-in and features are the installer's, not left to its settings page."""
+    from manager import authelia
+
+    return {
+        "AHI_BASE_PATH": MODELS_PATH,
+        # Signed in through Authelia straight away: no second sign-in screen after the hub's.
+        "AHI_SSO": "1",
+        "LIBRARY_PATH": MODELS_LIBRARY,
+        "TZ": "Etc/UTC",
+        "AHI_SETTING_OIDC_ENABLED": "true",
+        "AHI_SETTING_OIDC_ISSUER_URL": oidc_issuer(plan),
+        "AHI_SETTING_OIDC_CLIENT_ID": MODELS_OIDC_CLIENT_ID,
+        "AHI_SETTING_OIDC_SCOPES": "openid profile email groups",
+        "AHI_SETTING_OIDC_REDIRECT_URI": models_redirect_uri(plan),
+        "AHI_SETTING_OIDC_BUTTON_LABEL": "Sign in with ArtisanHub",
+        "AHI_SETTING_OIDC_AUTO_CREATE_USER": "true",
+        # The hub's admins run the library; everyone else who may use the hub can browse it.
+        "AHI_SETTING_OIDC_ADMIN_GROUP": authelia.ADMIN_GROUP,
+        "AHI_SETTING_OIDC_VIEWER_GROUP": authelia.USER_GROUP,
+        "AHI_SETTING_OIDC_DEFAULT_ROLE": "viewer",
+        "AHI_SETTING_REQUIRE_LOGIN_TO_VIEW": "true",
+        "AHI_SETTING_OPEN_REGISTRATION": "false",
+        # Printers belong to the farm, and the hub shares models; the library only shows them.
+        "AHI_SETTING_ENABLE_PRINTERS": "false",
+        "AHI_SETTING_ENABLE_SHARING": "false",
+        "AHI_SETTING_DEFAULT_THEME": "glass",
+    }
+
+
+def _models_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
+    env = {"AHI_SETTING_OIDC_CLIENT_SECRET": store.get(MODELS_CLIENT_SECRET)}
+    # Authelia behind the managed proxy at home carries a certificate from the install's own authority, which
+    # the library must trust to talk to it, as the hub does (V1-PROXY-05).
+    from manager.tls import CA_CERT
+
+    if proxy_mode(plan) is Mode.MANAGED and proxy_option(plan, "tls") == "lan" and store.has(CA_CERT):
+        env["AHI_CA_PEM"] = store.get(CA_CERT)
+    return env
+
+
+def _models_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+    # As with the hub: only an existing proxy needs it on a host port.
+    if proxy_mode(plan) is Mode.CONNECT:
+        return ((int(proxy_option(plan, "models_port", str(DEFAULT_MODELS_HOST_PORT))), MODELS_PORT),)
+    return ()
+
+
 CATALOGUE: dict[str, ComponentTemplate] = {
+    # The model library (round 34): gyroidhub over the hub's library, which it mounts read-only, so the hub
+    # stays the only writer. Its own data (its index, thumbnails, settings) is in its data volume.
+    "models": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=MODELS_HOST,
+                image=GYROIDHUB_IMAGE,
+                env=_models_env,
+                secret_env=_models_secret_env,
+                volumes=(("data", "/app/data"),),
+                shared_volumes=(("hub", "library", MODELS_LIBRARY),),
+                ports=_models_ports,
+            ),
+        )
+    ),
     # The OrcaSlicer desktop (round 30): the same OrcaSlicer as the farm's slicing service, in a web desktop.
     # It has no sign-in of its own, so the proxy asks Authelia first (manager.caddy), and it is never
     # published on a host port. Its settings and profiles live in its config volume.

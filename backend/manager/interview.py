@@ -514,11 +514,13 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
     """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
     if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
-    # The hub, and signing in (Authelia, with LLDAP behind it), are part of every installation (round 29).
+    # The hub, and signing in (Authelia, with LLDAP behind it), are part of every installation (round 29), and
+    # so is the model library (round 34).
     components: dict[str, Component] = {
         "hub": Component(mode=Mode.MANAGED),
         "auth": Component(mode=Mode.MANAGED),
         "directory": Component(mode=Mode.MANAGED),
+        "models": Component(mode=Mode.MANAGED),
     }
     names = hostnames(state)
     for name, answer in state.components.items():

@@ -78,6 +78,13 @@ PHASE_MANUAL: dict[str, str] = {
         "Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
+    "models": (
+        "Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted "
+        "read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of "
+        "its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the "
+        "`AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until "
+        "/apps/models/healthz answers."
+    ),
     "hub_setup": (
         "Open the hub. With no one set up yet it asks for the setup token you generated, the print farm "
         "(Legacy farm or OpenPrintHQ, fixed from then on) and the workspace name. The hub's setup API, "
@@ -92,8 +99,8 @@ PHASE_MANUAL: dict[str, str] = {
         "Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub "
         "used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the "
         "hub, "
-        f"the path {comp.AUTH_PATH} to Authelia and, with ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's "
-        "router, each whole, and allows uploads of any size."
+        f"the path {comp.AUTH_PATH} to Authelia, {comp.MODELS_PATH} to the model library and, with "
+        f"ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any size."
     ),
     "proxy_host": (
         "Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check "
@@ -147,6 +154,7 @@ def example_plan() -> Plan:
             "spoolman": Component(mode=Mode.MANAGED),
             "auth": Component(mode=Mode.MANAGED),
             "directory": Component(mode=Mode.MANAGED),
+            "models": Component(mode=Mode.MANAGED),
             "openprinthq": Component(mode=Mode.MANAGED, options={"owner_email": f"admin@{EXAMPLE_HUB}"}),
             "proxy": Component(mode=Mode.MANAGED, options={"tls": "lan"}),
         },
