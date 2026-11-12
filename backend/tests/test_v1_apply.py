@@ -2,6 +2,7 @@
 the connections, and resuming after an interruption (V1-MGR-05)."""
 
 from dataclasses import replace
+from itertools import groupby
 
 import pytest
 
@@ -45,9 +46,10 @@ def test_apply_reports_progress_phase_by_phase(tmp_path):
     assert [p["id"] for p in journal["phases"]] == [pid for pid, _ in PHASES]
     assert all(p["status"] == "done" and p["started"] and p["finished"] for p in journal["phases"])
     assert all(p["title"] for p in journal["phases"])
-    # Progress was saved as it went: each phase seen running before it was done.
+    # Progress was saved as it went: each phase seen running before it was done, in order. A phase that
+    # reports its own progress (each image downloaded) is seen running more than once in a row.
     running = [next(k for k, v in s.items() if v == "running") for s in saved if "running" in s.values()]
-    assert running == [pid for pid, _ in PHASES]
+    assert [k for k, _ in groupby(running)] == [pid for pid, _ in PHASES]
 
 
 @pytest.mark.req("V1-MGR-05")
@@ -58,7 +60,7 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     # The services, in the order they started; one-shot helpers are gone by now.
     started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
-    assert components == ["database", "spoolman", "directory", "auth", "hub", "hub", "proxy"]
+    assert components == ["database", "spoolman", "directory", "auth", "hub", "hub", "models", "proxy"]
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
     assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}
@@ -81,10 +83,10 @@ def test_an_interrupted_apply_resumes_without_repeating_finished_work(tmp_path):
     again, _, _, _ = make_installer(tmp_path, driver=driver, hub=hub, pg=pg)
     view = again.start_apply(background=False)
     assert view["apply"]["state"] == "done"
-    # Only the work not done before ran: the proxy, which comes after the hub's setup. Nothing that was
-    # finished (database, Spoolman, hub) was created, started or pulled again.
+    # Only the work not done before ran: the model library and the proxy, which come after the hub's setup.
+    # Nothing that was finished (database, Spoolman, hub) was created, started or pulled again.
     later = driver.mutating_calls()[work_before:]
-    assert later and all("-proxy-" in name for _, name in later)
+    assert later and all("-proxy-" in name or "-models-" in name for _, name in later)
     assert hub.initialize_calls == 1
 
 

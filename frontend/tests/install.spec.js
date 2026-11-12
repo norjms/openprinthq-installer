@@ -387,6 +387,10 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
   await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
   await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
   await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/authelia');
+  // Every installation has the model library, at its path of the hub's name (round 34).
+  await expect(review.locator('[data-review="models-url"]')).toHaveText(
+    'https://hub.workshop.lan/apps/models/',
+  );
   await expect(review.locator('[data-review="database"]')).toHaveText('Installed for you');
   await expect(review.locator('[data-review="spoolman"]')).toHaveText('Installed for you');
   await expect(review).toContainText('downloads each part it installs');
