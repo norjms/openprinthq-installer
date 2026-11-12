@@ -34,7 +34,7 @@ def _step(view, step_id):
     return next(s for s in view["steps"] if s["id"] == step_id)
 
 
-@pytest.mark.req("V1-AUTH-06", "V1-AUTH-04", "V1-AUTH-02")
+@pytest.mark.req("V1-AUTH-06", "V1-AUTH-04", "V1-AUTH-02", "V2-SIGN-01", "V2-SIGN-02")
 def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the_hub(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -88,6 +88,13 @@ def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the
             assert http.get(link).status_code == 410
 
         hub = f"https://{plan.hostnames['hub']}"
+        # The sign-in page people are sent to is ArtisanHub's (V2-SIGN-01), and it names the installation
+        # (V2-SIGN-02).
+        with httpx.Client(verify=trusting, timeout=30) as http:
+            page = http.get(f"{hub}/authelia/")
+            assert page.status_code == 200 and 'content="ArtisanHub sign-in"' in page.text, page.text[:300]
+            named = http.get(f"{hub}/authelia/locales/en/install.json")
+            assert named.status_code == 200 and named.json() == {"name": "Owner workshop"}, named.text[:200]
         session = sign_in(hub, "owner", PASSWORD, trusting)
         me = session.get(f"{hub}/api/me").json()
         assert me["user"]["username"] == "owner" and me["team"]["role"] == "owner", me
