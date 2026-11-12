@@ -19,7 +19,9 @@ Later steps add to the list here: a person's own ``/config`` (step 2) and shared
 ``SHARED`` (step 3)."""
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from manager.errors import InstallerError
 from manager.plan.models import Plan
@@ -79,9 +81,16 @@ def volume_name(plan: Plan, source: str) -> str:
 
 
 def desktop_mounts(
-    plan: Plan, secrets: SecretStore | None, person: str | None, groups: frozenset[str]
+    plan: Plan,
+    secrets: SecretStore | None,
+    person: str | None,
+    groups: frozenset[str],
+    shares: Sequence[Mapping[str, Any]] = (),
 ) -> list[DesktopMount]:
-    """Every mount a desktop gets. person=None is the shared desktop (one container for everyone)."""
+    """Every mount a desktop gets. person=None is the shared desktop (one container for everyone).
+
+    ``shares`` is the hub's list of shared folders as the manager read it when the desktop started (step 3,
+    ``HubClient.shares``); empty when the hub could not be reached. Step 3 adds a person's shares from it."""
     if person is None:
         home = DesktopMount(SRC_CONFIG, CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX, OUTBOX, read_only=False)
