@@ -13,6 +13,7 @@ Everything is labelled with this run's install ID and removed afterwards.
 import json
 import socket
 import ssl
+from urllib.parse import urljoin
 
 import httpx
 import pytest
@@ -109,7 +110,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
             directory.close()
         refused = sign_in_refused(desktop, MAKER, MAKER_PASSWORD, trusting)
         assert refused.status_code == 302, refused.status_code
-        assert refused.headers["location"] == hub_url + DENIED, refused.headers
+        assert urljoin(desktop + "/", refused.headers["location"]) == hub_url + DENIED, refused.headers
         # The hub's owner turns it on for them on People (the hub's API, as the page calls it).
         sign_in(hub_url, MAKER, MAKER_PASSWORD, trusting).close()  # the hub knows them once they sign in
         hub = sign_in(hub_url, "owner", PASSWORD, trusting)
@@ -129,7 +130,8 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         # And turned off again, they are refused again.
         assert hub.put(switch, json={"allowed": False}).json()["changed"] is True
         again = sign_in_refused(desktop, MAKER, MAKER_PASSWORD, trusting)
-        assert again.status_code == 302 and again.headers["location"] == hub_url + DENIED, again.headers
+        assert again.status_code == 302, again.status_code
+        assert urljoin(desktop + "/", again.headers["location"]) == hub_url + DENIED, again.headers
         hub.close()
 
         # The farm's Slice tab: the slicing service's OrcaSlicer, the desktop, and where it sends plates.
