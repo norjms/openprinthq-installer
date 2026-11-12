@@ -123,9 +123,9 @@ def test_compose_floor_is_2_20_and_an_unreported_version_warns(compose, status, 
     [
         ("x86_64", True, "amd64", None),
         ("amd64", True, "amd64", None),
-        # 64-bit ARM runs everything, the farm included since round 30.
-        ("aarch64", True, "arm64", None),
-        ("arm64", True, "arm64", None),
+        # 64-bit ARM runs everything, the farm included since round 30, but not the OrcaSlicer desktop.
+        ("aarch64", True, "arm64", "PRE_ARCH_ARM_NO_ORCASLICER"),
+        ("arm64", True, "arm64", "PRE_ARCH_ARM_NO_ORCASLICER"),
         ("armv7l", False, "armv7l", None),
     ],
 )
