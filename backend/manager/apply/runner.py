@@ -91,11 +91,15 @@ class ApplyEnv:
     https_get: Callable[[str], int] | None = None
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    # Seconds from a fixed point, for how long a wait has really taken (B20).
+    monotonic: Callable[[], float] = time.monotonic
     wait_seconds: float = 180
     poll_seconds: float = 2
     # How far the running phase is, as a fraction and a line saying what it is doing (B10). run_apply sets
     # it for each phase; it keeps the journal's phase up to date.
-    report: Callable[[float, str], None] = lambda fraction, detail: None
+    # A wait also passes ``wait``, what it waits for and the seconds so far and allowed, so the screen can
+    # count the seconds itself between reports (B20).
+    report: Callable[..., None] = lambda fraction, detail, wait=None: None
     # Whether a name resolves, asked before a public certificate is requested from Let's Encrypt, which
     # cannot check a name without a DNS record and counts every failed try against its limits (B11). None
     # skips the check, as for a test's own ACME server.
@@ -112,18 +116,26 @@ def _now(env: ApplyEnv) -> str:
 def _wait(env: ApplyEnv, what: str, check: Callable[[], None]) -> None:
     """Retry ``check`` until it stops raising, or fail with SERVICE_NOT_READY carrying the last reason."""
     deadline = env.wait_seconds
-    waited = 0.0
+    started = env.monotonic()
+    slept = 0.0
     while True:
         try:
             check()
             return
         except InstallerError as exc:
+            # The time a wait has taken is read from a clock, so the checks' own time counts too (B20). The
+            # sleeps are the least it can be, which keeps a test's sleep that returns at once finite.
+            waited = max(env.monotonic() - started, slept)
             if waited >= deadline:
                 raise InstallerError("SERVICE_NOT_READY", f"{what}: {exc.code} {exc.detail}") from None
         # The bar moves through the time allowed, which is the most it can take (B10).
-        env.report(min(waited / deadline, 1.0) if deadline else 0.0, _waiting(what, waited, deadline))
+        env.report(
+            min(waited / deadline, 1.0) if deadline else 0.0,
+            _waiting(what, waited, deadline),
+            wait={"what": what, "waited": round(waited, 1), "limit": deadline},
+        )
         env.sleep(env.poll_seconds)
-        waited += env.poll_seconds
+        slept += env.poll_seconds
 
 
 def _waiting(what: str, waited: float, deadline: float) -> str:
@@ -718,10 +730,12 @@ def _reporter(journal: dict[str, Any], phase: dict[str, Any], env: ApplyEnv) -> 
     back, and the journal is written at most every half second, however often Docker reports."""
     last = {"at": float("-inf"), "fraction": 0.0}
 
-    def report(fraction: float, detail: str) -> None:
+    def report(fraction: float, detail: str, wait: dict[str, Any] | None = None) -> None:
         fraction = max(last["fraction"], min(max(fraction, 0.0), 1.0))
         last["fraction"] = fraction
         phase["progress"] = {"fraction": round(fraction, 3), "detail": detail}
+        if wait:
+            phase["progress"]["wait"] = wait
         now = time.monotonic()
         if now - last["at"] >= REPORT_EVERY:
             last["at"] = now

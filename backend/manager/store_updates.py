@@ -6,8 +6,9 @@ owner. Before any update the store's database and files are snapshotted into a v
 that fails, or leaves the shop's home page not answering, is rolled back to that snapshot at once, and the
 summary offers a one-click rollback to the last snapshot.
 
-A release is major when its first two numbers change: WordPress 6.9 to 7.0, WooCommerce 11.2 to 11.3. A
-store the installer did not install is never touched (decision 25).
+A release is major when its first two numbers change: WordPress 6.9 to 7.0, WooCommerce 11.2 to 11.3. While
+a major release waits, the newest release of the branch installed still applies on its own: WooCommerce 11.2.2
+goes to 11.2.5 while 11.3.0 waits. A store the installer did not install is never touched (decision 25).
 """
 
 from dataclasses import asdict, dataclass
@@ -73,11 +74,27 @@ def check(plan: Plan, cli: store.WpCli, secrets: Any) -> list[Update]:
         minors = [v for v, kind in core_updates if kind.strip() == "minor"]
         to = minors[0] if minors else core_updates[0][0]
         found.append(Update("wordpress", core, to.strip(), is_major(core, to.strip())))
+    branch = dict(
+        (line.split(" ", 1)[1].split(",", 1) + [""])[:2]
+        for line in lines
+        if line.startswith("AHI-PLUGIN-BRANCH ")
+    )
     for line in lines:
         if line.startswith("AHI-PLUGIN "):
             name, current, newer = (line.split(" ", 1)[1].split(",") + ["", ""])[:3]
-            if newer.strip():
-                found.append(Update(name, current.strip(), newer.strip(), is_major(current, newer)))
+            current, newer = current.strip(), newer.strip()
+            patch = branch.get(name, "").strip()
+            if (
+                newer
+                and is_major(current, newer)
+                and patch
+                and patch != current
+                and not is_major(current, patch)
+            ):
+                # The branch's own newest release, offered beside the major one that waits.
+                found.append(Update(name, current, patch, False))
+            if newer:
+                found.append(Update(name, current, newer, is_major(current, newer)))
     return found
 
 
@@ -113,6 +130,9 @@ def run(
     is rolled back to the snapshot taken just before it. Returns what happened, for the summary."""
     available = check(plan, cli, secrets)
     due = [u for u in available if include_major or not u.major]
+    # Taking a major release makes its branch's patch beside it needless.
+    majors = {u.what for u in due if u.major}
+    due = [u for u in due if u.major or u.what not in majors]
     held = [u for u in available if u.major and not include_major]
     outcome: dict[str, Any] = {
         "available": [asdict(u) for u in available],
