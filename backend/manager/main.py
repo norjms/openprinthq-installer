@@ -74,8 +74,17 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 pass  # shown through the state and the apply journal, not by failing to start
         if settings.backup_schedule:
             app.state.installer.start_scheduler()
+        # People's OrcaSlicer desktops: the gate up when they have one each, and idle ones stopped
+        # (V2-ORCA-09).
+        try:
+            app.state.installer.desktops.reconcile()
+        except InstallerError as exc:
+            log.warning("OrcaSlicer desktops not set up at start: %s", exc.code)
+        if settings.desktop_tick_seconds > 0:
+            app.state.installer.desktops.start_ticker(settings.desktop_tick_seconds)
         yield
         app.state.installer.stop_scheduler()
+        app.state.installer.desktops.stop_ticker()
 
     app = FastAPI(
         title=PRODUCT_NAME,
