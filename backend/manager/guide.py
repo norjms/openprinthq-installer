@@ -51,7 +51,8 @@ PHASE_MANUAL: dict[str, str] = {
     "auth": (
         "Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, "
         "create "
-        "the groups hub-admins, hub-users, openprinthq-owners and openprinthq-users; the user hub, in "
+        "the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the "
+        "user hub, in "
         "lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; "
         f"and the owner's user, owner, with the address admin@{EXAMPLE_HUB}, in hub-admins and hub-users "
         "(and "
@@ -82,7 +83,8 @@ PHASE_MANUAL: dict[str, str] = {
         "`HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at "
         "/config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
         "/authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish "
-        "its port."
+        "its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub "
+        "`HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "models": (

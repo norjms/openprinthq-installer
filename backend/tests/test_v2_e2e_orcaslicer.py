@@ -2,8 +2,11 @@
 
 A managed install with ArtisanHub Farm and the OrcaSlicer desktop, on real Docker. Then, from outside, through
 the proxy: a person who has not signed in is sent to Authelia before the desktop; the owner signs in and the
-desktop answers at /apps/orcaslicer; the farm's Slice tab reports the slicing service's OrcaSlicer version and
-the desktop's address; and a print-host key made there is taken by the farm's OctoPrint-compatible print host.
+desktop answers at /apps/orcaslicer; someone who may use the hub but was not given the desktop is sent to the
+"no access" page, gets in once the hub's owner turns it on for them on People (the hub's API), and is refused
+again once it is turned off (V2-ORCA-05); the farm's Slice tab reports the slicing service's OrcaSlicer version
+and the desktop's address; and a print-host key made there is taken by the farm's OctoPrint-compatible print
+host.
 Everything is labelled with this run's install ID and removed afterwards.
 """
 
@@ -14,6 +17,7 @@ import ssl
 import httpx
 import pytest
 
+from manager import authelia
 from manager import components as comp
 from manager import license as lic
 from manager.apply.engine import teardown
@@ -21,19 +25,29 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
+from manager.apply.runner import directory_client
 from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
-from tests.support.signin import choose_password, sign_in_forward
+from tests.support.signin import (
+    choose_password,
+    create_person,
+    sign_in,
+    sign_in_forward,
+    sign_in_refused,
+)
 
 pytestmark = pytest.mark.e2e_docker
 
 ME = socket.gethostname()
 PASSWORD = "Owner-chooses-this-3!"
+MAKER = "maker"
+MAKER_PASSWORD = "Maker-chooses-this-4!"
+DENIED = "/authelia/denied?app=OrcaSlicer"
 NEED = ComponentChoice(choice="need")
 
 
-@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03")
+@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05")
 def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcaslicer(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -86,6 +100,37 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         assert "ahi/ahi-dashboard.css" in page.text, page.text[:600]
         style = session.get(desktop + "/ahi/ahi-dashboard.css")
         assert style.status_code == 200 and "#8fd3ff" in style.text.lower(), style.text[:300]
+
+        # Someone who may use the hub, but was not given the desktop: signed in, and sent to "no access".
+        directory = directory_client(installer.store.load_secrets())
+        try:
+            create_person(directory, MAKER, MAKER_PASSWORD, (authelia.USER_GROUP,))
+        finally:
+            directory.close()
+        refused = sign_in_refused(desktop, MAKER, MAKER_PASSWORD, trusting)
+        assert refused.status_code == 302, refused.status_code
+        assert refused.headers["location"] == hub_url + DENIED, refused.headers
+        # The hub's owner turns it on for them on People (the hub's API, as the page calls it).
+        sign_in(hub_url, MAKER, MAKER_PASSWORD, trusting).close()  # the hub knows them once they sign in
+        hub = sign_in(hub_url, "owner", PASSWORD, trusting)
+        access = hub.get(hub_url + "/api/platform/apps/orcaslicer").json()
+        assert access["available"] is True and access["group"] == authelia.ORCASLICER_GROUP, access
+        people = hub.get(hub_url + "/api/platform/users").json()
+        maker_id = next(p["id"] for p in people if p["email"] == f"{MAKER}@example.test")
+        owner_id = next(p["id"] for p in people if p["platform_admin"])
+        assert owner_id in access["allowed"] and maker_id not in access["allowed"]
+        switch = f"{hub_url}/api/platform/users/{maker_id}/orcaslicer"
+        turned = hub.put(switch, json={"allowed": True})
+        assert turned.status_code == 200 and turned.json()["changed"] is True, turned.text[:300]
+        allowed = sign_in_forward(desktop, MAKER, MAKER_PASSWORD, trusting)
+        page = allowed.get(desktop + "/")
+        assert page.status_code == 200 and "<title>" in page.text, page.text[:300]
+        allowed.close()
+        # And turned off again, they are refused again.
+        assert hub.put(switch, json={"allowed": False}).json()["changed"] is True
+        again = sign_in_refused(desktop, MAKER, MAKER_PASSWORD, trusting)
+        assert again.status_code == 302 and again.headers["location"] == hub_url + DENIED, again.headers
+        hub.close()
 
         # The farm's Slice tab: the slicing service's OrcaSlicer, the desktop, and where it sends plates.
         info = session.get(farm + "/api/slicer/info")

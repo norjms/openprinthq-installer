@@ -36,11 +36,13 @@ CONFIG_DIR = "/config"
 ASSET_DIR = "assets"
 INSTALL_FILE = f"{ASSET_DIR}/locales/en/install.json"
 BASE_DN = "dc=artisanhub,dc=local"
-# The hub's admin and user groups (the hub's own defaults), and the farm's owner and user groups.
+# The hub's admin and user groups (the hub's own defaults), the farm's owner and user groups, and the people
+# besides the owners who may open OrcaSlicer in the browser (the hub's owner turns it on per person on People).
 ADMIN_GROUP = "hub-admins"
 USER_GROUP = "hub-users"
 OPHQ_OWNER_GROUP = "openprinthq-owners"
 OPHQ_USER_GROUP = "openprinthq-users"
+ORCASLICER_GROUP = "orcaslicer-users"
 # Accounts in LLDAP: its own administrator, the hub's (it makes the logins of people it invites), Authelia's
 # (read only), and the owner's.
 LLDAP_ADMIN = "admin"
@@ -90,7 +92,8 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             "      policy: one_factor"
         )
     if comp.orcaslicer_mode(plan) is Mode.MANAGED:
-        # The OrcaSlicer desktop (round 30), which the proxy asks about: the owners only. It is one desktop,
+        # The OrcaSlicer desktop (round 30), which the proxy asks about: the owners always, and the people the
+        # hub's owner gives it on People (its own group, not the hub's or the farm's users). It is one desktop,
         # with one set of profiles, and can reach everything on the stack network.
         rules.append(
             "    - domain: " + _q(hub) + "\n"
@@ -99,6 +102,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             "      subject:\n"
             f"        - {_q('group:' + ADMIN_GROUP)}\n"
             f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
+            f"        - {_q('group:' + ORCASLICER_GROUP)}\n"
             "      policy: one_factor"
         )
     access = "\n".join(rules)

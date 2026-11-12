@@ -484,6 +484,8 @@ def _auth(plan: Plan, env: ApplyEnv) -> None:
             authelia.USER_GROUP,
             authelia.OPHQ_OWNER_GROUP,
             authelia.OPHQ_USER_GROUP,
+            # Made on every apply, so an installation from before it gets it too (V2-ORCA-05).
+            authelia.ORCASLICER_GROUP,
         ]
         for group in groups:
             client.ensure_group(group)
