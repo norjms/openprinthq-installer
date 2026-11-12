@@ -119,6 +119,18 @@ def sign_in_forward(app_url: str, username: str, password: str, verify: Any) -> 
     return client
 
 
+def sign_in_refused(app_url: str, username: str, password: str, verify: Any) -> httpx.Response:
+    """Sign in through Authelia's page on the way to an application behind forward-auth that this person may
+    not open, then ask for the application again. Returns that answer: the proxy's, for a refusal."""
+    with httpx.Client(verify=verify, follow_redirects=False, timeout=60) as client:
+        first = client.get(f"{app_url}/", headers={"Accept": "text/html"})
+        assert first.is_redirect, f"{app_url}/ answered {first.status_code} before signing in"
+        portal = urljoin(f"{app_url}/", first.headers["location"])
+        assert _is_portal(portal), portal
+        _first_factor(client, portal, username, password)
+        return client.get(f"{app_url}/", headers={"Accept": "text/html"})
+
+
 def choose_password(link: str, password: str, verify: Any) -> str:
     """Follow the hub's one-time password link as the owner does in a browser: the hub's page asks for the
     new password twice and sets it in LLDAP. Returns where the hub sends them (its sign-in)."""
