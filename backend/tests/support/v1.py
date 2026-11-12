@@ -294,10 +294,15 @@ def _record_seeds(driver: FakeDriver) -> None:
 
 
 def seeded(driver: FakeDriver, volume_suffix: str) -> dict[str, str]:
-    """The files the last seed container wrote into a component's volume (``seed_volume``), by name."""
+    """The files the last seed container wrote into a component's volume (``seed_volume``), by name. Only
+    seeds that replace the volume's files count, not the proxy's starting page (manager.pages)."""
     import base64
 
-    (seed, *_) = [s for s in reversed(driver.seed_specs) if s.name.endswith(f"-{volume_suffix}-seed")]
+    (seed, *_) = [
+        s
+        for s in reversed(driver.seed_specs)
+        if s.name.endswith(f"-{volume_suffix}-seed") and "find /seed -mindepth 1" in s.command[-1]
+    ]
     script = seed.command[-1]
     found = re.findall(r"echo (\S+) \| base64 -d > /seed/(\S+)", script)
     return {name: base64.b64decode(data).decode() for data, name in found}
