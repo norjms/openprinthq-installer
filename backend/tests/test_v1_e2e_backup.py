@@ -31,6 +31,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
 from tests.support.signin import create_person, sign_in
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -61,7 +62,10 @@ def _manager(tmp_path, docker_driver, name) -> Installer:
     data = tmp_path / name
     data.mkdir()
     settings = Settings(bind="127.0.0.1", port=18367, data_dir=data, self_container=ME, resume_apply=False)
-    return Installer(settings, driver_factory=lambda: docker_driver, apply_overrides={"wait_seconds": 300})
+    installer = Installer(
+        settings, driver_factory=lambda: docker_driver, apply_overrides={"wait_seconds": 300}
+    )
+    return with_login(installer)
 
 
 def _fail_with_logs(view, driver, install_id):

@@ -24,6 +24,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
 from tests.support.records import attach
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -56,6 +57,7 @@ def _installer(docker_driver, e2e_install_id, tmp_path) -> Installer:
 
 
 def _answer(installer, e2e_install_id, mail_choice, store_choice=None, away=False, hub=None):
+    with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
     installer.answer_farm(Farm.LEGACY_FARM, "Mail workshop")
