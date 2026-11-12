@@ -451,3 +451,27 @@ Decisions 190 to 193 of the installer decision log (round 38), taken while build
      it starts without shared folders and the manager logs why. Moving from the shared desktop copies its
      settings to the first owner's own volume and keeps the original until the next full backup; removing a
      person never deletes their files, which the owner removes from People.
+
+## OrcaSlicer storage, step 3: shared folders by LLDAP group (V2-ORCA-11, V2-ORCA-12)
+
+Decisions 194 to 196 of the installer decision log (round 38), taken while building it on 2026-11-12.
+
+194. **The hub owns shared folders; the manager reads them.** The hub has no channel to the manager and none is
+     added: the trust runs from the manager to the hub only. The hub keeps the folders (slug, name, marked for
+     removal) and makes their LLDAP groups `share-<slug>-read` and `share-<slug>-write` itself, as it does
+     `orcaslicer-users`; the owner gives each person none, read or write on People, and owners always write.
+     The manager reads `GET /api/platform/shares` with the key setup made (the hub accepts it there, and for
+     forgetting a folder, beside its owner; no other key) when it starts a person's desktop.
+195. **What a desktop mounts is decided by the manager from the slug and the login's groups.** The groups are
+     named from the slug, never taken from the hub's answer, so a list cannot hand anyone a group of another
+     kind; a slug outside `[a-z0-9-]` is dropped and a name that could leave `Files/Shared` (a slash, `..`,
+     control characters) is replaced by the slug. A folder is the volume `ahi-<install>-share-<slug>`, made
+     the first time anyone needs it, mounted by its `files` folder (Docker's volume subpath), which belongs to
+     the desktop's user; read-only for read. One shared desktop mounts none: it cannot tell people apart. The
+     full backup holds every folder.
+196. **A folder's files are removed only on the installer's summary, after typing its name.** The hub only
+     marks a folder for removal (it leaves People and every desktop started after; the owner can keep it
+     again). The summary lists folders the hub marked, or no longer lists, that have files here; the owner
+     types the name, the manager removes the volume and tells the hub to forget the folder and its groups.
+     An apply never removes a folder's files. Docker refusing a volume still mounted becomes
+     `ORCASLICER_SHARE_IN_USE`; files removed while the hub could not be told is finished by trying again.

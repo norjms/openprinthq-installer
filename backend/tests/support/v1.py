@@ -196,6 +196,7 @@ class FakeHub:
     share_list: list[dict] = field(default_factory=list)
     shares_error: str | None = None
     shares_calls: int = 0
+    forgotten: list[str] = field(default_factory=list)
 
     def shares(self, api_key: str) -> list[dict]:
         assert api_key == self.key
@@ -203,6 +204,13 @@ class FakeHub:
         if self.shares_error:
             raise InstallerError(self.shares_error, "GET /api/platform/shares: ConnectError")
         return [dict(s) for s in self.share_list]
+
+    def forget_share(self, api_key: str, slug: str) -> None:
+        assert api_key == self.key
+        if self.shares_error:
+            raise InstallerError(self.shares_error, "DELETE /api/platform/shares: ConnectError")
+        self.forgotten.append(slug)
+        self.share_list = [s for s in self.share_list if s.get("slug") != slug]
 
     def password_link(self, api_key: str, email: str) -> dict:
         assert api_key == self.key

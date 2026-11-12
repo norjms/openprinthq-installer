@@ -1511,3 +1511,46 @@ check = [
   "Restart the installer's container, then open OrcaSlicer again.",
 ]
 telemetry = true
+
+[codes.ORCASLICER_SHARES_UNAVAILABLE]
+message = "The hub did not list its shared folders."
+check = [
+  "Open the hub and check it is running, then reload this page.",
+]
+telemetry = true
+
+[codes.ORCASLICER_SHARE_NOT_FOUND]
+message = "There is no shared folder by that name here."
+check = [
+  "Reload this page: it may have been removed already.",
+]
+telemetry = true
+
+[codes.ORCASLICER_SHARE_NOT_MARKED]
+message = "That shared folder is still in use on the hub, so its files stay."
+check = [
+  "On the hub's People page, remove the folder first, then remove its files here.",
+]
+telemetry = true
+
+[codes.ORCASLICER_SHARE_NAME_MISMATCH]
+message = "The name you typed is not the shared folder's name, so nothing was removed."
+check = [
+  "Type the folder's name exactly as shown.",
+]
+telemetry = false
+
+[codes.ORCASLICER_SHARE_IN_USE]
+message = "A desktop that has this shared folder is open, so its files were not removed."
+check = [
+  "Ask its person to close OrcaSlicer, or wait: a desktop stops 30 minutes after it is closed.",
+  "Then try again.",
+]
+telemetry = true
+
+[codes.ORCASLICER_SHARE_HUB_NOT_TOLD]
+message = "The shared folder's files were removed, but the hub was not told."
+check = [
+  "Check the hub is running, then remove it again here: the hub is told and nothing else changes.",
+]
+telemetry = true
