@@ -16,8 +16,8 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-bd1289f@sha256:5d6edc844bd075fd816383342bdf48b9ca7378902fae4e736a322d7cb8617b2d` | none | none |
 | `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-bd1289f@sha256:e08f9b88ef4457c97a730880d836cfbca5c3b885d48fffc3210210c747937992` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/artisan-hub-farm-router:sha-bd1289f@sha256:7475aff68371c65e1bd3f1c4c6c3c3985e7387ef414f8b276b8ae99d22dde1a6` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
-| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-ae8f0b1@sha256:d3f7139d1feaa3571ea4111459335e02b5c49814465cfa4e3480c93bc714b694` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
-| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-ae8f0b1@sha256:d3f7139d1feaa3571ea4111459335e02b5c49814465cfa4e3480c93bc714b694` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-083f0d8@sha256:021487a1e52fa8251381d365e0e90ddee221070da13cac477dc9029644e565bd` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-083f0d8@sha256:021487a1e52fa8251381d365e0e90ddee221070da13cac477dc9029644e565bd` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order
@@ -29,7 +29,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 5. **Start Spoolman.** Start Spoolman with its volume and wait until /api/v1/info answers.
 6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners and openprinthq-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with ArtisanHub Farm).
 7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "Forgot your password?" opens the hub's own reset page, /account/password, which emails a one-time link when the hub's mail is set up; Authelia's own reset stays off.
-8. **Start ArtisanHub Farm and set up its owner.** Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control.
+8. **Start ArtisanHub Farm and set up its owner.** Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer lists its models. Load it again after each update of the farm.
 9. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser, on an amd64 machine: start `ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, `HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish its port.
 10. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
 11. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated, the print farm (Watchtower or OpenPrintHQ, fixed from then on) and the workspace name. The hub's setup API, POST /api/setup/v1/initialize, does the same.
@@ -136,6 +136,7 @@ No settings.
 | `HUB_LLDAP_GROUP` | `hub-users` |
 | `HUB_LLDAP_URL` | `http://lldap:17170` |
 | `HUB_LLDAP_USER` | `hub` |
+| `HUB_MODELS_URL` | `https://hub.example.org/apps/models/` |
 | `HUB_OIDC_CLIENT_ID` | `artisanhub` |
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |
@@ -160,6 +161,7 @@ Command: `python -m app.worker`
 | `HUB_LLDAP_GROUP` | `hub-users` |
 | `HUB_LLDAP_URL` | `http://lldap:17170` |
 | `HUB_LLDAP_USER` | `hub` |
+| `HUB_MODELS_URL` | `https://hub.example.org/apps/models/` |
 | `HUB_OIDC_CLIENT_ID` | `artisanhub` |
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |

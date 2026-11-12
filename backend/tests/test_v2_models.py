@@ -75,6 +75,11 @@ def test_it_runs_the_pinned_image_at_its_path_reading_the_hubs_library_without_w
     assert mounts["/app/data"].read_only is False and mounts["/app/data"].volume.endswith("-models-data")
     env = spec.env_dict()
     assert env["AHI_BASE_PATH"] == "/apps/models" and env["AHI_SSO"] == "1"
+    # The hub links to it, from its menu and from each model.
+    hub_env = next(
+        c.spec.env_dict() for c in driver.containers.values() if c.spec.aliases[0] == comp.HUB_HOST
+    )
+    assert hub_env["HUB_MODELS_URL"] == f"https://{HUB}/apps/models/"
     assert env["LIBRARY_PATH"] == comp.MODELS_LIBRARY
     # Started after the hub, which makes the library.
     started = [n for op, n in driver.calls if op == "start" and n in driver.containers]
