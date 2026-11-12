@@ -8,9 +8,10 @@ Which containers a managed component becomes comes from a catalogue passed in by
 production components (they arrive in v1), so the tests supply a small demo catalogue.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from manager.desktop_mounts import DesktopMount, volume_name
 from manager.driver.base import (
     COMPONENT_LABEL,
     DEFAULT_RESTART,
@@ -39,6 +40,9 @@ class ServiceTemplate:
     # Another component's volume, mounted read-only: (component, volume suffix, mount target). The model
     # library reads the hub's library this way (round 34); the hub stays the only writer.
     shared_volumes: tuple[tuple[str, str, str], ...] = ()
+    # Mounts named by source rather than by this component's suffix, read-write or read-only as each says:
+    # the OrcaSlicer desktop's (manager.desktop_mounts) and the hub worker's outbox (V2-ORCA-07).
+    mounts: "Callable[[Plan, SecretStore], Sequence[DesktopMount]]" = lambda plan, secrets: ()
     # (host port, container port), fixed or worked out from the plan.
     ports: tuple[tuple[int, int], ...] | Callable[[Plan], tuple[tuple[int, int], ...]] = ()
     # More names on the stack network beyond the service's own, such as the hub's public host name on the
@@ -158,6 +162,13 @@ def desired_stack(
                 volume = f"{base}-{owner}-{suffix}"
                 volumes.append(volume)
                 mounts.append(Mount(volume=volume, target=target, read_only=True))
+            for m in service.mounts(plan, secrets):
+                if m.subpath:
+                    # A folder of a volume is a person's own desktop's (step 2), never part of a plan's stack.
+                    raise InstallerError("APPLY_INTERNAL_ERROR", f"subpath mount {m.source} in a stack")
+                volume = volume_name(plan, m.source)
+                volumes.append(volume)
+                mounts.append(Mount(volume=volume, target=m.target, read_only=m.read_only))
             spec = ContainerSpec(
                 name=f"{base}-{comp_name}-{service.name}",
                 image=service.image,
