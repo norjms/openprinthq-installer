@@ -82,6 +82,10 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         session = sign_in_forward(desktop, "owner", PASSWORD, trusting)
         page = session.get(desktop + "/")
         assert page.status_code == 200 and "<title>" in page.text, page.text[:300]
+        # The ArtisanHub page around OrcaSlicer, served under the path it was given (the retheme).
+        assert "ahi/ahi-dashboard.css" in page.text, page.text[:600]
+        style = session.get(desktop + "/ahi/ahi-dashboard.css")
+        assert style.status_code == 200 and "#8fd3ff" in style.text.lower(), style.text[:300]
 
         # The farm's Slice tab: the slicing service's OrcaSlicer, the desktop, and where it sends plates.
         info = session.get(farm + "/api/slicer/info")

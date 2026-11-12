@@ -43,8 +43,9 @@ OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-bd1289f@sha256:7
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
-# (linuxserver.io's image). tools/orcaslicer_bump.py moves the version and both digests together, and a test
-# refuses two versions.
+# (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
+# release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
+# together, and a test refuses two versions.
 ORCASLICER_VERSION = "2.5.0"
 OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b"  # noqa: E501
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for ArtisanHub by a script
@@ -52,7 +53,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
-ORCASLICER_DESKTOP_IMAGE = f"lscr.io/linuxserver/orcaslicer:{ORCASLICER_VERSION}@sha256:4cb6ec5e296898969be71c0a997a375835e268b8cb6bdb59968e7fe3cd6b571b"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:0f89bef109ad93c7d14da920300e47a3bb22bfa583ab73edd7536eb27152c299"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
 WORDPRESS_IMAGE = (
@@ -102,6 +103,8 @@ OPHQ_DB_USER = "ophq"
 ORCASLICER_HOST = "orcaslicer"
 ORCASLICER_PORT = 3000
 ORCASLICER_UID = "1000"
+# The web desktop's page in the ArtisanHub look: the image's own copy of Selkies' dashboard (the retheme).
+ORCASLICER_DASHBOARD = "artisanhub-dashboard"
 # The model library (round 34): on the stack network, under the hub's name at its own path, signing people in
 # through Authelia with a client of its own. It reads the hub's library and never writes to it.
 MODELS_HOST = "models"
@@ -250,9 +253,14 @@ COMPONENTS: dict[str, ComponentInfo] = {
 ALWAYS_MANAGED = ("hub", "auth", "directory", "models")
 
 
-def components_for(farm: str | None) -> list[str]:
-    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121)."""
-    return [name for name in COMPONENTS if name != "openprinthq" or farm == "openprinthq"]
+def components_for(farm: str | None, arm: bool = False) -> list[str]:
+    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121), and the
+    OrcaSlicer desktop only on amd64, the one platform linuxserver.io publishes it for (the retheme)."""
+    return [
+        name
+        for name in COMPONENTS
+        if (name != "openprinthq" or farm == "openprinthq") and (name != "orcaslicer" or not arm)
+    ]
 
 
 def check_choice(name: str, choice: str) -> None:
@@ -762,8 +770,15 @@ def _orcaslicer_env(plan: Plan) -> dict[str, str]:
         "PGID": ORCASLICER_UID,
         "TZ": "Etc/UTC",
         # Served under the hub's name at its own path, which the web desktop needs to know (both slashes).
+        # The proxy forwards the path whole, so the web desktop's page and its websocket match it.
         "SUBFOLDER": f"{ORCASLICER_PATH}/",
         "TITLE": "OrcaSlicer",
+        # The page in the ArtisanHub look (the image's default too; named so a change of default is seen).
+        "DASHBOARD": ORCASLICER_DASHBOARD,
+        # The desktop is reachable from the web: no terminal, no sudo, nothing opened outside OrcaSlicer.
+        "HARDEN_DESKTOP": "true",
+        "NO_GAMEPAD": "true",
+        "NO_WEBCAM": "true",
     }
 
 

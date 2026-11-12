@@ -310,6 +310,14 @@ check = [
 ]
 telemetry = true
 
+[codes.PRE_ARCH_ARM_NO_ORCASLICER]
+message = "This is an ARM machine: everything installs here except OrcaSlicer in your browser, which is built for amd64 only."
+check = [
+  "The hub, ArtisanHub Farm and its slicer, the store, Spoolman and signing in all run on ARM.",
+  "To have OrcaSlicer in your browser, install on an amd64 machine.",
+]
+telemetry = true
+
 [codes.PRE_ARCH_ARM_NO_FARM]
 message = "This is an ARM machine: everything installs here except ArtisanHub Farm, whose slicer needs amd64."
 check = [
@@ -1030,6 +1038,14 @@ message = "The store the installer runs needs the proxy the installer runs too."
 check = [
   "Choose \"Install it for me\" for the reverse proxy: it serves the store at its own name with its certificate.",
   "Or connect a store you already run instead.",
+]
+telemetry = true
+
+[codes.ORCASLICER_NOT_ON_ARM]
+message = "OrcaSlicer in your browser cannot be installed on an ARM machine: linuxserver.io publishes it for amd64 only."
+check = [
+  "Leave it out: the farm still slices with the same OrcaSlicer on the server, and on your own computers.",
+  "Or install everything on an amd64 machine.",
 ]
 telemetry = true
 
