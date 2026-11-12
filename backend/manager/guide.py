@@ -262,7 +262,9 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
         "",
         f"Put this in Caddy's config volume as `{caddy.CADDYFILE}`, with `{caddy.LAN_CERT}` (the hub's "
         "certificate"
-        f" followed by your authority's) and `{caddy.LAN_KEY}` beside it for a hub used at home.",
+        f" followed by your authority's) and `{caddy.LAN_KEY}` beside it for a hub used at home. The "
+        "`handle_errors` block shows a page of your own when the hub does not answer: put it beside the "
+        "Caddyfile as `error.html`, or leave the block out.",
         "",
         "```",
         caddy.caddyfile(plan, secrets).rstrip("\n"),
