@@ -17,14 +17,14 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-e35d4e6@sha256:c2c3f7dfa9903dcf778980393339d2253fa1f1d1cda286c6845206147c6183ec"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-4fd8ad6@sha256:1fb047a44773b7c822981283766c1deeca1a2c960eed9ab2ad62902e24fd776a"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is ArtisanHub's sign-in (norjms/artisanhub-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the ArtisanHub look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:e829583ce6e4577c5e344e25d87bce22523e09e24331bc58a92007b663629858"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:35cac1f3bb3e2469e2831422ea4015dc890119b91237fe1f9c1c9283bae8e90d"  # noqa: E501
 LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
 # record (V2-CF-03).
@@ -37,9 +37,9 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-d12ca57@sha256:ce37869703dbaf911089343504b65803e68d2291db03f6b7fe44d2fab4947652"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-d12ca57@sha256:020bda436cf1c1c08012ff112c4a873488861e85589195967c5134167cf1672c"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-d12ca57@sha256:6c7e22feafb117a82d6d4f7bedbffc3dd1cdab575b5d8c9a7e11e4f0261a260b"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-bd1289f@sha256:5d6edc844bd075fd816383342bdf48b9ca7378902fae4e736a322d7cb8617b2d"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-bd1289f@sha256:e08f9b88ef4457c97a730880d836cfbca5c3b885d48fffc3210210c747937992"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-bd1289f@sha256:7475aff68371c65e1bd3f1c4c6c3c3985e7387ef414f8b276b8ae99d22dde1a6"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser

@@ -10,7 +10,12 @@ mounts it), from the plan and the secret store, so the same plan always gives th
 replaces the container (its digest is in the container's environment).
 
 Passwords are never chosen here. The owner's login is made in LLDAP without one; the owner chooses it on the
-hub's own one-time page, from a link the hub gives the installer. Authelia's own password reset is off.
+hub's own one-time page, from a link the hub gives the installer. Authelia's own password reset stays off:
+its "Forgot your password?" opens the hub's reset page, https://<hub>/account/password (V2-SIGN-04,
+password_reset.custom_url), which emails a one-time link when the hub has mail set up and says to ask the
+hub's owner when it has not. With a custom address, Authelia registers none of its own reset endpoints
+(internal/server/handlers.go of the pinned release registers /api/reset-password/* only when the reset is on
+and no custom address is set).
 """
 
 import functools
@@ -23,6 +28,8 @@ from manager.plan import Mode, Plan
 from manager.secrets import SecretStore
 
 CONFIG_FILE = "configuration.yml"
+# The hub's page where someone who forgot their password asks for a one-time link (V2-SIGN-04).
+RESET_PATH = "/account/password"
 CONFIG_DIR = "/config"
 # Files Authelia serves from its volume (server.asset_path). The sign-in page reads the installation's name
 # from INSTALL_FILE (V2-SIGN-02).
@@ -122,7 +129,8 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "  reset_password:\n"
         f"    jwt_secret: {_q(secrets.get(comp.AUTH_RESET_SECRET))}\n"
         "authentication_backend:\n"
-        "  password_reset:\n    disable: true\n"
+        "  password_reset:\n    disable: false\n"
+        f"    custom_url: {_q('https://' + hub + RESET_PATH)}\n"
         "  password_change:\n    disable: true\n"
         "  refresh_interval: 1m\n"
         "  ldap:\n"
