@@ -144,6 +144,41 @@ def scenario(app: FastAPI, name: str) -> dict:
             }
         )
         installer.start_apply(background=False)
+    elif name == "orca-shares":
+        # Installed with a desktop for each person, and the hub's shared folders: one in use, one the hub
+        # marked for removal whose files are here, one marked that never had files (V2-ORCA-12).
+        from manager import components as comp
+        from manager.driver.base import INSTALL_LABEL
+
+        installer, driver, hub = _installer(root / "m")
+        driver.images.add(comp.ORCASLICER_DESKTOP_IMAGE)
+        installer.preflight(None)
+        installer.continue_preflight()
+        installer.answer_farm(Farm.LEGACY_FARM, "UI workshop")
+        installer.answer_access(False, "hub.workshop.lan")
+        need = ComponentChoice(choice="need")
+        installer.answer_components(
+            {
+                "database": need,
+                "spoolman": need,
+                "proxy": need,
+                "orcaslicer": ComponentChoice(choice="need", orcaslicer_desktops="per-person"),
+            }
+        )
+        installer.start_apply(background=False)
+        plan = installer.load().plan
+        for slug in ("production", "old-jigs"):
+            driver.create_volume(f"ahi-{plan.install_id}-share-{slug}", {INSTALL_LABEL: plan.install_id})
+
+        def share(slug, title, deleting):
+            return {"slug": slug, "name": title, "read_group": f"share-{slug}-read",
+                    "write_group": f"share-{slug}-write", "deleting": deleting}  # fmt: skip
+
+        hub.share_list = [
+            share("production", "Production", False),
+            share("old-jigs", "Old jigs", True),
+            share("spare", "Spare", True),
+        ]
     elif name == "restore":
         # A machine whose backup folder holds a backup of another installation, and a manager that is new.
         source, driver, hub = _installer(root / "old")
