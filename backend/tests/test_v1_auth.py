@@ -146,7 +146,7 @@ def test_authelias_configuration_signs_the_hub_in_with_its_groups_and_guards_the
     assert "id_token: [email, email_verified, name, preferred_username, groups]" in text
     assert 'user: "uid=authelia,ou=people,dc=artisanhub,dc=local"' in text
     assert "implementation: lldap" in text and "default_policy: deny" in text
-    assert '"group:openprinthq-owners"' in text and "password_reset:\n    disable: true" in text
+    assert '"group:openprinthq-owners"' in text
     # The file is written to Authelia's volume, and its digest replaces the container when it changes.
     spec = _specs(driver, "auth")[comp.AUTHELIA_HOST]
     assert spec.env_dict()["AHI_AUTHELIA_CONF"] == authelia.digest(text)
@@ -258,3 +258,21 @@ def test_seed_files_in_folders_replace_only_their_folder_and_refuse_odd_names(tm
     for bad in ("../x", "assets/../x", ".hidden", "a//b", "/abs", "a b"):
         with pytest.raises(InstallerError):
             ophq.seed_files({bad: ""})
+
+
+@pytest.mark.req("V2-SIGN-04")
+def test_forgot_your_password_opens_the_hubs_reset_page(tmp_path):
+    """Authelia's reset is on only as a link: custom_url is the hub's /account/password, so the sign-in page
+    shows "Forgot your password?" there and Authelia registers no reset endpoints of its own. Password changes
+    stay off."""
+    import yaml
+
+    installer, driver, *_ = make_installer(tmp_path)
+    _answer(installer)
+    installer.start_apply(background=False)
+    text = authelia.configuration(installer.load().plan, installer.store.load_secrets())
+    backend = yaml.safe_load(text)["authentication_backend"]
+    reset = {"disable": False, "custom_url": "https://hub.workshop.lan/account/password"}
+    assert backend["password_reset"] == reset
+    assert backend["password_change"] == {"disable": True}
+    assert "reset_password" in yaml.safe_load(text)["identity_validation"], "Authelia checks its jwt secret"
