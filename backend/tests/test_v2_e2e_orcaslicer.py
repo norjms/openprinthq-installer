@@ -2,11 +2,11 @@
 
 A managed install with ArtisanHub Farm and the OrcaSlicer desktop, on real Docker. Then, from outside, through
 the proxy: a person who has not signed in is sent to Authelia before the desktop; the owner signs in and the
-desktop answers at /apps/orcaslicer; someone who may use the hub but was not given the desktop is sent to the
-"no access" page, gets in once the hub's owner turns it on for them on People (the hub's API), and is refused
-again once it is turned off (V2-ORCA-05); the farm's Slice tab reports the slicing service's OrcaSlicer version
-and the desktop's address; and a print-host key made there is taken by the farm's OctoPrint-compatible print
-host.
+desktop answers at /apps/orcaslicer; someone who may use the hub but was not given the desktop is sent to
+the "no access" page, gets in once the hub's owner turns it on for them on People (the hub's API), and is
+refused again once it is turned off (V2-ORCA-05); the farm's Slice tab reports the slicing service's
+OrcaSlicer version and the desktop's address; and a print-host key made there is taken by the farm's
+OctoPrint-compatible print host.
 Everything is labelled with this run's install ID and removed afterwards.
 """
 
@@ -22,11 +22,11 @@ from manager import authelia
 from manager import components as comp
 from manager import license as lic
 from manager.apply.engine import teardown
+from manager.apply.runner import directory_client
 from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.apply.runner import directory_client
 from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
