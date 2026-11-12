@@ -42,6 +42,14 @@ class FakeWpCli:
         self.runs: list[tuple[str, dict[str, str]]] = []
         self.ready_after = ready_after
         self.fail_setup = fail_setup
+        # The store's check from outside (V2-STORE-12): the code it keeps, and the one it last received.
+        self.reach_token = ""
+        self.reach_seen = ""
+
+    def visit(self, token: str, via: str = "cloudflare") -> None:
+        """A request from outside, with ``token`` in its address, as the store's mu-plugin records it."""
+        if token == self.reach_token:
+            self.reach_seen = f"{token} {via}"
 
     def __call__(self, plan, driver):
         def run(script: str, env: dict[str, str]) -> store.CliResult:
@@ -55,6 +63,12 @@ class FakeWpCli:
                 if self.fail_setup:
                     return store.CliResult(1, "Warning: something\nError: Could not reach wordpress.org")
                 return store.CliResult(0, "AHI-KEYS-OK\nAHI-PLUGINS akismet,woocommerce,\nAHI-SETUP-DONE\n")
+            if script == store.REACH_SCRIPT:
+                if env["AHI_DO"] == "new":
+                    assert "artisanhub-reach" in env["AHI_REACH_PLUGIN"]
+                    self.reach_token, self.reach_seen = env["AHI_TOKEN"], ""
+                    return store.CliResult(0, "AHI-REACH-NEW\n")
+                return store.CliResult(0, f"AHI-REACH-SEEN {self.reach_seen}\n")
             if "AHI_PHP" in env:
                 return store.CliResult(
                     0, f"AHI-LINK https://{SHOP}/wp-login.php?action=rp&key=abc123&login=store-admin\n"

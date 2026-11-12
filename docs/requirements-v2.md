@@ -27,6 +27,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 | V2-STORE-08 | An existing WooCommerce is connected by a guided step: the store's address, a deep link to its REST key page, the key and secret pasted back, verified with a real call; the installer then makes the order webhook to the hub's public address and offers the connector, made for this hub, as a download. | unit, ui |
 | V2-STORE-09 | Backups hold the store's database and, in the full tier, its `wp-content`; a restore loads them before WordPress first starts, and a new store name is set in WordPress. | unit |
 | V2-STORE-11 | The hub's connection to a store the installer runs never checks the certificate, public store or not: it reaches the store's name through the proxy on the stack network, where the proxy answers with the installation's own certificate (B22). A store the owner runs elsewhere is still checked. | unit |
+| V2-STORE-12 | A store customers reach from the internet, directly or through a Cloudflare Tunnel, is checked from outside once installed (step `reach.store`): the installer keeps a one-time code in the store, answered by a mu-plugin of its own until it expires after 30 minutes, and shows the store's address with it to open from a device outside the network; the step passes once the store has received it, and says whether it came through Cloudflare. With a reachability checker configured (V2-CF-05), the checker opens it. | unit |
 | V2-FARM-01 | ArtisanHub Farm's printer catalog (`ctl_framework.sql` from artisan-hub-farm, copied by `tools/farm_catalog.py` with the farm commit on its first line) is loaded into the farm engine's database, as the farm's own role, every time the farm is applied, so a new installation lists every OrcaSlicer printer under Add a printer and an update brings the new catalog (B23). | unit, e2e-docker |
 | V2-STORE-10 | Managed WordPress allows plugins and themes the owner adds (round 28): setting the store up again never deactivates or removes a plugin or theme. | unit |
 
@@ -39,13 +40,14 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 | V2-CF-03 | With Cloudflare, the managed proxy gets its certificates by the DNS challenge, so no port has to be open for a certificate. | unit, e2e-docker (live) |
 | V2-CF-04 | Cloudflare Tunnel, for a storefront behind a router that cannot forward ports: the owner makes the tunnel in Cloudflare (a DNS token cannot make tunnels, round 28) and pastes its token; the installer checks it, runs `cloudflared` on the stack network, and the tunnel's public hostname sends the store's name to `store-wordpress:80`; nothing is published on the host for the store. | unit |
 | V2-CF-05 | The public reachability check (decision 17): a small self-hostable service and the installer's client, with the hardening of decision 17. The installer uses it only when a checker address is configured; none is configured by default until the owner hosts one. | unit |
+| V2-CF-06 | The store question offers how customers reach a public store: through a Cloudflare Tunnel (V2-CF-04), chosen by default, or directly, with the owner's router forwarding ports 80 and 443 to this machine. | ui |
 
 ## MAIL: email (decisions 28 to 32)
 
 | ID | Requirement | Verified by |
 |---|---|---|
 | V2-MAIL-01 | The interview asks how the hub and the store send email: Resend (recommended), the user's own SMTP server, or not yet. | unit, ui |
-| V2-MAIL-02 | Resend: with the user's API key, the installer adds the sending domain, shows or creates (V2-CF-02) its DNS records, polls until Resend reports it verified, then sends a real test message to an address the user gives. | unit |
+| V2-MAIL-02 | Resend: with the user's API key, the installer adds the sending domain, shows or creates (V2-CF-02) its DNS records, polls until Resend reports it verified, then sends a real test message to an address the user gives. While it is not verified, the step card counts down to its next check and makes it on its own, every 15 seconds for up to ten minutes, with the API key kept from the first check (B21). | unit, ui |
 | V2-MAIL-03 | Own SMTP: host, STARTTLS port (the hub sends only with STARTTLS), user, password and from address; a real message with a code is sent and the user enters the code to confirm it arrived; SPF, DKIM (at the usual selectors) and DMARC on the from domain are checked at the same time; Gmail and Microsoft app passwords get the throttling warning. | unit, e2e-docker (live) |
 | V2-MAIL-04 | The hub sends through the chosen service, and the managed WordPress's mail is wired to it by an mu-plugin, with no SMTP plugin and nothing to configure. | unit, e2e-docker |
 | V2-MAIL-05 | DMARC is created (or shown) at monitor only (`p=none`) beside SPF and DKIM. | unit |
@@ -61,7 +63,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V2-UPD-01 | The manager checks the store's WordPress, WooCommerce and the plugins it installed for updates; minor and security releases apply automatically, major ones wait for the owner on the summary. | unit |
+| V2-UPD-01 | The manager checks the store's WordPress, WooCommerce and the plugins it installed for updates; minor and security releases apply automatically, major ones wait for the owner on the summary. While a major release waits, the newest release of the branch installed still applies automatically: WP-CLI offers only the newest of all, so the check asks WordPress.org for the branch's own. | unit, e2e-docker |
 | V2-UPD-02 | Before any update, the manager snapshots the store's database and `wp-content`; a failed update rolls back on its own, and the summary offers a one-click rollback to the last snapshot. | unit, e2e-docker |
 | V2-UPD-03 | Updates only touch a store the installer installed (decision 25). | unit |
 

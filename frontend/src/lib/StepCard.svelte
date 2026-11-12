@@ -244,6 +244,10 @@
   {#if step.show?.command}
     <p class="body-2">Run this from a device outside your network:</p>
     <pre data-testid="show-command">{step.show.command}</pre>
+    {#if step.show?.url}
+      <p class="body-2">Or open this address on a phone with Wi-Fi off:</p>
+      <pre data-testid="show-url">{step.show.url}</pre>
+    {/if}
   {/if}
   <form onsubmit={verify}>
     {#if step.collect.length}
