@@ -33,12 +33,13 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 9. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser: start linuxserver.io's `linuxserver/orcaslicer`, at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port.
 10. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
 11. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated, the print farm (Watchtower or OpenPrintHQ, fixed from then on) and the workspace name. The hub's setup API, POST /api/setup/v1/initialize, does the same.
-12. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
-13. **Create the DNS records at Cloudflare.** For names reached from the internet, add an A record for each pointing at your home's public address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.
-14. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia and, with ArtisanHub Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size.
-15. **Check each name through the proxy, with its certificate.** Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check each name's certificate: from Let's Encrypt for a name used away from home, or from your own authority for one used at home.
-16. **Set up the store and connect it to the hub.** For a store of your own: run MariaDB and WordPress on the same network, route the store's own name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, install WooCommerce 11.2.2, set the store's country, currency, units and taxes, turn on pretty permalinks, and put the hub's connector in wp-content/mu-plugins. In WooCommerce make a Read/Write REST key and order.created and order.updated webhooks to the hub's /hooks/woo with a secret, then give the hub the store's address, the key, the secret and the webhook secret in its settings. For a store you already run, do only the last two.
-17. **Connect the store through Cloudflare Tunnel.** For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public hostname for the store's name with the service http://store-wordpress:80, and run cloudflared with the tunnel's token on the same network.
+12. **Start the model library and wait for it to be ready.** Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the `AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until /apps/models/healthz answers.
+13. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
+14. **Create the DNS records at Cloudflare.** For names reached from the internet, add an A record for each pointing at your home's public address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.
+15. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia, /apps/models to the model library and, with ArtisanHub Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size.
+16. **Check each name through the proxy, with its certificate.** Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check each name's certificate: from Let's Encrypt for a name used away from home, or from your own authority for one used at home.
+17. **Set up the store and connect it to the hub.** For a store of your own: run MariaDB and WordPress on the same network, route the store's own name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, install WooCommerce 11.2.2, set the store's country, currency, units and taxes, turn on pretty permalinks, and put the hub's connector in wp-content/mu-plugins. In WooCommerce make a Read/Write REST key and order.created and order.updated webhooks to the hub's /hooks/woo with a secret, then give the hub the store's address, the key, the secret and the webhook secret in its settings. For a store you already run, do only the last two.
+18. **Connect the store through Cloudflare Tunnel.** For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public hostname for the store's name with the service http://store-wordpress:80, and run cloudflared with the tunnel's token on the same network.
 
 ## Settings for each container
 
@@ -74,7 +75,7 @@ No settings.
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | b6836367b196e61f |
+| `AHI_AUTHELIA_CONF` | 478ff9be5847c78a |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -176,7 +177,7 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | 05ea74f288ba7771 |
+| `AHI_CADDY_CONF` | 9b4aaa49eb54ca71 |
 
 ## ArtisanHub Farm's router configuration
 
@@ -439,6 +440,18 @@ identity_providers:
         grant_types: [authorization_code, refresh_token]
         response_types: [code]
         token_endpoint_auth_method: client_secret_basic
+      - client_id: "artisanhub-models"
+        client_name: ArtisanHub Models
+        client_secret: "$pbkdf2-sha512$310000$9EHV2I.h.3n9ReAKMpxvKA$EyJCfeJC9Owaldc3ID3DcbDLZxM4u6H62Akkgewbrx0bppf/4qkjc1/xQDYnRTtPoAAl/v8hVPy3tQ.afBlmgA"
+        public: false
+        authorization_policy: one_factor
+        consent_mode: implicit
+        claims_policy: hub
+        redirect_uris: ["https://hub.example.org/apps/models/api/auth/oidc/callback"]
+        scopes: [openid, email, profile, groups]
+        grant_types: [authorization_code]
+        response_types: [code]
+        token_endpoint_auth_method: client_secret_basic
 ```
 
 Beside it, `assets/locales/en/install.json` gives the sign-in page the installation's name:
@@ -470,6 +483,12 @@ https://hub.example.org {
 	@apps_farm path /apps/farm /apps/farm/*
 	handle @apps_farm {
 		reverse_proxy openprinthq-router:80 {
+			flush_interval -1
+		}
+	}
+	@apps_models path /apps/models /apps/models/*
+	handle @apps_models {
+		reverse_proxy models:3000 {
 			flush_interval -1
 		}
 	}
