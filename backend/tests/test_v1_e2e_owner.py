@@ -34,7 +34,7 @@ def _step(view, step_id):
     return next(s for s in view["steps"] if s["id"] == step_id)
 
 
-@pytest.mark.req("V1-AUTH-06", "V1-AUTH-04", "V1-AUTH-02", "V2-SIGN-01", "V2-SIGN-02")
+@pytest.mark.req("V1-AUTH-06", "V1-AUTH-04", "V1-AUTH-02", "V2-SIGN-01", "V2-SIGN-02", "V2-SIGN-04")
 def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the_hub(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -95,6 +95,13 @@ def test_the_owner_chooses_the_password_from_a_one_time_link_and_signs_in_to_the
             assert page.status_code == 200 and 'content="ArtisanHub sign-in"' in page.text, page.text[:300]
             named = http.get(f"{hub}/authelia/locales/en/install.json")
             assert named.status_code == 200 and named.json() == {"name": "Owner workshop"}, named.text[:200]
+            # "Forgot your password?" opens the hub's reset page (V2-SIGN-04); Authelia has none of its own.
+            custom = f'data-resetpasswordcustomurl="{hub}/account/password"'
+            assert custom in page.text, page.text[:600]
+            own = http.post(f"{hub}/authelia/api/reset-password/identity/start", json={"username": "owner"})
+            assert own.status_code in (404, 405), own.status_code
+            reset = http.get(f"{hub}/account/password")
+            assert reset.status_code == 200 and "Reset your password" in reset.text, reset.text[:300]
         session = sign_in(hub, "owner", PASSWORD, trusting)
         me = session.get(f"{hub}/api/me").json()
         assert me["user"]["username"] == "owner" and me["team"]["role"] == "owner", me

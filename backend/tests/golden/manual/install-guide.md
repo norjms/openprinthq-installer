@@ -9,15 +9,15 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-database-postgres` | `postgres` | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
 | `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
 | `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae` | `artisanhub-directory-data` at `/data` | none |
-| `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:e829583ce6e4577c5e344e25d87bce22523e09e24331bc58a92007b663629858` | `artisanhub-auth-config` at `/config` | none |
+| `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:35cac1f3bb3e2469e2831422ea4015dc890119b91237fe1f9c1c9283bae8e90d` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/artisan-hub-farm-slicer:2.5.0@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
-| `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-d12ca57@sha256:ce37869703dbaf911089343504b65803e68d2291db03f6b7fe44d2fab4947652` | none | none |
-| `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-d12ca57@sha256:020bda436cf1c1c08012ff112c4a873488861e85589195967c5134167cf1672c` | none | none |
-| `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/artisan-hub-farm-router:sha-d12ca57@sha256:6c7e22feafb117a82d6d4f7bedbffc3dd1cdab575b5d8c9a7e11e4f0261a260b` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
-| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-e35d4e6@sha256:c2c3f7dfa9903dcf778980393339d2253fa1f1d1cda286c6845206147c6183ec` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
-| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-e35d4e6@sha256:c2c3f7dfa9903dcf778980393339d2253fa1f1d1cda286c6845206147c6183ec` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-bd1289f@sha256:5d6edc844bd075fd816383342bdf48b9ca7378902fae4e736a322d7cb8617b2d` | none | none |
+| `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-bd1289f@sha256:e08f9b88ef4457c97a730880d836cfbca5c3b885d48fffc3210210c747937992` | none | none |
+| `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/artisan-hub-farm-router:sha-bd1289f@sha256:7475aff68371c65e1bd3f1c4c6c3c3985e7387ef414f8b276b8ae99d22dde1a6` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
+| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-4fd8ad6@sha256:1fb047a44773b7c822981283766c1deeca1a2c960eed9ab2ad62902e24fd776a` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-4fd8ad6@sha256:1fb047a44773b7c822981283766c1deeca1a2c960eed9ab2ad62902e24fd776a` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order
@@ -28,7 +28,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 4. **Start the database.** Start PostgreSQL with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with ArtisanHub Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, create the hub's role and database there instead; the others stay here.
 5. **Start Spoolman.** Start Spoolman with its volume and wait until /api/v1/info answers.
 6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners and openprinthq-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with ArtisanHub Farm).
-7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner.
+7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "Forgot your password?" opens the hub's own reset page, /account/password, which emails a one-time link when the hub's mail is set up; Authelia's own reset stays off.
 8. **Start ArtisanHub Farm and set up its owner.** Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control.
 9. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser: start linuxserver.io's `linuxserver/orcaslicer`, at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port.
 10. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
@@ -75,7 +75,7 @@ No settings.
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | 478ff9be5847c78a |
+| `AHI_AUTHELIA_CONF` | 5c08939bb76dcc66 |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -369,7 +369,8 @@ identity_validation:
     jwt_secret: "<secret: auth.reset_secret>"
 authentication_backend:
   password_reset:
-    disable: true
+    disable: false
+    custom_url: "https://hub.example.org/account/password"
   password_change:
     disable: true
   refresh_interval: 1m
