@@ -87,6 +87,7 @@
     pageHost = window.location.hostname.replace(/^\[|\]$/g, '');
     act(getState);
     timer = setInterval(async () => {
+      nowMs = Date.now();
       // Follow until the stage itself moves on. The apply journal reads done a moment before the stage
       // becomes the summary, and stopping on that alone left the screen on Install for good.
       const applying = st?.stage === 'apply' && st?.apply?.state !== 'failed';
@@ -225,8 +226,46 @@
    */
   function phaseFraction(phase) {
     if (phase.status === 'done') return 1;
+    const wait = waitTicking(phase);
+    if (wait)
+      return Math.max(phase.progress.fraction, wait.limit ? Math.min(wait.seconds / wait.limit, 1) : 0);
     if (phase.status === 'running') return phase.progress ? phase.progress.fraction : null;
     return phase.progress ? phase.progress.fraction : 0;
+  }
+
+  // A wait's seconds count on the screen every second, from the manager's last report and the time it
+  // arrived, so they keep up with the clock between reports (B20).
+  let nowMs = $state(Date.now());
+  /** @type {Map<string, { key: string, at: number }>} */
+  const waitArrived = new Map();
+  $effect(() => {
+    for (const p of st?.apply?.phases ?? []) {
+      const w = p.status === 'running' ? p.progress?.wait : null;
+      if (!w) {
+        waitArrived.delete(p.id);
+        continue;
+      }
+      const key = `${w.what}|${w.waited}`;
+      if (waitArrived.get(p.id)?.key !== key) waitArrived.set(p.id, { key, at: Date.now() });
+    }
+  });
+  /**
+   * The running wait of a phase, with its seconds counted on to now, or null.
+   * @param {any} phase
+   * @returns {{ what: string, seconds: number, limit: number } | null}
+   */
+  function waitTicking(phase) {
+    const w = phase.status === 'running' ? phase.progress?.wait : null;
+    if (!w) return null;
+    const arrived = waitArrived.get(phase.id);
+    const since = arrived?.key === `${w.what}|${w.waited}` ? Math.max(0, nowMs - arrived.at) / 1000 : 0;
+    return { what: w.what, seconds: w.waited + since, limit: w.limit };
+  }
+  /** @param {any} phase */
+  function phaseDetail(phase) {
+    const wait = waitTicking(phase);
+    if (!wait) return phase.progress?.detail ?? '';
+    return `Waiting for ${wait.what} to be ready: ${Math.floor(wait.seconds)} s so far, up to ${Math.round(wait.limit)} s`;
   }
 
   // The overall bar counts the running phase's own progress too (B10).
@@ -837,7 +876,7 @@
                   <span style:width={fraction === null ? undefined : `${100 * fraction}%`}></span>
                 </div>
                 {#if phase.status === 'running' && phase.progress?.detail}
-                  <p class="phase-detail muted" data-testid="phase-detail">{phase.progress.detail}</p>
+                  <p class="phase-detail muted" data-testid="phase-detail">{phaseDetail(phase)}</p>
                 {/if}
                 {#if phase.error}<ErrorBox error={phase.error} />{/if}
               </li>

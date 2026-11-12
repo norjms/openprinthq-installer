@@ -215,9 +215,12 @@ def test_resend_with_cloudflare_makes_the_records_waits_for_verification_and_sen
     ]
     assert "MX  send.workshop.example  feedback-smtp.example.com (priority 10)" in step["show"]["records"]
     assert resend.sent == []
-    # Resend sees the records: the next check sends the test message and passes.
+    # The screen counts down to its own next check (B21).
+    assert step["show"]["recheck_seconds"] == "15"
+    # Resend sees the records: the next check sends the test message and passes. The screen's own check
+    # sends no key, and the one kept from the first check is used.
     resend.cloudflare = cloudflare
-    step = _step(installer.verify_step("mail.resend", values), "mail.resend")
+    step = _step(installer.verify_step("mail.resend", {**values, "api_key": ""}), "mail.resend")
     assert step["result"]["status"] == "passed", step["result"]
     assert resend.sent == [
         {"from": SENDER, "to": ["owner@example.net"], "subject": mail.SUBJECT, "text": mail.test_text()}
@@ -253,6 +256,16 @@ def test_resend_without_cloudflare_lists_the_records_to_add(tmp_path):
     step = _step(installer.verify_step("mail.resend", values), "mail.resend")
     assert step["result"]["status"] == "passed" and step["result"]["warning"]["code"] == "MAIL_DMARC_MISSING"
     assert step["show"]["records"] == f"TXT  _dmarc.workshop.example  {mail.DMARC}"
+    assert "recheck_seconds" not in step["show"]
+
+
+@pytest.mark.req("V2-MAIL-02")
+def test_resend_without_a_key_entered_or_kept_asks_for_it(tmp_path):
+    installer, *_ = _installer(tmp_path, _transport(resend=FakeResend()))
+    _answer(installer, NEED, away=False)
+    values = {"api_key": "", "sender": SENDER, "test_to": "owner@example.net"}
+    step = _step(installer.verify_step("mail.resend", values), "mail.resend")
+    assert step["result"]["error"]["code"] == "STEP_FIELD_MISSING" and step["result"]["detail"] == "api_key"
 
 
 @pytest.mark.req("V2-MAIL-02")

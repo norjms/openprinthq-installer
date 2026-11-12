@@ -62,9 +62,16 @@ def test_a_wait_moves_through_the_time_allowed_and_says_so(tmp_path):
         save_journal=lambda j: None,
         sleep=lambda s: None,
         wait_seconds=10,
+        monotonic=lambda: 0.0,  # checks that take no time: the sleeps alone
         poll_seconds=2,
     )
-    env.report = lambda fraction, detail: reports.append((fraction, detail))
+    waits: list[dict] = []
+
+    def report(fraction, detail, wait=None):
+        reports.append((fraction, detail))
+        waits.append(wait)
+
+    env.report = report
     tries = {"n": 0}
 
     def check():
@@ -75,6 +82,37 @@ def test_a_wait_moves_through_the_time_allowed_and_says_so(tmp_path):
     runner._wait(env, "the hub", check)  # noqa: SLF001
     assert [f for f, _ in reports] == [0.0, 0.2, 0.4]
     assert reports[-1][1] == "Waiting for the hub to be ready: 4 s so far, up to 10 s"
+    # The screen counts on from these between reports (B20).
+    assert waits[-1] == {"what": "the hub", "waited": 4.0, "limit": 10}
+
+
+@pytest.mark.req("V1-UI-06")
+def test_a_wait_counts_the_time_its_checks_take_not_only_the_sleeps():
+    """B20: checks that take 5 s each make a wait of 20 s give up after about 20 s of real time, not ten
+    tries later, and the line says the real seconds."""
+    now = {"t": 1000.0}
+    reports: list[str] = []
+    env = runner.ApplyEnv(
+        driver=all_images_present(),
+        secrets=None,  # type: ignore[arg-type]
+        save_secrets=lambda s: None,
+        save_journal=lambda j: None,
+        sleep=lambda s: now.__setitem__("t", now["t"] + s),
+        monotonic=lambda: now["t"],
+        wait_seconds=20,
+        poll_seconds=2,
+    )
+    env.report = lambda fraction, detail, wait=None: reports.append(detail)
+
+    def slow_check():
+        now["t"] += 5
+        raise InstallerError("SERVICE_NOT_READY", "not yet")
+
+    with pytest.raises(InstallerError) as failed:
+        runner._wait(env, "the store", slow_check)  # noqa: SLF001
+    assert failed.value.code == "SERVICE_NOT_READY"
+    assert reports == [f"Waiting for the store to be ready: {n} s so far, up to 20 s" for n in (5, 12, 19)]
+    assert now["t"] - 1000.0 == 4 * 5 + 3 * 2  # gives up on the fourth check, at 26 s of real time
 
 
 @pytest.mark.req("V1-UI-06")
