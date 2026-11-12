@@ -59,11 +59,10 @@ from manager.steps.base import Field, StepContext, StepResult, step
         "Writes a test file to the folder from a short-lived container and removes it, then keeps a key made "
         "from the passphrase so nightly backups can run. The passphrase itself is not kept."
     ),
-    after_apply=True,
 )
 def setup(ctx: StepContext, values: dict[str, str]) -> StepResult:
     if ctx.driver is None or not ctx.install_id:
-        return StepResult.fail("STEP_NOT_YET", "the installation has to be running first")
+        return StepResult.fail("STEP_NOT_YET", "the machine's checks have to run first")
     passphrase = values["passphrase"]
     if passphrase != values["passphrase_again"]:
         return StepResult.fail("BACKUP_PASSPHRASE_MISMATCH")

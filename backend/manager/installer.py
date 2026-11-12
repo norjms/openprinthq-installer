@@ -96,6 +96,9 @@ class Installer:
         self._name_taken = name_taken or name_exists
         self._thread: threading.Thread | None = None
         self._backup_thread: threading.Thread | None = None
+        # Whether a finished install starts the first backup: an install run in the background, as the screens
+        # run it (V2-OWNER-03).
+        self._first_backup = False
         self._restorer: backups.Restorer | None = None
         self._stop = threading.Event()
         # The license agreement's current text, published or shipped (B15), and when an unsent acceptance
@@ -220,6 +223,9 @@ class Installer:
             self.save(state)
             return self.view(state)
 
+    def see_accounts(self) -> dict[str, Any]:
+        return self._change(iv.see_accounts)
+
     def defer_step(self, step_id: str) -> dict[str, Any]:
         return self._change(lambda s: iv.defer_step(s, step_id, iv.now))
 
@@ -260,6 +266,7 @@ class Installer:
             self.save(state)
             view = self.view(state)
         if background:
+            self._first_backup = True
             self._thread = threading.Thread(target=self._run, args=(plan,), name="apply", daemon=True)
             self._thread.start()
         else:
@@ -283,6 +290,36 @@ class Installer:
             self.save(state)
             if journal.get("state") == "done":
                 self._finish_restore()
+        if journal.get("state") == "done":
+            self._after_install()
+
+    def _after_install(self) -> None:
+        """Once the install is done (V2-OWNER-01, V2-OWNER-03): the person's password is deleted, since every
+        app now has it; the checks that need nothing from the person run; and the first backup starts, when
+        backups were set up and none has run yet."""
+        secrets = self.store.load_secrets()
+        if secrets.has(comp.OWNER_PASSWORD):
+            secrets.discard(comp.OWNER_PASSWORD)
+            self.store.save_secrets(secrets)
+        state = self.load()
+        for step_id in iv.AUTOMATIC_CHECKS:
+            if step_id in iv.required_steps(state):
+                record = state.verifications.get(step_id)
+                if record is None or record.status is not StepStatus.PASSED:
+                    try:
+                        self.verify_step(step_id, {})
+                    except InstallerError as exc:
+                        log.info("check %s after the install: %s", step_id, exc.code)
+        if self._first_backup and self.backup_folder() and not self.store.load_backup().get("last"):
+            threading.Thread(target=self._first_backup_run, name="first-backup", daemon=True).start()
+
+    def _first_backup_run(self) -> None:
+        if self._thread is not None:
+            self._thread.join()
+        try:
+            self.start_backup("full", background=False)
+        except InstallerError as exc:
+            log.info("the first backup did not start: %s", exc.code)
 
     def rejoin_stack_network(self) -> bool:
         """Called at startup. The manager joins its install's network during apply, so a manager
@@ -702,7 +739,7 @@ class Installer:
             raise InstallerError("STORE_LINK_NOT_YET", "the store is not set up yet")
         cli = (self._apply_overrides.get("wp_cli") or store.wp_cli)(plan, self.driver())
         link = store.password_link(plan, cli, self.store.load_secrets())
-        return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.ADMIN_USER}
+        return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.admin_user(plan)}
 
     def addon_key(self, companion: str) -> dict[str, Any]:
         """A key in the hub for one of its companions, shown once with the hub's address (V2-ADD-01). Making
@@ -1059,6 +1096,8 @@ class Installer:
                 else []
             ),
             "pending": {"blocking": block, "later": later},
+            # The outside accounts to create before the keys (V2-OWNER-02).
+            "accounts": {"needed": iv.accounts_needed(state), "seen": state.accounts_seen},
             "tls": self._tls_view(state, secrets),
             "plan": state.plan.model_dump(mode="json") if state.plan else None,
             "apply": self.store.load_apply(),

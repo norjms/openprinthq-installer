@@ -505,7 +505,8 @@ def directory_client(secrets: SecretStore, factory: Any = None) -> Any:
 
 def _auth(plan: Plan, env: ApplyEnv) -> None:
     """LLDAP, then the groups and the accounts in it: the hub's and Authelia's, with their passwords, and the
-    owner's, with none (the owner chooses it on the hub's one-time page, V1-AUTH-06)."""
+    person's own login, with the password they chose before the install (V2-OWNER-01). Once the install has
+    finished that password is deleted, so a later apply leaves the login's password as it is."""
     from manager import authelia
 
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"directory"}))
@@ -529,12 +530,15 @@ def _auth(plan: Plan, env: ApplyEnv) -> None:
         client.ensure_user(authelia.AUTHELIA_ACCOUNT, f"authelia-service@{hub}", "Authelia")
         client.ensure_member(authelia.AUTHELIA_ACCOUNT, "lldap_strict_readonly")
         client.ensure_password(authelia.AUTHELIA_ACCOUNT, env.secrets.get(comp.AUTH_LDAP_PASSWORD))
-        client.ensure_user(authelia.OWNER, authelia.owner_email(plan), "Owner")
+        owner = comp.owner(plan)
+        client.ensure_user(owner, comp.owner_email(plan), comp.owner_name(plan))
+        if env.secrets.has(comp.OWNER_PASSWORD):
+            client.ensure_password(owner, env.secrets.get(comp.OWNER_PASSWORD))
         owner_groups = [authelia.ADMIN_GROUP, authelia.USER_GROUP]
         if comp.ophq_mode(plan) is Mode.MANAGED:
             owner_groups.append(authelia.OPHQ_OWNER_GROUP)
         for group in owner_groups:
-            client.ensure_member(authelia.OWNER, group)
+            client.ensure_member(owner, group)
     finally:
         client.close()
 

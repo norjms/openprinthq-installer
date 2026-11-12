@@ -1,12 +1,11 @@
-"""Signing in to the hub (V1-AUTH-02, V1-AUTH-06, round 29).
+"""Signing in to the hub (V1-AUTH-02, V1-AUTH-06, round 29, V2-OWNER-01).
 
-People sign in through the Authelia the installer runs, with LLDAP behind it holding their logins. The owner's
-login is made by the installer without a password; the owner chooses it on the hub's own one-time page, from a
-link the hub gives the installer, so the installer never sees it. The step passes once the hub has an owner
-who signed in.
+People sign in through the Authelia the installer runs, with LLDAP behind it holding their logins. The
+person's own login is made by the installer with the username and password they chose before the install; the
+first member of hub-admins to sign in becomes the hub's owner, so the step passes once they have signed in. A
+forgotten password is chosen again on the hub's own one-time page, from a link the hub gives the installer.
 """
 
-from manager import authelia
 from manager import components as comp
 from manager.errors import InstallerError
 from manager.plan import Plan
@@ -16,20 +15,20 @@ LINK_MINUTES = 30
 
 PASSWORD_ACTION = Action(
     id="auth-password-link",
-    label="Choose the owner's password",
+    label="Forgot your password? Choose a new one",
     path="auth/password-link",
-    note="Forgot the password later? Use the same button again.",
+    note=f"Opens the hub's own page for a new password. The link works once, for {LINK_MINUTES} minutes.",
 )
 
 
 def _signin_variant(plan: Plan) -> Variant | None:
     hub = f"https://{plan.hostnames['hub']}/"
+    who = comp.owner(plan)
     return Variant(
         explain=(
-            f"First choose the password of the owner's login, {authelia.OWNER}. The button below opens the "
-            "hub's own page for it, so the installer never sees the password. The link works once, for "
-            f"{LINK_MINUTES} minutes. Then open the hub and sign in as {authelia.OWNER} with that password. "
-            "You become the hub's owner."
+            f"Open the hub and sign in as {who} with the password you chose before the install. You become "
+            f"the "
+            "hub's owner, and the same login opens the print farm, the model library and the store's admin."
         ),
         act=Act(link=hub, link_label=f"The hub at {hub}"),
         action=PASSWORD_ACTION,
@@ -41,9 +40,8 @@ def _signin_variant(plan: Plan) -> Variant | None:
     rerun_on=("hostname",),
     title="Sign in to the hub",
     explain=(
-        f"Open the hub and sign in as {authelia.OWNER}, the owner's login. The first person in the "
-        "hub-admins "
-        "group to sign in becomes the hub's owner."
+        "Open the hub and sign in with your login, the username and password you chose before the install. "
+        "The first person in the hub-admins group to sign in becomes the hub's owner."
     ),
     variant=_signin_variant,
     rerun_note=(

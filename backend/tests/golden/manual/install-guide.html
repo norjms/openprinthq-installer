@@ -536,7 +536,7 @@ https://hub.example.org {
 <p>These are the checks the installer runs, with what each needs. Do the same by hand.</p>
 <h3>Sign in to the hub</h3>
 <p>Step ID: <code>auth.signin</code></p>
-<p>Open the hub and sign in as owner, the owner&#x27;s login. The first person in the hub-admins group to sign in becomes the hub&#x27;s owner.</p>
+<p>Open the hub and sign in with your login, the username and password you chose before the install. The first person in the hub-admins group to sign in becomes the hub&#x27;s owner.</p>
 <p><strong>How it is checked:</strong> Asks the hub whether its workspace has an owner who signed in.</p>
 <p>This is checked once the hub is running.</p>
 <p>You can leave this step for later; the installation finishes with it listed as pending.</p>
@@ -546,7 +546,6 @@ https://hub.example.org {
 <p><strong>You will need:</strong></p>
 <ul><li>Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/artisanhub, adding ?endpoint=https://...&amp;region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/artisanhub.</li><li>S3 access key (secret, kept encrypted, optional). Only for a bucket: a key that may read, write and delete in it.</li><li>S3 secret key (secret, kept encrypted, optional). Only for a bucket.</li><li>SFTP password (secret, kept encrypted, optional). Only for an SFTP server.</li><li>Backup passphrase (secret, kept encrypted, required). At least 12 characters. It cannot be recovered if lost.</li><li>Backup passphrase again (secret, kept encrypted, required).</li></ul>
 <p><strong>How it is checked:</strong> Writes a test file to the folder from a short-lived container and removes it, then keeps a key made from the passphrase so nightly backups can run. The passphrase itself is not kept.</p>
-<p>This is checked once the hub is running.</p>
 <p>You can leave this step for later; the installation finishes with it listed as pending.</p>
 <h3>Set up the hub&#x27;s database on your PostgreSQL</h3>
 <p>Step ID: <code>database.adopt</code></p>
