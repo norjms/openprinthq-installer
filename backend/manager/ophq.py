@@ -16,6 +16,7 @@ anything (decision 122). Three things here are particular to it:
 """
 
 import base64
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -173,13 +174,26 @@ def db_init() -> str:
     return f"CREATE DATABASE {comp.OPHQ_ENGINE_DB} OWNER {comp.OPHQ_DB_USER};\n"
 
 
+_SEED_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
 def seed_files(files: dict[str, str]) -> tuple[str, ...]:
     """A shell command for the seed container that writes these files into /seed, replacing what is there.
-    Contents go base64-encoded, so nothing in them is read by the shell."""
-    parts = ["set -e", "rm -f /seed/*"]
-    for name, content in sorted(files.items()):
-        if "/" in name or name.startswith("."):
+    A name may hold folders (``assets/locales/en/install.json``); each top folder named is replaced whole, and
+    other folders are left alone. Contents go base64-encoded, so nothing in them is read by the shell."""
+    parts = ["set -e", "find /seed -mindepth 1 -maxdepth 1 ! -type d -exec rm -f {} +"]
+    folders = set()
+    for name in files:
+        pieces = name.split("/")
+        if not all(_SEED_PART.match(p) for p in pieces):
             raise InstallerError("APPLY_INTERNAL_ERROR", f"bad seed file name {name}")
+        if len(pieces) > 1:
+            folders.add(pieces[0])
+    for folder in sorted(folders):
+        parts.append(f"rm -rf /seed/{folder}")
+    for name, content in sorted(files.items()):
+        if "/" in name:
+            parts.append(f"mkdir -p /seed/{name.rsplit('/', 1)[0]}")
         data = base64.b64encode(content.encode()).decode()
         parts.append(f"echo {data} | base64 -d > /seed/{name}")
     return ("sh", "-c", " && ".join(parts))

@@ -9,7 +9,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-database-postgres` | `postgres` | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
 | `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
 | `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae` | `artisanhub-directory-data` at `/data` | none |
-| `artisanhub-auth-authelia` | `authelia` | `authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54` | `artisanhub-auth-config` at `/config` | none |
+| `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:e829583ce6e4577c5e344e25d87bce22523e09e24331bc58a92007b663629858` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/artisan-hub-farm-slicer:2.5.0@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
@@ -74,7 +74,7 @@ No settings.
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | 44500e25bf90b1d9 |
+| `AHI_AUTHELIA_CONF` | b6836367b196e61f |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -357,6 +357,7 @@ Put this in Authelia's volume as `configuration.yml`, with your secrets in place
 theme: auto
 server:
   address: "tcp://:9091/authelia"
+  asset_path: "/config/assets"
 log:
   level: info
 telemetry:
@@ -438,6 +439,12 @@ identity_providers:
         grant_types: [authorization_code, refresh_token]
         response_types: [code]
         token_endpoint_auth_method: client_secret_basic
+```
+
+Beside it, `assets/locales/en/install.json` gives the sign-in page the installation's name:
+
+```json
+{"name": "My workshop"}
 ```
 
 ## Caddy's configuration

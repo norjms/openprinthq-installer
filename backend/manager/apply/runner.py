@@ -508,7 +508,7 @@ def _auth_config(plan: Plan, env: ApplyEnv) -> None:
 
     seed_volume(
         plan, env, "auth-config", "/seed",
-        ophq.seed_files({authelia.CONFIG_FILE: authelia.configuration(plan, env.secrets)}),
+        ophq.seed_files(authelia.files(plan, env.secrets)),
     )  # fmt: skip
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"auth"}))
     get = env.http_get or _http_status

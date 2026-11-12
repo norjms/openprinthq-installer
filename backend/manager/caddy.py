@@ -20,7 +20,7 @@ own certificate (V1-PROXY-05), and Caddy asks no authority for anything.
 import hashlib
 import json
 import ssl
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from manager import components as comp
 from manager.plan import Mode, Plan
@@ -60,13 +60,22 @@ def _proxy(target: str, port: int, streaming: bool = False) -> str:
     return f"reverse_proxy {target}:{port}"
 
 
-def _forward_auth() -> str:
+# What the sign-in's "no access" page calls each guarded path (V2-SIGN-03).
+APP_NAMES = {comp.ORCASLICER_PATH: "OrcaSlicer"}
+
+
+def _forward_auth(app: str) -> str:
     """Ask Authelia, on the stack network, whether this person may open the path; a person not signed in is
-    sent to Authelia's sign-in page under the hub's name, which brings them back (round 30)."""
+    sent to Authelia's sign-in page under the hub's name, which brings them back (round 30). A person signed
+    in whom Authelia refuses is sent to the sign-in's "no access" page, which names the app (V2-SIGN-03)."""
     return (
         f"forward_auth {comp.AUTHELIA_HOST}:{comp.AUTHELIA_PORT} {{\n"
         f"\t\t\turi {comp.AUTH_PATH}/api/authz/forward-auth\n"
         "\t\t\tcopy_headers Remote-User Remote-Groups Remote-Email Remote-Name\n"
+        "\t\t\t@denied status 403\n"
+        "\t\t\thandle_response @denied {\n"
+        f"\t\t\t\tredir * {comp.AUTH_PATH}/denied?app={quote(app)} 302\n"
+        "\t\t\t}\n"
         "\t\t}\n\t\t"
     )
 
@@ -94,7 +103,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     guarded = comp.guarded_paths(plan)
     for path, target, port in comp.app_paths(plan):
         matcher = path.strip("/").replace("/", "_")
-        auth = _forward_auth() if path in guarded else ""
+        auth = _forward_auth(APP_NAMES.get(path, "this page")) if path in guarded else ""
         body += f"\t@{matcher} path {path} {path}/*\n"
         body += f"\thandle @{matcher} {{\n\t\t{auth}{_proxy(target, port, streaming=True)}\n\t}}\n"
     body += f"\thandle {{\n\t\t{_proxy(comp.HUB_HOST, comp.HUB_PORT, streaming=True)}\n\t}}\n"
