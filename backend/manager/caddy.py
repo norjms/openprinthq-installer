@@ -12,6 +12,10 @@ Each name the installation serves is a site:
   desktop at /apps/orcaslicer when installed (round 30), the hub everywhere else (decision 133);
 - the store's name, when the installer runs the store: WordPress.
 
+When the hub does not answer (502, 503 or 504), Caddy shows the installer's own page from its config volume
+instead of an empty one (manager.pages): "starting up" while an apply is starting things again, "the hub is
+not answering" otherwise (V2-LOOK-02, V2-LOOK-03).
+
 A name used away from home gets its certificate by ACME, over HTTP on port 80, or by a DNS record at
 Cloudflare when the installer manages DNS there (V2-CF-03). A name used only at home gets the installation's
 own certificate (V1-PROXY-05), and Caddy asks no authority for anything.
@@ -23,6 +27,8 @@ import ssl
 from urllib.parse import quote, urlsplit
 
 from manager import components as comp
+from manager import pages
+from manager.config import DEFAULT_PORT
 from manager.plan import Mode, Plan
 from manager.secrets import SecretStore
 
@@ -80,6 +86,32 @@ def _forward_auth(app: str) -> str:
     )
 
 
+def _error_pages(plan: Plan, name: str) -> str:
+    """The hub's own pages for 502, 503 and 504, from the config volume. Every request is rewritten to one
+    fixed file, so nothing else in the volume can be asked for. For a name used only at home the error page
+    links to the installer on this machine (the manager listens on the LAN, never through the proxy)."""
+    installer = ""
+    if name not in set(comp.acme_names(plan)):
+        installer = f'\t\t\tvars ahi_installer "http://{{http.request.host}}:{DEFAULT_PORT}/"\n'
+    return (
+        "\thandle_errors 502 503 504 {\n"
+        f"\t\troot * {CERT_DIR}\n"
+        '\t\theader Cache-Control "no-store"\n'
+        f"\t\t@starting file /{pages.STARTING_PAGE}\n"
+        "\t\thandle @starting {\n"
+        f"\t\t\trewrite * /{pages.STARTING_PAGE}\n"
+        "\t\t\tfile_server {\n\t\t\t\tstatus 503\n\t\t\t}\n"
+        "\t\t}\n"
+        "\t\thandle {\n"
+        f"{installer}"
+        f"\t\t\trewrite * /{pages.ERROR_PAGE}\n"
+        "\t\t\ttemplates\n"
+        "\t\t\tfile_server {\n\t\t\t\tstatus {err.status_code}\n\t\t\t}\n"
+        "\t\t}\n"
+        "\t}\n"
+    )
+
+
 def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     hub = plan.hostnames["hub"]
     globals_ = ["\tadmin off"]
@@ -107,6 +139,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         body += f"\t@{matcher} path {path} {path}/*\n"
         body += f"\thandle @{matcher} {{\n\t\t{auth}{_proxy(target, port, streaming=True)}\n\t}}\n"
     body += f"\thandle {{\n\t\t{_proxy(comp.HUB_HOST, comp.HUB_PORT, streaming=True)}\n\t}}\n"
+    body += _error_pages(plan, hub)
     out.append(_site(hub, _tls(plan, hub), body))
     if comp.store_mode(plan) is Mode.MANAGED:
         store = plan.hostnames["store"]
@@ -118,7 +151,7 @@ def files(plan: Plan, secrets: SecretStore) -> dict[str, str]:
     """Every file of Caddy's config volume, by its path in the volume."""
     from manager import tls
 
-    out = {CADDYFILE: caddyfile(plan, secrets)}
+    out = {CADDYFILE: caddyfile(plan, secrets), pages.ERROR_PAGE: pages.error_page()}
     if set(plan.hostnames.values()) - set(comp.acme_names(plan)) and secrets.has(tls.HUB_CERT):
         out[LAN_CERT] = secrets.get(tls.HUB_CERT) + secrets.get(tls.CA_CERT)
         out[LAN_KEY] = secrets.get(tls.HUB_KEY)

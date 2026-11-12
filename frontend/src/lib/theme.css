@@ -3,21 +3,28 @@
  * use is a token here, and the shared classes (cards, buttons, chips, fields, segmented controls, choice
  * cards, banners) live here too, so the components only lay things out.
  *
- * Fonts are named, never downloaded: the manager may run on a LAN with no internet. Inter and Space
- * Grotesk are used when the machine has them, the system font otherwise.
+ * The values follow the shared ArtisanHub UI package (artisanhub-ui 0.1.0), so the installer looks like the
+ * apps it installs. Fonts are named, never downloaded: the manager may run on a LAN with no internet. Manrope
+ * (text), Sora (titles) and JetBrains Mono (code) are used when the machine has them, the system font
+ * otherwise.
+ *
+ * Contrast (artisanhub-ui 0.1.0): secondary and muted text under 18px is 0.85 white, which keeps 4.5:1 over
+ * the lightest part of the page; chips, badges and banners lay their tint over a dark underlay, so their text
+ * keeps 4.5:1 there too.
  */
 
 :root {
-  --font-ui: Inter, system-ui, sans-serif;
-  --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --font-ui: Manrope, system-ui, sans-serif;
+  --font-display: Sora, Manrope, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --page: #172028;
   --page-gradient: radial-gradient(80% 75% at 55% 35%, #3f566a 0%, #273642 50%, #172028 100%);
 
   --text: #f1f6fa;
   --text-2: rgba(236, 243, 248, 0.85);
-  --text-3: rgba(236, 243, 248, 0.8);
-  --text-upcoming: rgba(241, 246, 250, 0.72);
+  --text-3: rgba(236, 243, 248, 0.85);
+  --text-upcoming: rgba(236, 243, 248, 0.85);
   --link: #bfe6ff;
   --link-hover: #ffffff;
 
@@ -36,6 +43,8 @@
   --row-line: rgba(255, 255, 255, 0.08);
   --field: rgba(20, 30, 38, 0.5);
   --field-line: rgba(255, 255, 255, 0.2);
+  /* Under every tinted chip, badge and banner (artisanhub-ui --ah-chip-underlay). */
+  --chip-underlay: rgba(12, 20, 26, 0.3);
 
   --radius-card: 22px;
   --radius-choice: 18px;
@@ -89,7 +98,7 @@ a:hover {
 
 code,
 pre {
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -287,32 +296,32 @@ button:disabled {
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--chip-underlay);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   color: var(--text);
 }
 
 .chip.ok {
-  background: rgba(155, 226, 143, 0.16);
+  background: linear-gradient(rgba(155, 226, 143, 0.16), rgba(155, 226, 143, 0.16)), var(--chip-underlay);
   border-color: rgba(155, 226, 143, 0.55);
   color: #d3f5cc;
 }
 
 .chip.warn {
-  background: rgba(255, 179, 138, 0.16);
+  background: linear-gradient(rgba(255, 179, 138, 0.16), rgba(255, 179, 138, 0.16)), var(--chip-underlay);
   border-color: rgba(255, 179, 138, 0.55);
   color: #ffd9c4;
 }
 
 .chip.bad {
-  background: rgba(230, 103, 103, 0.18);
+  background: linear-gradient(rgba(230, 103, 103, 0.18), rgba(230, 103, 103, 0.18)), var(--chip-underlay);
   border-color: rgba(230, 103, 103, 0.55);
   color: #ffd0d0;
 }
 
 .chip.live {
-  background: rgba(143, 211, 255, 0.16);
-  border-color: rgba(143, 211, 255, 0.6);
+  background: linear-gradient(rgba(143, 211, 255, 0.16), rgba(143, 211, 255, 0.16)), var(--chip-underlay);
+  border-color: rgba(143, 211, 255, 0.55);
   color: #d4efff;
 }
 
@@ -566,8 +575,8 @@ input[type='checkbox'].toggle:checked::after {
   gap: 12px;
   padding: 14px 18px;
   border-radius: var(--radius-choice);
-  background: rgba(255, 179, 138, 0.1);
-  border: 1px solid rgba(255, 179, 138, 0.45);
+  background: linear-gradient(rgba(255, 179, 138, 0.16), rgba(255, 179, 138, 0.16)), var(--chip-underlay);
+  border: 1px solid rgba(255, 179, 138, 0.55);
   font-size: 14px;
   color: var(--text);
 }

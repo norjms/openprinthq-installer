@@ -93,6 +93,19 @@ add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). Th
 | V2-LIC-04 | Each acceptance is sent to the record service (`AHI_LICENSE_RECORD_URL`) with the installation's fingerprint (a one-way hash of its install ID and Docker's identifier for the machine) and nothing else; the screen says so before accepting. The record service (the Cloudflare Worker in `tools/acceptance_worker`) commits exactly that to a private GitHub repository and answers with a signed receipt. | unit, ui |
 | V2-LIC-05 | The agreement can be accepted only while the record service can be reached: an acceptance counts only once the service has recorded it and its receipt checks against the public key shipped with the installer. With no service, no answer, an error, or a receipt that does not check, nothing is accepted and the installer cannot go on (`LICENSE_NOT_RECORDED`). | unit, ui |
 
+## LOOK: the shared look (retheme, artisanhub-ui 0.1.0)
+
+Every ArtisanHub app takes one look, from the shared package `artisanhub-ui` (MIT, tag v0.1.0). The installer
+already had it; it takes the package's fonts and contrast values, and the pages served without its screens take
+the installer's styles.
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-LOOK-01 | The installer's screens name Manrope (text), Sora (titles) and JetBrains Mono (code) and never download a font; secondary and muted text under 18px is 0.85 white, and every chip, badge and banner lays its tint over the dark underlay (`--chip-underlay`), so their text keeps 4.5:1 over the page's lightest stop. Every screen still fits 1920 x 1080 and 1280 x 860 with no page scroll. | unit, ui |
+| V2-LOOK-02 | When the hub's name gets no answer behind the proxy the installer runs (502, 503, 504), Caddy serves the installer's own page from its config volume, with the status Caddy got, the name and the time, and never caches it. For a name used only at home it links to the installer on the same machine; otherwise it says where the installer is. Every request is rewritten to that one file, and the page loads nothing. | unit, e2e-docker, ui |
+| V2-LOOK-03 | While an apply runs on an installation whose proxy is already up, the same answer is a "starting up" page (503) listing which parts are ready, starting or waiting and refreshing on its own; it is written as the apply moves and removed when it ends, and a page that cannot be written never fails the apply. A first install, or a proxy the user runs, gets none. | unit, e2e-docker, ui |
+| V2-LOOK-04 | The manual install guide (V1-DOC-01) is also generated as one web page in the installer's styles, loading nothing: a sidebar of its parts, one part at a time with the previous and next, every part shown when printed; the guide's text can never become markup. | unit, ui |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.

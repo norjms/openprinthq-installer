@@ -176,7 +176,7 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | dfba02e576d0a321 |
+| `AHI_CADDY_CONF` | 05ea74f288ba7771 |
 
 ## ArtisanHub Farm's router configuration
 
@@ -449,7 +449,7 @@ Beside it, `assets/locales/en/install.json` gives the sign-in page the installat
 
 ## Caddy's configuration
 
-Put this in Caddy's config volume as `Caddyfile`, with `lan.crt` (the hub's certificate followed by your authority's) and `lan.key` beside it for a hub used at home.
+Put this in Caddy's config volume as `Caddyfile`, with `lan.crt` (the hub's certificate followed by your authority's) and `lan.key` beside it for a hub used at home. The `handle_errors` block shows a page of your own when the hub does not answer: put it beside the Caddyfile as `error.html`, or leave the block out.
 
 ```
 # Caddy for example, written by the ArtisanHub installer. Changes here are replaced.
@@ -476,6 +476,25 @@ https://hub.example.org {
 	handle {
 		reverse_proxy hub:8080 {
 			flush_interval -1
+		}
+	}
+	handle_errors 502 503 504 {
+		root * /etc/caddy
+		header Cache-Control "no-store"
+		@starting file /starting.html
+		handle @starting {
+			rewrite * /starting.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			vars ahi_installer "http://{http.request.host}:18367/"
+			rewrite * /error.html
+			templates
+			file_server {
+				status {err.status_code}
+			}
 		}
 	}
 }

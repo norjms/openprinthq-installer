@@ -16,7 +16,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime
 from typing import Any
 
-from manager import backups, proxyconf, reach, tls
+from manager import backups, pages, proxyconf, reach, tls
 from manager import components as comp
 from manager import interview as iv
 from manager import license as lic
@@ -264,7 +264,10 @@ class Installer:
 
     def _run(self, plan: Any) -> None:
         try:
-            journal = run_apply(plan, self.apply_env(), self.store.load_apply())
+            env = self.apply_env()
+            # The proxy's "starting up" page follows the apply, when the proxy is already up (V2-LOOK-03).
+            env.save_journal = pages.announcing(plan, env)
+            journal = run_apply(plan, env, self.store.load_apply())
         except InstallerError as exc:
             journal = self.store.load_apply() or {}
             journal.update(state="failed", error=exc.to_dict())
