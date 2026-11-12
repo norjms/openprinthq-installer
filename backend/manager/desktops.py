@@ -50,7 +50,7 @@ from manager.driver.base import (
     Mount,
     install_labels,
 )
-from manager.errors import InstallerError
+from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
 from manager.plan import Plan
 from manager.preflight import parse_version
@@ -240,6 +240,16 @@ def join_proxy(plan: Plan, driver: Driver) -> None:
             driver.connect(n.name, proxy.name, (plan.hostnames["hub"],))
 
 
+def share_volumes(plan: Plan, driver: Driver) -> list[str]:
+    """The slugs of the shared folders with a volume here (V2-ORCA-11)."""
+    start = dm.share_prefix(plan)
+    return sorted(
+        v.name[len(start) :]
+        for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})
+        if v.name.startswith(start)
+    )
+
+
 def homes(plan: Plan, driver: Driver) -> list[str]:
     """The logins with a desktop volume here, whether or not their desktop is running."""
     start = home_prefix(plan)
@@ -424,6 +434,15 @@ class Desktops:
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
         self._own_folder(plan, driver, outbox, uid)
+        shares = self._shares(secrets)
+        wanted = dm.desktop_mounts(plan, secrets, uid, groups, shares=shares)
+        for m in wanted:
+            if m.source.startswith("share:"):
+                # A shared folder this person may use (V2-ORCA-11): its volume, made the first time anyone
+                # needs it, with the folder desktops mount owned by the desktop's user.
+                volume = dm.volume_name(plan, m.source)
+                driver.create_volume(volume, labels)
+                self._own_folder(plan, driver, volume, dm.SHARE_FILES)
         mounts = tuple(
             Mount(
                 volume=dm.volume_name(plan, m.source),
@@ -431,7 +450,7 @@ class Desktops:
                 read_only=m.read_only,
                 subpath=m.subpath,
             )  # fmt: skip
-            for m in dm.desktop_mounts(plan, secrets, uid, groups, shares=self._shares(secrets))
+            for m in wanted
         )
         image = comp.ORCASLICER_DESKTOP_IMAGE
         if not driver.image_present(image):
@@ -467,6 +486,76 @@ class Desktops:
         except InstallerError as exc:
             log.warning("the hub's shared folders could not be read (%s): starting without them", exc.code)
             return []
+
+    # Shared folders on the installer's summary (V2-ORCA-12)
+
+    def _hub(self) -> Any:
+        return getattr(self.installer, "_hub", None) or HubClient(comp.hub_url())
+
+    def _hub_shares(self, secrets: SecretStore) -> list[dict[str, Any]]:
+        key = secrets.get(comp.HUB_API_KEY)
+        if not key:
+            raise InstallerError("ORCASLICER_SHARES_UNAVAILABLE", "no hub key yet")
+        try:
+            return self._hub().shares(key)
+        except InstallerError as exc:
+            raise InstallerError("ORCASLICER_SHARES_UNAVAILABLE", exc.code) from exc
+
+    def shares_view(self) -> dict[str, Any]:
+        """Every shared folder the hub lists or that has files here, and which the owner may remove the
+        files of: those the hub marked for removal, and those the hub no longer knows."""
+        plan, secrets, driver = self._per_person()
+        on_disk = set(share_volumes(plan, driver))
+        error = None
+        try:
+            listed = self._hub_shares(secrets)
+        except InstallerError as exc:
+            entry = lookup(exc.code)
+            listed, error = [], {"code": exc.code, "message": entry.message, "check": list(entry.check)}
+        rows = []
+        for s in listed:
+            slug = dm.share_slug(s)
+            if slug is None:
+                continue
+            rows.append({"slug": slug, "name": dm.share_folder(s), "deleting": bool(s.get("deleting")),
+                         "known": True, "files": slug in on_disk})  # fmt: skip
+        known = {r["slug"] for r in rows}
+        for slug in sorted(on_disk - known):
+            if error is None:
+                rows.append({"slug": slug, "name": slug, "deleting": True, "known": False, "files": True})
+        return {"shares": rows, "error": error}
+
+    def remove_share(self, slug: str, typed: str) -> dict[str, Any]:
+        """Remove a shared folder's files, for good, after the owner typed its name: only one the hub
+        marked for removal, or one it no longer knows. Then the hub is told to forget it. The manager never
+        removes a share's files on its own, an apply included."""
+        plan, secrets, driver = self._per_person()
+        slug = dm.checked_name("share", slug)
+        listed = {dm.share_slug(s): s for s in self._hub_shares(secrets)}
+        share = listed.get(slug)
+        on_disk = slug in share_volumes(plan, driver)
+        if share is None and not on_disk:
+            raise InstallerError("ORCASLICER_SHARE_NOT_FOUND", slug)
+        if share is not None and not share.get("deleting"):
+            raise InstallerError("ORCASLICER_SHARE_NOT_MARKED", slug)
+        expected = dm.share_folder(share) if share is not None else slug
+        if " ".join((typed or "").split()) != expected:
+            raise InstallerError("ORCASLICER_SHARE_NAME_MISMATCH", slug)
+        with self.lock:
+            if on_disk:
+                try:
+                    driver.remove_volume(dm.volume_name(plan, f"share:{slug}"))
+                except InstallerError as exc:
+                    if exc.code == "DRIVER_OPERATION_FAILED":
+                        raise InstallerError("ORCASLICER_SHARE_IN_USE", slug) from exc
+                    raise
+                log.info("removed the files of the shared folder %s", slug)
+        if share is not None:
+            try:
+                self._hub().forget_share(secrets.get(comp.HUB_API_KEY), slug)
+            except InstallerError as exc:
+                raise InstallerError("ORCASLICER_SHARE_HUB_NOT_TOLD", f"{slug}: {exc.code}") from exc
+        return self.shares_view()
 
     def _network(self, plan: Plan, driver: Driver, uid: str, subnet: str) -> str:
         net = network_name(plan, uid)

@@ -9,6 +9,7 @@
   import StoreUpdates from './StoreUpdates.svelte';
   import Backups from './Backups.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
+  import OrcaShares from './OrcaShares.svelte';
   import Icon from './Icon.svelte';
 
   /** @type {any} */
@@ -1094,6 +1095,9 @@
       {/if}
       {#if st.orcaslicer_desktops?.current}
         <OrcaDesktops desktops={st.orcaslicer_desktops} {busy} {act} {call} />
+        {#if st.orcaslicer_desktops.current === 'per-person'}
+          <OrcaShares {busy} {call} />
+        {/if}
       {/if}
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />

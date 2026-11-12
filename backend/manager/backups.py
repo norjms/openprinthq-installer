@@ -82,6 +82,7 @@ def items(
     include_library: bool = False,
     homes: tuple[str, ...] = (),
     shared_config: bool = True,
+    shares: tuple[str, ...] = (),
 ) -> list[Item]:
     """``homes``: the logins with a desktop of their own (V2-ORCA-10), whose files the full tier holds.
     ``shared_config``: whether the shared desktop's settings are still here to back up; with a desktop per
@@ -121,6 +122,9 @@ def items(
             for uid in homes:
                 out.append(Item(f"data/orcaslicer-home-{uid}.tar", "volume", "orcaslicer", f"home-{uid}"))
             out.append(Item("data/orcaslicer-outbox-people.tar", "volume", "orcaslicer", "outbox-people"))
+            # Shared folders' files (V2-ORCA-11), by slug.
+            for slug in shares:
+                out.append(Item(f"data/share-{slug}.tar", "volume", "share", slug))
         if "orcaslicer" in managed:
             # Files sent to the hub that it has not taken in yet, and those it refused (V2-ORCA-08).
             out.append(Item("data/orcaslicer-outbox.tar", "volume", "orcaslicer", "outbox"))
@@ -208,6 +212,7 @@ def helper(
     mounts: tuple[Mount, ...] = (),
     network: str | None = None,
     entrypoint: tuple[str, ...] | None = None,
+    user: str | None = None,
 ) -> Iterator[str]:
     """A one-shot container, created but not started, removed afterwards whatever happens."""
     name = f"ahi-{install_id}-{suffix}"
@@ -227,6 +232,7 @@ def helper(
             labels=tuple(sorted(labels.items())),
             restart="no",
             entrypoint=entrypoint,
+            user=user,
         )
     )
     try:
@@ -661,15 +667,17 @@ def create_backup(
         )
         writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
         homes: tuple[str, ...] = ()
+        shares: tuple[str, ...] = ()
         shared_config = True
         if tier == "full" and comp.per_person(plan):
             from manager import desktops
 
             homes = tuple(desktops.homes(plan, driver))
+            shares = tuple(desktops.share_volumes(plan, driver))
             shared_config = desktops.shared_config_volume(plan) in {
                 v.name for v in driver.list_volumes(install_labels(plan.install_id))
             }
-        for item in items(plan, tier, include_library, homes, shared_config):
+        for item in items(plan, tier, include_library, homes, shared_config, shares):
             about = {"kind": item.kind, "component": item.component, "volume": item.volume}
 
             def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:
