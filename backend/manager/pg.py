@@ -21,6 +21,8 @@ NO_DATABASE = {"3D000"}
 class Connection(Protocol):
     def run(self, sql: str, **params: Any) -> list[list[Any]] | None: ...
 
+    def script(self, sql: str) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -57,6 +59,14 @@ class _Wrapped:
     def run(self, sql: str, **params: Any) -> list[list[Any]] | None:
         try:
             return self._conn.run(sql, **params)
+        except (pg_errors.Error, OSError) as exc:
+            raise translate(exc, self._where) from None
+
+    def script(self, sql: str) -> None:
+        """Run a whole SQL script, several statements and its own transaction, as one simple query. Statements
+        are never split here: a script's strings may hold semicolons (the printer catalog's G-code does)."""
+        try:
+            self._conn.execute_simple(sql)
         except (pg_errors.Error, OSError) as exc:
             raise translate(exc, self._where) from None
 
