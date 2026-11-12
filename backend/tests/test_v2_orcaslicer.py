@@ -99,7 +99,7 @@ def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_p
     assert "NO_DECOR" not in env, "OrcaSlicer keeps the web desktop's title bar, as upstream shows it"
     assert not desktop.ports, "reached only through the proxy"
     assert desktop.shm_size == 1024**3
-    assert [m.target for m in desktop.mounts] == ["/config"]
+    assert [m.target for m in desktop.mounts][0] == "/config"
     assert all("docker.sock" not in m.volume for m in desktop.mounts)
 
 
@@ -504,3 +504,66 @@ def test_an_unreadable_subnet_stops_the_apply_with_its_own_code(tmp_path):
     result = run_apply(installer.load().plan, installer.apply_env(), None)
     assert result["state"] == "failed"
     assert "ORCASLICER_NETWORK_UNREADABLE" in str(result)
+
+
+def _hub_spec(driver, alias):
+    return next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == alias)
+
+
+@pytest.mark.req("V2-ORCA-07")
+def test_the_desktop_has_the_library_read_only_and_its_files_under_the_file_panel(tmp_path):
+    installer, driver = _install(tmp_path)
+    plan = installer.load().plan
+    desktop = _specs(driver, "orcaslicer")["orcaslicer"]
+    base = f"ahi-{plan.install_id}"
+    mounts = {m.target: m for m in desktop.mounts}
+    assert set(mounts) == {"/config", "/config/Files/Library", "/config/Files/Send to hub"}
+    # Its settings stay where they were, so an existing desktop keeps its printers and profiles.
+    assert mounts["/config"].volume == f"{base}-orcaslicer-config" and not mounts["/config"].read_only
+    # The hub's library, the one GyroidHub reads: hub and GyroidHub files both, and never written to.
+    library = mounts["/config/Files/Library"]
+    assert library.volume == f"{base}-hub-library" and library.read_only
+    models = _specs(driver, "models")["models"]
+    assert library.volume in [m.volume for m in models.mounts]
+    outbox = mounts["/config/Files/Send to hub"]
+    assert outbox.volume == f"{base}-orcaslicer-outbox" and not outbox.read_only
+    # Selkies' file panel serves the same folder: uploads from the browser land there, downloads come from it.
+    assert desktop.env_dict()["FILE_MANAGER_PATH"] == "/config/Files"
+    # Nothing else of the stack: no database, no hub data, no socket.
+    assert all(m.volume.startswith(base) for m in desktop.mounts)
+    assert not any(m.volume.endswith(("-hub-data", "-database-data")) for m in desktop.mounts)
+
+
+@pytest.mark.req("V2-ORCA-08")
+def test_only_the_hubs_worker_mounts_the_outbox_and_is_told_where_it_is(tmp_path):
+    installer, driver = _install(tmp_path)
+    plan = installer.load().plan
+    outbox = f"ahi-{plan.install_id}-orcaslicer-outbox"
+    worker = _hub_spec(driver, "hub-worker")
+    found = [m for m in worker.mounts if m.volume == outbox]
+    assert [(m.target, m.read_only) for m in found] == [("/srv/orcaslicer-outbox/shared", False)]
+    assert worker.env_dict()["HUB_ORCASLICER_OUTBOX"] == "/srv/orcaslicer-outbox"
+    # The hub's web server does not take files in, so it has no reason to hold the outbox.
+    assert outbox not in [m.volume for m in _hub_spec(driver, "hub").mounts]
+    # Nor does anything else.
+    holders = {
+        c.spec.aliases[0] for c in driver.containers.values() if outbox in [m.volume for m in c.spec.mounts]
+    }
+    assert holders == {"orcaslicer", "hub-worker"}
+
+
+@pytest.mark.req("V2-ORCA-08")
+def test_without_the_desktop_there_is_no_outbox(tmp_path):
+    installer, driver = _install(tmp_path, _answers(orca=SKIP))
+    worker = _hub_spec(driver, "hub-worker")
+    assert not any("orcaslicer" in m.volume for m in worker.mounts)
+    assert "HUB_ORCASLICER_OUTBOX" not in worker.env_dict()
+    assert not any("orcaslicer" in v for v in driver.volumes)
+
+
+@pytest.mark.req("V2-ORCA-08")
+def test_the_full_backup_keeps_what_is_waiting_in_the_outbox(tmp_path):
+    installer, _ = _install(tmp_path)
+    plan = installer.load().plan
+    assert "data/orcaslicer-outbox.tar" not in [i.name for i in backups.items(plan, "databases")]
+    assert "data/orcaslicer-outbox.tar" in [i.name for i in backups.items(plan, "full")]
