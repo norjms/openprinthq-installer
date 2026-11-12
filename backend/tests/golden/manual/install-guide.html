@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing ArtisanHub by hand</title>
+<style>
+:root {
+  --font-ui: Manrope, system-ui, sans-serif;
+  --font-display: Sora, Manrope, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --page: #172028;
+  --page-gradient: radial-gradient(80% 75% at 55% 35%, #3f566a 0%, #273642 50%, #172028 100%);
+  --text: #f1f6fa;
+  --text-2: rgba(236, 243, 248, 0.85);
+  --text-3: rgba(236, 243, 248, 0.85);
+  --link: #bfe6ff;
+  --link-hover: #ffffff;
+  --accent: #8fd3ff;
+  --on-accent: #1d2a34;
+  --attention: #ffb38a;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-line: rgba(255, 255, 255, 0.16);
+  --panel: rgba(12, 20, 26, 0.24);
+  --panel-line: rgba(255, 255, 255, 0.12);
+  --row-line: rgba(255, 255, 255, 0.08);
+  --field: rgba(20, 30, 38, 0.5);
+  --chip-underlay: rgba(12, 20, 26, 0.3);
+  --radius-card: 22px;
+  --radius-choice: 18px;
+  --radius-btn: 12px;
+  --blur: blur(24px);
+  color-scheme: dark;
+}
+
+html, body { margin: 0; }
+body {
+  font-family: var(--font-ui); font-size: 14px; line-height: 1.5; color: var(--text);
+  background: var(--page) var(--page-gradient) fixed; -webkit-font-smoothing: antialiased; min-height: 100vh;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--link); text-underline-offset: 2px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--accent); }
+code, pre { font-family: var(--font-mono); font-size: 13px; }
+code { padding: 1px 6px; border-radius: 6px; background: var(--field); border: 1px solid var(--panel-line);
+  overflow-wrap: anywhere; }
+pre { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--field);
+  border: 1px solid var(--panel-line); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+pre code { padding: 0; border: 0; background: none; }
+.card { display: flex; flex-direction: column; gap: 14px; padding: 28px; min-width: 0; min-height: 0;
+  border-radius: var(--radius-card); background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+.panel { display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  border-radius: var(--radius-choice);
+  background: var(--panel); border: 1px solid var(--panel-line); }
+.title { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.03em;
+  font-size: clamp(24px, 3vh, 40px); line-height: 1.1; }
+.sec { color: var(--text-2); }
+.muted { font-size: 12px; color: var(--text-3); }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 600;
+  font-size: 20px; letter-spacing: -0.02em; }
+.tile { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); }
+.tile.attention { background: linear-gradient(rgba(255, 179, 138, 0.16), rgba(255, 179, 138, 0.16)),
+  var(--chip-underlay); color: var(--attention); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px;
+  border-radius: var(--radius-btn); font: 600 14px var(--font-ui); white-space: nowrap; text-decoration: none;
+  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
+.btn:hover { color: var(--on-accent); filter: brightness(1.06); }
+.btn.secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text); font-weight: 500; }
+.btn.secondary:hover { background: rgba(255, 255, 255, 0.14); color: var(--text); filter: none; }
+.chip { display: inline-flex; align-items: center; margin-left: auto; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; color: var(--text);
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--chip-underlay);
+  border: 1px solid rgba(255, 255, 255, 0.2); }
+.chip.ok { background: linear-gradient(rgba(155, 226, 143, 0.16), rgba(155, 226, 143, 0.16)),
+  var(--chip-underlay); border-color: rgba(155, 226, 143, 0.55); color: #d3f5cc; }
+.chip.live { background: linear-gradient(rgba(143, 211, 255, 0.16), rgba(143, 211, 255, 0.16)),
+  var(--chip-underlay); border-color: rgba(143, 211, 255, 0.55); color: #d4efff; }
+.chip.bad { background: linear-gradient(rgba(230, 103, 103, 0.18), rgba(230, 103, 103, 0.18)),
+  var(--chip-underlay); border-color: rgba(230, 103, 103, 0.55); color: #ffd0d0; }
+.bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; }
+@media (prefers-reduced-transparency: reduce) { .card { background: #26343f; backdrop-filter: none; } }
+
+.shell { height: 100vh; display: grid; grid-template-columns: 20% 80%; padding: 16px; overflow: hidden; }
+.side { padding-right: 16px; min-height: 0; }
+.side nav { height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 18px 12px; overflow: auto;
+  border-radius: 28px; background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+.side .brand { font-size: 18px; padding: 2px 10px 12px; }
+.side .label { padding: 4px 12px 8px; font-family: var(--font-display); font-weight: 600; font-size: 16px; }
+.nav { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 999px;
+  font-size: 14px;  color: var(--text-2); text-decoration: none; }
+.nav:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.nav[aria-current="true"] { background: rgba(255, 255, 255, 0.9); color: var(--on-accent); font-weight: 600; }
+main { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+.head p { margin-top: 4px; max-width: 1100px; }
+.step { flex: 1; overflow: auto; min-height: 0; scroll-margin: 0; scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.step h2 { font-size: 22px; font-weight: 600; }
+.step h3 { font-size: 17px; font-weight: 600; margin-top: 6px; }
+.step h4 { font-size: 15px; font-weight: 600; }
+.step p, .step li { color: var(--text-2); max-width: 1100px; }
+.step strong { color: var(--text); }
+.step ol, .step ul { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
+.table { overflow-x: auto; flex: none; border-radius: var(--radius-choice); background: var(--panel);
+  border: 1px solid var(--panel-line); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2);
+  background: rgba(38, 52, 63, 0.96); }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--row-line); vertical-align: top;
+  overflow-wrap: anywhere; }
+tbody tr:last-child td { border-bottom: 0; }
+pre { flex: none; }
+.pager { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+/* One section at a time: the one linked to, or the first. */
+.step { display: none; }
+.step:target, main:not(:has(.step:target)) .step:first-of-type { display: flex; }
+@media (max-width: 1099px) {
+  .shell { height: auto; min-height: 100vh; grid-template-columns: 1fr; overflow: visible; }
+  .side { padding: 0 0 16px; }
+  .step { overflow: visible; }
+}
+@media print {
+  .side, .pager { display: none; }
+  .shell { display: block; height: auto; overflow: visible; }
+  .step { display: flex !important; overflow: visible; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<div class="side"><nav aria-label="Parts of the guide">
+<div class="brand"><span class="tile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span><span>ArtisanHub</span></div>
+<div class="label">Install by hand</div>
+<a class="nav" href="#what-you-are-building" aria-current="true">1. What you are building</a>
+<a class="nav" href="#in-this-order">2. In this order</a>
+<a class="nav" href="#settings-for-each-container">3. Settings for each container</a>
+<a class="nav" href="#artisanhub-farm-s-router-configuration">4. ArtisanHub Farm&#x27;s router configuration</a>
+<a class="nav" href="#authelia-s-configuration">5. Authelia&#x27;s configuration</a>
+<a class="nav" href="#caddy-s-configuration">6. Caddy&#x27;s configuration</a>
+<a class="nav" href="#checks">7. Checks</a>
+</nav></div>
+<main>
+<div class="head"><h1 class="title">Installing ArtisanHub by hand</h1>
+<div class="sec"><p>Generated from the ArtisanHub installer&#x27;s own definitions: the same components, settings, order and checks it uses. Follow it to install the open hub without the installer. The example uses <code>hub.example.org</code> for the hub, with Authelia at <code>hub.example.org/authelia</code>, a hub used at home, and every component run alongside the hub; leave out any component you already run.</p></div></div>
+<section class="card step" id="what-you-are-building" aria-labelledby="what-you-are-building-title">
+<p class="muted">Part 1 of 7</p>
+<h2 id="what-you-are-building-title">What you are building</h2>
+<div class="table"><table><thead><tr><th>Container</th><th>Alias on the network</th><th>Image</th><th>Volumes</th><th>Published ports</th></tr></thead><tbody><tr><td><code>artisanhub-database-postgres</code></td><td><code>postgres</code></td><td><code>postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139</code></td><td><code>artisanhub-database-data</code> at <code>/var/lib/postgresql/data</code></td><td>none</td></tr><tr><td><code>artisanhub-spoolman-spoolman</code></td><td><code>spoolman</code></td><td><code>ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1</code></td><td><code>artisanhub-spoolman-data</code> at <code>/home/app/.local/share/spoolman</code></td><td>none</td></tr><tr><td><code>artisanhub-directory-lldap</code></td><td><code>lldap</code></td><td><code>lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae</code></td><td><code>artisanhub-directory-data</code> at <code>/data</code></td><td>none</td></tr><tr><td><code>artisanhub-auth-authelia</code></td><td><code>authelia</code></td><td><code>ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:e829583ce6e4577c5e344e25d87bce22523e09e24331bc58a92007b663629858</code></td><td><code>artisanhub-auth-config</code> at <code>/config</code></td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-slicer</code></td><td><code>openprinthq-slicer</code></td><td><code>ghcr.io/norjms/artisan-hub-farm-slicer:2.5.0@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b</code></td><td><code>artisanhub-openprinthq-slicer</code> at <code>/app/data</code></td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-engine</code></td><td><code>openprinthq-engine</code></td><td><code>ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610</code></td><td><code>artisanhub-openprinthq-engine-data</code> at <code>/app/data</code>, <code>artisanhub-openprinthq-engine-logs</code> at <code>/app/logs</code></td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-go2rtc</code></td><td><code>openprinthq-go2rtc</code></td><td><code>alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d</code></td><td><code>artisanhub-openprinthq-go2rtc</code> at <code>/config</code></td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-control-plane</code></td><td><code>openprinthq-control-plane</code></td><td><code>ghcr.io/norjms/artisan-hub-farm-control-plane:sha-420c666@sha256:a99942f8ab388107aa92c0bcaf9a2667b91d85f40f2bcc036f6b190875af6029</code></td><td>none</td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-web</code></td><td><code>openprinthq-web</code></td><td><code>ghcr.io/norjms/artisan-hub-farm-web:sha-420c666@sha256:489f68cbaa7a9cb42ec2bfe84247e355127ff61198794dc11483ef6035ee67af</code></td><td>none</td><td>none</td></tr><tr><td><code>artisanhub-openprinthq-openprinthq-router</code></td><td><code>openprinthq-router</code></td><td><code>ghcr.io/norjms/artisan-hub-farm-router:sha-420c666@sha256:0d0ffc22c725ede46398128457daf3483f2aab6f41738319299c8753e47dcc7f</code></td><td><code>artisanhub-openprinthq-router</code> at <code>/etc/nginx/templates</code></td><td>none</td></tr><tr><td><code>artisanhub-hub-hub</code></td><td><code>hub</code></td><td><code>ghcr.io/norjms/artisan-hub:1a25bc2@sha256:f84e481a2404b0c4137b7695354782e44080d2f3fd05b25b08efe1e4d0b91d0a</code></td><td><code>artisanhub-hub-data</code> at <code>/data</code>, <code>artisanhub-hub-library</code> at <code>/srv/library</code></td><td>none</td></tr><tr><td><code>artisanhub-hub-hub-worker</code></td><td><code>hub-worker</code></td><td><code>ghcr.io/norjms/artisan-hub:1a25bc2@sha256:f84e481a2404b0c4137b7695354782e44080d2f3fd05b25b08efe1e4d0b91d0a</code></td><td><code>artisanhub-hub-data</code> at <code>/data</code>, <code>artisanhub-hub-library</code> at <code>/srv/library</code></td><td>none</td></tr><tr><td><code>artisanhub-proxy-caddy</code></td><td><code>caddy</code></td><td><code>caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6</code></td><td><code>artisanhub-proxy-config</code> at <code>/etc/caddy</code>, <code>artisanhub-proxy-data</code> at <code>/data</code></td><td>80, 443</td></tr></tbody></table></div>
+<div class="pager"><a class="btn" href="#in-this-order">Next: In this order</a></div>
+</section>
+<section class="card step" id="in-this-order" aria-labelledby="in-this-order-title">
+<p class="muted">Part 2 of 7</p>
+<h2 id="in-this-order-title">In this order</h2>
+<ol><li><strong>Generate passwords and keys.</strong> Generate a long random value for every setting below shown as a secret, for example with <code>openssl rand -base64 36</code>, and keep them somewhere safe. For a hub used only at home, also make a certificate authority limited to your own domain and a certificate for the hub&#x27;s name from it, for the proxy. Authelia also needs an RSA key to sign with: <code>openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048</code>.</li><li><strong>Download the components.</strong> Pull each image by the exact digest in the table, so you run what the installer was tested with.</li><li><strong>Create the private network.</strong> Create one private bridge network for the stack, for example <code>docker network create artisanhub</code>. Every container joins it under the alias in the table; nothing but the proxy publishes a port.</li><li><strong>Start the database.</strong> Start PostgreSQL with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with ArtisanHub Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, create the hub&#x27;s role and database there instead; the others stay here.</li><li><strong>Start Spoolman.</strong> Start Spoolman with its volume and wait until /api/v1/info answers.</li><li><strong>Start the directory of logins (LLDAP) and set up the owner&#x27;s.</strong> Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners and openprinthq-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner&#x27;s user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with ArtisanHub Farm).</li><li><strong>Start Authelia, the hub&#x27;s sign-in.</strong> Put the configuration below in Authelia&#x27;s volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub&#x27;s owner.</li><li><strong>Start ArtisanHub Farm and set up its owner.</strong> Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at <code>https://hub.example.org/apps/farm</code>. Put the router configuration below in the router&#x27;s template volume, then start the farm&#x27;s containers. Make its owner by sending <code>POST /api/instance/claim</code> to the control-plane on the stack network with the headers <code>X-ophq-gateway</code> (the gateway secret) and <code>X-authentik-email</code> (the owner&#x27;s address), and an API key for the hub with <code>POST /api/api-keys</code> and the scope control.</li><li><strong>Start OrcaSlicer in the browser.</strong> Only if you want OrcaSlicer in your browser: start linuxserver.io&#x27;s <code>linuxserver/orcaslicer</code>, at the same OrcaSlicer version as the farm&#x27;s slicing service, with <code>SUBFOLDER=/apps/orcaslicer/</code>, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port.</li><li><strong>Start the hub and wait for it to be ready.</strong> Start the hub and its worker with the settings below and wait until /healthz reports ready.</li><li><strong>Set up the hub: workspace, print farm and installer key.</strong> Open the hub. With no one set up yet it asks for the setup token you generated, the print farm (Watchtower or OpenPrintHQ, fixed from then on) and the workspace name. The hub&#x27;s setup API, POST /api/setup/v1/initialize, does the same.</li><li><strong>Connect the hub to the other components.</strong> In the hub&#x27;s settings, connect Spoolman at its address on the stack network and test it. With ArtisanHub Farm installed, connect it too as OpenPrintHQ: address <code>http://openprinthq-router:80/apps/farm</code>, public address <code>https://hub.example.org/apps/farm</code>, use as farm on, and the API key; then test it.</li><li><strong>Create the DNS records at Cloudflare.</strong> For names reached from the internet, add an A record for each pointing at your home&#x27;s public address: the hub&#x27;s not proxied by Cloudflare, since uploads never go through it, and a store&#x27;s proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.</li><li><strong>Start the reverse proxy (Caddy) with the installation&#x27;s names.</strong> Put the Caddyfile below in Caddy&#x27;s config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub&#x27;s name to the hub, the path /authelia to Authelia and, with ArtisanHub Farm, /apps/farm to the farm&#x27;s router, each whole, and allows uploads of any size.</li><li><strong>Check each name through the proxy, with its certificate.</strong> Open the hub&#x27;s /healthz and Authelia&#x27;s /api/health at the hub&#x27;s name, through the proxy, and check each name&#x27;s certificate: from Let&#x27;s Encrypt for a name used away from home, or from your own authority for one used at home.</li><li><strong>Set up the store and connect it to the hub.</strong> For a store of your own: run MariaDB and WordPress on the same network, route the store&#x27;s own name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, install WooCommerce 11.2.2, set the store&#x27;s country, currency, units and taxes, turn on pretty permalinks, and put the hub&#x27;s connector in wp-content/mu-plugins. In WooCommerce make a Read/Write REST key and order.created and order.updated webhooks to the hub&#x27;s /hooks/woo with a secret, then give the hub the store&#x27;s address, the key, the secret and the webhook secret in its settings. For a store you already run, do only the last two.</li><li><strong>Connect the store through Cloudflare Tunnel.</strong> For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public hostname for the store&#x27;s name with the service http://store-wordpress:80, and run cloudflared with the tunnel&#x27;s token on the same network.</li></ol>
+<div class="pager"><a class="btn secondary" href="#what-you-are-building">Previous: What you are building</a><a class="btn" href="#settings-for-each-container">Next: Settings for each container</a></div>
+</section>
+<section class="card step" id="settings-for-each-container" aria-labelledby="settings-for-each-container-title">
+<p class="muted">Part 3 of 7</p>
+<h2 id="settings-for-each-container-title">Settings for each container</h2>
+<h3><code>artisanhub-database-postgres</code></h3>
+<p>Command: <code>postgres -c shared_buffers=32MB -c effective_cache_size=128MB -c work_mem=2MB -c maintenance_work_mem=32MB -c max_connections=100 -c wal_buffers=1MB -c max_wal_size=256MB</code></p>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>POSTGRES_DB</code></td><td><code>postgres</code></td></tr><tr><td><code>POSTGRES_USER</code></td><td><code>postgres</code></td></tr><tr><td><code>POSTGRES_PASSWORD</code></td><td>&lt;secret: database.admin_password&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-spoolman-spoolman</code></h3>
+<p>No settings.</p>
+<h3><code>artisanhub-directory-lldap</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>LLDAP_HTTP_URL</code></td><td><code>http://lldap:17170</code></td></tr><tr><td><code>LLDAP_LDAP_BASE_DN</code></td><td><code>dc=artisanhub,dc=local</code></td></tr><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>LLDAP_DATABASE_URL</code></td><td>postgres://lldap:%3Csecret%3A%20directory.db_password%3E@postgres:5432/lldap</td></tr><tr><td><code>LLDAP_JWT_SECRET</code></td><td>&lt;secret: directory.jwt_secret&gt;</td></tr><tr><td><code>LLDAP_KEY_SEED</code></td><td>&lt;secret: directory.key_seed&gt;</td></tr><tr><td><code>LLDAP_LDAP_USER_PASS</code></td><td>&lt;secret: directory.admin_password&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-auth-authelia</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>X_AUTHELIA_CONFIG</code></td><td><code>/config/configuration.yml</code></td></tr><tr><td><code>AHI_AUTHELIA_CONF</code></td><td>b6836367b196e61f</td></tr></tbody></table></div>
+<h3><code>artisanhub-openprinthq-openprinthq-slicer</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>PORT</code></td><td><code>3000</code></td></tr></tbody></table></div>
+<h3><code>artisanhub-openprinthq-openprinthq-engine</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>PORT</code></td><td><code>8000</code></td></tr><tr><td><code>SLICER_API_URL</code></td><td><code>http://openprinthq-slicer:3000</code></td></tr><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>DATABASE_URL</code></td><td>postgresql+asyncpg://ophq:&lt;secret: openprinthq.db_password&gt;@postgres:5432/ophq_engine</td></tr></tbody></table></div>
+<h3><code>artisanhub-openprinthq-openprinthq-go2rtc</code></h3>
+<p>No settings.</p>
+<h3><code>artisanhub-openprinthq-openprinthq-control-plane</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ENGINE_URL</code></td><td><code>http://openprinthq-engine:8000</code></td></tr><tr><td><code>OPHQ_GO2RTC_URL</code></td><td><code>http://openprinthq-go2rtc:1984</code></td></tr><tr><td><code>OPHQ_OWNER_GROUP</code></td><td><code>openprinthq-owners</code></td></tr><tr><td><code>OPHQ_PUBLIC_URL</code></td><td><code>https://hub.example.org/apps/farm</code></td></tr><tr><td><code>OPHQ_SLICER_URL</code></td><td><code>http://openprinthq-slicer:3000</code></td></tr><tr><td><code>OPHQ_SPOOLMAN_URL</code></td><td><code>http://spoolman:8000</code></td></tr><tr><td><code>OPHQ_TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>OPHQ_USER_GROUP</code></td><td><code>openprinthq-users</code></td></tr><tr><td><code>PORT</code></td><td><code>8080</code></td></tr><tr><td><code>DATABASE_URL</code></td><td>postgresql://ophq:&lt;secret: openprinthq.db_password&gt;@postgres:5432/ophq_control</td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr><tr><td><code>SESSION_SECRET</code></td><td>&lt;secret: openprinthq.session_secret&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-openprinthq-openprinthq-web</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>NODE_ENV</code></td><td><code>production</code></td></tr></tbody></table></div>
+<h3><code>artisanhub-openprinthq-openprinthq-router</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ROUTER_CONF</code></td><td><code>535b5fd49eb75ed6</code></td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-hub-hub</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>HUB_ADMIN_GROUP</code></td><td><code>hub-admins</code></td></tr><tr><td><code>HUB_LDAP_BASE_DN</code></td><td><code>dc=artisanhub,dc=local</code></td></tr><tr><td><code>HUB_LDAP_URL</code></td><td><code>ldap://lldap:3890</code></td></tr><tr><td><code>HUB_LLDAP_GROUP</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_LLDAP_URL</code></td><td><code>http://lldap:17170</code></td></tr><tr><td><code>HUB_LLDAP_USER</code></td><td><code>hub</code></td></tr><tr><td><code>HUB_OIDC_CLIENT_ID</code></td><td><code>artisanhub</code></td></tr><tr><td><code>HUB_OIDC_ISSUER</code></td><td><code>https://hub.example.org/authelia</code></td></tr><tr><td><code>HUB_OIDC_LOGOUT_URL</code></td><td><code>https://hub.example.org/authelia/logout?rd=https://hub.example.org/</code></td></tr><tr><td><code>HUB_PUBLIC_URL</code></td><td><code>https://hub.example.org</code></td></tr><tr><td><code>HUB_USER_GROUPS</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_DATABASE_URL</code></td><td>postgresql://hub:&lt;secret: database.password&gt;@postgres:5432/hub</td></tr><tr><td><code>HUB_LLDAP_PASSWORD</code></td><td>&lt;secret: directory.hub_password&gt;</td></tr><tr><td><code>HUB_OIDC_CA_PEM</code></td><td>&lt;your certificate authority&#x27;s certificate, in PEM&gt;</td></tr><tr><td><code>HUB_OIDC_CLIENT_SECRET</code></td><td>&lt;secret: auth.client_secret&gt;</td></tr><tr><td><code>HUB_SESSION_SECRET</code></td><td>&lt;secret: hub.session_secret&gt;</td></tr><tr><td><code>HUB_SETUP_TOKEN</code></td><td>&lt;secret: hub.setup_token&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-hub-hub-worker</code></h3>
+<p>Command: <code>python -m app.worker</code></p>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>HUB_ADMIN_GROUP</code></td><td><code>hub-admins</code></td></tr><tr><td><code>HUB_LDAP_BASE_DN</code></td><td><code>dc=artisanhub,dc=local</code></td></tr><tr><td><code>HUB_LDAP_URL</code></td><td><code>ldap://lldap:3890</code></td></tr><tr><td><code>HUB_LLDAP_GROUP</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_LLDAP_URL</code></td><td><code>http://lldap:17170</code></td></tr><tr><td><code>HUB_LLDAP_USER</code></td><td><code>hub</code></td></tr><tr><td><code>HUB_OIDC_CLIENT_ID</code></td><td><code>artisanhub</code></td></tr><tr><td><code>HUB_OIDC_ISSUER</code></td><td><code>https://hub.example.org/authelia</code></td></tr><tr><td><code>HUB_OIDC_LOGOUT_URL</code></td><td><code>https://hub.example.org/authelia/logout?rd=https://hub.example.org/</code></td></tr><tr><td><code>HUB_PUBLIC_URL</code></td><td><code>https://hub.example.org</code></td></tr><tr><td><code>HUB_USER_GROUPS</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_DATABASE_URL</code></td><td>postgresql://hub:&lt;secret: database.password&gt;@postgres:5432/hub</td></tr><tr><td><code>HUB_LLDAP_PASSWORD</code></td><td>&lt;secret: directory.hub_password&gt;</td></tr><tr><td><code>HUB_OIDC_CA_PEM</code></td><td>&lt;your certificate authority&#x27;s certificate, in PEM&gt;</td></tr><tr><td><code>HUB_OIDC_CLIENT_SECRET</code></td><td>&lt;secret: auth.client_secret&gt;</td></tr><tr><td><code>HUB_SESSION_SECRET</code></td><td>&lt;secret: hub.session_secret&gt;</td></tr><tr><td><code>HUB_SETUP_TOKEN</code></td><td>&lt;secret: hub.setup_token&gt;</td></tr></tbody></table></div>
+<h3><code>artisanhub-proxy-caddy</code></h3>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>AHI_CADDY_CONF</code></td><td>05ea74f288ba7771</td></tr></tbody></table></div>
+<div class="pager"><a class="btn secondary" href="#in-this-order">Previous: In this order</a><a class="btn" href="#artisanhub-farm-s-router-configuration">Next: ArtisanHub Farm&#x27;s router configuration</a></div>
+</section>
+<section class="card step" id="artisanhub-farm-s-router-configuration" aria-labelledby="artisanhub-farm-s-router-configuration-title">
+<p class="muted">Part 4 of 7</p>
+<h2 id="artisanhub-farm-s-router-configuration-title">ArtisanHub Farm&#x27;s router configuration</h2>
+<p>Put this in the router&#x27;s template volume as <code>default.conf.template</code>. nginx fills in the gateway secret from the router&#x27;s settings when it starts. It sends everyone through Authelia&#x27;s forward-auth, except requests that carry an OpenPrintHQ API key and print-host uploads, which OpenPrintHQ checks itself.</p>
+<pre><code># ArtisanHub Farm at https://hub.example.org/apps/farm, generated by the ArtisanHub installer for example.
+# People sign in through Authelia&#x27;s forward-auth here; the proxy in front only forwards.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    &quot;&quot; &quot;&quot;;
+}
+
+# A request carrying an OpenPrintHQ API key is judged by the key alone.
+map $http_authorization $ophq_bearer {
+    default 0;
+    &quot;~*^Bearer ophqk_&quot; 1;
+}
+map $http_x_api_key $ophq_header {
+    default 0;
+    &quot;~^ophqk_&quot; 1;
+}
+map &quot;$ophq_bearer$ophq_header&quot; $ophq_key {
+    default 1;
+    &quot;00&quot; 0;
+}
+
+server {
+    listen 80;
+    server_name _;
+    # Model and plate uploads reach the farm whole.
+    client_max_body_size 0;
+    # TLS ends at the proxy in front, so a redirect stays relative rather than naming http://.
+    absolute_redirect off;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    location = /__authelia {
+        internal;
+        set $authelia http://authelia:9091/authelia/api/authz/auth-request;
+        proxy_pass $authelia;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length &quot;&quot;;
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Original-URL https://$host$request_uri;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location @signin {
+        internal;
+        return 302 https://$host/authelia/?rd=https://$host$request_uri;
+    }
+
+    # For the installer&#x27;s check: through here to Authelia, which answers without a sign-in.
+    location = /apps/farm/__auth_ping {
+        set $authelia_ping http://authelia:9091/authelia/api/health;
+        proxy_pass $authelia_ping;
+    }
+
+    # Only ever called between the farm&#x27;s own containers.
+    location /apps/farm/api/internal/ {
+        return 404;
+    }
+
+    location /apps/farm/api/ {
+        if ($ophq_key) {
+            rewrite ^/apps/farm(/.*)$ /__ophq_key$1 last;
+        }
+        auth_request /__authelia;
+        error_page 401 = @signin;
+        auth_request_set $ah_email $upstream_http_remote_email;
+        auth_request_set $ah_name $upstream_http_remote_name;
+        auth_request_set $ah_username $upstream_http_remote_user;
+        auth_request_set $ah_groups $upstream_http_remote_groups;
+        proxy_set_header X-authentik-email $ah_email;
+        proxy_set_header X-authentik-name $ah_name;
+        proxy_set_header X-authentik-username $ah_username;
+        proxy_set_header X-authentik-groups $ah_groups;
+        proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};
+        set $ophq_control http://openprinthq-control-plane:8080;
+        rewrite ^/apps/farm(/.*)$ $1 break;
+        proxy_pass $ophq_control;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+    }
+
+    location /__ophq_key/ {
+        internal;
+        set $ophq_control_key http://openprinthq-control-plane:8080;
+        rewrite ^/__ophq_key(/.*)$ $1 break;
+        proxy_pass $ophq_control_key;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+        proxy_set_header X-authentik-email &quot;&quot;;
+        proxy_set_header X-authentik-name &quot;&quot;;
+        proxy_set_header X-authentik-username &quot;&quot;;
+        proxy_set_header X-authentik-groups &quot;&quot;;
+        proxy_set_header X-ophq-gateway &quot;&quot;;
+    }
+
+    # Print-host uploads carry their own token, which the farm checks.
+    location /apps/farm/printhost/ {
+        proxy_set_header X-authentik-email &quot;&quot;;
+        proxy_set_header X-authentik-name &quot;&quot;;
+        proxy_set_header X-authentik-username &quot;&quot;;
+        proxy_set_header X-authentik-groups &quot;&quot;;
+        proxy_set_header X-ophq-gateway &quot;&quot;;
+        set $ophq_control_ph http://openprinthq-control-plane:8080;
+        rewrite ^/apps/farm(/.*)$ $1 break;
+        proxy_pass $ophq_control_ph;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+    }
+
+    location = /apps/farm {
+        return 301 /apps/farm/;
+    }
+
+    location /apps/farm/ {
+        auth_request /__authelia;
+        error_page 401 = @signin;
+        auth_request_set $ah_email $upstream_http_remote_email;
+        auth_request_set $ah_name $upstream_http_remote_name;
+        auth_request_set $ah_username $upstream_http_remote_user;
+        auth_request_set $ah_groups $upstream_http_remote_groups;
+        proxy_set_header X-authentik-email $ah_email;
+        proxy_set_header X-authentik-name $ah_name;
+        proxy_set_header X-authentik-username $ah_username;
+        proxy_set_header X-authentik-groups $ah_groups;
+        proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};
+        set $ophq_web http://openprinthq-web:3000;
+        proxy_pass $ophq_web;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+    }
+
+    # Everything else on the hub&#x27;s name is the hub&#x27;s, and never sent here.
+    location / {
+        return 404;
+    }
+}</code></pre>
+<div class="pager"><a class="btn secondary" href="#settings-for-each-container">Previous: Settings for each container</a><a class="btn" href="#authelia-s-configuration">Next: Authelia&#x27;s configuration</a></div>
+</section>
+<section class="card step" id="authelia-s-configuration" aria-labelledby="authelia-s-configuration-title">
+<p class="muted">Part 5 of 7</p>
+<h2 id="authelia-s-configuration-title">Authelia&#x27;s configuration</h2>
+<p>Put this in Authelia&#x27;s volume as <code>configuration.yml</code>, with your secrets in place of the placeholders.</p>
+<pre><code># Authelia for example, written by the ArtisanHub installer. Changes here are replaced.
+theme: auto
+server:
+  address: &quot;tcp://:9091/authelia&quot;
+  asset_path: &quot;/config/assets&quot;
+log:
+  level: info
+telemetry:
+  metrics:
+    enabled: false
+identity_validation:
+  reset_password:
+    jwt_secret: &quot;&lt;secret: auth.reset_secret&gt;&quot;
+authentication_backend:
+  password_reset:
+    disable: true
+  password_change:
+    disable: true
+  refresh_interval: 1m
+  ldap:
+    implementation: lldap
+    address: &quot;ldap://lldap:3890&quot;
+    base_dn: &quot;dc=artisanhub,dc=local&quot;
+    user: &quot;uid=authelia,ou=people,dc=artisanhub,dc=local&quot;
+    password: &quot;&lt;secret: auth.ldap_password&gt;&quot;
+access_control:
+  default_policy: deny
+  rules:
+    - domain: &quot;hub.example.org&quot;
+      resources:
+        - &quot;^/apps/farm([/?].*)?$&quot;
+      subject:
+        - &quot;group:openprinthq-owners&quot;
+        - &quot;group:openprinthq-users&quot;
+      policy: one_factor
+session:
+  secret: &quot;&lt;secret: auth.session_secret&gt;&quot;
+  name: artisanhub_session
+  expiration: 12h
+  inactivity: 2h
+  remember_me: 30d
+  cookies:
+    - domain: &quot;hub.example.org&quot;
+      authelia_url: &quot;https://hub.example.org/authelia&quot;
+      default_redirection_url: &quot;https://hub.example.org/&quot;
+regulation:
+  max_retries: 5
+  find_time: 2m
+  ban_time: 10m
+storage:
+  encryption_key: &quot;&lt;secret: auth.storage_key&gt;&quot;
+  postgres:
+    address: &quot;tcp://postgres:5432&quot;
+    database: &quot;authelia&quot;
+    username: &quot;authelia&quot;
+    password: &quot;&lt;secret: auth.db_password&gt;&quot;
+notifier:
+  filesystem:
+    filename: /config/notifications.txt
+identity_providers:
+  oidc:
+    hmac_secret: &quot;&lt;secret: auth.hmac_secret&gt;&quot;
+    jwks:
+      - key_id: artisanhub
+        algorithm: RS256
+        use: sig
+        key: |
+          &lt;secret: auth.jwks_key&gt;
+    claims_policies:
+      hub:
+        id_token: [email, email_verified, name, preferred_username, groups]
+    clients:
+      - client_id: &quot;artisanhub&quot;
+        client_name: ArtisanHub
+        client_secret: &quot;$pbkdf2-sha512$310000$qrHGT3mqZGDZgRK5og33HQ$sNA4QYLyCcEog.COr5lKo3CySU.VOGs2brwHyQFhW0WyLuZy8GV8qN/HjlsGSxT/Vs7WAEyuD77qcShSLI7sEQ&quot;
+        public: false
+        authorization_policy: one_factor
+        consent_mode: implicit
+        claims_policy: hub
+        require_pkce: true
+        pkce_challenge_method: S256
+        redirect_uris: [&quot;https://hub.example.org/auth/callback&quot;]
+        scopes: [openid, email, profile, groups, offline_access]
+        grant_types: [authorization_code, refresh_token]
+        response_types: [code]
+        token_endpoint_auth_method: client_secret_basic</code></pre>
+<p>Beside it, <code>assets/locales/en/install.json</code> gives the sign-in page the installation&#x27;s name:</p>
+<pre><code>{&quot;name&quot;: &quot;My workshop&quot;}</code></pre>
+<div class="pager"><a class="btn secondary" href="#artisanhub-farm-s-router-configuration">Previous: ArtisanHub Farm&#x27;s router configuration</a><a class="btn" href="#caddy-s-configuration">Next: Caddy&#x27;s configuration</a></div>
+</section>
+<section class="card step" id="caddy-s-configuration" aria-labelledby="caddy-s-configuration-title">
+<p class="muted">Part 6 of 7</p>
+<h2 id="caddy-s-configuration-title">Caddy&#x27;s configuration</h2>
+<p>Put this in Caddy&#x27;s config volume as <code>Caddyfile</code>, with <code>lan.crt</code> (the hub&#x27;s certificate followed by your authority&#x27;s) and <code>lan.key</code> beside it for a hub used at home. The <code>handle_errors</code> block shows a page of your own when the hub does not answer: put it beside the Caddyfile as <code>error.html</code>, or leave the block out.</p>
+<pre><code># Caddy for example, written by the ArtisanHub installer. Changes here are replaced.
+
+{
+	admin off
+	auto_https disable_certs
+}
+
+https://hub.example.org {
+	tls /etc/caddy/lan.crt /etc/caddy/lan.key
+	@authelia path /authelia /authelia/*
+	handle @authelia {
+		reverse_proxy authelia:9091 {
+			flush_interval -1
+		}
+	}
+	@apps_farm path /apps/farm /apps/farm/*
+	handle @apps_farm {
+		reverse_proxy openprinthq-router:80 {
+			flush_interval -1
+		}
+	}
+	handle {
+		reverse_proxy hub:8080 {
+			flush_interval -1
+		}
+	}
+	handle_errors 502 503 504 {
+		root * /etc/caddy
+		header Cache-Control &quot;no-store&quot;
+		@starting file /starting.html
+		handle @starting {
+			rewrite * /starting.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			vars ahi_installer &quot;http://{http.request.host}:18367/&quot;
+			rewrite * /error.html
+			templates
+			file_server {
+				status {err.status_code}
+			}
+		}
+	}
+}</code></pre>
+<div class="pager"><a class="btn secondary" href="#authelia-s-configuration">Previous: Authelia&#x27;s configuration</a><a class="btn" href="#checks">Next: Checks</a></div>
+</section>
+<section class="card step" id="checks" aria-labelledby="checks-title">
+<p class="muted">Part 7 of 7</p>
+<h2 id="checks-title">Checks</h2>
+<p>These are the checks the installer runs, with what each needs. Do the same by hand.</p>
+<h3>Sign in to the hub</h3>
+<p>Step ID: <code>auth.signin</code></p>
+<p>Open the hub and sign in as owner, the owner&#x27;s login. The first person in the hub-admins group to sign in becomes the hub&#x27;s owner.</p>
+<p><strong>How it is checked:</strong> Asks the hub whether its workspace has an owner who signed in.</p>
+<p>This is checked once the hub is running.</p>
+<p>You can leave this step for later; the installation finishes with it listed as pending.</p>
+<h3>Choose where backups go</h3>
+<p>Step ID: <code>backup.setup</code></p>
+<p>Every night the installer backs up the hub&#x27;s database, Spoolman, the logins and the hub&#x27;s files, keeping the last 7 days and 4 weeks. Choose where they go: a folder on this machine, ideally on another disk or a network share mounted here, an S3-compatible bucket, or an SFTP server; and a passphrase. Backups are encrypted with the passphrase, and nobody can restore one without it, including us: keep it somewhere safe.</p>
+<p><strong>You will need:</strong></p>
+<ul><li>Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/artisanhub, adding ?endpoint=https://...&amp;region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/artisanhub.</li><li>S3 access key (secret, kept encrypted, optional). Only for a bucket: a key that may read, write and delete in it.</li><li>S3 secret key (secret, kept encrypted, optional). Only for a bucket.</li><li>SFTP password (secret, kept encrypted, optional). Only for an SFTP server.</li><li>Backup passphrase (secret, kept encrypted, required). At least 12 characters. It cannot be recovered if lost.</li><li>Backup passphrase again (secret, kept encrypted, required).</li></ul>
+<p><strong>How it is checked:</strong> Writes a test file to the folder from a short-lived container and removes it, then keeps a key made from the passphrase so nightly backups can run. The passphrase itself is not kept.</p>
+<p>This is checked once the hub is running.</p>
+<p>You can leave this step for later; the installation finishes with it listed as pending.</p>
+<h3>Set up the hub&#x27;s database on your PostgreSQL</h3>
+<p>Step ID: <code>database.adopt</code></p>
+<p>The installer creates a database and a user for the hub on the PostgreSQL server you already run. It needs an administrator login for that, once. The administrator password is used for this step only: it is not saved, not written into the plan and not included in backups. The hub gets its own user with a new password that only it knows.</p>
+<p><strong>Where:</strong> <a href="https://www.postgresql.org/docs/16/sql-createrole.html" rel="noreferrer">PostgreSQL documentation on roles</a></p>
+<p><strong>You will need:</strong></p>
+<ul><li>Server address (text, required). The host name or IP address of the PostgreSQL server.</li><li>Port (text, optional).</li><li>Administrator user (text, required). A user allowed to create databases and roles, often postgres.</li><li>Administrator password (secret, kept encrypted, required).</li><li>Database name for the hub (text, optional).</li><li>User name for the hub (text, optional).</li></ul>
+<p><strong>How it is checked:</strong> Signs in as the administrator, creates the hub&#x27;s user and database if they do not exist, then signs in as the hub&#x27;s user and writes and reads a table. The administrator password is then discarded.</p>
+<p>This step must pass before the installation can finish.</p>
+<h3>Create the hub&#x27;s database by hand</h3>
+<p>Step ID: <code>database.manual</code></p>
+<p>If you would rather not give the installer an administrator login, create the database and user yourself, signed in to your PostgreSQL server as an administrator (for example with psql):</p>
+<p>CREATE ROLE artisanhub WITH LOGIN PASSWORD &#x27;choose-a-long-password&#x27;; CREATE DATABASE artisanhub OWNER artisanhub;</p>
+<p>Use your own password. Then give the installer the details below.</p>
+<p><strong>Where:</strong> <a href="https://www.postgresql.org/docs/16/sql-createrole.html" rel="noreferrer">PostgreSQL documentation on roles</a></p>
+<p><strong>You will need:</strong></p>
+<ul><li>Server address (text, required).</li><li>Port (text, optional).</li><li>Database name (text, optional).</li><li>User name (text, optional).</li><li>Password (secret, kept encrypted, required).</li></ul>
+<p><strong>How it is checked:</strong> Signs in as that user and writes and reads a table.</p>
+<p>This step must pass before the installation can finish.</p>
+<h3>Point your reverse proxy at the hub</h3>
+<p>Step ID: <code>proxy.adopt</code></p>
+<p>You chose to keep the reverse proxy you already run. Add the hub to it with the configuration below for your proxy, or follow the steps for Nginx Proxy Manager or NPMplus, then check it here. The hub is listening on this machine&#x27;s port shown in the configuration.</p>
+<p><strong>Where:</strong> <a href="https://caddyserver.com/docs/quick-starts/reverse-proxy" rel="noreferrer">Reverse proxy basics</a></p>
+<p><strong>Download:</strong> Caddyfile for Caddy (<code>proxy-config/caddy</code> in the install API)</p>
+<p><strong>Download:</strong> Server blocks for nginx (<code>proxy-config/nginx</code> in the install API)</p>
+<p><strong>Download:</strong> Dynamic configuration for Traefik (<code>proxy-config/traefik</code> in the install API)</p>
+<p><strong>Download:</strong> Steps for Nginx Proxy Manager or NPMplus (<code>proxy-config/npm</code> in the install API)</p>
+<p><strong>How it is checked:</strong> Asks the hub for a one-time token, requests it at the hub&#x27;s public address through your proxy, and checks that this hub received it and that it came through a proxy.</p>
+<p>This is checked once the hub is running.</p>
+<p>You can leave this step for later; the installation finishes with it listed as pending.</p>
+<h3>Check the hub from outside your network</h3>
+<p>Step ID: <code>reach.outside</code></p>
+<p>The hub is meant to be used away from home, so check that it can be reached from the internet. From a device that is not on your network (a phone with Wi-Fi off works), run the command shown, or open its address in a browser, then check here. The command carries a one-time code that expires after 30 minutes.</p>
+<p><strong>How it is checked:</strong> Asks the hub whether the one-time code arrived. Until it has, checking again shows the command.</p>
+<p>This is checked once the hub is running.</p>
+<p>You can leave this step for later; the installation finishes with it listed as pending.</p>
+<h3>Connect your Spoolman</h3>
+<p>Step ID: <code>spoolman.connect</code></p>
+<p>The hub keeps its filament inventory in Spoolman. Give the address you open Spoolman at. The hub must be able to reach it too, so use an address that works from this machine, not localhost.</p>
+<p><strong>Where:</strong> <a href="https://github.com/Donkie/Spoolman/wiki/Installation" rel="noreferrer">Spoolman installation guide</a></p>
+<p><strong>You will need:</strong></p>
+<ul><li>Spoolman address (web address, required). Include http:// and the port, for example http://192.0.2.10:7912.</li></ul>
+<p><strong>How it is checked:</strong> Asks Spoolman&#x27;s API for its version at the address followed by /api/v1/info.</p>
+<p>This step must pass before the installation can finish.</p>
+<div class="pager"><a class="btn secondary" href="#caddy-s-configuration">Previous: Caddy&#x27;s configuration</a></div>
+</section>
+</main>
+</div>
+<script>
+(() => {
+  const mark = () => {
+    const shown = document.querySelector('.step:target') || document.querySelector('.step');
+    for (const a of document.querySelectorAll('.nav')) {
+      a.setAttribute('aria-current', a.hash === '#' + shown.id ? 'true' : 'false');
+    }
+  };
+  addEventListener('hashchange', mark);
+  mark();
+})();
+</script>
+</body>
+</html>

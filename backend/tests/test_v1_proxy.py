@@ -283,7 +283,9 @@ def test_the_managed_proxy_publishes_only_web_ports_and_reads_a_configuration_th
     assert "https://hub.example.lan {" in text
     # One site, the hub's name; Authelia and the farm are paths of it (decision 133).
     assert "reverse_proxy authelia:9091" in text and "openprinthq" not in text
-    assert text.rstrip().endswith("reverse_proxy hub:8080 {\n\t\t\tflush_interval -1\n\t\t}\n\t}\n}")
+    # The hub last, then the hub's own pages for when it does not answer (V2-LOOK-02).
+    hub_last = "reverse_proxy hub:8080 {\n\t\t\tflush_interval -1\n\t\t}\n\t}\n\thandle_errors 502 503 504 {"
+    assert hub_last in text and text.count("handle {") == 2
     # No upload limit (V1-PROXY-06): Caddy has none unless told.
     assert "max_size" not in text and "request_body" not in text
     assert spec.env_dict()["AHI_CADDY_CONF"] == caddy.digest(

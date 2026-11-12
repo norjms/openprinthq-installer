@@ -34,14 +34,14 @@
     padding: 14px 18px;
     margin: 4px 0;
     border-radius: 18px;
-    background: rgba(230, 103, 103, 0.12);
+    background: linear-gradient(rgba(230, 103, 103, 0.18), rgba(230, 103, 103, 0.18)), var(--chip-underlay);
     border: 1px solid rgba(230, 103, 103, 0.55);
     color: var(--text);
     font-size: 14px;
   }
   .box.warning {
-    background: rgba(255, 179, 138, 0.1);
-    border-color: rgba(255, 179, 138, 0.45);
+    background: linear-gradient(rgba(255, 179, 138, 0.16), rgba(255, 179, 138, 0.16)), var(--chip-underlay);
+    border-color: rgba(255, 179, 138, 0.55);
   }
   .icon {
     flex: none;
