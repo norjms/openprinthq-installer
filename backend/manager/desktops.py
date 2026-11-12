@@ -1,0 +1,711 @@
+"""A desktop per person: OrcaSlicer in the browser, one desktop for each person (V2-ORCA-09, V2-ORCA-10).
+
+With the plan's ``desktops`` option at ``per-person`` (manager.components), nobody shares the desktop. Each
+person gets their own container, ``ahi-<install>-orcaslicer-desk-<login>``, with their own settings volume as
+``/config`` (``ahi-<install>-orcaslicer-home-<login>``) and the other mounts ``desktop_mounts`` gives them, on
+a network of their own, ``ahi-<install>-orcaslicer-desk-<login>-net``: internal, with only the proxy on it
+besides the desktop, where the hub's name is the proxy. That network's subnet is a slice of one range (the
+pool, recorded at every apply), and the proxy refuses the whole range everything but the farm's print host,
+as it refuses the shared desktop's network (V2-ORCA-06). The manager starts a desktop when its person first
+opens ``/apps/orcaslicer``, and removes the container (never the volume) once nobody has been connected to it
+for ``IDLE_SECONDS``. A desktop is made again at each start, so a change of groups, and of the folders they
+give (step 3), takes effect at the next start.
+
+How a start is asked for, and why only the right person can ask (the gate): the proxy sends a person to
+their own desktop by the login Authelia gives it, ``orcaslicer-desk-<login>:3000`` on that person's network.
+When there is none, the proxy shows the manager's "Starting your desktop" page instead, which asks the
+manager to start it. The manager listens for that on a second port, ``DESKTOP_GATE_PORT``, bound only to its
+address on the gate network, an internal network with nothing on it but the manager and the proxy. The
+proxy forwards there only ``/apps/orcaslicer/_desktop``, after Authelia has said yes, with the login headers
+taken off what the browser sent and set from Authelia's answer. So the login the gate sees is Authelia's,
+and nothing but the proxy can reach the gate; the gate itself checks the login and its groups in LLDAP again
+before it starts anything, and answers for that login alone. The gate's calls start, stop or describe
+desktops and nothing else: no plan, no secret, no other manager call is reachable through it. A person's
+desktop cannot reach the gate (it is not on the gate network, and the proxy refuses its range) nor any other
+person's desktop (each is alone on its network with the proxy).
+"""
+
+import ipaddress
+import json
+import logging
+import re
+import tarfile
+import threading
+import time
+from collections.abc import Callable
+from io import BytesIO
+from typing import Any
+
+from manager import authelia
+from manager import components as comp
+from manager import desktop_mounts as dm
+from manager.apply.engine import own_network_name, prefix
+from manager.driver.base import (
+    COMPONENT_LABEL,
+    DESKTOP_LABEL,
+    INSTALL_LABEL,
+    ContainerSpec,
+    Driver,
+    HostInfo,
+    Mount,
+    install_labels,
+)
+from manager.errors import InstallerError
+from manager.plan import Plan
+from manager.preflight import parse_version
+from manager.secrets import SecretStore
+from manager.state import write_atomic
+
+log = logging.getLogger("manager.desktops")
+
+GIB = 1024**3
+# A machine sold with 8 GB reports a little less than that to Docker; 7 GiB or more counts.
+PER_PERSON_MIN_MEMORY = 7 * GIB
+# Each person's outbox is a folder of one volume, mounted on its own: Docker Engine 26 and newer.
+PER_PERSON_MIN_ENGINE = (26, 0)
+# What a running desktop is counted at, what is left for the rest of the stack, and the most a desktop may
+# use before Docker stops it.
+DESKTOP_MEMORY = 1536 * 1024**2
+STACK_RESERVE = 2 * GIB
+DESKTOP_LIMIT = 3 * GIB
+SHM_SIZE = 1 * GIB
+IDLE_SECONDS = 30 * 60
+TICK_SECONDS = 60
+# The ranges a pool may come from: none of Docker's own defaults, each a /20 of 256 people's networks.
+POOL_CANDIDATES = tuple(f"10.{a}.{b}.0/20" for a in (250, 251, 252, 253) for b in range(0, 256, 16))
+PERSON_PREFIX = 28
+OWNER_GROUPS = frozenset({authelia.ADMIN_GROUP})
+# Who may open the desktop at all: the same groups Authelia lets through (V2-ORCA-05).
+ALLOWED_GROUPS = frozenset({authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP, authelia.ORCASLICER_GROUP})
+STATE_FILE = "desktops.json"
+# What the desktop knows about its own connections: its TCP tables.
+TCP_TABLES = ("sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true")
+
+
+# Names
+
+
+def checked(uid: str) -> str:
+    return dm.checked_name("person", uid)
+
+
+def container_name(plan: Plan, uid: str) -> str:
+    return f"{prefix(plan)}-orcaslicer-desk-{checked(uid)}"
+
+
+def network_name(plan: Plan, uid: str) -> str:
+    return f"{prefix(plan)}-orcaslicer-desk-{checked(uid)}-net"
+
+
+def alias(uid: str) -> str:
+    return f"{comp.ORCASLICER_DESK_ALIAS}{checked(uid)}"
+
+
+def home_volume(plan: Plan, uid: str) -> str:
+    return dm.volume_name(plan, f"person:{checked(uid)}")
+
+
+def home_prefix(plan: Plan) -> str:
+    return dm.volume_name(plan, "person:x")[:-1]
+
+
+def gate_network(plan: Plan) -> str:
+    return own_network_name(plan, comp.ORCASLICER_GATE_NETWORK)
+
+
+def proxy_container(plan: Plan) -> str:
+    return f"{prefix(plan)}-proxy-{comp.CADDY_HOST}"
+
+
+def shared_config_volume(plan: Plan) -> str:
+    return dm.volume_name(plan, dm.SRC_CONFIG)
+
+
+# What the machine allows
+
+
+def per_person_refused(host: HostInfo) -> str | None:
+    """Why this machine cannot give each person a desktop, as a catalogue code, or None when it can."""
+    if host.memory_bytes < PER_PERSON_MIN_MEMORY:
+        return "ORCASLICER_PER_PERSON_NEEDS_MEMORY"
+    found = parse_version(host.engine_version)
+    if found is None or found < PER_PERSON_MIN_ENGINE:
+        return "ORCASLICER_PER_PERSON_NEEDS_DOCKER"
+    return None
+
+
+def refused_by_preflight(results: dict[str, Any]) -> str | None:
+    """``per_person_refused`` from what preflight found: the memory and Docker Engine checks' details."""
+    from manager.preflight import GB
+
+    memory = results.get("preflight.memory")
+    engine = results.get("preflight.docker_engine")
+    try:
+        total = int(float((memory.detail if memory else "").split()[0]) * GB)
+    except (ValueError, IndexError):
+        total = 0
+    return per_person_refused(HostInfo(engine_version=engine.detail if engine else "", arch="", os="",
+                                       root_dir="", memory_bytes=total))  # fmt: skip
+
+
+def default_desktops(host: HostInfo) -> str:
+    return comp.DESKTOPS_SHARED if per_person_refused(host) else comp.DESKTOPS_PER_PERSON
+
+
+def capacity(host: HostInfo) -> int:
+    """How many desktops may run at once: what the machine has beyond the stack, at DESKTOP_MEMORY each."""
+    return max(1, int((host.memory_bytes - STACK_RESERVE) // DESKTOP_MEMORY))
+
+
+# The pool of people's networks
+
+
+def choose_pool(taken: list[str], host_address: str = "") -> str:
+    """A range no network on this machine uses, nor this machine's own network."""
+    used = []
+    for subnet in taken:
+        if subnet and ":" not in subnet:
+            used.append(ipaddress.ip_network(subnet, strict=False))
+    try:
+        if host_address:
+            used.append(ipaddress.ip_network(f"{host_address}/16", strict=False))
+    except ValueError:
+        pass
+    for candidate in POOL_CANDIDATES:
+        net = ipaddress.ip_network(candidate)
+        if not any(net.overlaps(u) for u in used):
+            return candidate
+    raise InstallerError("ORCASLICER_DESKTOP_POOL_UNAVAILABLE", ", ".join(sorted(map(str, used)))[:300])
+
+
+def person_subnet(pool: str, index: int) -> str:
+    net = ipaddress.ip_network(pool)
+    size = 2 ** (PERSON_PREFIX - net.prefixlen)
+    if not 0 <= index < size:
+        raise InstallerError("ORCASLICER_DESKTOP_POOL_FULL", pool)
+    first = int(net.network_address) + index * 2 ** (32 - PERSON_PREFIX)
+    return f"{ipaddress.ip_address(first)}/{PERSON_PREFIX}"
+
+
+def record_pool(plan: Plan, driver: Driver, secrets: SecretStore, host_address: str = "") -> bool:
+    """Keep, or choose, the range people's desktop networks come from (V2-ORCA-09), recorded beside the
+    secrets for the proxy's configuration. Kept while nothing else on the machine overlaps it. Returns
+    whether the store changed."""
+    if not comp.per_person(plan):
+        if secrets.has(comp.ORCASLICER_POOL):
+            secrets.discard(comp.ORCASLICER_POOL)
+            return True
+        return False
+    others = [n.subnet for n in driver.list_networks({}) if DESKTOP_LABEL not in n.labels]
+    current = comp.orcaslicer_pool(secrets)
+    if current:
+        net = ipaddress.ip_network(current)
+        if not any(net.overlaps(ipaddress.ip_network(s, strict=False)) for s in others if s and ":" not in s):
+            return False
+    secrets.put(comp.ORCASLICER_POOL, choose_pool(others, host_address))
+    return True
+
+
+# What a desktop says about its port
+
+
+def parse_tcp(text: str, port: int) -> tuple[bool, int]:
+    """From /proc/net/tcp and tcp6: whether ``port`` is listening, and how many connections it has."""
+    listening, connected = False, 0
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or ":" not in fields[1]:
+            continue
+        try:
+            local = int(fields[1].rsplit(":", 1)[1], 16)
+        except ValueError:
+            continue
+        if local != port:
+            continue
+        if fields[3] == "0A":
+            listening = True
+        elif fields[3] == "01":
+            connected += 1
+    return listening, connected
+
+
+def join_proxy(plan: Plan, driver: Driver) -> None:
+    """The proxy on every person's desktop network: a new proxy container, after an apply, is not."""
+    proxy = driver.inspect(proxy_container(plan))
+    if proxy is None:
+        return
+    for n in driver.list_networks({INSTALL_LABEL: plan.install_id}):
+        if DESKTOP_LABEL in n.labels and n.name not in proxy.networks:
+            driver.connect(n.name, proxy.name, (plan.hostnames["hub"],))
+
+
+def homes(plan: Plan, driver: Driver) -> list[str]:
+    """The logins with a desktop volume here, whether or not their desktop is running."""
+    start = home_prefix(plan)
+    found = []
+    for volume in driver.list_volumes({INSTALL_LABEL: plan.install_id}):
+        if volume.name.startswith(start):
+            found.append(volume.name[len(start) :])
+    return sorted(found)
+
+
+class Desktops:
+    """Starts, stops and describes people's desktops. One per manager; the gate and the ticker use it."""
+
+    def __init__(
+        self,
+        installer: Any,
+        clock: Callable[[], float] = time.time,
+        idle_seconds: float = IDLE_SECONDS,
+        directory: Callable[[SecretStore], Any] | None = None,
+    ) -> None:
+        self.installer = installer
+        self.clock = clock
+        self.idle_seconds = idle_seconds
+        self._directory = directory
+        self.lock = threading.RLock()
+        # When each running desktop last had a connection, by login. Lost with a restart: a desktop
+        # running then counts from the restart.
+        self.last_active: dict[str, float] = {}
+        self.gate: Any = None
+        self._stop = threading.Event()
+
+    # Context
+
+    def _context(self) -> tuple[Plan, SecretStore, Driver] | None:
+        state = self.installer.load()
+        plan = state.plan
+        if plan is None or not state.hub_setup_done:
+            return None
+        return plan, self.installer.store.load_secrets(), self.installer.driver()
+
+    def _per_person(self) -> tuple[Plan, SecretStore, Driver]:
+        ctx = self._context()
+        if ctx is None or not comp.per_person(ctx[0]):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_PER_PERSON")
+        return ctx
+
+    def _state_file(self) -> Any:
+        return self.installer.settings.data_dir / STATE_FILE
+
+    def _load(self) -> dict[str, Any]:
+        try:
+            data = json.loads(self._state_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        data.setdefault("people", {})
+        return data
+
+    def _save(self, data: dict[str, Any]) -> None:
+        write_atomic(self._state_file(), json.dumps(data, indent=2, sort_keys=True))
+
+    def _index(self, uid: str) -> int:
+        data = self._load()
+        people: dict[str, int] = data["people"]
+        if uid not in people:
+            used = set(people.values())
+            people[uid] = next(i for i in range(len(used) + 1) if i not in used)
+            self._save(data)
+        return int(people[uid])
+
+    # Who someone is
+
+    def _directory_client(self, secrets: SecretStore) -> Any:
+        if self._directory is not None:
+            return self._directory(secrets)
+        from manager.apply.runner import directory_client
+
+        factory = getattr(self.installer, "_apply_overrides", {}).get("directory_client")
+        return directory_client(secrets, factory)
+
+    def person(self, secrets: SecretStore, uid: str) -> dict[str, Any] | None:
+        """The login's name and groups in LLDAP, or None when there is no such login."""
+        found = self._directory_client(secrets).user(uid)
+        if found is None:
+            return None
+        groups = frozenset(g.get("displayName", "") for g in found.get("groups") or [])
+        return {"uid": uid, "name": found.get("displayName") or uid, "groups": groups}
+
+    def _people(self, secrets: SecretStore) -> dict[str, dict[str, Any]]:
+        return {uid: {"name": name} for uid, name in self._directory_client(secrets).people().items()}
+
+    def caller(self, uid: str) -> tuple[tuple[Plan, SecretStore, Driver], dict[str, Any]]:
+        """The context and the person for a login the gate was given; refused when they may not use it."""
+        ctx = self._per_person()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,62}", uid or ""):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", "no usable login")
+        found = self.person(ctx[1], uid)
+        if found is None or not (found["groups"] & ALLOWED_GROUPS):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", uid)
+        return ctx, found
+
+    @staticmethod
+    def is_owner(person: dict[str, Any]) -> bool:
+        return bool(person["groups"] & OWNER_GROUPS)
+
+    # Running desktops
+
+    def running(self, plan: Plan, driver: Driver) -> dict[str, Any]:
+        """Running desktops, by login."""
+        out = {}
+        for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
+            uid = c.labels.get(DESKTOP_LABEL)
+            if uid and c.running:
+                out[uid] = c
+        return out
+
+    def _ready(self, driver: Driver, name: str) -> bool:
+        try:
+            code, text = driver.exec(name, TCP_TABLES)
+        except InstallerError:
+            return False
+        return code == 0 and parse_tcp(text, comp.ORCASLICER_PORT)[0]
+
+    def status(self, uid: str) -> dict[str, Any]:
+        (plan, secrets, driver), person = self.caller(uid)
+        name = container_name(plan, uid)
+        current = driver.inspect(name)
+        out: dict[str, Any] = {"person": uid, "owner": self.is_owner(person)}
+        if current is not None and current.running:
+            out["state"] = "ready" if self._ready(driver, name) else "starting"
+            return out
+        running = self.running(plan, driver)
+        if len(running) >= capacity(driver.host_info()):
+            out.update(state="busy", **self._busy(plan, secrets, running))
+            return out
+        out["state"] = "stopped"
+        return out
+
+    def _busy(self, plan: Plan, secrets: SecretStore, running: dict[str, Any]) -> dict[str, Any]:
+        try:
+            names = self._people(secrets)
+        except InstallerError:
+            names = {}
+        now = self.clock()
+        return {
+            "running": [
+                {
+                    "person": uid,
+                    "name": names.get(uid, {}).get("name", uid),
+                    "idle_minutes": int((now - self.last_active.get(uid, now)) // 60),
+                }
+                for uid in sorted(running)
+            ]
+        }
+
+    def start(self, uid: str) -> dict[str, Any]:
+        (plan, secrets, driver), person = self.caller(uid)
+        with self.lock:
+            name = container_name(plan, uid)
+            current = driver.inspect(name)
+            if current is None or not current.running:
+                running = self.running(plan, driver)
+                if len(running) >= capacity(driver.host_info()):
+                    return {"person": uid, "owner": self.is_owner(person), "state": "busy",
+                            **self._busy(plan, secrets, running)}  # fmt: skip
+                self._launch(plan, secrets, driver, uid, person["groups"])
+            self.last_active[uid] = self.clock()
+        return self.status(uid)
+
+    def _launch(
+        self, plan: Plan, secrets: SecretStore, driver: Driver, uid: str, groups: frozenset[str]
+    ) -> None:
+        pool = comp.orcaslicer_pool(secrets)
+        if not pool:
+            raise InstallerError("ORCASLICER_DESKTOP_POOL_UNAVAILABLE", "not recorded yet")
+        labels = install_labels(plan.install_id)
+        name = container_name(plan, uid)
+        if driver.inspect(name) is not None:
+            driver.remove(name)  # stopped: made again, with today's mounts and groups
+        net = self._network(plan, driver, uid, person_subnet(pool, self._index(uid)))
+        self._join_proxy(plan, driver, net)
+        driver.create_volume(home_volume(plan, uid), labels)
+        outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
+        driver.create_volume(outbox, labels)
+        self._own_folder(plan, driver, outbox, uid)
+        mounts = tuple(
+            Mount(
+                volume=dm.volume_name(plan, m.source),
+                target=m.target,
+                read_only=m.read_only,
+                subpath=m.subpath,
+            )  # fmt: skip
+            for m in dm.desktop_mounts(plan, secrets, uid, groups)
+        )
+        image = comp.ORCASLICER_DESKTOP_IMAGE
+        if not driver.image_present(image):
+            driver.pull(image)
+        spec = ContainerSpec(
+            name=name,
+            image=image,
+            env=tuple(sorted(comp._orcaslicer_env(plan).items())),
+            network=net,
+            aliases=(alias(uid),),
+            mounts=mounts,
+            labels=tuple(sorted({**labels, COMPONENT_LABEL: "orcaslicer", DESKTOP_LABEL: uid}.items())),
+            # Started by the manager when its person opens it, never by Docker on its own.
+            restart="no",
+            shm_size=SHM_SIZE,
+            memory=DESKTOP_LIMIT,
+        )
+        driver.create_container(spec.with_spec_label())
+        driver.start(name)
+        log.info("started the OrcaSlicer desktop of %s", uid)
+
+    def _network(self, plan: Plan, driver: Driver, uid: str, subnet: str) -> str:
+        net = network_name(plan, uid)
+        found = next(
+            (n for n in driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == net), None
+        )
+        if found is not None and (found.subnet != subnet or not found.internal):
+            self._drop_network(plan, driver, net)
+            found = None
+        if found is None:
+            labels = {**install_labels(plan.install_id), DESKTOP_LABEL: uid}
+            driver.create_network(net, labels, internal=True, subnet=subnet)
+        return net
+
+    def _join_proxy(self, plan: Plan, driver: Driver, net: str) -> None:
+        """The proxy on a person's network, where the hub's name is the proxy, as on the shared desktop's."""
+        proxy = driver.inspect(proxy_container(plan))
+        if proxy is not None and net not in proxy.networks:
+            driver.connect(net, proxy.name, (plan.hostnames["hub"],))
+
+    def _drop_network(self, plan: Plan, driver: Driver, net: str) -> None:
+        driver.disconnect(net, proxy_container(plan))
+        driver.remove_network(net)
+
+    def _own_folder(self, plan: Plan, driver: Driver, volume: str, uid: str) -> None:
+        """The person's own folder of the people's outbox, owned by the desktop's user, made before it is
+        mounted."""
+        from manager.backups import helper
+
+        buffer = BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as tar:
+            info = tarfile.TarInfo(uid)
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            info.uid = info.gid = int(comp.ORCASLICER_UID)
+            tar.addfile(info)
+        buffer.seek(0)
+        with helper(
+            driver, plan.install_id, "orcaslicer-outbox-folder", mounts=(Mount(volume, "/o"),)
+        ) as name:
+            driver.copy_to(name, "/o", buffer)
+
+    def stop(self, uid: str, by: str | None = None) -> dict[str, Any]:
+        """Stop a desktop: its person's own, or anyone's by an owner."""
+        if by is not None:
+            (plan, _, driver), person = self.caller(by)
+            if by != uid and not self.is_owner(person):
+                raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", f"{by} stopping {uid}")
+        else:
+            plan, _, driver = self._per_person()
+        with self.lock:
+            self._remove(plan, driver, checked(uid))
+        return {"person": uid, "state": "stopped"}
+
+    def _remove(self, plan: Plan, driver: Driver, uid: str) -> None:
+        name = container_name(plan, uid)
+        if driver.inspect(name) is not None:
+            driver.remove(name)
+            log.info("stopped the OrcaSlicer desktop of %s", uid)
+        net = network_name(plan, uid)
+        if any(n.name == net for n in driver.list_networks({INSTALL_LABEL: plan.install_id})):
+            self._drop_network(plan, driver, net)
+        self.last_active.pop(uid, None)
+
+    # People's desktop files (V2-ORCA-10)
+
+    def list_homes(self, by: str) -> list[dict[str, Any]]:
+        (plan, secrets, driver), person = self.caller(by)
+        if not self.is_owner(person):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", f"{by} listing desktops")
+        people = self._people(secrets)
+        running = self.running(plan, driver)
+        return [
+            {
+                "person": uid,
+                "name": people.get(uid, {}).get("name", uid),
+                "current": uid in people,
+                "running": uid in running,
+            }
+            for uid in homes(plan, driver)
+        ]
+
+    def remove_home(self, uid: str, by: str) -> list[dict[str, Any]]:
+        """An owner removes a person's desktop and its files, after confirming on People."""
+        (plan, _, driver), person = self.caller(by)
+        if not self.is_owner(person):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", f"{by} removing {uid}")
+        uid = checked(uid)
+        if uid not in homes(plan, driver):
+            raise InstallerError("ORCASLICER_DESKTOP_NOT_FOUND", uid)
+        with self.lock:
+            self._remove(plan, driver, uid)
+            driver.remove_volume(home_volume(plan, uid))
+            data = self._load()
+            if data["people"].pop(uid, None) is not None:
+                self._save(data)
+        log.info("%s removed the OrcaSlicer desktop files of %s", by, uid)
+        return self.list_homes(by)
+
+    # Keeping up
+
+    def tick(self) -> None:
+        """Every minute: stop desktops idle for IDLE_SECONDS, take away those that stopped on their own, and
+        keep the proxy on every running desktop's network (a new proxy container is not)."""
+        ctx = self._context()
+        if ctx is None:
+            return
+        plan, _, driver = ctx
+        if not comp.per_person(plan):
+            self._remove_all(plan, driver)
+            return
+        now = self.clock()
+        with self.lock:
+            for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
+                uid = c.labels.get(DESKTOP_LABEL)
+                if not uid:
+                    continue
+                if not c.running:
+                    self._remove(plan, driver, uid)
+                    continue
+                try:
+                    _, text = driver.exec(c.name, TCP_TABLES)
+                    connected = parse_tcp(text, comp.ORCASLICER_PORT)[1]
+                except InstallerError:
+                    connected = 0
+                if connected:
+                    self.last_active[uid] = now
+                elif now - self.last_active.setdefault(uid, now) >= self.idle_seconds:
+                    log.info("the OrcaSlicer desktop of %s has been idle; stopping it", uid)
+                    self._remove(plan, driver, uid)
+                    continue
+                self._join_proxy(plan, driver, network_name(plan, uid))
+
+    def _remove_all(self, plan: Plan, driver: Driver) -> None:
+        with self.lock:
+            for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
+                uid = c.labels.get(DESKTOP_LABEL)
+                if uid:
+                    self._remove(plan, driver, uid)
+            for n in driver.list_networks({INSTALL_LABEL: plan.install_id}):
+                if DESKTOP_LABEL in n.labels:
+                    self._drop_network(plan, driver, n.name)
+
+    def reconcile(self) -> None:
+        """At start, and after every apply: the gate up or down with the mode, the shared desktop's settings
+        carried over to the owner's own the first time, and the desktops kept up."""
+        ctx = self._context()
+        if ctx is None:
+            self.stop_gate()
+            return
+        plan, _, driver = ctx
+        if not comp.per_person(plan):
+            self.stop_gate()
+            self._remove_all(plan, driver)
+            self._leave_gate(plan, driver)
+            return
+        self.migrate(plan, driver)
+        self.start_gate(plan, driver)
+        self.tick()
+
+    def migrate(self, plan: Plan, driver: Driver) -> bool:
+        """Going from a shared desktop to one per person: the shared desktop's settings become the owner's
+        own, copied, never moved. The shared volume stays until the next full backup that has the owner's
+        copy (``after_backup``)."""
+        data = self._load()
+        if data.get("migrated"):
+            return False
+        volumes = {v.name for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})}
+        shared, owner = shared_config_volume(plan), home_volume(plan, authelia.OWNER)
+        if shared in volumes and owner not in volumes:
+            from manager.backups import helper
+
+            driver.create_volume(owner, install_labels(plan.install_id))
+            mounts = (Mount(shared, "/from", read_only=True), Mount(owner, "/to"))
+            image = comp.ORCASLICER_DESKTOP_IMAGE
+            copy = ("-c", "cp -a /from/. /to/")
+            with helper(
+                driver, plan.install_id, "orcaslicer-desk-copy", image=image, command=copy,
+                entrypoint=("sh",), mounts=mounts,
+            ) as name:  # fmt: skip
+                driver.start(name)
+                if driver.wait(name, timeout=1800) != 0:
+                    raise InstallerError("ORCASLICER_DESKTOP_COPY_FAILED", shared)
+            data["shared_kept"] = True
+            log.info("copied the shared OrcaSlicer desktop's settings to the owner's own")
+        data["migrated"] = True
+        self._save(data)
+        return True
+
+    def after_backup(self, tier: str) -> bool:
+        """After a full backup that holds the owner's copy, the shared desktop's settings volume goes."""
+        if tier != "full":
+            return False
+        ctx = self._context()
+        data = self._load()
+        if ctx is None or not comp.per_person(ctx[0]) or not data.get("shared_kept"):
+            return False
+        plan, _, driver = ctx
+        shared = shared_config_volume(plan)
+        if any(v.name == shared for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})):
+            driver.remove_volume(shared)
+            log.info("removed the shared OrcaSlicer desktop's settings, now in the owner's own and backed up")
+        data["shared_kept"] = False
+        self._save(data)
+        return True
+
+    # The gate
+
+    def _self(self) -> str | None:
+        return self.installer.settings.self_container
+
+    def start_gate(self, plan: Plan, driver: Driver) -> None:
+        me = self._self()
+        if not me:
+            return  # not in a container (development): nothing can reach a gate
+        net = gate_network(plan)
+        state = driver.inspect(me)
+        if state is None:
+            return
+        if net not in state.networks:
+            driver.connect(net, me, (comp.DESKTOP_GATE_HOST,))
+        address = driver.address(me, net)
+        if not address:
+            raise InstallerError("ORCASLICER_GATE_UNAVAILABLE", net)
+        if self.gate is not None and self.gate.address == address and self.gate.alive():
+            return
+        self.stop_gate()
+        from manager.desktop_gate import GateServer
+
+        self.gate = GateServer(self, address, comp.DESKTOP_GATE_PORT)
+        self.gate.start()
+
+    def stop_gate(self) -> None:
+        if self.gate is not None:
+            self.gate.stop()
+            self.gate = None
+
+    def _leave_gate(self, plan: Plan, driver: Driver) -> None:
+        me = self._self()
+        if me:
+            net = gate_network(plan)
+            if any(n.name == net for n in driver.list_networks({INSTALL_LABEL: plan.install_id})):
+                driver.disconnect(net, me)
+
+    def start_ticker(self, interval: float = TICK_SECONDS) -> threading.Thread:
+        def loop() -> None:
+            while not self._stop.wait(interval):
+                try:
+                    self.tick()
+                except Exception:  # noqa: BLE001 - the ticker must outlive any one failure
+                    log.exception("keeping the OrcaSlicer desktops up failed")
+
+        thread = threading.Thread(target=loop, name="desktops", daemon=True)
+        thread.start()
+        return thread
+
+    def stop_ticker(self) -> None:
+        self._stop.set()
+        self.stop_gate()
