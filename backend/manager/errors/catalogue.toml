@@ -1065,6 +1065,14 @@ check = [
 ]
 telemetry = true
 
+[codes.ORCASLICER_NAME_INVALID]
+message = "A person's sign-in name or a shared folder's name cannot be used to name an OrcaSlicer folder, so that desktop was not started."
+check = [
+  "Names may use lower-case letters, digits, dots, dashes and underscores, start with a letter or digit, and be at most 63 characters.",
+  "Rename the shared folder, or ask the owner to check the person's sign-in name on People.",
+]
+telemetry = true
+
 [codes.STORE_NOT_READY]
 message = "The store's WordPress or its database is not answering yet."
 check = [
