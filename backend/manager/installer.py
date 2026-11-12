@@ -964,7 +964,7 @@ class Installer:
             "show": {
                 k: v
                 for k, v in state.outputs.get(step_id, {}).items()
-                if k in ("command", "url", "expires_at", "records")
+                if k in ("command", "url", "expires_at", "records", "recheck_seconds")
             },
             "result": _verification_view(state.verifications.get(step_id)),
         }

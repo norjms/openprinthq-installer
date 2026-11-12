@@ -15,10 +15,14 @@ from tests.test_v2_store import FakeWpCli, shop
 class FakeUpdates(FakeWpCli):
     """A store at WordPress 6.9.1 and WooCommerce 11.2.2, with the releases WP-CLI would offer."""
 
-    def __init__(self, core_updates=(("6.9.2", "minor"),), woo_to="11.2.3", break_update=False) -> None:
+    def __init__(
+        self, core_updates=(("6.9.2", "minor"),), woo_to="11.2.3", break_update=False, woo_branch=""
+    ) -> None:
         super().__init__()
         self.core, self.woo = "6.9.1", "11.2.2"
         self.core_updates, self.woo_to = list(core_updates), woo_to
+        # The newest release of the installed branch, which the script finds at WordPress.org.
+        self.woo_branch = woo_branch
         self.break_update = break_update
         self.snapshots: dict[str, tuple[str, str]] = {}
 
@@ -35,6 +39,8 @@ class FakeUpdates(FakeWpCli):
                 lines += [f"AHI-CORE-UPDATE {v},{kind}" for v, kind in self.core_updates if v != self.core]
                 newer = self.woo_to if self.woo_to and self.woo_to != self.woo else ""
                 lines.append(f"AHI-PLUGIN woocommerce,{self.woo},{newer}")
+                if self.woo_branch and self.woo_branch != self.woo:
+                    lines.append(f"AHI-PLUGIN-BRANCH woocommerce,{self.woo_branch}")
                 return store.CliResult(0, "\n".join(lines) + "\n")
             if action == "snapshot":
                 self.snapshots[env["AHI_SNAP"]] = (self.core, self.woo)
@@ -106,6 +112,38 @@ def test_minor_releases_apply_after_a_snapshot_and_majors_wait_for_the_owner(tmp
     assert installer.view()["store_updates"]["last"]["held"][0]["to"] == "11.3.0"
     journal = installer.store_update(include_major=True)
     assert cli.woo == "11.3.0" and cli.core == "7.0"
+
+
+@pytest.mark.req("V2-UPD-01", "V2-UPD-02")
+def test_while_a_major_release_waits_the_installed_branch_still_gets_its_patches(tmp_path):
+    """WooCommerce 11.3.0 is out, so WP-CLI offers only it; 11.2.5, the newest of the 11.2 branch installed,
+    still applies on its own, and 11.3.0 waits for the owner."""
+    cli = FakeUpdates(core_updates=(), woo_to="11.3.0", woo_branch="11.2.5")
+    installer = _installed(tmp_path, cli)
+    last = installer.store_update()["last"]
+    assert last["state"] == "updated"
+    assert [(u["what"], u["to"]) for u in last["applied"]] == [
+        ("woocommerce", "11.2.5")
+    ] and cli.woo == "11.2.5"
+    assert [(u["what"], u["to"]) for u in last["held"]] == [("woocommerce", "11.3.0")]
+    # Taking the major release goes straight to it.
+    cli.woo_branch = ""
+    last = installer.store_update(include_major=True)["last"]
+    assert [(u["what"], u["to"]) for u in last["applied"]] == [
+        ("woocommerce", "11.3.0")
+    ] and cli.woo == "11.3.0"
+
+
+@pytest.mark.req("V2-UPD-01")
+def test_the_patch_beside_a_major_release_is_not_applied_twice_when_both_are_taken(tmp_path):
+    cli = FakeUpdates(core_updates=(), woo_to="11.3.0", woo_branch="11.2.5")
+    installer = _installed(tmp_path, cli)
+    last = installer.store_update(include_major=True)["last"]
+    assert [(u["what"], u["to"]) for u in last["applied"]] == [("woocommerce", "11.3.0")]
+    updates = [
+        env for script, env in cli.runs if script == store_updates.SCRIPT and env["AHI_DO"] == "update"
+    ]
+    assert [env["AHI_PLUGIN_TO"] for env in updates] == ["woocommerce=11.3.0"]
 
 
 @pytest.mark.req("V2-UPD-02")

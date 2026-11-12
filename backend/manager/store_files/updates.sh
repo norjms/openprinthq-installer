@@ -9,8 +9,25 @@ check)
   echo "AHI-CORE $(wp core version)"
   wp core check-update --format=csv --fields=version,update_type 2>/dev/null | tail -n +2 \
     | sed 's/^/AHI-CORE-UPDATE /' || true
-  wp plugin list --fields=name,version,update_version --format=csv | tail -n +2 \
-    | grep -E "^($AHI_PLUGINS)," | sed 's/^/AHI-PLUGIN /' || true
+  plugins="$(wp plugin list --fields=name,version,update_version --format=csv | tail -n +2 \
+    | grep -E "^($AHI_PLUGINS),")" || true
+  printf '%s\n' "$plugins" | grep . | sed 's/^/AHI-PLUGIN /' || true
+  # The newest release in the branch installed: WP-CLI offers only the newest of all, so once a new major
+  # release is out it would never offer the branch's own patches again.
+  printf '%s\n' "$plugins" | grep . | while IFS=, read -r name version _; do
+    AHI_SLUG="$name" AHI_AT="$version" wp eval '
+      require_once ABSPATH . "wp-admin/includes/plugin-install.php";
+      $info = plugins_api("plugin_information", array("slug" => getenv("AHI_SLUG"), "fields" => array("versions" => true)));
+      if (is_wp_error($info) || empty($info->versions)) { return; }
+      $at = getenv("AHI_AT");
+      $branch = implode(".", array_slice(explode(".", $at), 0, 2)) . ".";
+      $best = $at;
+      foreach (array_keys((array) $info->versions) as $v) {
+        if (strpos($v, $branch) === 0 && preg_match("/^[0-9.]+$/", $v) && version_compare($v, $best, ">")) { $best = $v; }
+      }
+      if ($best !== $at) { echo "AHI-PLUGIN-BRANCH " . getenv("AHI_SLUG") . "," . $best . "\n"; }
+    ' < /dev/null 2>/dev/null || true
+  done
   ;;
 snapshot)
   mkdir -p "/snapshots/$AHI_SNAP"
