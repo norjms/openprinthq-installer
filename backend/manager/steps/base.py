@@ -150,6 +150,8 @@ class StepContext:
     public_names: list[str] = field(default_factory=list)
     # Asks the public reachability checker to fetch a URL (V2-CF-05); None when none is configured.
     reach_checker: Callable[[str], dict[str, Any]] | None = None
+    # Runs WP-CLI against the store the installer runs: (plan, driver) to a runner (manager.store.wp_cli).
+    wp_cli: Callable[[Plan, Any], Any] | None = None
     # Opens an SMTP session, (host, port) to a client; tests give a fake (V2-MAIL-03).
     smtp: Callable[[str, int], Any] = field(default_factory=lambda: _default_smtp)
 
