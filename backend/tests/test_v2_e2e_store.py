@@ -27,13 +27,16 @@ from manager.main import create_app
 from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
 ME = socket.gethostname()
 
 
-@pytest.mark.req("V2-STORE-03", "V2-STORE-04", "V2-STORE-05", "V2-STORE-06", "V2-STORE-07", "V2-STORE-12")
+@pytest.mark.req(
+    "V2-STORE-03", "V2-STORE-04", "V2-STORE-05", "V2-STORE-06", "V2-STORE-07", "V2-STORE-12", "V2-OWNER-01"
+)
 def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driver, e2e_install_id, tmp_path):
     data = tmp_path / "data"
     data.mkdir()
@@ -50,6 +53,7 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
     installer.accept_license(lic.LICENSE_VERSION, "test")
     shop = f"shop.{e2e_install_id}.example.test"
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.WATCHTOWER, "Store workshop")
@@ -111,7 +115,7 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         answer = api.post("/api/v1/install/store/password-link")
         assert answer.status_code == 200, answer.text[:300]
         link = answer.json()["link"]
-        assert link.startswith(f"{base}/wp-login.php?action=rp&key=") and "login=store-admin" in link
+        assert link.startswith(f"{base}/wp-login.php?action=rp&key=") and "login=ada" in link
         with httpx.Client(verify=trusting, follow_redirects=True, timeout=60) as http:
             page = http.get(link)
             assert page.status_code == 200
@@ -125,6 +129,21 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         )
         assert result.code == 0, result.output
         assert f"http://hub:8080|hub.{e2e_install_id}.example.test" in result.output
+
+        # The store's administrator is the person's own login, with their password (V2-OWNER-01).
+        from tests.support.v1 import LOGIN
+
+        check = cli(
+            'cd /var/www/html && wp user get "$AHI_USER" --field=user_email'
+            ' && wp user check-password "$AHI_USER" "$AHI_PASS" && echo AHI-PASSWORD-OK',
+            {
+                "WORDPRESS_DB_PASSWORD": secrets.get(comp.STORE_DB_PASSWORD),
+                "AHI_USER": LOGIN["username"],
+                "AHI_PASS": LOGIN["password"],
+            },
+        )
+        assert check.code == 0 and "AHI-PASSWORD-OK" in check.output, check.output[-400:]
+        assert LOGIN["email"] in check.output
 
         # The store's check from outside (V2-STORE-12), on the real WordPress: the code is kept, the mu-plugin
         # answers only it, and records that it came through Cloudflare.

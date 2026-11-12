@@ -44,6 +44,7 @@ from tests.support.signin import (
     sign_in_forward,
     sign_in_refused,
 )
+from tests.support.v1 import LOGIN, with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -101,6 +102,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
     attach(installer)  # a stand-in record service (B19)
     installer.accept_license(lic.LICENSE_VERSION, "test")
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
@@ -122,14 +124,15 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
             assert answer.status_code == 302, answer.status_code
             assert answer.headers["location"].startswith(f"{hub_url}/authelia/?rd="), answer.headers
             # Identity a client sends itself is not believed.
-            forged = http.get(desktop + "/", headers={"Accept": "text/html", "Remote-User": "owner"})
+            forged_headers = {"Accept": "text/html", "Remote-User": LOGIN["username"]}
+            forged = http.get(desktop + "/", headers=forged_headers)
             assert forged.status_code == 302
 
         # The owner chooses the password and signs in; the desktop answers at its path.
         api = signed_in(create_app(installer.settings, installer))
         link = api.post("/api/v1/install/auth/password-link").json()["link"]
         choose_password(link, PASSWORD, trusting)
-        session = sign_in_forward(desktop, "owner", PASSWORD, trusting)
+        session = sign_in_forward(desktop, LOGIN["username"], PASSWORD, trusting)
         page = session.get(desktop + "/")
         assert page.status_code == 200 and "<title>" in page.text, page.text[:300]
         # The ArtisanHub page around OrcaSlicer, served under the path it was given (the retheme).
@@ -151,7 +154,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         assert urljoin(desktop + "/", refused.headers["location"]) == hub_url + DENIED, refused.headers
         # The hub's owner turns it on for them on People (the hub's API, as the page calls it).
         sign_in(hub_url, MAKER, MAKER_PASSWORD, trusting).close()  # the hub knows them once they sign in
-        hub = sign_in(hub_url, "owner", PASSWORD, trusting)
+        hub = sign_in(hub_url, LOGIN["username"], PASSWORD, trusting)
         access = hub.get(hub_url + "/api/platform/apps/orcaslicer").json()
         assert access["available"] is True and access["group"] == authelia.ORCASLICER_GROUP, access
         people = hub.get(hub_url + "/api/platform/users").json()

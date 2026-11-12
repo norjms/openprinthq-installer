@@ -211,6 +211,8 @@
   }
 
   const stageIndex = $derived(st ? st.stages.indexOf(st.stage) : 0);
+  // Before any key: the outside accounts the choices need, made first (V2-OWNER-02).
+  const showAccounts = $derived(st?.stage === 'steps' && st.accounts && !st.accounts.seen);
   const canGoBack = $derived(st ? !['apply', 'summary'].includes(st.stage) : false);
   const beforeApply = $derived(st ? st.steps.filter((/** @type {any} */ s) => !s.after_apply) : []);
   const later = $derived(
@@ -371,7 +373,7 @@
   <div class="head">
     <p class="eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
     <h2 class="title" id="stage-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
-      {STAGE_TITLES[st.stage]}
+      {showAccounts ? 'Create these accounts first' : STAGE_TITLES[st.stage]}
     </h2>
     {#if st.stage === 'preflight'}
       <p class="lede" data-testid="preflight-lede">
@@ -380,10 +382,16 @@
           href="/restore">Restoring from a backup instead?</a
         >
       </p>
+    {:else if showAccounts}
+      <p class="lede" data-testid="accounts-lede">
+        {st.accounts.needed.some((/** @type {any} */ a) => a.required)
+          ? 'Your choices need these accounts outside the installer. Make them now: the next screen asks for their keys, then the installer sets everything up and connects it itself.'
+          : 'Nothing outside the installer is needed. These are worth having; the next screen asks for your login and settings, then the installer sets everything up itself.'}
+      </p>
     {:else if st.stage === 'steps'}
       <p class="lede">
         {beforeApply.length
-          ? 'Do each of these, then verify it here.'
+          ? 'Everything the installer needs, asked now: give each one and verify it here. Then the installer sets everything up and connects it on its own.'
           : 'Nothing to do by hand before installing.'}
       </p>
     {:else if st.stage === 'summary'}
@@ -781,6 +789,26 @@
           {/if}
         {/each}
       </form>
+    {:else if showAccounts}
+      <ul class="plain accounts" aria-label="Accounts to create" data-testid="accounts">
+        {#each st.accounts.needed as account (account.id)}
+          <li class="panel" data-account={account.id}>
+            <div class="row-line">
+              <h3 class="panel-title">{account.name}</h3>
+              <span class="chip {account.required ? 'warn' : ''}"
+                >{account.required ? 'Needed' : 'Optional'}</span
+              >
+            </div>
+            <p class="body-2">{account.why}</p>
+            <ol class="todo">
+              {#each account.todo as line, i (i)}<li>{line}</li>{/each}
+            </ol>
+            {#if account.link}
+              <a href={account.link} target="_blank" rel="noopener noreferrer">Open {account.name}</a>
+            {/if}
+          </li>
+        {/each}
+      </ul>
     {:else if st.stage === 'steps'}
       {#each beforeApply as step (step.id)}
         <StepCard {step} onverify={verify} ondefer={defer} {busy} />
@@ -1054,6 +1082,10 @@
           <button type="submit" form="access-form" disabled={busy}>Continue</button>
         {:else if st.stage === 'components'}
           <button type="submit" form="components-form" disabled={busy}>Continue</button>
+        {:else if showAccounts}
+          <button type="button" disabled={busy} onclick={() => act(() => post('/accounts/seen'))}
+            >I have them, continue</button
+          >
         {:else if st.stage === 'steps'}
           {#if st.pending.blocking.length}
             <p class="chip warn" data-testid="blocking">
@@ -1121,6 +1153,25 @@
   }
   legend.panel-title {
     margin-bottom: 10px;
+  }
+  ul.accounts {
+    list-style: none;
+    padding-left: 0;
+    gap: 12px;
+  }
+  .accounts .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  ol.todo {
+    margin: 0;
+    padding-left: 1.4em;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 14px;
+    color: var(--text-2);
   }
   .row-line {
     display: flex;
