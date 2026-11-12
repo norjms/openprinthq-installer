@@ -8,6 +8,7 @@
   import StepCard from './StepCard.svelte';
   import StoreUpdates from './StoreUpdates.svelte';
   import Backups from './Backups.svelte';
+  import OrcaDesktops from './OrcaDesktops.svelte';
   import Icon from './Icon.svelte';
 
   /** @type {any} */
@@ -148,6 +149,8 @@
   // Components
   /** @type {Record<string, any>} */
   let answers = $state({});
+  // Whether the owner chose who uses each OrcaSlicer desktop themselves (V2-ORCA-09).
+  let orcaPicked = $state(false);
 
   $effect(() => {
     if (!st) return;
@@ -167,6 +170,13 @@
         a.store_public ??= true;
         // A public store goes through a Cloudflare Tunnel unless the owner forwards ports (V2-CF-06).
         a.store_tunnel ??= true;
+      }
+      if (q.name === 'orcaslicer') {
+        // A desktop for each person where the machine can run them (V2-ORCA-09).
+        // Until the owner picks one: what preflight found decides, once it has run.
+        const saved = st.components.answers.orcaslicer?.orcaslicer_desktops;
+        if (!orcaPicked)
+          answers.orcaslicer.orcaslicer_desktops = saved ?? st.orcaslicer_desktops?.default ?? 'shared';
       }
     }
     // A question that is no longer asked (OpenPrintHQ, after the farm changed) is not answered.
@@ -190,6 +200,11 @@
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
+      if (name === 'orcaslicer' && a.choice === 'need') {
+        body.orcaslicer_desktops = st.orcaslicer_desktops?.per_person_allowed
+          ? a.orcaslicer_desktops || 'per-person'
+          : 'shared';
+      }
       if (name === 'store' && a.choice === 'need') {
         // The store the installer runs (V2-STORE-02): its own name and the shop's first settings.
         Object.assign(body, {
@@ -745,6 +760,38 @@
                     {/if}
                   </div>
                 {/if}
+                {#if q.name === 'orcaslicer' && answers.orcaslicer.choice === 'need'}
+                  <!-- One desktop for everyone or one each (V2-ORCA-09). -->
+                  <fieldset class="sub" data-testid="orca-desktops-choice">
+                    <legend class="body-2">Who uses each desktop</legend>
+                    {#if st.orcaslicer_desktops?.per_person_allowed}
+                      <label class="check">
+                        <input
+                          type="radio"
+                          name="orca-desktops"
+                          value="per-person"
+                          bind:group={answers.orcaslicer.orcaslicer_desktops}
+                          onchange={() => (orcaPicked = true)}
+                        />
+                        A desktop for each person: their own printers, settings and files (recommended; about 1.5
+                        GB of memory for each one open)
+                      </label>
+                    {/if}
+                    <label class="check">
+                      <input
+                        type="radio"
+                        name="orca-desktops"
+                        value="shared"
+                        bind:group={answers.orcaslicer.orcaslicer_desktops}
+                        onchange={() => (orcaPicked = true)}
+                      />
+                      One desktop everyone shares: the same screen and settings for all (about 1.5 GB of memory)
+                    </label>
+                    {#if !st.orcaslicer_desktops?.per_person_allowed && st.orcaslicer_desktops?.refused?.message}
+                      <p class="help">{st.orcaslicer_desktops.refused.message}</p>
+                    {/if}
+                  </fieldset>
+                {/if}
                 {#if q.name === 'store' && answers.store.choice === 'have'}
                   <p class="help sub">
                     Connect your WooCommerce with a REST key in the next step. The installer adds the hub's
@@ -1016,6 +1063,9 @@
             <StepCard {step} onverify={verify} {busy} />
           {/each}
         </section>
+      {/if}
+      {#if st.orcaslicer_desktops?.current}
+        <OrcaDesktops desktops={st.orcaslicer_desktops} {busy} {act} {call} />
       {/if}
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />

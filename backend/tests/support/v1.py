@@ -279,6 +279,23 @@ class FakeLldap:
         self.changes.append(f"{uid} in {group}")
         return True
 
+    # Reading people, as the manager's OrcaSlicer desktops do (V2-ORCA-09).
+    names: dict[str, str] = field(default_factory=dict)
+
+    def user(self, uid):
+        if uid not in self.users:
+            return None
+        groups = [{"displayName": g} for g, members in sorted(self.groups.items()) if uid in members]
+        return {
+            "id": uid,
+            "email": self.users[uid],
+            "displayName": self.names.get(uid, uid),
+            "groups": groups,
+        }
+
+    def people(self):
+        return {uid: self.names.get(uid, uid) for uid in self.users}
+
     def ensure_password(self, uid, password):
         if self.passwords.get(uid) == password:
             return False
@@ -319,7 +336,7 @@ def seeded(driver: FakeDriver, volume_suffix: str) -> dict[str, str]:
 
 def _behaviour(spec, driver):
     # One-shot helpers run to completion; everything else runs until stopped.
-    return (0, "") if spec.name.endswith("-seed") else None
+    return (0, "") if spec.name.endswith(("-seed", "-orcaslicer-desk-copy")) else None
 
 
 def all_images_present() -> FakeDriver:

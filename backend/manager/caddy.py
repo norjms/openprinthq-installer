@@ -17,6 +17,14 @@ Caddy (V2-ORCA-06). Requests from that network's subnet are refused on the hub's
 print host; and the print host is served to it, and to nothing else, over plain HTTP on a port of its own
 that is never published, since the desktop does not trust the installation's own certificate authority.
 
+With a desktop per person (V2-ORCA-09), the desktop's path goes to the person's own desktop, by the login
+Authelia answers with: the login headers the browser sent are taken off first, then set from Authelia's
+answer, and only a login made of lower-case letters, digits, dots, dashes and underscores picks a desktop.
+When the person's desktop is not running (no such name on any of Caddy's networks, a 502), or the login is
+not usable, the manager's "Starting your desktop" page is shown instead, from the gate. The gate's own calls,
+under /apps/orcaslicer/_desktop, go to the gate after the same check; nothing else reaches it. Every person's
+desktop network comes out of one range, refused as a whole like the shared desktop's network.
+
 When the hub does not answer (502, 503 or 504), Caddy shows the installer's own page from its config volume
 instead of an empty one (manager.pages): "starting up" while an apply is starting things again, "the hub is
 not answering" otherwise (V2-LOOK-02, V2-LOOK-03).
@@ -91,6 +99,52 @@ def _forward_auth(app: str) -> str:
     )
 
 
+_LOGIN_HEADERS = ("Remote-User", "Remote-Groups", "Remote-Email", "Remote-Name")
+# The logins that may name a desktop: the characters a login of the hub's has (manager.desktop_mounts).
+DESK_LOGIN = "^[a-z0-9][a-z0-9_.-]*$"
+
+
+def _gate() -> str:
+    return _proxy(comp.DESKTOP_GATE_HOST, comp.DESKTOP_GATE_PORT)
+
+
+def _signed_in(app: str) -> str:
+    """The login headers from Authelia's answer alone, never from the browser."""
+    strip = "".join(f"\t\t\trequest_header -{h}\n" for h in _LOGIN_HEADERS)
+    return strip + "\t\t\t" + _forward_auth(app).rstrip("\t") + "\t\t\t"
+
+
+def _per_person_desktop(plan: Plan) -> str:
+    """The desktop's path with a desktop per person (V2-ORCA-09)."""
+    app = APP_NAMES[comp.ORCASLICER_PATH]
+    gate, path = comp.DESKTOP_GATE_PATH, comp.ORCASLICER_PATH
+    upstream = f"{comp.ORCASLICER_DESK_ALIAS}{{http.request.header.Remote-User}}"
+    return (
+        f"\t@orcaslicer_gate path {gate} {gate}/*\n"
+        f"\thandle @orcaslicer_gate {{\n\t\troute {{\n{_signed_in(app)}{_gate()}\n\t\t}}\n\t}}\n"
+        f"\t@apps_orcaslicer path {path} {path}/*\n"
+        f"\thandle @apps_orcaslicer {{\n\t\troute {{\n{_signed_in(app)}"
+        f"@desk header_regexp Remote-User {DESK_LOGIN}\n"
+        f"\t\t\treverse_proxy @desk {upstream}:{comp.ORCASLICER_PORT} {{\n"
+        "\t\t\t\tflush_interval -1\n\t\t\t}\n"
+        f"\t\t\trewrite * {gate}/page\n\t\t\t{_gate()}\n\t\t}}\n\t}}\n"
+    )
+
+
+def _desktop_down(plan: Plan) -> str:
+    """A person's desktop not running: the gate's page, for the login already checked on the way in."""
+    if not comp.per_person(plan):
+        return ""
+    path = comp.ORCASLICER_PATH
+    return (
+        f"\t\t@desk_down path {path} {path}/*\n"
+        "\t\thandle @desk_down {\n"
+        '\t\t\theader Cache-Control "no-store"\n'
+        f"\t\t\trewrite * {comp.DESKTOP_GATE_PATH}/page\n\t\t\t{_gate()}\n"
+        "\t\t}\n"
+    )
+
+
 def _error_pages(plan: Plan, name: str) -> str:
     """The hub's own pages for 502, 503 and 504, from the config volume. Every request is rewritten to one
     fixed file, so nothing else in the volume can be asked for. For a name used only at home the error page
@@ -107,6 +161,7 @@ def _error_pages(plan: Plan, name: str) -> str:
         f"\t\t\trewrite * /{pages.STARTING_PAGE}\n"
         "\t\t\tfile_server {\n\t\t\t\tstatus 503\n\t\t\t}\n"
         "\t\t}\n"
+        f"{_desktop_down(plan)}"
         "\t\thandle {\n"
         f"{installer}"
         f"\t\t\trewrite * /{pages.ERROR_PAGE}\n"
@@ -139,6 +194,9 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     body = _desktop_refusals(plan, secrets)
     guarded = comp.guarded_paths(plan)
     for path, target, port in comp.app_paths(plan):
+        if path == comp.ORCASLICER_PATH and comp.per_person(plan):
+            body += _per_person_desktop(plan)
+            continue
         matcher = path.strip("/").replace("/", "_")
         auth = _forward_auth(APP_NAMES.get(path, "this page")) if path in guarded else ""
         body += f"\t@{matcher} path {path} {path}/*\n"
@@ -159,12 +217,21 @@ def _printhost_path() -> str:
     return f"{comp.OPHQ_PATH}/printhost/*"
 
 
+def _desktop_ranges(plan: Plan, secrets: SecretStore) -> str:
+    """The shared desktop's network's subnet, and with a desktop per person the range every person's desktop
+    network comes out of (V2-ORCA-09), as Caddy's remote_ip takes them."""
+    ranges = [comp.orcaslicer_subnet(secrets)]
+    if comp.per_person(plan):
+        ranges.append(comp.orcaslicer_pool(secrets))
+    return " ".join(r for r in ranges if r)
+
+
 def _desktop_refusals(plan: Plan, secrets: SecretStore, printhost: bool = True) -> str:
     """Everything asked from the OrcaSlicer desktop's network is refused, on the hub's name all but the
     farm's print host, on the store's name all of it (V2-ORCA-06). Nothing until an apply has recorded the
     network's subnet, which it does before it writes this file. Caddy puts a handle before the site's other
     handles and before a bare reverse_proxy, so it is decided first."""
-    subnet = comp.orcaslicer_subnet(secrets)
+    subnet = _desktop_ranges(plan, secrets)
     if comp.orcaslicer_mode(plan) is not Mode.MANAGED or not subnet:
         return ""
     allowed = ""
@@ -179,7 +246,7 @@ def _desktop_refusals(plan: Plan, secrets: SecretStore, printhost: bool = True) 
 def _desktop_printhost(plan: Plan, secrets: SecretStore) -> list[str]:
     """The farm's print host for the OrcaSlicer desktop: plain HTTP at the hub's name on a port that is never
     published, the print host only, and only to the desktop's network (V2-ORCA-06)."""
-    subnet = comp.orcaslicer_subnet(secrets)
+    subnet = _desktop_ranges(plan, secrets)
     if comp.orcaslicer_mode(plan) is not Mode.MANAGED or comp.ophq_mode(plan) is not Mode.MANAGED:
         return []
     site = f"http://{plan.hostnames['hub']}:{comp.ORCASLICER_PRINTHOST_PORT}"

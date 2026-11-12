@@ -18,6 +18,9 @@ MANAGED_LABEL = "artisanhub.managed"
 INSTALL_LABEL = "artisanhub.install_id"
 COMPONENT_LABEL = "artisanhub.component"
 SPEC_LABEL = "artisanhub.spec_hash"
+# A person's OrcaSlicer desktop, its container and its network, by the person's login (V2-ORCA-09). The
+# manager starts and stops these as people use them; an apply leaves them to it.
+DESKTOP_LABEL = "artisanhub.desktop"
 
 # Decision 6: boot persistence comes from Docker restart policies, never systemd units.
 DEFAULT_RESTART = "unless-stopped"
@@ -36,6 +39,10 @@ class Mount:
     target: str
     read_only: bool = False
     bind: bool = False
+    # A folder inside the volume, mounted instead of the whole volume (Docker Engine 26 and newer). Each
+    # person's OrcaSlicer desktop gets only its own folder of the shared outbox this way (V2-ORCA-09). The
+    # folder must exist before the container starts.
+    subpath: str = ""
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,8 @@ class ContainerSpec:
     # More networks the container joins besides ``network``, each with its aliases there: the proxy joins the
     # OrcaSlicer desktop's own network this way (V2-ORCA-06).
     extra_networks: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # A memory limit in bytes, when the container has one: each person's OrcaSlicer desktop (V2-ORCA-09).
+    memory: int | None = None
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -90,6 +99,9 @@ class ContainerSpec:
         if not self.extra_networks:
             # Containers on one network keep the hash they had before this existed.
             del body["extra_networks"]
+        if self.memory is None:
+            # Containers with no memory limit keep the hash they had before this existed.
+            del body["memory"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -206,6 +218,15 @@ class Driver(ABC):
         """Wait for a container to exit and return its exit code."""
 
     @abstractmethod
+    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+        """Run a command in a running container, as its own user, and return its exit code and output.
+        Used only to read what a container itself knows, such as whether its port has connections."""
+
+    @abstractmethod
+    def address(self, name: str, network: str) -> str:
+        """The container's IPv4 address on a network, or empty when it is not on it."""
+
+    @abstractmethod
     def copy_from(self, name: str, path: str, dest: BinaryIO) -> None:
         """Write a tar stream of ``path`` in a container, running or not, to ``dest``. A folder comes out
         under its own name, as ``docker cp`` does, with owners and modes kept."""
@@ -228,11 +249,16 @@ class Driver(ABC):
 
     # Networks
     @abstractmethod
-    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
-        """A bridge network. ``internal`` gives it no route out of the machine (V2-ORCA-06)."""
+    def create_network(
+        self, name: str, labels: dict[str, str], internal: bool = False, subnet: str | None = None
+    ) -> None:
+        """A bridge network. ``internal`` gives it no route out of the machine (V2-ORCA-06). ``subnet``, in
+        CIDR form, is the one it gets instead of the next one Docker would give out: each person's OrcaSlicer
+        desktop's network comes from a range the proxy refuses as a whole (V2-ORCA-09)."""
 
     @abstractmethod
-    def list_networks(self, labels: dict[str, str]) -> list[NetworkState]: ...
+    def list_networks(self, labels: dict[str, str]) -> list[NetworkState]:
+        """The networks carrying these labels; with none, every network on the host."""
 
     @abstractmethod
     def remove_network(self, name: str) -> None: ...
