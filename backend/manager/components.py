@@ -50,7 +50,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for ArtisanHub by a script
 # (norjms/gyroidhub), built from its release tag by artisan-hub-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
-    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:3c7acecd0b19242c30914d7178628c9943d39c4c4857669173ce051e37ca2f09"  # noqa: E501
+    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
 ORCASLICER_DESKTOP_IMAGE = f"lscr.io/linuxserver/orcaslicer:{ORCASLICER_VERSION}@sha256:4cb6ec5e296898969be71c0a997a375835e268b8cb6bdb59968e7fe3cd6b571b"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
