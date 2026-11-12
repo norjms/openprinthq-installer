@@ -27,7 +27,7 @@ from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
 from manager.plan import Farm, Mode, StepStatus, Verification
-from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, run_preflight
+from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, is_arm, run_preflight
 from manager.preflight import ordered as ordered_checks
 from manager.state import StateStore, write_atomic
 from manager.steps.base import StepContext, get_step
@@ -1039,7 +1039,10 @@ class Installer:
                         "recommended": info.recommended,
                     }
                     for name, info in comp.COMPONENTS.items()
-                    if name in comp.components_for(state.farm.value if state.farm else None)
+                    if name
+                    in comp.components_for(
+                        state.farm.value if state.farm else None, is_arm(iv.preflight_results(state))
+                    )
                 ],
                 "answers": {k: v.model_dump(exclude_none=True) for k, v in state.components.items()},
             },

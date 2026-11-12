@@ -91,6 +91,11 @@ def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_p
     env = desktop.env_dict()
     assert env["SUBFOLDER"] == "/apps/orcaslicer/"
     assert (env["PUID"], env["PGID"]) == ("1000", "1000")
+    # In the ArtisanHub look, and hardened: it is reachable from the web.
+    assert desktop.image.startswith("ghcr.io/norjms/artisanhub-orcaslicer:")
+    assert env["DASHBOARD"] == "artisanhub-dashboard"
+    assert env["HARDEN_DESKTOP"] == "true"
+    assert "NO_DECOR" not in env, "OrcaSlicer keeps the web desktop's title bar, as upstream shows it"
     assert not desktop.ports, "reached only through the proxy"
     assert desktop.shm_size == 1024**3
     assert [m.target for m in desktop.mounts] == ["/config"]
@@ -105,6 +110,8 @@ def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_get_in(tmp_p
     assert "forward_auth authelia:9091" in block
     assert "uri /authelia/api/authz/forward-auth" in block
     assert block.index("forward_auth") < block.index("reverse_proxy orcaslicer:3000")
+    # The path goes to it whole, as SUBFOLDER expects: nothing strips it.
+    assert "uri strip_prefix" not in block and "handle_path" not in block
     # The farm keeps its own forward-auth at its router, so the proxy only forwards to it.
     farm = text.split("@apps_farm path /apps/farm /apps/farm/*\n")[1].split("\n\t}\n")[0]
     assert "forward_auth" not in farm
@@ -147,7 +154,8 @@ def test_the_full_backup_keeps_the_desktops_settings(tmp_path):
 
 
 def _version(image: str) -> str:
-    match = re.match(r"^[^@]+:([0-9][0-9.]*)@sha256:[0-9a-f]{64}$", image)
+    # The desktop is tagged after the linuxserver.io release it is built from: <version>-ls<build>.
+    match = re.match(r"^[^@]+:([0-9][0-9.]*)(?:-ls[0-9]+)?@sha256:[0-9a-f]{64}$", image)
     assert match, f"{image} is not pinned by version and digest"
     return match.group(1)
 
@@ -157,11 +165,10 @@ def test_both_orcaslicer_images_are_one_version():
     assert _version(comp.OPHQ_SLICER_IMAGE) == comp.ORCASLICER_VERSION
     assert _version(comp.ORCASLICER_DESKTOP_IMAGE) == comp.ORCASLICER_VERSION
     assert comp.OPHQ_SLICER_IMAGE.startswith("ghcr.io/norjms/artisan-hub-farm-slicer:")
-    assert comp.ORCASLICER_DESKTOP_IMAGE.startswith("lscr.io/linuxserver/orcaslicer:")
+    assert comp.ORCASLICER_DESKTOP_IMAGE.startswith("ghcr.io/norjms/artisanhub-orcaslicer:")
 
 
-@pytest.mark.req("V2-ORCA-01")
-def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
+def _arm_installer(tmp_path):
     from manager.driver.base import HostInfo
     from tests.support.v1 import all_images_present
 
@@ -174,10 +181,46 @@ def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
         memory_bytes=4 * 1000**3,
     )
     installer, *_ = make_installer(tmp_path, driver=driver)
-    view = _ready(installer, _answers())
+    return installer
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
+    installer = _arm_installer(tmp_path)
+    view = _ready(installer, _answers(orca=None))
     assert view["components"]["answers"]["openprinthq"]["choice"] == "need"
     arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
     assert "arm64" in str(arch) and "PRE_ARCH_ARM_NO_FARM" not in str(arch)
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_on_arm_the_desktop_is_not_offered_and_install_it_is_refused(tmp_path):
+    installer = _arm_installer(tmp_path)
+    installer.preflight(None)
+    installer.continue_preflight()
+    arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
+    assert "PRE_ARCH_ARM_NO_ORCASLICER" in str(arch)
+    installer.answer_farm(Farm.OPENPRINTHQ, "ARM workshop")
+    installer.answer_access(False, HUB)
+    names = [q["name"] for q in installer.view()["components"]["questions"]]
+    assert "orcaslicer" not in names and "openprinthq" in names
+    with pytest.raises(InstallerError) as refused:
+        installer.answer_components(_answers(orca=NEED))
+    assert refused.value.code == "ORCASLICER_NOT_ON_ARM"
+    # "Not now" from an older screen is let be; nothing of the desktop is in the plan.
+    view = installer.answer_components(_answers(orca=SKIP))
+    assert "orcaslicer" not in view["components"]["answers"]
+    view = installer.answer_components(_answers(orca=None))
+    assert "orcaslicer" not in view["components"]["answers"]
+
+
+@pytest.mark.req("V2-ORCA-01")
+def test_on_amd64_the_desktop_is_offered_and_preflight_says_nothing_of_arm(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    view = _ready(installer, _answers(orca=None))
+    assert "orcaslicer" in [q["name"] for q in view["components"]["questions"]]
+    arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
+    assert "PRE_ARCH_ARM_NO_ORCASLICER" not in str(arch)
 
 
 @pytest.mark.req("V2-ORCA-04")
@@ -186,23 +229,32 @@ def test_the_bump_tool_moves_the_version_and_both_digests_together(monkeypatch, 
 
     text = comp_source = (bump.COMPONENTS).read_text(encoding="utf-8")
     farm, desktop = "a" * 64, "b" * 64
-    after = bump.rewrite(text, "2.6.0", farm, desktop)
+    after = bump.rewrite(text, "2.6.0", farm, desktop, "3")
     assert 'ORCASLICER_VERSION = "2.6.0"' in after
     assert f"artisan-hub-farm-slicer:{{ORCASLICER_VERSION}}@sha256:{farm}" in after
-    assert f"linuxserver/orcaslicer:{{ORCASLICER_VERSION}}@sha256:{desktop}" in after
+    assert f"artisanhub-orcaslicer:{{ORCASLICER_VERSION}}-ls3@sha256:{desktop}" in after
     assert comp_source.count("\n") == after.count("\n"), "only the pins change"
 
     # A version only one of the two images has is refused, and nothing is written.
     target = tmp_path / "components.py"
     target.write_text(text, encoding="utf-8")
     monkeypatch.setattr(bump, "COMPONENTS", target)
-    monkeypatch.setattr(bump, "digest", lambda repo, tag: None if repo == bump.DESKTOP_REPO else farm)
+    monkeypatch.setattr(bump, "desktop_build", lambda version: None)
+    monkeypatch.setattr(bump, "digest", lambda repo, tag: farm)
     assert bump.main(["--version", "2.6.0", "--write"]) == 2
     assert target.read_text(encoding="utf-8") == text
     # Both published: both move.
-    monkeypatch.setattr(bump, "digest", lambda repo, tag: farm if repo == bump.FARM_REPO else desktop)
+    asked = []
+    monkeypatch.setattr(bump, "desktop_build", lambda version: "3")
+    monkeypatch.setattr(
+        bump,
+        "digest",
+        lambda repo, tag: asked.append((repo, tag)) or (farm if repo == bump.FARM_REPO else desktop),
+    )
     assert bump.main(["--version", "2.6.0", "--write"]) == 0
     assert 'ORCASLICER_VERSION = "2.6.0"' in target.read_text(encoding="utf-8")
+    assert "artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls3@" in target.read_text(encoding="utf-8")
+    assert (bump.DESKTOP_REPO, "2.6.0-ls3") in asked
 
 
 @pytest.mark.req("V2-SIGN-03")

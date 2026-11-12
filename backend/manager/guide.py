@@ -74,10 +74,13 @@ PHASE_MANUAL: dict[str, str] = {
         "the scope control."
     ),
     "orcaslicer": (
-        "Only if you want OrcaSlicer in your browser: start linuxserver.io's `linuxserver/orcaslicer`, at "
-        "the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, 1 GB "
-        "of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask "
-        "Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, and never publish its port."
+        "Only if you want OrcaSlicer in your browser, on an amd64 machine: start "
+        "`ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), "
+        "at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, "
+        "`HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at "
+        "/config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
+        "/authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish "
+        "its port."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "models": (

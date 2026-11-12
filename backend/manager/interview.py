@@ -22,7 +22,7 @@ from manager import components as comp
 from manager.errors import InstallerError
 from manager.plan import Component, Farm, Mode, Plan, StepStatus, Verification, summarise_validation
 from manager.plan.models import valid_hostname
-from manager.preflight import blocking
+from manager.preflight import blocking, is_arm
 from manager.steps.base import StepContext, StepResult, evaluate_step, get_step
 
 
@@ -236,9 +236,15 @@ def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str
 def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]) -> None:
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
-    wanted = comp.components_for(state.farm.value if state.farm else None)
+    arm = is_arm(preflight_results(state))
+    wanted = comp.components_for(state.farm.value if state.farm else None, arm)
     # Signing in is no longer a question (round 29); an answer of "install it" from older screens is let be.
     answers = {k: v for k, v in answers.items() if k != "auth" or v.choice != "need"}
+    if arm and "orcaslicer" in answers:
+        # Not offered on ARM: linuxserver.io publishes the OrcaSlicer desktop for amd64 only (the retheme).
+        if answers["orcaslicer"].choice == "need":
+            raise InstallerError("ORCASLICER_NOT_ON_ARM", "arm64")
+        answers = {k: v for k, v in answers.items() if k != "orcaslicer"}
     if "openprinthq" in wanted and "openprinthq" not in answers:
         # Left unanswered, OpenPrintHQ is one the user runs, as before the installer could install it.
         answers = {**answers, "openprinthq": ComponentChoice(choice="have")}

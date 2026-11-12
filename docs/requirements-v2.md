@@ -66,18 +66,19 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 ## ORCA: OrcaSlicer (round 30)
 
 ArtisanHub Farm slices with one slicer, OrcaSlicer, unmodified from its official release, and the installer can
-add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). The two run one version.
+add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image in the ArtisanHub look,
+`norjms/artisanhub-orcaslicer`, amd64 only). The two run one version.
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V2-ORCA-01 | The interview asks about the OrcaSlicer desktop whichever the farm is, with "Install it" (not marked recommended) and "Not now", whose consequence says OrcaSlicer still slices on the server; left unanswered it is not installed. It needs the proxy the installer runs (`ORCASLICER_NEEDS_MANAGED_PROXY`). ArtisanHub Farm installs on ARM too, its slicer being built for it. | unit, ui |
-| V2-ORCA-02 | The desktop runs from `lscr.io/linuxserver/orcaslicer`, pinned by digest, at `/apps/orcaslicer` of the hub's name, on no host port, with enough shared memory for its browser engine; the proxy asks Authelia before every request and only the owners (`hub-admins`, `openprinthq-owners`) get in. Without it nothing of it is installed or routed. | unit, e2e-docker |
+| V2-ORCA-01 | The interview asks about the OrcaSlicer desktop whichever the farm is, with "Install it" (not marked recommended) and "Not now", whose consequence says OrcaSlicer still slices on the server; left unanswered it is not installed. It needs the proxy the installer runs (`ORCASLICER_NEEDS_MANAGED_PROXY`). ArtisanHub Farm installs on ARM too, its slicer being built for it. The desktop is not offered on ARM, linuxserver.io publishing it for amd64 only: preflight says so (`PRE_ARCH_ARM_NO_ORCASLICER`), the question is not asked, and "Install it" sent there is refused (`ORCASLICER_NOT_ON_ARM`). | unit, ui |
+| V2-ORCA-02 | The desktop runs from `ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's image in the ArtisanHub look), pinned by digest, at `/apps/orcaslicer` of the hub's name (`SUBFOLDER`, the path forwarded whole), hardened (`HARDEN_DESKTOP`), with the ArtisanHub page (`DASHBOARD=artisanhub-dashboard`), its settings in a volume at `/config`, on no host port, with enough shared memory for its browser engine; the proxy asks Authelia before every request and only the owners (`hub-admins`, `openprinthq-owners`) get in. Without it nothing of it is installed or routed. | unit, e2e-docker |
 | V2-ORCA-03 | An installed ArtisanHub Farm is told the desktop's address and the print host the desktop sends plates to on the stack network; the full backup keeps the desktop's settings. | unit, e2e-docker |
 | V2-MODELS-01 | Every installation has the model library (round 34, B24); it is never a question. The summary gives its address, `/apps/models/` under the hub's name. | unit |
 | V2-MODELS-02 | It runs `ghcr.io/norjms/gyroidhub` (GyroidVault converted for ArtisanHub by a script, built from a release tag), pinned by digest, after the hub, on no host port unless an existing proxy forwards to it. It mounts the hub's library read-only, so the hub stays the only writer, and keeps its own data in a volume of its own. Every proxy, the one the installer runs or the user's, sends `/apps/models` to it whole. Apply waits until it answers (`MODELS_UNREACHABLE`). | unit |
 | V2-MODELS-03 | It signs people in through Authelia, with an OIDC client of its own and a secret of its own; it has no accounts of its own, open registration is off and nothing shows without signing in. The hub's admins get its admin role and everyone else may browse. For a hub used at home it trusts the installation's own authority. | unit |
 | V2-MODELS-04 | A full backup keeps its data (its index, thumbnails and settings); the models themselves are the hub's library. | unit |
-| V2-ORCA-04 | The farm's slicing service and the desktop are pinned at one OrcaSlicer version: a test refuses two, and `tools/orcaslicer_bump.py` moves the version and both digests together and refuses a version either image lacks. | unit |
+| V2-ORCA-04 | The farm's slicing service and the desktop are pinned at one OrcaSlicer version: a test refuses two, and `tools/orcaslicer_bump.py` moves the version and both digests together (the desktop at its newest `<version>-lsN` build) and refuses a version either image lacks. | unit |
 
 ## SIGN: the sign-in's look (the retheme)
 
