@@ -16,11 +16,13 @@ from tests.support.v1 import FakeLldap, make_installer, seeded
 from tests.test_v1_ophq import FakeControlPlane
 
 NEED = ComponentChoice(choice="need")
+# One desktop everyone shares: what these tests check. A desktop per person is tests/test_v2_orca_people.py.
+SHARED = ComponentChoice(choice="need", orcaslicer_desktops="shared")
 SKIP = ComponentChoice(choice="skip")
 HUB = "hub.workshop.lan"
 
 
-def _answers(orca=NEED, proxy=NEED, farm="need"):
+def _answers(orca=SHARED, proxy=NEED, farm="need"):
     answers = {
         "database": NEED,
         "proxy": proxy,
@@ -255,7 +257,7 @@ def test_on_arm_the_desktop_is_not_offered_and_install_it_is_refused(tmp_path):
     names = [q["name"] for q in installer.view()["components"]["questions"]]
     assert "orcaslicer" not in names and "openprinthq" in names
     with pytest.raises(InstallerError) as refused:
-        installer.answer_components(_answers(orca=NEED))
+        installer.answer_components(_answers(orca=SHARED))
     assert refused.value.code == "ORCASLICER_NOT_ON_ARM"
     # "Not now" from an older screen is let be; nothing of the desktop is in the plan.
     view = installer.answer_components(_answers(orca=SKIP))
@@ -391,7 +393,7 @@ def test_without_the_farm_the_desktops_network_is_refused_everything(tmp_path):
     installer.continue_preflight()
     installer.answer_farm(Farm.WATCHTOWER, "Watchtower workshop")
     installer.answer_access(False, HUB)
-    installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "orcaslicer": NEED})
+    installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "orcaslicer": SHARED})
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"]
     _, own = _networks(driver, installer)

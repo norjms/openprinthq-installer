@@ -8,7 +8,7 @@ Every call returns the whole state, so a client never has to piece it together. 
 come out: the state says only which are set.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse, Response
@@ -99,6 +99,10 @@ class RestoreSourceIn(_Body):
     credentials: Credentials = Field(default_factory=Credentials)
 
 
+class DesktopsIn(BaseModel):
+    desktops: Literal["shared", "per-person"]
+
+
 class RestoreIn(RestoreSourceIn):
     hostnames: dict[str, str] = Field(default_factory=dict)
     confirm: bool = False
@@ -170,6 +174,12 @@ def go_back(body: BackIn, request: Request) -> dict[str, Any]:
 @router.post("/apply", status_code=202)
 def start_apply(request: Request) -> dict[str, Any]:
     return _installer(request).start_apply()
+
+
+@router.post("/orcaslicer/desktops", status_code=202)
+def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
+    """One OrcaSlicer desktop for everyone, or one for each person, after the install (V2-ORCA-09)."""
+    return _installer(request).change_desktops(body.desktops)
 
 
 @router.get("/apply")

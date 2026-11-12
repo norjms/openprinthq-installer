@@ -83,6 +83,8 @@ class FakeDriver(Driver):
         # Each network's (internal, subnet), the subnet given out the way Docker would, one per network.
         self.network_options: dict[str, tuple[bool, str]] = {}
         self._subnets = 0
+        # What exec answers, by container name: (command) to (exit code, output). Unscripted: (0, "").
+        self.exec_answers: dict[str, Callable[[tuple[str, ...]], tuple[int, str]]] = {}
         # What is stored in each volume, and in each host folder a container has bound: path inside it to
         # file. Host folders exist when a test creates them, or when bound to a container.
         self.volume_files: dict[str, dict[str, FakeFile]] = {}
@@ -120,6 +122,8 @@ class FakeDriver(Driver):
             "host_info",
             "port_free",
             "copy_from",
+            "exec",
+            "address",
         }
         return [c for c in self.calls if c[0] not in reads]
 
@@ -162,6 +166,9 @@ class FakeDriver(Driver):
             if network not in self.networks:
                 raise InstallerError("DRIVER_NOT_FOUND", f"network {network}")
         for mount in spec.mounts:
+            if mount.subpath and (mount.bind or mount.volume not in self.volumes):
+                # Docker mounts a folder of an existing volume only.
+                raise InstallerError("DRIVER_OPERATION_FAILED", f"no volume {mount.volume} for a subpath")
             if mount.bind:
                 # Docker creates a missing host folder too, owned by root.
                 self.host_files.setdefault(mount.volume, {})
@@ -239,6 +246,27 @@ class FakeDriver(Driver):
         if container.running or container.exit_code is None:
             raise InstallerError("DRIVER_OPERATION_FAILED", f"timed out waiting for {name} to exit")
         return container.exit_code
+
+    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+        self._call("exec", name)
+        container = self._get(name)
+        if not container.running:
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"container {name} is not running")
+        answer = self.exec_answers.get(name)
+        return answer(tuple(command)) if answer else (0, "")
+
+    def address(self, name: str, network: str) -> str:
+        self._call("address", f"{name}:{network}")
+        container = self.containers.get(name)
+        if container is None or network not in container.networks:
+            return ""
+        _, subnet = self.network_options.get(network, (False, ""))
+        base, _, _ = subnet.partition("/")
+        if not base:
+            return ""
+        head, _, last = base.rpartition(".")
+        names = sorted(c for c, x in self.containers.items() if network in x.networks)
+        return f"{head}.{int(last) + 2 + names.index(name)}"
 
     # Files
     def _locate(self, container: _Container, path: str) -> tuple[dict[str, FakeFile] | None, str, bool]:
@@ -369,14 +397,19 @@ class FakeDriver(Driver):
         self.volume_files.pop(name, None)
 
     # Networks
-    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
+    def create_network(
+        self, name: str, labels: dict[str, str], internal: bool = False, subnet: str | None = None
+    ) -> None:
         self._call("create_network", name)
         if name in self.networks:
             raise InstallerError("DRIVER_NAME_IN_USE", f"network {name}")
+        if subnet is not None and any(s == subnet for _, s in self.network_options.values()):
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"subnet {subnet} overlaps another network")
         self.networks[name] = dict(labels)
         self._subnets += 1
         # Slices of a documentation range, so no test names a real private address.
-        self.network_options[name] = (internal, f"198.51.100.{(self._subnets * 16) % 256}/28")
+        given = subnet or f"198.51.100.{(self._subnets * 16) % 256}/28"
+        self.network_options[name] = (internal, given)
 
     def list_networks(self, labels: dict[str, str]) -> list[NetworkState]:
         self._call("list_networks", ",".join(f"{k}={v}" for k, v in sorted(labels.items())))

@@ -342,3 +342,55 @@ def test_files_copy_into_and_out_of_volumes_with_their_owners_in_stopped_contain
     out = io.BytesIO()
     driver.copy_from(writer, "/tmp/in.dump", out)
     assert _untar(out.getvalue()) == {"in.dump": (b"dump", 0, 0o644)}
+
+
+@pytest.mark.req("V2-ORCA-09")
+def test_a_folder_of_a_volume_a_fixed_subnet_a_memory_limit_exec_and_an_address(driver, install_id):
+    """What people's OrcaSlicer desktops rely on: a container mounts one folder of a volume and sees nothing
+    else of it, a network takes the subnet it is given, and the manager reads a running container's own state
+    and its address."""
+    _ready(driver)
+    labels = install_labels(install_id)
+    volume, net = f"ahi-{install_id}-shared", f"ahi-{install_id}-desk-net"
+    driver.create_volume(volume, labels)
+    seed = f"ahi-{install_id}-seed"
+    driver.create_container(
+        ContainerSpec(
+            name=seed,
+            image=IMAGE,
+            command=("true",),
+            mounts=(Mount(volume, "/v"),),
+            labels=_labels(install_id),
+            restart="no",
+        )  # fmt: skip
+    )
+    driver.copy_to(seed, "/", _tar({"v/mine/a.txt": (b"a", 0, 0o644), "v/theirs/b.txt": (b"b", 0, 0o644)}))
+    driver.remove(seed)
+    driver.create_network(net, labels, internal=True, subnet="198.51.100.240/28")
+    assert {n.name: n.subnet for n in driver.list_networks({INSTALL_LABEL: install_id})}[
+        net
+    ] == "198.51.100.240/28"
+    name = f"ahi-{install_id}-desk"
+    driver.create_container(
+        ContainerSpec(
+            name=name,
+            image=IMAGE,
+            command=("sleep", "300"),
+            network=net,
+            mounts=(Mount(volume, "/out", subpath="mine"),),
+            labels=_labels(install_id),
+            restart="no",
+            memory=256 * 1024 * 1024,
+        )  # fmt: skip
+    )
+    driver.start(name)
+    address = driver.address(name, net)
+    if isinstance(driver, FakeDriver):
+        driver.exec_answers[name] = lambda command: (0, "a.txt\n")
+    else:
+        assert address.startswith("198.51.100.24"), address
+    assert driver.address(name, "not-a-network") == ""
+    code, out = driver.exec(name, ("ls", "/out"))
+    assert code == 0 and out.split() == ["a.txt"]
+    driver.remove(name)
+    driver.remove_network(net)

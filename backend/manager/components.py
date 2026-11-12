@@ -114,6 +114,22 @@ ORCASLICER_PRINTHOST_PORT = 8480
 ORCASLICER_UID = "1000"
 # The web desktop's page in the ArtisanHub look: the image's own copy of Selkies' dashboard (the retheme).
 ORCASLICER_DASHBOARD = "artisanhub-dashboard"
+# A desktop per person (V2-ORCA-09): the plan's option says whether everyone shares one desktop or each
+# person gets their own, which the manager starts on their first visit and stops when it is idle.
+ORCASLICER_DESKTOPS_OPTION = "desktops"
+DESKTOPS_SHARED = "shared"
+DESKTOPS_PER_PERSON = "per-person"
+# Each person's desktop answers on its own network to this name and the person's login; the proxy picks the
+# desktop from the login Authelia gives it.
+ORCASLICER_DESK_ALIAS = "orcaslicer-desk-"
+# The network only the proxy and the manager share, over which the proxy asks the manager to start a
+# person's desktop, on the manager's port for that and nothing else (V2-ORCA-09).
+ORCASLICER_GATE_NETWORK = "orcaslicer-gate"
+DESKTOP_GATE_HOST = "installer-gate"
+DESKTOP_GATE_PORT = 18368
+# The range every person's desktop network comes out of, recorded at every apply, so the proxy refuses it as
+# a whole as it refuses the shared desktop's network. Not a secret.
+ORCASLICER_POOL = "secret:proxy.orcaslicer_pool"
 # The model library (round 34): on the stack network, under the hub's name at its own path, signing people in
 # through Authelia with a client of its own. It reads the hub's library and never writes to it.
 MODELS_HOST = "models"
@@ -587,6 +603,10 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         env["HUB_ORCASLICER_GROUP"] = authelia.ORCASLICER_GROUP
         # Where the worker finds the desktop's outbox, "Send to hub" in the desktop (V2-ORCA-08).
         env["HUB_ORCASLICER_OUTBOX"] = desktop_mounts.HUB_OUTBOX
+        if per_person(plan):
+            # Each person has a desktop of their own: People shows the owner the desktops' files to remove
+            # once their person has gone (V2-ORCA-10).
+            env["HUB_ORCASLICER_DESKTOPS"] = DESKTOPS_PER_PERSON
     return env
 
 
@@ -641,6 +661,9 @@ def ophq_mode(plan: Plan) -> Mode | None:
 APPS_PATH = "/apps"
 OPHQ_PATH = f"{APPS_PATH}/farm"
 ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
+# The pages and calls of the desktop's start, under the desktop's own path, which the proxy sends to the
+# manager's gate rather than to a desktop (V2-ORCA-09).
+DESKTOP_GATE_PATH = f"{ORCASLICER_PATH}/_desktop"
 MODELS_PATH = f"{APPS_PATH}/models"
 # Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
 # is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
@@ -701,6 +724,25 @@ def orcaslicer_mode(plan: Plan) -> Mode | None:
     return component.mode if component else None
 
 
+def orcaslicer_desktops(plan: Plan) -> str:
+    """Whether people share one OrcaSlicer desktop or each has their own (V2-ORCA-09); shared when the plan
+    says nothing, as before."""
+    if orcaslicer_mode(plan) is not Mode.MANAGED:
+        return DESKTOPS_SHARED
+    component = plan.components["orcaslicer"]
+    value = component.options.get(ORCASLICER_DESKTOPS_OPTION, DESKTOPS_SHARED)
+    return DESKTOPS_PER_PERSON if value == DESKTOPS_PER_PERSON else DESKTOPS_SHARED
+
+
+def per_person(plan: Plan) -> bool:
+    return orcaslicer_desktops(plan) == DESKTOPS_PER_PERSON
+
+
+def orcaslicer_pool(store: SecretStore | None) -> str:
+    """The range of every person's desktop network, once an apply has recorded it."""
+    return store.get(ORCASLICER_POOL) if store is not None and store.has(ORCASLICER_POOL) else ""
+
+
 def orcaslicer_public_url(plan: Plan) -> str:
     """The OrcaSlicer desktop as people open it: under the hub's name."""
     return f"https://{plan.hostnames['hub']}{ORCASLICER_PATH}"
@@ -721,6 +763,10 @@ def orcaslicer_subnet(store: SecretStore | None) -> str:
 
 def _caddy_networks(plan: Plan) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """The proxy joins the OrcaSlicer desktop's network, where the hub's name is the proxy (V2-ORCA-06)."""
+    if orcaslicer_mode(plan) is Mode.MANAGED and per_person(plan):
+        # With a desktop per person it is also on the gate's network, to ask the manager to start one; the
+        # manager joins each person's network to it as their desktop starts (V2-ORCA-09).
+        return ((ORCASLICER_GATE_NETWORK, ()), (ORCASLICER_NETWORK, (plan.hostnames["hub"],)))
     if orcaslicer_mode(plan) is Mode.MANAGED:
         return ((ORCASLICER_NETWORK, (plan.hostnames["hub"],)),)
     return ()
@@ -899,7 +945,11 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     # inside it, so it is on a network of its own, internal, which only the proxy joins (V2-ORCA-06): the
     # database, LLDAP, Spoolman, the farm and the hub are not on it, and nothing on the internet is reachable.
     "orcaslicer": ComponentTemplate(
-        networks=(NetworkTemplate(ORCASLICER_NETWORK, internal=True),),
+        networks=(
+            NetworkTemplate(ORCASLICER_NETWORK, internal=True),
+            # With a desktop per person, the network the proxy asks the manager's gate on (V2-ORCA-09).
+            NetworkTemplate(ORCASLICER_GATE_NETWORK, internal=True, when=lambda plan: per_person(plan)),
+        ),
         services=(
             ServiceTemplate(
                 name=ORCASLICER_HOST,
@@ -911,6 +961,9 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
                 shm_size=1024 * 1024 * 1024,
                 network=ORCASLICER_NETWORK,
+                # Shared by everyone only when people share it; otherwise each person has their own, which
+                # the manager starts (manager.desktops, V2-ORCA-09).
+                when=lambda plan: not per_person(plan),
             ),
         ),
     ),
