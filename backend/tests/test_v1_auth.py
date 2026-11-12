@@ -95,12 +95,13 @@ def test_lldap_and_authelia_run_with_their_databases_in_the_stacks_postgres_and_
         "ophq_engine": "ophq",
     }
     assert not [c for c in driver.containers.values() if "openprinthq-db" in c.spec.aliases]
-    # In LLDAP: the groups, the hub's and Authelia's accounts with their passwords, and the owner's with none.
+    # In LLDAP: the groups, the hub's and Authelia's accounts with their passwords, and the person's own login
+    # with the password they chose before the install (V2-OWNER-01).
     assert fake.admin == ("admin", secrets.get(comp.LLDAP_ADMIN_PASSWORD))
     assert {"hub-admins", "hub-users", "openprinthq-owners", "openprinthq-users"} <= set(fake.groups)
-    assert fake.users["owner"] == "admin@hub.workshop.lan"
+    assert fake.users["ada"] == "ada@workshop.example"
     assert "hub" in fake.groups["lldap_admin"] and "authelia" in fake.groups["lldap_strict_readonly"]
-    assert {g for g, members in fake.groups.items() if "owner" in members} == {
+    assert {g for g, members in fake.groups.items() if "ada" in members} == {
         "hub-admins",
         "hub-users",
         "openprinthq-owners",
@@ -108,7 +109,10 @@ def test_lldap_and_authelia_run_with_their_databases_in_the_stacks_postgres_and_
     assert fake.passwords == {
         "hub": secrets.get(comp.HUB_LLDAP_PASSWORD),
         "authelia": secrets.get(comp.AUTH_LDAP_PASSWORD),
+        "ada": "a-long-test-password",
     }
+    # Once the install is done the installer keeps the password nowhere.
+    assert not installer.store.load_secrets().has(comp.OWNER_PASSWORD)
     # Applying again changes nothing in LLDAP.
     from manager.apply.runner import run_apply
 
@@ -201,14 +205,14 @@ def test_the_owner_chooses_the_password_on_the_hubs_page_from_a_link_the_install
     assert early.status_code == 400 and early.json()["error"]["code"] == "AUTH_LINK_NOT_YET"
     installer.start_apply(background=False)
     step = _step(installer.view(), "auth.signin")
-    assert step["action"]["path"] == "auth/password-link" and "owner" in step["explain"]
+    assert step["action"]["path"] == "auth/password-link" and "sign in as ada" in step["explain"]
     answer = client.post("/api/v1/install/auth/password-link")
     assert answer.status_code == 200, answer.text
     body = answer.json()
     assert (
         body["link"].startswith("https://hub.example/account/password/") and body["expires_in_minutes"] == 30
     )
-    assert hub.password_links == ["admin@hub.workshop.lan"]
+    assert hub.password_links == ["ada@workshop.example"]
     # Handed back only: neither the state nor the secrets keep it.
     data = installer.settings.data_dir
     for path in data.rglob("*"):

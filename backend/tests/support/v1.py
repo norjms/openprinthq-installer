@@ -414,4 +414,40 @@ def make_installer(
     if license_accepted:
         # Most tests are about what comes after the license agreement (B9); test_v1_license is about it.
         installer.accept_license(lic.LICENSE_VERSION, "test")
+    with_login(installer)
     return installer, driver, hub, pg
+
+
+# The person's own login, as they would fill it in before installing (V2-OWNER-01).
+LOGIN = {
+    "username": "ada",
+    "name": "Ada Lovelace",
+    "email": "ada@workshop.example",
+    "password": "a-long-test-password",
+    "password_again": "a-long-test-password",
+}
+
+
+def with_login(installer: Installer, login: dict[str, str] | None = None) -> Installer:
+    """Tests that are not about the steps asked before the install get them done as a person would, just
+    before the install starts: the login (LOGIN), and backups left for later. A test about either does it
+    itself first, and is left alone."""
+    if getattr(installer, "_with_login", False):
+        return installer
+    from manager import interview as iv
+
+    real = installer.start_apply
+
+    def start_apply(*args, **kwargs):
+        state = installer.load()
+        if state.stage is iv.Stage.STEPS:
+            steps = iv.required_steps(state)
+            if "owner.account" in steps and "owner.account" not in state.verifications:
+                installer.verify_step("owner.account", dict(login or LOGIN))
+            if "backup.setup" in steps and "backup.setup" not in state.verifications:
+                installer.defer_step("backup.setup")
+        return real(*args, **kwargs)
+
+    installer.start_apply = start_apply  # type: ignore[method-assign]
+    installer._with_login = True  # type: ignore[attr-defined]  # noqa: SLF001
+    return installer

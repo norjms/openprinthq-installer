@@ -29,6 +29,7 @@ from manager.secrets import SecretStore
 # build has to be told to include them, which V0-BUILD-04 checks.
 STEP_MODULES: tuple[str, ...] = (
     "manager.steps.examples",
+    "manager.steps.owner",
     "manager.steps.database",
     "manager.steps.spoolman",
     "manager.steps.proxy",

@@ -141,7 +141,7 @@ def test_the_token_is_checked_by_finding_each_names_zone_and_editing_beside_it(t
     installer, *_ = _installer(tmp_path, fake)
     view = _answer(installer, shop(hostname=SHOP, store_public=True))
     step = next(s for s in view["steps"] if s["id"] == "dns.cloudflare")
-    assert step["optional"] is True and view["pending"]["blocking"] == []
+    assert step["optional"] is True and "dns.cloudflare" not in view["pending"]["blocking"]
     bad = installer.verify_step("dns.cloudflare", {"token": "wrong"})
     assert _result(bad, "dns.cloudflare")["error"]["code"] == "CF_TOKEN_INVALID"
     good = installer.verify_step("dns.cloudflare", {"token": TOKEN})

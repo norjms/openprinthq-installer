@@ -213,8 +213,12 @@ def setup(plan: Plan, cli: WpCli, store: Any, hub_key: str) -> list[str]:
         "AHI_URL": public_url(plan),
         "AHI_TITLE": option(plan, "title", "Store"),
         "AHI_EMAIL": option(plan, "email"),
-        "AHI_ADMIN_USER": ADMIN_USER,
+        "AHI_ADMIN_USER": admin_user(plan),
+        "AHI_ADMIN_EMAIL": comp.owner_email(plan),
         "AHI_ADMIN_PASSWORD": store.get(comp.STORE_ADMIN_PASSWORD),
+        # The person's own password, until the install finishes (V2-OWNER-01): their login is the store's
+        # administrator too.
+        "AHI_OWNER_PASSWORD": store.get(comp.OWNER_PASSWORD) if store.has(comp.OWNER_PASSWORD) else "",
         "AHI_WOO_VERSION": comp.WOOCOMMERCE_VERSION,
         "AHI_COUNTRY": option(plan, "country", "US"),
         "AHI_CURRENCY": option(plan, "currency", "USD"),
@@ -247,11 +251,21 @@ def setup(plan: Plan, cli: WpCli, store: Any, hub_key: str) -> list[str]:
     return []
 
 
+def admin_user(plan: Plan) -> str:
+    """The store's administrator: the person's own login (V2-OWNER-01), or store-admin on an installation from
+    before it."""
+    return (
+        comp.owner(plan)
+        if plan.components.get("auth") and "owner" in plan.components["auth"].options
+        else ADMIN_USER
+    )
+
+
 def password_link(plan: Plan, cli: WpCli, store: Any) -> str:
     """A one-time link to WordPress's own page where the owner chooses the administrator's password."""
     result = cli(
         'cd /var/www/html && wp eval "$AHI_PHP"',
-        {**_cli_env(plan, store), "AHI_PHP": RESET_PHP, "AHI_ADMIN_USER": ADMIN_USER},
+        {**_cli_env(plan, store), "AHI_PHP": RESET_PHP, "AHI_ADMIN_USER": admin_user(plan)},
     )
     for line in result.output.splitlines():
         if line.startswith("AHI-LINK "):

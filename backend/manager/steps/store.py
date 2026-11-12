@@ -62,9 +62,9 @@ def connect(ctx: StepContext, values: dict[str, str]) -> StepResult:
 
 OWNER_ACTION = Action(
     id="store-password-link",
-    label="Choose the store administrator's password",
+    label="Forgot the store's password? Choose a new one",
     path="store/password-link",
-    note="Forgot it later? Use the same button again.",
+    note="Opens WordPress's own page for a new password.",
 )
 
 
@@ -74,10 +74,9 @@ def _owner_variant(plan: Plan) -> Variant | None:
     url = store.public_url(plan)
     return Variant(
         explain=(
-            f"Your store is at {url}. Choose the password of its administrator, {store.ADMIN_USER}: the "
-            "button "
-            "opens WordPress's own page for it, so the installer never sees the password. Then sign in at "
-            f"{url}/wp-admin to choose a theme and payments. The hub already publishes products to it."
+            f"Your store is at {url}. Sign in at {url}/wp-admin as {store.admin_user(plan)}, with your own "
+            "password, to choose a theme and payments. The hub already publishes products to it. Forgot the "
+            "password? The button opens WordPress's own page for a new one."
         ),
         act=Act(link=f"{url}/wp-admin/", link_label=f"The store's admin at {url}/wp-admin"),
         action=OWNER_ACTION,

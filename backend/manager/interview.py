@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -124,6 +124,9 @@ class InterviewState(_Model):
     apply_failed: bool = False
     # Whether the hub's name resolved when it was given for use away from home (B11); None when not asked.
     hub_name_resolves: bool | None = None
+    # Whether the person has seen the outside accounts their choices need, which come before the keys
+    # (V2-OWNER-02). Changing the choices shows them again.
+    accounts_seen: bool = False
 
 
 def no_dns_warning(name: str | None) -> str:
@@ -301,8 +304,16 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     _advance(state, Stage.COMPONENTS)
 
 
+# Steps asked before the install that can also be done, or changed, from the summary: where backups go
+# (V2-OWNER-03), which a person may leave for later.
+ANY_TIME = ("backup.setup",)
+# Steps after the install that need nothing from the person: run as soon as it finishes (V2-OWNER-03).
+AUTOMATIC_CHECKS = ("store.owner",)
+
+
 def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None = None) -> list[str]:
-    steps = []
+    # The person's own login comes first: everything the installer sets up uses it (V2-OWNER-01).
+    steps = ["owner.account"]
     database = answers.get("database")
     if database and database.choice == "have":
         steps.append(f"database.{database.method}")
@@ -366,6 +377,8 @@ def verify_step(state: InterviewState, step_id: str, values: dict[str, str], ctx
     if get_step(step_id).after_apply or step_id in state.rerun:
         # Checked against the running hub, so only once the installation has finished.
         _require(state, Stage.SUMMARY)
+    elif step_id in ANY_TIME and state.stage is Stage.SUMMARY:
+        pass  # asked before the install, and can still be done or changed from the summary
     else:
         _not_applied(state)
         _at_least(state, Stage.STEPS)
@@ -544,9 +557,19 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
         raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
     # The hub, and signing in (Authelia, with LLDAP behind it), are part of every installation (round 29), and
     # so is the model library (round 34).
+    # The person's own login (V2-OWNER-01): its username, name and email, never its password.
+    owner = (
+        {
+            "owner": _output(state, "owner.account", "username"),
+            "owner_name": _output(state, "owner.account", "name"),
+            "owner_email": _output(state, "owner.account", "email"),
+        }
+        if _passed(state, "owner.account")
+        else {}
+    )
     components: dict[str, Component] = {
         "hub": Component(mode=Mode.MANAGED),
-        "auth": Component(mode=Mode.MANAGED),
+        "auth": Component(mode=Mode.MANAGED, options=owner),
         "directory": Component(mode=Mode.MANAGED),
         "models": Component(mode=Mode.MANAGED),
     }
@@ -556,7 +579,7 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             # Installed: a component of this installation. Already run by the user: the hub's connection
             # to it is made in the hub, as before, so it is not part of the plan.
             if answer.choice == "need":
-                options = {"owner_email": f"admin@{state.hub_hostname}"}
+                options = {"owner_email": owner.get("owner_email") or f"admin@{state.hub_hostname}"}
                 # What preflight recognised at the printer's address, for the step that adds printers.
                 found = state.verifications.get("preflight.printer")
                 if found is not None and found.status is StepStatus.PASSED and found.detail:
@@ -692,6 +715,114 @@ def go_back(state: InterviewState, stage: Stage) -> None:
     if ORDER.index(stage) > ORDER.index(state.stage):
         raise InstallerError("INTERVIEW_WRONG_STAGE", f"cannot skip ahead to {stage.value}")
     state.stage = stage
+    if ORDER.index(stage) < ORDER.index(Stage.STEPS):
+        state.accounts_seen = False
+
+
+# The outside accounts the choices need (V2-OWNER-02), shown before any key is asked.
+
+CLOUDFLARE_SIGNUP = "https://dash.cloudflare.com/sign-up"
+RESEND_SIGNUP = "https://resend.com/signup"
+
+
+def accounts_needed(state: InterviewState) -> list[dict[str, Any]]:
+    """What to create outside before the keys: each with why, where, what to do there, and whether the
+    installation needs it or it is only recommended."""
+    found: list[dict[str, Any]] = []
+    steps = required_steps(state)
+    store = state.components.get("store")
+    tunnel = bool(tunnel_names(state))
+    if "dns.cloudflare" in steps:
+        todo = [
+            "Create a free Cloudflare account.",
+            "Add your domain to it, change the domain's nameservers at your registrar to the two Cloudflare "
+            "shows, "
+            "and wait until Cloudflare says the domain is active.",
+            'Create an API token (My Profile, API Tokens) from the "Edit zone DNS" template, for your '
+            "domain's "
+            "zone" + (", and add the permission Account, Cloudflare Tunnel, Edit." if tunnel else "."),
+            "Keep the token at hand: the installer asks for it next.",
+        ]
+        found.append(
+            {
+                "id": "cloudflare",
+                "name": "Cloudflare",
+                "required": tunnel,
+                "why": (
+                    "Customers reach your store through a Cloudflare Tunnel the installer makes, so no port "
+                    "has "
+                    "to be open on your router; the installer also makes your DNS records."
+                    if tunnel
+                    else "The installer makes your DNS records and gets certificates without an open port."
+                ),
+                "link": CLOUDFLARE_SIGNUP,
+                "todo": todo,
+            }
+        )
+    mail = state.components.get("mail")
+    if mail and mail.choice == "need":
+        found.append(
+            {
+                "id": "resend",
+                "name": "Resend",
+                "required": True,
+                "why": "The hub's alerts and invitations, and the store's order emails, are sent through it.",
+                "link": RESEND_SIGNUP,
+                "todo": [
+                    "Create a Resend account.",
+                    "Create an API key with Full access: the installer adds your sending domain with it.",
+                ],
+            }
+        )
+    elif mail and mail.choice == "have":
+        found.append(
+            {
+                "id": "smtp",
+                "name": "Your mail server",
+                "required": True,
+                "why": "The hub and the store send their email through it.",
+                "link": "",
+                "todo": [
+                    "Have its address, a user name and password (or an app password for Gmail or Microsoft "
+                    "365), and the address to send from.",
+                ],
+            }
+        )
+    found.append(
+        {
+            "id": "backups",
+            "name": "Somewhere off this machine for backups",
+            "required": False,
+            "why": (
+                "Nightly backups can go to a folder here, but a copy elsewhere survives losing this machine."
+            ),
+            "link": "",
+            "todo": [
+                "An S3-compatible bucket (Backblaze B2, Amazon S3, Wasabi and others) with an access key "
+                "that may "
+                "read, write and delete in it, or an SFTP server with a login.",
+                "Or a folder on another disk or a network share mounted on this machine: nothing to create.",
+            ],
+        }
+    )
+    if store and store.choice == "need":
+        found.append(
+            {
+                "id": "payments",
+                "name": "Payments for your store",
+                "required": False,
+                "why": "Not needed to install: WooCommerce takes payments once you connect a provider.",
+                "link": "https://woocommerce.com/document/premium-payment-gateway-extensions/",
+                "todo": ["After the install, in the store's admin, set up WooPayments, Stripe or PayPal."],
+            }
+        )
+    return found
+
+
+def see_accounts(state: InterviewState) -> None:
+    _not_applied(state)
+    _at_least(state, Stage.STEPS)
+    state.accounts_seen = True
 
 
 def now() -> datetime:

@@ -188,7 +188,7 @@ def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_n
 def test_authelia_guards_the_farm_and_the_owners_login_owns_it(tmp_path):
     installer, *_, auth, view = _install(tmp_path)
     assert view["apply"]["state"] == "done"
-    assert "owner" in auth.groups["openprinthq-owners"]
+    assert "ada" in auth.groups["openprinthq-owners"]
     assert "openprinthq-users" in auth.groups
     text = authelia.configuration(installer.load().plan, installer.store.load_secrets())
     rules = text.split("access_control:")[1]
@@ -239,7 +239,7 @@ def test_the_owner_is_made_first_and_the_hub_connects_to_openprinthq_as_its_farm
     assert view["apply"]["state"] == "done"
     base, gateway, email = control.calls[0]
     assert base == "http://openprinthq-control-plane:8080"
-    assert email == "admin@beta-hub.example.test", "the owner's login"
+    assert email == "ada@workshop.example", "the owner's login"
     assert control.owner == email
     assert hub.connections["openprinthq"] == {
         "url": "http://openprinthq-router:80/apps/farm",
@@ -258,7 +258,7 @@ def test_applying_again_keeps_the_owner_and_the_key(tmp_path):
     journal = run_apply(installer.load().plan, installer.apply_env(), None)
     assert journal["state"] == "done", journal
     assert control.keys == 1, "the hub's key is minted once"
-    assert control.owner == "admin@beta-hub.example.test"
+    assert control.owner == "ada@workshop.example"
 
 
 # After installing

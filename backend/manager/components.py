@@ -172,6 +172,9 @@ OPHQ_API_KEY = "secret:openprinthq.api_key"
 # uses.
 STORE_DB_PASSWORD = "secret:store.db_password"
 STORE_ADMIN_PASSWORD = "secret:store.admin_password"
+# The password of the person's own login (V2-OWNER-01), as the step keeps it; deleted once the install
+# finishes.
+OWNER_PASSWORD = "secret:owner.account.password"
 STORE_WOO_KEY = "secret:store.woo_key"
 STORE_WOO_SECRET = "secret:store.woo_secret"
 STORE_WEBHOOK_SECRET = "secret:store.webhook_secret"
@@ -734,7 +737,26 @@ def ophq_control_url() -> str:
 def ophq_owner_email(plan: Plan) -> str:
     """The first OpenPrintHQ account, made its owner: the owner's login in LLDAP has this address, so the
     owner signing in is that account."""
-    return plan.components["openprinthq"].options.get("owner_email") or f"admin@{plan.hostnames['hub']}"
+    return plan.components["openprinthq"].options.get("owner_email") or owner_email(plan)
+
+
+# The person's own login (V2-OWNER-01), as the plan carries it in the sign-in component. An installation from
+# before it has the login "owner" at admin@ the hub's name.
+
+
+def owner(plan: Plan) -> str:
+    component = plan.components.get("auth")
+    return (component.options.get("owner") if component else None) or "owner"
+
+
+def owner_email(plan: Plan) -> str:
+    component = plan.components.get("auth")
+    return (component.options.get("owner_email") if component else None) or f"admin@{plan.hostnames['hub']}"
+
+
+def owner_name(plan: Plan) -> str:
+    component = plan.components.get("auth")
+    return (component.options.get("owner_name") if component else None) or "Owner"
 
 
 def _ophq_db_url(store: SecretStore, database: str, driver: str = "postgresql") -> str:

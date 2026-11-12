@@ -68,8 +68,12 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
         {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     )
     # Cloudflare is offered for the public name (V2-CF-01), and being optional it is not pending.
-    assert _steps(view) == ["auth.signin", "dns.cloudflare", "reach.outside", "backup.setup"]
-    assert view["pending"] == {"blocking": [], "later": ["auth.signin", "reach.outside", "backup.setup"]}
+    assert _steps(view) == ["owner.account", "auth.signin", "dns.cloudflare", "reach.outside", "backup.setup"]
+    # The login and backups are asked before the install (V2-OWNER-01, V2-OWNER-03); Cloudflare is not.
+    assert view["pending"] == {
+        "blocking": ["owner.account", "backup.setup"],
+        "later": ["auth.signin", "reach.outside"],
+    }
 
 
 @pytest.mark.req("V1-PROXY-01", "V1-PROXY-04")
@@ -144,7 +148,7 @@ def test_an_existing_proxy_reaches_the_hub_on_its_published_port_or_the_upstream
     installer, driver, *_ = make_installer(tmp_path)
     _answer(installer, proxy=ComponentChoice(choice="have", hub_port=18080))
     view = installer.start_apply(background=False)
-    assert _steps(view) == ["proxy.adopt", "auth.signin", "backup.setup"]
+    assert _steps(view) == ["owner.account", "proxy.adopt", "auth.signin", "backup.setup"]
     assert view["stage"] == "summary" and view["pending"]["later"] == [
         "proxy.adopt",
         "auth.signin",
@@ -158,7 +162,7 @@ def test_an_existing_proxy_reaches_the_hub_on_its_published_port_or_the_upstream
     text = client.get("/api/v1/install/proxy-config/caddy").text
     assert "reverse_proxy http://127.0.0.1:18080" in text and "tls internal" in text
     assert client.get("/api/v1/install/proxy-config/apache").json()["error"]["code"] == "PROXY_CONFIG_UNKNOWN"
-    downloads = view["steps"][0]["downloads"]
+    downloads = view["steps"][1]["downloads"]
     assert {d["path"] for d in downloads} == {f"proxy-config/{k}" for k in proxyconf.KINDS}
 
 
@@ -187,7 +191,7 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
 
     _patch_https(installer, monkeypatch, _https(through_proxy))
     view = installer.verify_step("proxy.adopt", {})
-    result = view["steps"][0]["result"]
+    result = view["steps"][1]["result"]
     assert result["status"] == "passed", result
     assert view["pending"]["later"] == ["auth.signin", "backup.setup"]
 
@@ -214,7 +218,7 @@ def test_the_adopted_proxy_check_says_what_is_wrong(tmp_path, monkeypatch, behav
 
     _patch_https(installer, monkeypatch, _https(handler))
     view = installer.verify_step("proxy.adopt", {})
-    assert view["steps"][0]["result"]["error"]["code"] == code
+    assert view["steps"][1]["result"]["error"]["code"] == code
 
 
 @pytest.mark.req("V1-PROXY-02")

@@ -2,7 +2,12 @@ set -eu
 cd /var/www/html
 test -f wp-config.php
 wp core is-installed 2>/dev/null || wp core install --url="$AHI_URL" --title="$AHI_TITLE" \
-  --admin_user="$AHI_ADMIN_USER" --admin_password="$AHI_ADMIN_PASSWORD" --admin_email="$AHI_EMAIL" --skip-email
+  --admin_user="$AHI_ADMIN_USER" --admin_password="$AHI_ADMIN_PASSWORD" --admin_email="${AHI_ADMIN_EMAIL:-$AHI_EMAIL}" \
+  --skip-email
+# The person's own password, while the installer still has it: their login is the store's administrator.
+if [ -n "${AHI_OWNER_PASSWORD:-}" ]; then
+  wp user update "$AHI_ADMIN_USER" --user_pass="$AHI_OWNER_PASSWORD" --skip-email > /dev/null
+fi
 OLD_URL="$(wp option get home 2>/dev/null || true)"
 if [ -n "$OLD_URL" ] && [ "$OLD_URL" != "$AHI_URL" ]; then
   wp search-replace "$OLD_URL" "$AHI_URL" --skip-columns=guid --all-tables-with-prefix >/dev/null
