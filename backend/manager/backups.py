@@ -106,6 +106,8 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         if "orcaslicer" in managed:
             # The OrcaSlicer desktop's settings: its printers, filaments and processes (round 30).
             out.append(Item("data/orcaslicer-config.tar", "volume", "orcaslicer", "config"))
+            # Files sent to the hub that it has not taken in yet, and those it refused (V2-ORCA-08).
+            out.append(Item("data/orcaslicer-outbox.tar", "volume", "orcaslicer", "outbox"))
     if include_library:
         out.append(Item("data/hub-library.tar", "volume", "hub", "library"))
     return out
