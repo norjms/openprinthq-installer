@@ -142,6 +142,7 @@ class Installer:
             ctx.hub = self._hub or HubClient(comp.hub_url())
             ctx.previous = dict(state.outputs.get(step_id or "", {}))
             ctx.public_names = iv.public_names(state)
+            ctx.tunnel_names = iv.tunnel_names(state)
         ctx.driver = self.driver
         if ctx.wp_cli is None:
             from manager import store
@@ -962,7 +963,7 @@ class Installer:
             "verify_description": definition.verify_description,
             "deferrable": definition.deferrable,
             "after_apply": definition.after_apply,
-            "optional": definition.optional,
+            "optional": definition.optional and step_id not in iv.tunnel_steps(state),
             "downloads": [{"label": label, "path": path} for label, path in definition.downloads],
             # What a step waiting on the user shows, such as the command to run from outside.
             "show": {

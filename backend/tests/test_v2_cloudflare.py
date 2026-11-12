@@ -1,7 +1,7 @@
-"""Cloudflare (V2-CF-01 to V2-CF-04), against a fake of Cloudflare's API that keeps zones and records the way
-Cloudflare answers for them (decision 46). tests/test_v2_e2e_cloudflare.py uses the real one."""
+"""Cloudflare (V2-CF-01 to V2-CF-04, V2-CF-07), against a fake of Cloudflare's API that keeps zones, records
+and tunnels the way Cloudflare answers for them (decision 46). tests/test_v2_e2e_cloudflare.py uses the real
+one."""
 
-import base64
 import json
 
 import httpx
@@ -17,15 +17,19 @@ from tests.test_v2_store import SHOP, FakeWpCli, shop
 NEED = ComponentChoice(choice="need")
 TOKEN = "cf-token-for-tests"
 ZONE = "0123456789abcdef0123456789abcdef"
+ACCOUNT = "acct1"
 
 
 class FakeCloudflare:
     """Cloudflare's API for one zone, workshop.example: tokens, zones, DNS records and tunnels."""
 
-    def __init__(self) -> None:
+    def __init__(self, tunnels_allowed: bool = True) -> None:
         self.records: dict[str, dict] = {}
         self.calls: list[tuple[str, str]] = []
-        self.tunnels = {("acct1", "tun1"): {"id": "tun1", "name": "store tunnel"}}
+        # The account's tunnels by ID, their routes, and whether the token may manage them.
+        self.tunnels: dict[str, dict] = {}
+        self.routes: dict[str, dict] = {}
+        self.tunnels_allowed = tunnels_allowed
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path.removeprefix("/client/v4"), request.method
@@ -37,7 +41,9 @@ class FakeCloudflare:
         if path == "/zones":
             name = request.url.params.get("name")
             return self._ok(
-                [{"id": ZONE, "name": name, "status": "active"}] if name == "workshop.example" else []
+                [{"id": ZONE, "name": name, "status": "active", "account": {"id": ACCOUNT}}]
+                if name == "workshop.example"
+                else []
             )
         if path.startswith(f"/zones/{ZONE}/dns_records"):
             rest = path.removeprefix(f"/zones/{ZONE}/dns_records").strip("/")
@@ -61,10 +67,26 @@ class FakeCloudflare:
             if method == "DELETE":
                 self.records.pop(rest)
                 return self._ok({"id": rest})
-        if path.startswith("/accounts/"):
-            _, account, _, tunnel = path.strip("/").split("/")
-            found = self.tunnels.get((account, tunnel))
-            return self._ok(found) if found else httpx.Response(404, json={"success": False, "errors": [{}]})
+        if path.startswith(f"/accounts/{ACCOUNT}/cfd_tunnel"):
+            if not self.tunnels_allowed:
+                return httpx.Response(
+                    403, json={"success": False, "errors": [{"code": 10000}], "result": None}
+                )
+            rest = path.removeprefix(f"/accounts/{ACCOUNT}/cfd_tunnel").strip("/").split("/")
+            if rest == [""] and method == "GET":
+                name = request.url.params.get("name")
+                return self._ok([t for t in self.tunnels.values() if not name or t["name"] == name])
+            if rest == [""] and method == "POST":
+                body = json.loads(request.content)
+                assert body["config_src"] == "cloudflare"
+                tid = f"tun{len(self.tunnels) + 1}"
+                self.tunnels[tid] = {"id": tid, "name": body["name"]}
+                return self._ok(self.tunnels[tid])
+            if len(rest) == 2 and rest[1] == "configurations" and method == "PUT":
+                self.routes[rest[0]] = json.loads(request.content)["config"]
+                return self._ok({"tunnel_id": rest[0]})
+            if len(rest) == 2 and rest[1] == "token":
+                return self._ok(f"run-token-{rest[0]}")
         return httpx.Response(404, json={"success": False, "errors": [{"code": 7003}], "result": None})
 
     @staticmethod
@@ -186,35 +208,55 @@ def test_without_cloudflare_nothing_is_made_and_the_name_is_checked_first(tmp_pa
     assert "https://hub.workshop.example {\n\t@authelia" in text and "dns cloudflare" not in text
 
 
-def _tunnel_token(account="acct1", tunnel="tun1") -> str:
-    return base64.b64encode(json.dumps({"a": account, "t": tunnel, "s": "c2VjcmV0"}).encode()).decode()
-
-
-@pytest.mark.req("V2-CF-04")
-def test_a_store_behind_a_router_goes_out_through_its_tunnel(tmp_path):
+@pytest.mark.req("V2-CF-04", "V2-CF-07")
+def test_the_installer_makes_the_stores_tunnel_points_its_name_there_and_runs_it(tmp_path):
     fake = FakeCloudflare()
+    # An install that went direct left an A record for the store's name.
+    fake.records["r0"] = {"id": "r0", "type": "A", "name": SHOP, "content": "203.0.113.7", "proxied": True}
     installer, driver, _ = _installer(tmp_path, fake)
     view = _answer(installer, shop(hostname=SHOP, store_public=True, store_tunnel=True), away=False)
-    ids = [s["id"] for s in view["steps"]]
-    assert "cloudflare.tunnel" in ids and "dns.cloudflare" not in ids
-    assert "store-wordpress:80" in next(s for s in view["steps"] if s["id"] == "cloudflare.tunnel")["explain"]
-    bad = installer.verify_step("cloudflare.tunnel", {"token": "not a token"})
-    assert _result(bad, "cloudflare.tunnel")["error"]["code"] == "CF_TUNNEL_TOKEN_INVALID"
-    good = installer.verify_step("cloudflare.tunnel", {"token": _tunnel_token()})
-    assert _result(good, "cloudflare.tunnel")["status"] == "passed"
+    dns = next(s for s in view["steps"] if s["id"] == "dns.cloudflare")
+    # With a tunnel the token is required and says what it needs; there is no tunnel to make by hand.
+    assert not dns["optional"] and "Cloudflare Tunnel, Edit" in dns["explain"]
+    assert "cloudflare.tunnel" not in [s["id"] for s in view["steps"]]
+    assert "dns.cloudflare" in installer.view()["pending"]["blocking"]
+    view = installer.verify_step("dns.cloudflare", {"token": TOKEN})
+    assert _result(view, "dns.cloudflare")["status"] == "passed"
+    assert "the installer makes the tunnel for " + SHOP in _result(view, "dns.cloudflare")["detail"]
 
     plan_view = installer.start_apply(background=False)
     phases = {p["id"]: p for p in plan_view["apply"]["phases"]}
-    # cloudflared runs with the token, publishes nothing, and the phase waits for its connection.
+    # The tunnel is made once, in the account of the store's domain, and routes the store's name to the store.
+    plan = installer.load().plan
+    assert list(fake.tunnels.values()) == [{"id": "tun1", "name": f"artisanhub-{plan.install_id}"}]
+    assert fake.routes["tun1"]["ingress"] == [
+        {"hostname": SHOP, "service": "http://store-wordpress:80"},
+        {"service": "http_status:404"},
+    ]
+    # The A record went; the name is a proxied CNAME to the tunnel.
+    assert [(r["type"], r["content"], r["proxied"]) for r in fake.records.values() if r["name"] == SHOP] == [
+        ("CNAME", "tun1.cfargotunnel.com", True)
+    ]
+    # cloudflared runs with the tunnel's own token, publishes nothing, and the phase waits for its connection.
     assert phases["tunnel"]["status"] == "failed"
     assert phases["tunnel"]["error"]["code"] == "SERVICE_NOT_READY"
-    plan = installer.load().plan
     name = f"ahi-{plan.install_id}-tunnel-cloudflared"
     spec = driver.containers[name].spec
-    assert spec.env_dict()["TUNNEL_TOKEN"] == _tunnel_token() and spec.ports == ()
+    assert spec.env_dict()["TUNNEL_TOKEN"] == "run-token-tun1" and spec.ports == ()
     assert spec.command == ("tunnel", "--no-autoupdate", "run")
     driver.containers[name].logs = "INF Registered tunnel connection connIndex=0 location=ord08\n"
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    # Running again finds the same tunnel.
+    assert list(fake.tunnels) == ["tun1"]
     # The store is reached through Cloudflare, so the proxy asks no one for its certificate.
     assert not comp.store_public(plan)
     assert "auto_https disable_certs" in seeded(driver, "proxy-config")["Caddyfile"]
+
+
+@pytest.mark.req("V2-CF-07")
+def test_a_token_that_may_not_manage_tunnels_says_what_to_add(tmp_path):
+    installer, *_ = _installer(tmp_path, FakeCloudflare(tunnels_allowed=False))
+    _answer(installer, shop(hostname=SHOP, store_public=True, store_tunnel=True), away=False)
+    view = installer.verify_step("dns.cloudflare", {"token": TOKEN})
+    assert _result(view, "dns.cloudflare")["error"]["code"] == "CF_TUNNEL_NOT_ALLOWED"
+    assert "Cloudflare Tunnel, Edit" in json.dumps(_result(view, "dns.cloudflare")["error"])

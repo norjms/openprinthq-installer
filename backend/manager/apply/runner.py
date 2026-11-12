@@ -665,9 +665,30 @@ def _dns(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _tunnel(plan: Plan, env: ApplyEnv) -> None:
-    """cloudflared, with the tunnel's token, connected to Cloudflare (V2-CF-04)."""
+    """The store's Cloudflare Tunnel (V2-CF-04, V2-CF-07): made in the account of the store's domain, or found
+    by its name when it was made before; its route sends the store's name to the store; the name's DNS record
+    points at it; then cloudflared runs with the tunnel's own token, until Cloudflare registers it."""
     if "tunnel" not in plan.managed():
         return
+    from manager import cloudflare as cf
+
+    options = plan.components["tunnel"].options
+    account, store_name = options.get("account", ""), plan.hostnames["store"]
+    api = (env.cloudflare or cf.Cloudflare)(env.secrets.get(comp.CLOUDFLARE_TOKEN))
+    env.report(0.0, f"Making the Cloudflare Tunnel for {store_name}")
+    tunnel_id = api.ensure_tunnel(account, options.get("name") or f"artisanhub-{plan.install_id}")
+    api.route(account, tunnel_id, store_name, cf.STORE_SERVICE)
+    zones = dict(
+        pair.split("=", 1)
+        for pair in plan.components["dns"].options.get("zones", "").split(";")
+        if "=" in pair
+    )
+    zone_id = zones.get(store_name) or api.zone_for(store_name)[0]
+    api.point_at_tunnel(zone_id, store_name, tunnel_id)
+    token = api.tunnel_token(account, tunnel_id)
+    if not env.secrets.has(comp.TUNNEL_TOKEN) or env.secrets.get(comp.TUNNEL_TOKEN) != token:
+        env.secrets.put(comp.TUNNEL_TOKEN, token)
+        env.save_secrets(env.secrets)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"tunnel"}))
     name = f"{prefix(plan)}-tunnel-cloudflared"
 

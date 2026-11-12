@@ -5,14 +5,11 @@ name, creates the DNS records the installation needs, and lets the proxy prove a
 DNS record instead of on port 80. The token is checked for real: a TXT record is made and removed beside each
 name.
 
-A storefront behind a router that cannot forward ports goes out through a Cloudflare Tunnel, made by its
-owner in Cloudflare (a DNS edit token cannot make one); the installer runs ``cloudflared`` with its token
-(V2-CF-04).
+A store customers reach through a Cloudflare Tunnel needs no open port: with a token that may also edit the
+account's tunnels, the installer makes the tunnel, routes the store's name to the store, points the name's DNS
+record at it, and runs ``cloudflared`` with the tunnel's own token (V2-CF-04, V2-CF-07).
 """
 
-import base64
-import binascii
-import json
 from collections.abc import Callable
 from typing import Any
 
@@ -23,7 +20,8 @@ from manager.errors import InstallerError
 API = "https://api.cloudflare.com/client/v4"
 TRACE = "https://cloudflare.com/cdn-cgi/trace"
 TOKEN_PAGE = "https://dash.cloudflare.com/profile/api-tokens"
-TUNNEL_PAGE = "https://one.dash.cloudflare.com/"
+# Where a tunnel sends the store's name: the store's WordPress on the stack network.
+STORE_SERVICE = "http://store-wordpress:80"
 CHECK_LABEL = "_artisanhub-check"
 # Seconds certbot waits for a DNS challenge record to reach Cloudflare's servers.
 PROPAGATION_SECONDS = 30
@@ -61,8 +59,9 @@ class Cloudflare:
         if not result or result.get("status") != "active":
             raise InstallerError("CF_TOKEN_INVALID", "the token is not active")
 
-    def zone_for(self, name: str) -> tuple[str, str]:
-        """The zone a name is in: its own, or the nearest parent the token can see."""
+    def zone(self, name: str) -> dict[str, Any]:
+        """The zone a name is in, as Cloudflare describes it, with its account: its own, or the nearest parent
+        the token can see."""
         labels = name.rstrip(".").split(".")
         for i in range(len(labels) - 1):
             candidate = ".".join(labels[i:])
@@ -71,8 +70,12 @@ class Cloudflare:
                 zone = zones[0]
                 if zone.get("status") != "active":
                     raise InstallerError("CF_ZONE_NOT_ACTIVE", f"{candidate} is {zone.get('status')}")
-                return str(zone["id"]), str(zone["name"])
+                return dict(zone)
         raise InstallerError("CF_ZONE_NOT_FOUND", name)
+
+    def zone_for(self, name: str) -> tuple[str, str]:
+        zone = self.zone(name)
+        return str(zone["id"]), str(zone["name"])
 
     def records(self, zone_id: str, name: str, kind: str | None = None) -> list[dict[str, Any]]:
         params = {"name": name, "per_page": 100}
@@ -126,8 +129,52 @@ class Cloudflare:
         )
         self.delete(zone_id, record["id"])
 
-    def tunnel(self, account_id: str, tunnel_id: str) -> dict[str, Any]:
-        return self._call("GET", f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}") or {}
+    # Tunnels (V2-CF-07): made and configured in Cloudflare by the installer, run by cloudflared.
+
+    def check_tunnels(self, account_id: str) -> None:
+        """Proves the token may manage the account's tunnels, by listing them."""
+        try:
+            self._call(
+                "GET", f"/accounts/{account_id}/cfd_tunnel", params={"per_page": 1, "is_deleted": "false"}
+            )
+        except InstallerError as exc:
+            if exc.code == "CF_UNREACHABLE":
+                raise
+            raise InstallerError("CF_TUNNEL_NOT_ALLOWED", exc.detail) from None
+
+    def ensure_tunnel(self, account_id: str, name: str) -> str:
+        """The ID of the tunnel of this name, made if there is none. Its configuration is kept in Cloudflare,
+        so cloudflared needs nothing but its token."""
+        path = f"/accounts/{account_id}/cfd_tunnel"
+        found = self._call("GET", path, params={"name": name, "is_deleted": "false"}) or []
+        if found:
+            return str(found[0]["id"])
+        made = self._call("POST", path, json={"name": name, "config_src": "cloudflare"})
+        return str(made["id"])
+
+    def route(self, account_id: str, tunnel_id: str, hostname: str, service: str) -> None:
+        """The tunnel sends ``hostname`` to ``service`` and answers anything else with a 404."""
+        ingress = [{"hostname": hostname, "service": service}, {"service": "http_status:404"}]
+        self._call(
+            "PUT",
+            f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations",
+            json={"config": {"ingress": ingress}},
+        )
+
+    def tunnel_token(self, account_id: str, tunnel_id: str) -> str:
+        """The token cloudflared runs the tunnel with."""
+        return str(self._call("GET", f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"))
+
+    def point_at_tunnel(self, zone_id: str, name: str, tunnel_id: str) -> str:
+        """The name's record becomes a proxied CNAME to the tunnel. Its A, AAAA or other CNAME records go
+        first, since Cloudflare keeps no CNAME beside them, such as an A record from an install that went
+        direct."""
+        target = f"{tunnel_id}.cfargotunnel.com"
+        for record in self.records(zone_id, name):
+            kind = record.get("type")
+            if kind in ("A", "AAAA") or (kind == "CNAME" and str(record.get("content")) != target):
+                self.delete(zone_id, str(record["id"]))
+        return self.upsert(zone_id, "CNAME", name, target, proxied=True)
 
 
 def public_ip(http: Callable[[], httpx.Client] = _default_http) -> str:
@@ -144,15 +191,6 @@ def public_ip(http: Callable[[], httpx.Client] = _default_http) -> str:
                 return ip
             raise InstallerError("PUBLIC_IP_UNKNOWN", f"not an IPv4 address: {ip}")
     raise InstallerError("PUBLIC_IP_UNKNOWN", f"{TRACE} said nothing about the address")
-
-
-def tunnel_parts(token: str) -> tuple[str, str]:
-    """(account, tunnel) from a tunnel token, which is base64 JSON with ``a``, ``t`` and ``s``."""
-    try:
-        body = json.loads(base64.b64decode(token.strip() + "=" * (-len(token.strip()) % 4)))
-        return str(body["a"]), str(body["t"])
-    except (binascii.Error, ValueError, KeyError, TypeError):
-        raise InstallerError("CF_TUNNEL_TOKEN_INVALID", "not a Cloudflare Tunnel token") from None
 
 
 def credentials(token: str) -> str:

@@ -1182,11 +1182,21 @@ check = [
   "Copy the long value after --token in the command Cloudflare shows for the tunnel.",
 ]
 telemetry = true
+retired = true
 
 [codes.CF_TUNNEL_NOT_FOUND]
 message = "Cloudflare has no tunnel with that token's ID in this account."
 check = [
   "Check the tunnel still exists in Cloudflare Zero Trust, Networks, Tunnels.",
+]
+telemetry = true
+retired = true
+
+[codes.CF_TUNNEL_NOT_ALLOWED]
+message = "The Cloudflare API token may not manage tunnels in the account of the store's domain."
+check = [
+  "In Cloudflare, open My Profile, API Tokens, and edit the token: add the permission Account, Cloudflare Tunnel, Edit, for the account the store's domain is in.",
+  "Or make a new token from the \"Edit zone DNS\" template with that permission added, and paste it here.",
 ]
 telemetry = true
 

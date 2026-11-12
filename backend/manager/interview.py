@@ -320,11 +320,10 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
         steps.append("openprinthq.printers")
     store = answers.get("store")
     public_store = bool(store and store.choice == "need" and store.store_public is not False)
-    if away_from_home or (public_store and not store.store_tunnel):
-        # Optional: deferred, the records are shown to copy (V2-CF-01, V2-CF-02).
+    if away_from_home or public_store:
+        # Optional: deferred, the records are shown to copy (V2-CF-01, V2-CF-02). Required for a store
+        # reached through a tunnel, which the installer makes with this token (V2-CF-07).
         steps.append("dns.cloudflare")
-    if public_store and store.store_tunnel:
-        steps.append("cloudflare.tunnel")
     mail_choice = answers.get("mail")
     if mail_choice and mail_choice.choice == "need":
         # After Cloudflare, whose token makes the sending domain's records (V2-MAIL-02).
@@ -406,6 +405,10 @@ def pending_steps(state: InterviewState) -> tuple[list[str], list[str]]:
         if status is StepStatus.PASSED:
             continue
         definition = get_step(step_id)
+        if step_id in tunnel_steps(state):
+            # The tunnel cannot be made without it: never optional, never left for later (V2-CF-07).
+            block.append(step_id)
+            continue
         if definition.optional:
             continue
         if (
@@ -444,6 +447,21 @@ def hostnames(state: InterviewState) -> dict[str, str]:
     if store and store.choice == "need" and store.hostname:
         names["store"] = store.hostname
     return names
+
+
+def tunnel_names(state: InterviewState) -> list[str]:
+    """The names this installation serves through a Cloudflare Tunnel the installer makes: the store's, when
+    customers reach it that way (V2-CF-07)."""
+    store = state.components.get("store")
+    if store and store.choice == "need" and store.hostname and store.store_public is not False:
+        if store.store_tunnel:
+            return [store.hostname]
+    return []
+
+
+def tunnel_steps(state: InterviewState) -> set[str]:
+    """Steps that are required only because of a tunnel, though optional otherwise."""
+    return {"dns.cloudflare"} if tunnel_names(state) else set()
 
 
 def public_names(state: InterviewState) -> list[str]:
@@ -561,10 +579,14 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                         "tunnel": "true" if answer.store_tunnel else "false",
                     },
                 )
-                if answer.store_tunnel and _passed(state, "cloudflare.tunnel"):
+                if answer.store_tunnel and _passed(state, "dns.cloudflare"):
+                    # The installer makes the tunnel in the account of the store's domain (V2-CF-07).
                     components["tunnel"] = Component(
                         mode=Mode.MANAGED,
-                        options={"tunnel": _output(state, "cloudflare.tunnel", "tunnel")},
+                        options={
+                            "account": _output(state, "dns.cloudflare", "tunnel_account"),
+                            "name": f"artisanhub-{state.install_id}",
+                        },
                         secret_refs={"token": comp.TUNNEL_TOKEN},
                     )
             elif answer.choice == "have":
