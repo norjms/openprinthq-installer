@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, passAccounts, signIn } from './signin-helper.js';
 
 // Email in the interview (V2-MAIL-01), against the real install API over fakes
 // (backend/tests/support/uiserver.py).
@@ -65,6 +65,7 @@ test.describe('the email question', () => {
     await mail.getByRole('radio', { name: /Send with Resend/ }).check();
     await page.getByRole('button', { name: 'Continue' }).click();
 
+    await passAccounts(page);
     await expect(heading).toHaveText('Guide and verify');
     const review = page.getByRole('region', { name: 'What will be installed' });
     await expect(review.locator('[data-review="mail"]')).toHaveText('Send with Resend');

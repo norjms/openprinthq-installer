@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, passAccounts, signIn } from './signin-helper.js';
 
 // The store in the interview (V2-STORE-01, V2-STORE-02), against the real install API over fakes
 // (backend/tests/support/uiserver.py).
@@ -54,7 +54,7 @@ test('the store is asked with its own name and settings, and shows on the review
   expect(bad.map((v) => v.id)).toEqual([]);
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(heading).toHaveText('Guide and verify');
+  await passAccounts(page);
   const review = page.getByRole('region', { name: 'What will be installed' });
   await expect(review.locator('[data-review="store-url"]')).toHaveText('https://shop.workshop.lan');
   await expect(review.locator('[data-review="store"]')).toHaveText('Installed for you');
@@ -103,7 +103,7 @@ test('a public store goes through a Cloudflare Tunnel unless the owner forwards 
   ).toBeChecked();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(heading).toHaveText('Guide and verify');
+  await passAccounts(page);
   // The installer makes the tunnel with the Cloudflare token: nothing to make by hand (V2-CF-07).
   const dns = page.locator('section[data-step="dns.cloudflare"]');
   await expect(

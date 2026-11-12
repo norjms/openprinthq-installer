@@ -5,7 +5,7 @@ import { signIn } from './signin-helper.js';
 // The sign-in step's action against the real install API over fakes (backend/tests/support/uiserver.py).
 const FAKE = process.env.AHI_FAKE_MANAGER_URL ?? 'http://localhost:18368';
 
-test('the owner gets a one-time link to choose the password of their login @V1-AUTH-06 @V1-UI-04', async ({
+test('the person signs in with their own login, and a forgotten password gets a one-time link @V1-AUTH-06 @V1-UI-04 @V2-OWNER-01', async ({
   page,
   request,
 }) => {
@@ -22,13 +22,14 @@ test('the owner gets a one-time link to choose the password of their login @V1-A
   await page.goto('/');
   await expect(page.getByTestId('stage-heading')).toHaveText('Summary');
   const signin = page.locator('[data-step="auth.signin"]');
-  await expect(signin).toContainText("First choose the password of the owner's login, owner.");
+  // The login was named before the install (V2-OWNER-01): the step says to sign in with it.
+  await expect(signin).toContainText('sign in as ada with the password you chose before the install');
   await expect(signin.getByRole('link', { name: 'The hub at https://hub.workshop.lan/' })).toHaveAttribute(
     'href',
     'https://hub.workshop.lan/',
   );
-  await expect(signin.getByTestId('step-action')).toContainText('Use the same button again');
-  await signin.getByRole('button', { name: "Choose the owner's password" }).click();
+  await expect(signin.getByTestId('step-action')).toContainText('The link works once, for 30 minutes');
+  await signin.getByRole('button', { name: 'Forgot your password? Choose a new one' }).click();
   const link = signin.getByTestId('step-action-link');
   await expect(link).toHaveValue(/^https:\/\/hub\.example\/account\/password\/fake-one-time-\d+$/);
   // @ts-ignore
