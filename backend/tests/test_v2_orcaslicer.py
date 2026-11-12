@@ -103,7 +103,7 @@ def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_p
 
 
 @pytest.mark.req("V2-ORCA-02")
-def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_get_in(tmp_path):
+def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_and_its_group_get_in(tmp_path):
     installer, driver = _install(tmp_path)
     text = seeded(driver, "proxy-config")["Caddyfile"]
     block = text.split("@apps_orcaslicer path /apps/orcaslicer /apps/orcaslicer/*\n")[1].split("\n\t}\n")[0]
@@ -120,8 +120,54 @@ def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_get_in(tmp_p
     )[1]
     assert "default_policy: deny" in rules
     orca = rules.split("^/apps/orcaslicer")[1].split("policy:")[0]
-    assert '"group:hub-admins"' in orca and '"group:openprinthq-owners"' in orca
-    assert "hub-users" not in orca and "openprinthq-users" not in orca
+    subjects = re.findall(r'"group:([a-z-]+)"', orca)
+    assert subjects == ["hub-admins", "openprinthq-owners", "orcaslicer-users"]
+    # The group is the desktop's alone: it opens nothing else.
+    farm_rule = rules.split("^/apps/farm")[1].split("policy:")[0]
+    assert "orcaslicer-users" not in farm_rule
+
+
+def _existing_directory():
+    """LLDAP as an installation from before V2-ORCA-05 left it: every group but the desktop's."""
+    fake = FakeLldap()
+    for group in ("hub-admins", "hub-users", "openprinthq-owners", "openprinthq-users"):
+        fake.groups[group] = set()
+    fake.groups["hub-admins"].add("owner")
+    return fake
+
+
+@pytest.mark.req("V2-ORCA-05")
+def test_the_desktop_has_a_group_of_its_own_made_on_every_apply(tmp_path):
+    from manager.apply.runner import run_apply
+
+    fake = _existing_directory()
+    installer, driver, *_ = make_installer(tmp_path, auth=fake)
+    installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
+    _ready(installer, _answers())
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    assert authelia.ORCASLICER_GROUP == "orcaslicer-users"
+    assert "group orcaslicer-users" in fake.changes
+    # Nobody is put in it: the owners get in through their own groups, everyone else when the hub's owner says.
+    assert fake.groups["orcaslicer-users"] == set()
+    assert "owner" not in fake.groups["orcaslicer-users"]
+    # Applying again changes nothing, and keeps whoever the hub's owner added.
+    fake.groups["orcaslicer-users"].add("riley")
+    fake.changes.clear()
+    assert run_apply(installer.load().plan, installer.apply_env(), None)["state"] == "done"
+    assert fake.changes == [] and fake.groups["orcaslicer-users"] == {"riley"}
+
+
+@pytest.mark.req("V2-ORCA-05")
+def test_the_hub_is_told_the_group_only_with_the_desktop(tmp_path):
+    def hub_env(driver):
+        return next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "hub").env_dict()
+
+    for name in ("with", "without"):
+        (tmp_path / name).mkdir()
+    _, driver = _install(tmp_path / "with")
+    assert hub_env(driver)["HUB_ORCASLICER_GROUP"] == "orcaslicer-users"
+    _, driver = _install(tmp_path / "without", _answers(orca=SKIP))
+    assert "HUB_ORCASLICER_GROUP" not in hub_env(driver)
 
 
 @pytest.mark.req("V2-ORCA-02")
