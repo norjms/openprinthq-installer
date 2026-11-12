@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starting your desktop</title>
+<style>
+:root {
+  --font-ui: Manrope, system-ui, sans-serif;
+  --font-display: Sora, Manrope, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --page: #172028;
+  --page-gradient: radial-gradient(80% 75% at 55% 35%, #3f566a 0%, #273642 50%, #172028 100%);
+  --text: #f1f6fa;
+  --text-2: rgba(236, 243, 248, 0.85);
+  --text-3: rgba(236, 243, 248, 0.85);
+  --link: #bfe6ff;
+  --link-hover: #ffffff;
+  --accent: #8fd3ff;
+  --on-accent: #1d2a34;
+  --attention: #ffb38a;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-line: rgba(255, 255, 255, 0.16);
+  --panel: rgba(12, 20, 26, 0.24);
+  --panel-line: rgba(255, 255, 255, 0.12);
+  --row-line: rgba(255, 255, 255, 0.08);
+  --field: rgba(20, 30, 38, 0.5);
+  --chip-underlay: rgba(12, 20, 26, 0.3);
+  --radius-card: 22px;
+  --radius-choice: 18px;
+  --radius-btn: 12px;
+  --blur: blur(24px);
+  color-scheme: dark;
+}
+
+html, body { margin: 0; }
+body {
+  font-family: var(--font-ui); font-size: 14px; line-height: 1.5; color: var(--text);
+  background: var(--page) var(--page-gradient) fixed; -webkit-font-smoothing: antialiased; min-height: 100vh;
+}
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--link); text-underline-offset: 2px; }
+a:hover { color: var(--link-hover); }
+:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--accent); }
+code, pre { font-family: var(--font-mono); font-size: 13px; }
+code { padding: 1px 6px; border-radius: 6px; background: var(--field); border: 1px solid var(--panel-line);
+  overflow-wrap: anywhere; }
+pre { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--field);
+  border: 1px solid var(--panel-line); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+pre code { padding: 0; border: 0; background: none; }
+.card { display: flex; flex-direction: column; gap: 14px; padding: 28px; min-width: 0; min-height: 0;
+  border-radius: var(--radius-card); background: var(--glass); border: 1px solid var(--glass-line);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+.panel { display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  border-radius: var(--radius-choice);
+  background: var(--panel); border: 1px solid var(--panel-line); }
+.title { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.03em;
+  font-size: clamp(24px, 3vh, 40px); line-height: 1.1; }
+.sec { color: var(--text-2); }
+.muted { font-size: 12px; color: var(--text-3); }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 600;
+  font-size: 20px; letter-spacing: -0.02em; }
+.tile { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); }
+.tile.attention { background: linear-gradient(rgba(255, 179, 138, 0.16), rgba(255, 179, 138, 0.16)),
+  var(--chip-underlay); color: var(--attention); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px;
+  border-radius: var(--radius-btn); font: 600 14px var(--font-ui); white-space: nowrap; text-decoration: none;
+  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); }
+.btn:hover { color: var(--on-accent); filter: brightness(1.06); }
+.btn.secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text); font-weight: 500; }
+.btn.secondary:hover { background: rgba(255, 255, 255, 0.14); color: var(--text); filter: none; }
+.chip { display: inline-flex; align-items: center; margin-left: auto; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; color: var(--text);
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), var(--chip-underlay);
+  border: 1px solid rgba(255, 255, 255, 0.2); }
+.chip.ok { background: linear-gradient(rgba(155, 226, 143, 0.16), rgba(155, 226, 143, 0.16)),
+  var(--chip-underlay); border-color: rgba(155, 226, 143, 0.55); color: #d3f5cc; }
+.chip.live { background: linear-gradient(rgba(143, 211, 255, 0.16), rgba(143, 211, 255, 0.16)),
+  var(--chip-underlay); border-color: rgba(143, 211, 255, 0.55); color: #d4efff; }
+.chip.bad { background: linear-gradient(rgba(230, 103, 103, 0.18), rgba(230, 103, 103, 0.18)),
+  var(--chip-underlay); border-color: rgba(230, 103, 103, 0.55); color: #ffd0d0; }
+.bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);
+  white-space: nowrap; }
+@media (prefers-reduced-transparency: reduce) { .card { background: #26343f; backdrop-filter: none; } }
+
+main { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.wrap { width: min(520px, 100%); display: flex; flex-direction: column; gap: 18px; }
+.wrap .brand { justify-content: center; }
+.rows { display: flex; flex-direction: column; gap: 10px; }
+.bar.moving > span { width: 40%; animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .bar.moving > span { animation: none; width: 100%; opacity: .5; } }
+[hidden] { display: none !important; }
+.panel .btn { height: 30px; padding: 0 12px; margin-left: 8px; }
+</style>
+</head>
+<body>
+<main>
+<div class="wrap">
+<div class="brand"><span class="tile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg></span><span>ArtisanHub</span></div>
+<section class="card" id="starting" data-state aria-labelledby="t-start" aria-live="polite">
+<h1 class="title" id="t-start" style="font-size:28px">Starting your desktop</h1>
+<p class="sec">OrcaSlicer is starting for you. The first start takes about 20 seconds; this page opens it
+when it is ready.</p>
+<div class="bar moving" role="progressbar" aria-label="Starting your desktop"><span></span></div>
+<p class="muted">Your desktop keeps your printers, filaments and files between visits. It stops on its own
+30 minutes after you close it.</p>
+</section>
+<section class="card" id="busy" data-state hidden aria-labelledby="t-busy">
+<span class="tile attention"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+<h1 class="title" id="t-busy" style="font-size:28px">All desktops are in use</h1>
+<p class="sec">This machine runs this many OrcaSlicer desktops at once. A desktop stops on its own 30 minutes
+after its person closes it, or they can ask the hub's owner to stop it.</p>
+<div class="rows" id="people"></div>
+<p class="muted" id="owner-note" hidden>As the hub's owner, you can stop a desktop to make room. Its person
+keeps their files; anything not saved in OrcaSlicer is lost.</p>
+<div class="actions"><button class="btn" type="button" id="again">Try again</button></div>
+</section>
+<section class="card" id="refused" data-state hidden aria-labelledby="t-refused">
+<span class="tile attention"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+<h1 class="title" id="t-refused" style="font-size:28px">Your desktop could not start</h1>
+<p class="sec" id="why"></p>
+<p class="muted">Ask the hub's owner to check OrcaSlicer in the browser on People.</p>
+</section>
+</div>
+</main>
+<script nonce="golden-nonce">
+const base = "/apps/orcaslicer/_desktop";
+const ask = (path, method) => fetch(base + path, {method: method || 'GET', credentials: 'same-origin',
+  headers: {'X-AHI-Desktop': '1', 'Accept': 'application/json'}});
+const show = (id) => { for (const s of document.querySelectorAll('[data-state]')) s.hidden = s.id !== id; };
+let started = false;
+async function step() {
+  let body;
+  try {
+    const r = await ask(started ? '/status' : '/start', started ? 'GET' : 'POST');
+    started = true;
+    body = await r.json();
+    if (!r.ok) {
+      document.getElementById('why').textContent = body.error ? body.error.message : '';
+      show('refused');
+      return;
+    }
+  } catch (e) { setTimeout(step, 2000); return; }
+  if (body.state === 'ready') { location.reload(); return; }
+  if (body.state === 'busy') { busy(body); return; }
+  if (body.state === 'stopped') started = false;
+  show('starting');
+  setTimeout(step, 2000);
+}
+function busy(body) {
+  const rows = document.getElementById('people');
+  rows.replaceChildren();
+  for (const p of body.running || []) {
+    const row = document.createElement('div'); row.className = 'panel';
+    const name = document.createElement('span'); name.textContent = p.name; row.append(name);
+    const chip = document.createElement('span'); chip.className = 'chip';
+    chip.textContent = p.idle_minutes > 0 ? 'Idle ' + p.idle_minutes + ' min' : 'In use'; row.append(chip);
+    if (body.owner) {
+      const b = document.createElement('button'); b.className = 'btn secondary'; b.type = 'button';
+      b.textContent = 'Stop'; b.setAttribute('aria-label', 'Stop the desktop of ' + p.name);
+      b.onclick = async () => { b.disabled = true; await ask('/stop/' + encodeURIComponent(p.person), 'POST');
+        started = false; step(); };
+      row.append(b);
+    }
+    rows.append(row);
+  }
+  document.getElementById('owner-note').hidden = !body.owner;
+  show('busy');
+}
+document.getElementById('again').onclick = () => { started = false; show('starting'); step(); };
+step();
+</script>
+</body>
+</html>

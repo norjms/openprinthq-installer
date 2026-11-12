@@ -414,3 +414,40 @@ Decisions 188 and 189 of the installer decision log (round 38), taken while buil
      or G-code file that has not changed for 5 seconds, up to 500 MB (the clipper's limit), as a new draft
      model with its licence unknown, and removes it from the outbox; anything else moves to `Not sent` beside
      it with a `.txt` note saying why. The full backup keeps the outbox.
+
+## OrcaSlicer storage, step 2: a desktop for each person (V2-ORCA-09, V2-ORCA-10)
+
+Decisions 190 to 193 of the installer decision log (round 38), taken while building it on 2026-11-12.
+
+190. **Per-person desktops are an option of the OrcaSlicer component, chosen by the machine.** `desktops` is
+     `per-person` or `shared`. Per-person is offered with at least 8 GB of memory and Docker Engine 26 or newer
+     (volume subpaths, for each person's own outbox folder), and is the default there; below that only the
+     shared desktop is offered (decision 158's small machines). The owner can change it after the install on
+     the summary. Running desktops are capped by memory: about 1.5 GB each, after 2 GB kept for the stack; over
+     the cap a person sees who is using one, and only the owner may stop someone else's.
+191. **Only the proxy, after Authelia, can ask for a desktop, and only for the person Authelia signed in.**
+     The manager alone holds the Docker socket (invariant 5), so it starts desktops; the hub never calls it.
+     The manager listens for desktop calls on a second port, 18368 (the gate), bound only to its address on
+     the gate network, an internal network with nothing on it but the manager and the proxy: no browser,
+     desktop or other service can open a connection to it. The proxy forwards only
+     `/apps/orcaslicer/_desktop` there, after Authelia's forward-auth has said yes, and it takes the browser's
+     own `Remote-*` headers off before setting them from Authelia's answer, so the login the gate sees cannot
+     be chosen by the browser. The gate checks that login in LLDAP again (owner groups or `orcaslicer-users`),
+     answers for it alone, and exposes only start, status and stop of desktops, plus listing and removing
+     people's desktop files for an owner; no plan, secret or other manager call is reachable through it.
+     Calls that change something need the `X-AHI-Desktop` header, which a page on another site cannot send
+     without a preflight the gate does not answer, and are refused from another site. A person's desktop is
+     not on the gate network and its range is refused by the proxy, so a desktop cannot ask for anything.
+192. **Each person's desktop is alone with the proxy, and the proxy picks it by login.** Container
+     `ahi-<install>-orcaslicer-desk-<login>`, network `...-desk-<login>-net` (internal, a slice of one /20 pool
+     the proxy refuses as a whole except the farm's print host, as V2-ORCA-06 does for the shared desktop),
+     `/config` their own volume `ahi-<install>-orcaslicer-home-<login>`, and the mounts `desktop_mounts` gives
+     the login, its LLDAP groups and the hub's shared folders. A desktop is made again at each start, so a
+     change of groups or folders takes effect at the next start. It is removed (never its volume) after 30
+     minutes with no connection.
+193. **The shared folders come from the hub when a desktop starts, read by the manager.** The manager reads
+     `GET /api/platform/shares` with the hub key it already holds and passes the list to `desktop_mounts`
+     (step 3 mounts them). An older hub (404) has none. A hub that cannot be asked does not stop the desktop:
+     it starts without shared folders and the manager logs why. Moving from the shared desktop copies its
+     settings to the first owner's own volume and keeps the original until the next full backup; removing a
+     person never deletes their files, which the owner removes from People.

@@ -51,6 +51,7 @@ from manager.driver.base import (
     install_labels,
 )
 from manager.errors import InstallerError
+from manager.hubclient import HubClient
 from manager.plan import Plan
 from manager.preflight import parse_version
 from manager.secrets import SecretStore
@@ -430,7 +431,7 @@ class Desktops:
                 read_only=m.read_only,
                 subpath=m.subpath,
             )  # fmt: skip
-            for m in dm.desktop_mounts(plan, secrets, uid, groups)
+            for m in dm.desktop_mounts(plan, secrets, uid, groups, shares=self._shares(secrets))
         )
         image = comp.ORCASLICER_DESKTOP_IMAGE
         if not driver.image_present(image):
@@ -451,6 +452,21 @@ class Desktops:
         driver.create_container(spec.with_spec_label())
         driver.start(name)
         log.info("started the OrcaSlicer desktop of %s", uid)
+
+    def _shares(self, secrets: SecretStore) -> list[dict[str, Any]]:
+        """The hub's shared folders, read with the hub key the manager already holds (step 3). The hub never
+        calls the manager; the manager asks. A hub that cannot be asked starts the desktop without shared
+        folders, logged, rather than not starting it."""
+        try:
+            hub = getattr(self.installer, "_hub", None) or HubClient(comp.hub_url())
+            key = secrets.get(comp.HUB_API_KEY)
+            if not key:
+                log.warning("no hub key yet: starting the desktop without shared folders")
+                return []
+            return hub.shares(key)
+        except InstallerError as exc:
+            log.warning("the hub's shared folders could not be read (%s): starting without them", exc.code)
+            return []
 
     def _network(self, plan: Plan, driver: Driver, uid: str, subnet: str) -> str:
         net = network_name(plan, uid)
