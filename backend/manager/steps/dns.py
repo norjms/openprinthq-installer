@@ -59,8 +59,8 @@ def cloudflare_token(ctx: StepContext, values: dict[str, str]) -> StepResult:
     id="cloudflare.tunnel",
     title="Connect your store through a Cloudflare Tunnel",
     explain=(
-        "Your router cannot forward ports to this machine, so customers reach the store through a Cloudflare "
-        "Tunnel. In Cloudflare Zero Trust, open Networks, Tunnels, create a tunnel of the cloudflared type, "
+        "Customers reach the store through a Cloudflare Tunnel, so no port has to be open on your router. "
+        "In Cloudflare Zero Trust, open Networks, Tunnels, create a tunnel of the cloudflared type, "
         "and add a public hostname for the store's name with the service HTTP and the address "
         "store-wordpress:80. Then copy the tunnel's token, the long value after --token in the command "
         "Cloudflare shows, and paste it here. The installer runs cloudflared with it."

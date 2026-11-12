@@ -59,3 +59,52 @@ test('the store is asked with its own name and settings, and shows on the review
   await expect(review.locator('[data-review="store-url"]')).toHaveText('https://shop.workshop.lan');
   await expect(review.locator('[data-review="store"]')).toHaveText('Installed for you');
 });
+
+test('a public store goes through a Cloudflare Tunnel unless the owner forwards ports @V2-CF-06', async ({
+  page,
+}) => {
+  const heading = page.getByTestId('stage-heading');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'Legacy farm' }).check();
+  await page.getByLabel('Workspace name').fill('Store workshop');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Only at home or in the workshop').check();
+  await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(heading).toHaveText('Components');
+  for (const name of ['database', 'proxy', 'spoolman']) {
+    await page
+      .locator(`fieldset[data-component="${name}"]`)
+      .getByRole('radio', { name: /Install it for me/ })
+      .check();
+  }
+  await page
+    .locator('fieldset[data-component="store"]')
+    .getByRole('radio', { name: /Install it for me/ })
+    .check();
+  const fields = page.getByTestId('store-fields');
+  await fields.getByLabel("The store's name").fill('shop.workshop.example');
+  await fields.getByLabel('Shop title').fill('Workshop prints');
+  await fields.getByLabel('Shop email, for orders and the administrator').fill('owner@workshop.example');
+  const reach = page.getByTestId('store-reach');
+  const tunnel = reach.getByRole('radio', { name: /Through a Cloudflare Tunnel/ });
+  const direct = reach.getByRole('radio', { name: /Directly: your router forwards ports 80 and 443/ });
+  await expect(tunnel).toBeChecked();
+  await expect(direct).not.toBeChecked();
+  // Only a public store is asked how it is reached.
+  await fields.getByLabel('Customers reach the store from the internet', { exact: false }).uncheck();
+  await expect(reach).toHaveCount(0);
+  await fields.getByLabel('Customers reach the store from the internet', { exact: false }).check();
+  await expect(
+    page.getByTestId('store-reach').getByRole('radio', { name: /Through a Cloudflare Tunnel/ }),
+  ).toBeChecked();
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(heading).toHaveText('Guide and verify');
+  await expect(
+    page.getByRole('heading', { name: 'Connect your store through a Cloudflare Tunnel' }),
+  ).toBeVisible();
+});

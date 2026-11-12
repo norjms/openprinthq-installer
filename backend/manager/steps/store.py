@@ -1,10 +1,14 @@
-"""The store's steps (V2-STORE-07, V2-STORE-08).
+"""The store's steps (V2-STORE-07, V2-STORE-08, V2-STORE-12).
 
 ``store.connect`` connects a WooCommerce the user already runs: its address and a REST key made in it,
 verified
 with a real call. ``store.owner`` follows the store the installer runs: the owner chooses the administrator's
 password from a one-time link, and the step passes once the hub's connection to the store tests.
+``reach.store`` checks that customers reach that store from the internet, with a one-time code in its address.
 """
+
+import secrets as random_secrets
+from datetime import timedelta
 
 from manager import components as comp
 from manager import store
@@ -98,3 +102,81 @@ def owner(ctx: StepContext, values: dict[str, str]) -> StepResult:
     if not ok:
         return StepResult.fail("HUB_CONNECTION_TEST_FAILED", f"woo: {message}")
     return StepResult.passed(detail=f"The hub reaches the store at {store.public_url(ctx.plan)}")
+
+
+REACH_MINUTES = 30
+
+
+def _reached(cli, ctx: StepContext, token: str) -> str | None:
+    """How a request with ``token`` reached the store ("cloudflare" or "direct"), or None if none has."""
+    seen = store.reach_seen(cli, ctx.secrets)
+    return seen[1] if seen and seen[0] == token else None
+
+
+def _passed(via: str, **outputs: str) -> StepResult:
+    how = "through Cloudflare" if via == "cloudflare" else "directly"
+    return StepResult.passed(
+        detail=f"The store received the check from outside your network, {how}", **outputs
+    )
+
+
+@step(
+    id="reach.store",
+    title="Check the store from outside your network",
+    explain=(
+        "Customers reach the store from the internet, so check that they can. From a device that is not on "
+        "your network (a phone with Wi-Fi off works), open the address shown, or run the command, then "
+        "check here. The address carries a one-time code that expires after 30 minutes."
+    ),
+    verify_description=(
+        "Asks the store whether the one-time code arrived. Until it has, checking again shows the address."
+    ),
+    after_apply=True,
+)
+def outside(ctx: StepContext, values: dict[str, str]) -> StepResult:
+    from manager.steps.proxy import _live
+
+    plan = ctx.plan
+    if plan is None or ctx.driver is None or ctx.wp_cli is None or store.mode(plan) is not Mode.MANAGED:
+        return StepResult.fail("STEP_NOT_YET", "the store has to be installed first")
+    try:
+        cli = ctx.wp_cli(plan, ctx.driver())
+        previous = ctx.previous
+        if _live(previous, ctx.clock()):
+            via = _reached(cli, ctx, previous["token"])
+            if via:
+                return _passed(via, **previous)
+            detail = "open the address from outside your network"
+            if ctx.reach_checker is not None:
+                report = ctx.reach_checker(previous["url"])
+                via = _reached(cli, ctx, previous["token"])
+                if via:
+                    return _passed(via, **previous)
+                detail = f"{_describe(report)}; or open the address from outside your network"
+            return StepResult.fail("REACH_NOT_SEEN", detail, **previous)
+        token = random_secrets.token_urlsafe(24)
+        expires = ctx.clock() + timedelta(minutes=REACH_MINUTES)
+        store.reach_new(cli, ctx.secrets, token, int(expires.timestamp()))
+        url = f"{store.public_url(plan)}/?{store.REACH_PARAM}={token}"
+        outputs = {
+            "token": token,
+            "expires_at": expires.isoformat(),
+            "command": f"curl -fsS '{url}'",
+            "url": url,
+        }
+        detail = "open the address from outside your network"
+        if ctx.reach_checker is not None:
+            report = ctx.reach_checker(url)
+            via = _reached(cli, ctx, token)
+            if via:
+                return _passed(via, **outputs)
+            detail = f"{_describe(report)}; or open the address from outside your network"
+    except InstallerError as exc:
+        return StepResult.fail(exc.code, exc.detail)
+    return StepResult.fail("REACH_NOT_SEEN", detail, **outputs)
+
+
+def _describe(report: dict) -> str:
+    from manager import reach
+
+    return reach.describe(report).replace("the hub", "the store").replace("this hub's", "the store's")

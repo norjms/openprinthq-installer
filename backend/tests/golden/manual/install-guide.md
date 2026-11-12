@@ -639,6 +639,18 @@ This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
+### Check the store from outside your network
+
+Step ID: `reach.store`
+
+Customers reach the store from the internet, so check that they can. From a device that is not on your network (a phone with Wi-Fi off works), open the address shown, or run the command, then check here. The address carries a one-time code that expires after 30 minutes.
+
+**How it is checked:** Asks the store whether the one-time code arrived. Until it has, checking again shows the address.
+
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ### Connect your Spoolman
 
 Step ID: `spoolman.connect`

@@ -165,6 +165,8 @@
         a.store_weight_unit ??= 'lbs';
         a.store_dimension_unit ??= 'in';
         a.store_public ??= true;
+        // A public store goes through a Cloudflare Tunnel unless the owner forwards ports (V2-CF-06).
+        a.store_tunnel ??= true;
       }
     }
     // A question that is no longer asked (OpenPrintHQ, after the farm changed) is not answered.
@@ -200,6 +202,7 @@
           store_dimension_unit: a.store_dimension_unit || 'in',
           store_taxes: Boolean(a.store_taxes),
           store_public: a.store_public !== false,
+          store_tunnel: a.store_public !== false && a.store_tunnel !== false,
         });
       }
       out[name] = body;
@@ -716,6 +719,30 @@
                       <input type="checkbox" bind:checked={answers.store.store_public} />
                       Customers reach the store from the internet (a public certificate; its name needs a DNS record)
                     </label>
+                    {#if answers.store.store_public !== false}
+                      <!-- How customers reach a public store (V2-CF-06): a tunnel needs no open port. -->
+                      <fieldset class="sub" data-testid="store-reach">
+                        <legend class="body-2">How customers reach it</legend>
+                        <label class="check">
+                          <input
+                            type="radio"
+                            name="store-reach"
+                            checked={answers.store.store_tunnel !== false}
+                            onchange={() => (answers.store.store_tunnel = true)}
+                          />
+                          Through a Cloudflare Tunnel: no port to open on your router (recommended)
+                        </label>
+                        <label class="check">
+                          <input
+                            type="radio"
+                            name="store-reach"
+                            checked={answers.store.store_tunnel === false}
+                            onchange={() => (answers.store.store_tunnel = false)}
+                          />
+                          Directly: your router forwards ports 80 and 443 to this machine
+                        </label>
+                      </fieldset>
+                    {/if}
                   </div>
                 {/if}
                 {#if q.name === 'store' && answers.store.choice === 'have'}

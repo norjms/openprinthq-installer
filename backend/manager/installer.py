@@ -143,6 +143,10 @@ class Installer:
             ctx.previous = dict(state.outputs.get(step_id or "", {}))
             ctx.public_names = iv.public_names(state)
         ctx.driver = self.driver
+        if ctx.wp_cli is None:
+            from manager import store
+
+            ctx.wp_cli = self._apply_overrides.get("wp_cli") or store.wp_cli
         if ctx.reach_checker is None and self.settings.reach_checker:
             ctx.reach_checker = reach.client(self.settings.reach_checker)
         return ctx

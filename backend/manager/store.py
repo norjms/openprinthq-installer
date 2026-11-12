@@ -122,6 +122,12 @@ MAIL_PLUGIN = _data("mail.php")
 
 READY_SCRIPT = _data("ready.sh")
 
+# The store's check from outside (V2-STORE-12): the script that keeps the one-time code, and the mu-plugin
+# that answers it.
+REACH_SCRIPT = _data("reach.sh")
+REACH_PLUGIN = _data("reach.php")
+REACH_PARAM = "artisanhub-reach"
+
 
 @dataclass(frozen=True)
 class CliResult:
@@ -309,3 +315,26 @@ class Woo:
                     "status": "active",
                 },
             )
+
+
+def _db_env(secrets: Any) -> dict[str, str]:
+    return {"WORDPRESS_DB_PASSWORD": secrets.get(comp.STORE_DB_PASSWORD)}
+
+
+def reach_new(cli: WpCli, secrets: Any, token: str, expires: int) -> None:
+    """Keeps a one-time code in the store, answered until ``expires`` (Unix seconds), and puts in place the
+    mu-plugin that answers it."""
+    env = {**_db_env(secrets), "AHI_DO": "new", "AHI_TOKEN": token, "AHI_EXPIRES": str(expires)}
+    result = cli(REACH_SCRIPT, {**env, "AHI_REACH_PLUGIN": REACH_PLUGIN})
+    if result.code != 0 or "AHI-REACH-NEW" not in result.output:
+        raise InstallerError("STORE_SETUP_FAILED", _last_lines(result.output))
+
+
+def reach_seen(cli: WpCli, secrets: Any) -> tuple[str, str] | None:
+    """The code the store last received from outside and how it came ("cloudflare" or "direct"), or None."""
+    result = cli(REACH_SCRIPT, {**_db_env(secrets), "AHI_DO": "seen"})
+    if result.code != 0:
+        raise InstallerError("STORE_SETUP_FAILED", _last_lines(result.output))
+    line = next((x for x in result.output.splitlines() if x.startswith("AHI-REACH-SEEN")), "")
+    parts = line.split()[1:]
+    return (parts[0], parts[1] if len(parts) > 1 else "direct") if parts else None

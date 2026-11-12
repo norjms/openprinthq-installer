@@ -340,6 +340,10 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     # Checking from outside only matters for a hub used away from home; LAN only skips it (V1-PROXY-07).
     if away_from_home:
         steps.append("reach.outside")
+    # A store customers reach from the internet, directly or through a tunnel, is checked from outside too
+    # (V2-STORE-12).
+    if public_store:
+        steps.append("reach.store")
     # Where backups go is asked once the installation runs (decision 88, V1-BACK-03).
     steps.append("backup.setup")
     return steps
