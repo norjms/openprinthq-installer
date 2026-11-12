@@ -312,6 +312,58 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
 
 
 @pytest.mark.req("V2-ORCA-09")
+def test_a_desktop_is_given_the_hubs_shared_folders_and_starts_without_them_when_the_hub_cannot_answer(
+    tmp_path, monkeypatch, caplog
+):
+    installer, driver, _ = _install(tmp_path)
+    hub = installer._hub  # noqa: SLF001
+    hub.share_list = [{"slug": "production", "name": "Production", "read_group": "share-production-read",
+                       "write_group": "share-production-write", "deleting": False}]  # fmt: skip
+    seen = []
+    real = dm.desktop_mounts
+
+    def spy(plan, secrets, person, groups, shares=()):
+        seen.append((person, list(shares)))
+        return real(plan, secrets, person, groups, shares=shares)
+
+    monkeypatch.setattr(dm, "desktop_mounts", spy)
+    installer.desktops.start("riley")
+    assert seen[-1] == ("riley", hub.share_list) and hub.shares_calls == 1
+    # The hub cannot be asked: the desktop starts all the same, without shared folders, and says why.
+    plan = _plan(installer)
+    installer.desktops.stop("riley")
+    hub.shares_error = "HUB_UNREACHABLE"
+    with caplog.at_level("WARNING", logger="manager.desktops"):
+        state = installer.desktops.start("riley")
+    assert state["state"] in ("starting", "ready")
+    assert driver.containers[desktops.container_name(plan, "riley")].running
+    assert seen[-1] == ("riley", [])
+    assert "HUB_UNREACHABLE" in caplog.text
+
+
+def test_the_hub_client_reads_shares_and_an_older_hub_has_none():
+    import httpx
+
+    from manager.hubclient import HubClient
+
+    def client(status, body):
+        def handler(request):
+            assert request.url.path == "/api/platform/shares"
+            assert request.headers["authorization"] == "Bearer k"
+            return httpx.Response(status, json=body)
+
+        return lambda: httpx.Client(transport=httpx.MockTransport(handler))
+
+    one = {"slug": "production", "name": "Production", "read_group": "share-production-read",
+           "write_group": "share-production-write", "deleting": False}  # fmt: skip
+    assert HubClient("http://hub", client(200, {"shares": [one, {"name": "no slug"}]})).shares("k") == [one]
+    assert HubClient("http://hub", client(404, {"detail": "Not Found"})).shares("k") == []
+    with pytest.raises(InstallerError) as err:
+        HubClient("http://hub", client(500, {})).shares("k")
+    assert err.value.code == "HUB_BAD_RESPONSE"
+
+
+@pytest.mark.req("V2-ORCA-09")
 def test_only_people_given_the_desktop_get_one(tmp_path):
     installer, driver, _ = _install(tmp_path)
     for uid in ("sam", "nobody", "", "Riley", "../riley"):
@@ -588,3 +640,11 @@ def test_the_hubs_worker_reads_every_persons_outbox_folder(tmp_path):
     assert mounts[dm.HUB_OUTBOX_PEOPLE].volume == f"ahi-{plan.install_id}-orcaslicer-outbox-people"
     assert mounts[dm.HUB_OUTBOX_PEOPLE].subpath == "" and not mounts[dm.HUB_OUTBOX_PEOPLE].read_only
     assert dm.HUB_OUTBOX_SHARED in mounts
+
+
+@pytest.mark.req("V2-ORCA-09")
+def test_the_gates_page_is_kept_as_a_golden_file_for_the_screen_checks():
+    from manager import desktop_gate
+    from tests.support.samples import check_golden
+
+    check_golden("pages/desktop-gate.html", desktop_gate.page("golden-nonce"))
