@@ -95,6 +95,12 @@ COMPONENTS: tuple[Component, ...] = (
         "GNU GPL-3.0",
         "https://github.com/linuxserver/docker-orcaslicer",
     ),
+    Component(
+        "artisanhub-orcaslicer",
+        "linuxserver.io's OrcaSlicer image in the ArtisanHub look, when you install it",
+        "GNU GPL-3.0",
+        "https://github.com/norjms/artisanhub-orcaslicer",
+    ),
     Component("go2rtc", "Printer cameras for the farm", "MIT", "https://github.com/AlexxIT/go2rtc"),
     Component(
         "Authelia", "Signing in to the hub and the farm", "Apache-2.0", "https://github.com/authelia/authelia"
