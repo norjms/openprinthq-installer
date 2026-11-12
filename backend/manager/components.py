@@ -12,6 +12,7 @@ import secrets as random_secrets
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
+from manager import desktop_mounts
 from manager.apply.engine import ComponentTemplate, NetworkTemplate, ServiceTemplate
 from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
@@ -587,7 +588,16 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         # The hub's owner gives OrcaSlicer in the browser per person on People, through this group
         # (V2-ORCA-05).
         env["HUB_ORCASLICER_GROUP"] = authelia.ORCASLICER_GROUP
+        # Where the worker finds the desktop's outbox, "Send to hub" in the desktop (V2-ORCA-08).
+        env["HUB_ORCASLICER_OUTBOX"] = desktop_mounts.HUB_OUTBOX
     return env
+
+
+def _hub_worker_mounts(plan: Plan, secrets: SecretStore) -> list:
+    """The OrcaSlicer desktop's outbox, read-write, in the hub's worker, when the desktop is installed."""
+    if orcaslicer_mode(plan) is not Mode.MANAGED:
+        return []
+    return desktop_mounts.hub_outbox_mounts(plan, secrets)
 
 
 def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
@@ -834,6 +844,9 @@ def _orcaslicer_env(plan: Plan) -> dict[str, str]:
         # so the page does not offer to switch to it.
         "SELKIES_MODE": "websockets",
         "SELKIES_ENABLE_DUAL_MODE": "false",
+        # The web desktop's file panel: uploads from the browser land here and downloads are offered from
+        # here, with the library, exports and the outbox to the hub inside it (V2-ORCA-07).
+        "FILE_MANAGER_PATH": desktop_mounts.FILES,
     }
 
 
@@ -914,7 +927,9 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 name=ORCASLICER_HOST,
                 image=ORCASLICER_DESKTOP_IMAGE,
                 env=_orcaslicer_env,
-                volumes=(("config", "/config"),),
+                # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
+                # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
+                mounts=lambda plan, secrets: desktop_mounts.desktop_mounts(plan, secrets, None, frozenset()),
                 # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
                 shm_size=1024 * 1024 * 1024,
                 network=ORCASLICER_NETWORK,
@@ -1109,6 +1124,8 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 env=_hub_env,
                 secret_env=_hub_secret_env,
                 volumes=(("data", "/data"), ("library", "/srv/library")),
+                # The OrcaSlicer desktop's outbox, which the worker empties into the library (V2-ORCA-08).
+                mounts=_hub_worker_mounts,
                 # The hub image's check asks the web server on 8080, which the worker does not run. The
                 # hub's own compose file turns it off for the worker too.
                 image_healthcheck=False,
