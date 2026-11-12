@@ -52,6 +52,15 @@ def _split_image(image: str) -> tuple[str, str]:
 LOG_LIMITS = {"max-size": "10m", "max-file": "3"}
 
 
+def _ipv4_subnet(network: dict) -> str:
+    """The first IPv4 subnet Docker gave a network, from its IPAM settings."""
+    for config in (network.get("IPAM") or {}).get("Config") or []:
+        subnet = str((config or {}).get("Subnet") or "")
+        if subnet and ":" not in subnet:
+            return subnet
+    return ""
+
+
 class DockerDriver(Driver):
     def __init__(self, base_url: str | None = None, timeout: int = 120) -> None:
         try:
@@ -187,6 +196,9 @@ class DockerDriver(Driver):
                 entrypoint=list(spec.entrypoint) if spec.entrypoint is not None else None,
                 detach=True,
             )
+            # Docker creates a container on one network; the others are joined before it starts.
+            for network, aliases in spec.extra_networks:
+                api.connect_container_to_network(spec.name, network, aliases=list(aliases) or None)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             if isinstance(exc, docker_errors.NotFound) and "image" in _explain(exc).lower():
                 raise InstallerError("DRIVER_IMAGE_NOT_FOUND", spec.image) from exc
@@ -312,11 +324,11 @@ class DockerDriver(Driver):
             raise self._fail(exc, f"volume {name}", conflict="DRIVER_OPERATION_FAILED") from exc
 
     # Networks
-    def create_network(self, name: str, labels: dict[str, str]) -> None:
+    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
         try:
             if any(n.get("Name") == name for n in self._api.networks(names=[name])):
                 raise InstallerError("DRIVER_NAME_IN_USE", f"network {name}")
-            self._api.create_network(name, driver="bridge", labels=dict(labels))
+            self._api.create_network(name, driver="bridge", labels=dict(labels), internal=internal)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"network {name}") from exc
 
@@ -326,7 +338,11 @@ class DockerDriver(Driver):
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, "network list") from exc
         return sorted(
-            (NetworkState(n["Name"], dict(n.get("Labels") or {})) for n in found), key=lambda n: n.name
+            (
+                NetworkState(n["Name"], dict(n.get("Labels") or {}), bool(n.get("Internal")), _ipv4_subnet(n))
+                for n in found
+            ),
+            key=lambda n: n.name,
         )
 
     def remove_network(self, name: str) -> None:

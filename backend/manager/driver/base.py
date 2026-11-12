@@ -61,6 +61,9 @@ class ContainerSpec:
     entrypoint: tuple[str, ...] | None = None
     # Shared memory in bytes, when not Docker's 64 MB: the OrcaSlicer desktop's browser engine (round 30).
     shm_size: int | None = None
+    # More networks the container joins besides ``network``, each with its aliases there: the proxy joins the
+    # OrcaSlicer desktop's own network this way (V2-ORCA-06).
+    extra_networks: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -84,6 +87,9 @@ class ContainerSpec:
         if self.shm_size is None:
             # Containers with Docker's default keep the hash they had before this existed.
             del body["shm_size"]
+        if not self.extra_networks:
+            # Containers on one network keep the hash they had before this existed.
+            del body["extra_networks"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -137,6 +143,10 @@ class VolumeState:
 class NetworkState:
     name: str
     labels: dict[str, str]
+    # True for a network with no route out of the machine (Docker's "internal").
+    internal: bool = False
+    # The network's IPv4 subnet, as Docker gave it out, in CIDR form; empty when Docker did not say.
+    subnet: str = ""
 
 
 def matches(labels: dict[str, str], wanted: dict[str, str]) -> bool:
@@ -218,7 +228,8 @@ class Driver(ABC):
 
     # Networks
     @abstractmethod
-    def create_network(self, name: str, labels: dict[str, str]) -> None: ...
+    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
+        """A bridge network. ``internal`` gives it no route out of the machine (V2-ORCA-06)."""
 
     @abstractmethod
     def list_networks(self, labels: dict[str, str]) -> list[NetworkState]: ...

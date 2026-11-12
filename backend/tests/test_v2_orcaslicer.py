@@ -7,7 +7,8 @@ import pytest
 
 from manager import authelia, backups
 from manager import components as comp
-from manager.driver.base import COMPONENT_LABEL
+from manager.apply.engine import network_name, own_network_name
+from manager.driver.base import COMPONENT_LABEL, INSTALL_LABEL
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.plan import Farm
@@ -180,13 +181,15 @@ def test_without_the_desktop_nothing_of_it_is_installed_or_routed(tmp_path):
     assert "OPHQ_ORCASLICER_DESKTOP_URL" not in farm
 
 
-@pytest.mark.req("V2-ORCA-03")
-def test_the_farm_shows_the_desktop_and_takes_its_plates_on_the_stack_network(tmp_path):
+@pytest.mark.req("V2-ORCA-03", "V2-ORCA-06")
+def test_the_farm_shows_the_desktop_and_takes_its_plates_through_the_proxy(tmp_path):
     installer, driver = _install(tmp_path)
     farm = _specs(driver, "openprinthq")["openprinthq-control-plane"].env_dict()
     assert farm["OPHQ_ORCASLICER_DESKTOP_URL"] == f"https://{HUB}/apps/orcaslicer"
-    # Past the proxy, so the installation's own certificate authority never matters to the desktop.
-    assert farm["OPHQ_ORCASLICER_PRINTHOST_URL"] == "http://openprinthq-router:80/apps/farm/printhost"
+    # Through the proxy at the hub's name, on the proxy's print-host port, in plain HTTP so the
+    # installation's own certificate authority never matters to the desktop; never past the proxy.
+    assert farm["OPHQ_ORCASLICER_PRINTHOST_URL"] == f"http://{HUB}:8480/apps/farm/printhost"
+    assert "openprinthq-router" not in farm["OPHQ_ORCASLICER_PRINTHOST_URL"]
     # And the farm slices with the same OrcaSlicer.
     slicer = _specs(driver, "openprinthq")["openprinthq-slicer"]
     assert slicer.image == comp.OPHQ_SLICER_IMAGE
@@ -313,3 +316,191 @@ def test_someone_authelia_refuses_at_the_desktop_is_sent_to_the_no_access_page(t
     assert "@denied status 403" in auth
     assert "handle_response @denied {" in auth
     assert "redir * /authelia/denied?app=OrcaSlicer 302" in auth
+
+
+def _networks(driver, installer):
+    plan = installer.load().plan
+    return network_name(plan), own_network_name(plan, comp.ORCASLICER_NETWORK)
+
+
+def _container(driver, alias):
+    return next(c for c in driver.containers.values() if c.spec.aliases[0] == alias)
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_the_desktop_is_on_an_internal_network_of_its_own_which_only_the_proxy_joins(tmp_path):
+    installer, driver = _install(tmp_path)
+    stack, own = _networks(driver, installer)
+    assert own == f"ahi-{installer.load().plan.install_id}-orcaslicer-net"
+    # Made and labelled like the stack network, and internal: no route out of the machine.
+    assert driver.networks[own] == driver.networks[stack]
+    assert driver.network_options[own][0] is True
+    assert driver.network_options[stack][0] is False
+    desktop = _container(driver, "orcaslicer")
+    assert desktop.spec.network == own and desktop.spec.extra_networks == ()
+    assert set(desktop.networks) == {own}, "off the stack network"
+    assert not desktop.spec.ports, "nothing published on the host"
+    # Only the proxy joins it, where the hub's name is the proxy.
+    members = {c.spec.aliases[0] for c in driver.containers.values() if own in c.networks}
+    assert members == {"orcaslicer", "caddy"}
+    caddy = _container(driver, "caddy")
+    assert caddy.spec.network == stack
+    assert caddy.spec.extra_networks == ((own, (HUB,)),)
+    assert caddy.networks[own] == (caddy.spec.name, HUB)
+    # Nothing that listens without a sign-in of its own is on it.
+    for alias in ("postgres", "lldap", "spoolman", "hub", "authelia", "openprinthq-engine",
+                  "openprinthq-router", "openprinthq-control-plane"):  # fmt: skip
+        assert own not in _container(driver, alias).networks, alias
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_the_desktop_streams_over_the_websocket_and_offers_no_webrtc(tmp_path):
+    _, driver = _install(tmp_path)
+    env = _container(driver, "orcaslicer").spec.env_dict()
+    assert env["SELKIES_MODE"] == "websockets"
+    assert env["SELKIES_ENABLE_DUAL_MODE"] == "false"
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_the_proxy_refuses_the_desktops_network_all_but_the_farms_print_host(tmp_path):
+    installer, driver = _install(tmp_path)
+    _, own = _networks(driver, installer)
+    subnet = driver.network_options[own][1]
+    assert comp.orcaslicer_subnet(installer.store.load_secrets()) == subnet
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    hub_site = text.split(f"https://{HUB} {{\n")[1].split("\n", 1)[1]  # after its certificate
+    # First in the hub's site: from the desktop's network, everything but the print host is refused.
+    refusal = f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n\t\tnot path /apps/farm/printhost/*\n\t}}\n"
+    assert hub_site.startswith(refusal + "\thandle @from_orcaslicer {\n\t\trespond 403\n\t}\n"), hub_site[
+        :400
+    ]
+    # The print host for the desktop: plain HTTP at the hub's name on a port of its own, the print host only,
+    # only to the desktop's network, to the farm's router (which checks the print host's key).
+    site = text.split(f"http://{HUB}:8480 {{\n")[1].split("\n}\n")[0]
+    assert f"remote_ip {subnet}" in site and "path /apps/farm/printhost/*" in site
+    assert "reverse_proxy openprinthq-router:80" in site
+    assert site.rstrip().endswith("handle {\n\t\trespond 404\n\t}")
+    # Never published on the host.
+    assert _container(driver, "caddy").spec.ports == ((80, 80), (443, 443))
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_without_the_farm_the_desktops_network_is_refused_everything(tmp_path):
+    installer, driver, *_ = make_installer(tmp_path, auth=FakeLldap())
+    installer.preflight(None)
+    installer.continue_preflight()
+    installer.answer_farm(Farm.LEGACY_FARM, "Legacy farm workshop")
+    installer.answer_access(False, HUB)
+    installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "orcaslicer": NEED})
+    view = installer.start_apply(background=False)
+    assert view["apply"]["state"] == "done", view["apply"]
+    _, own = _networks(driver, installer)
+    subnet = driver.network_options[own][1]
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    assert f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n\t}}\n" in text
+    assert ":8480" not in text
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_an_existing_desktop_on_the_stack_network_is_moved_onto_its_own(tmp_path):
+    from dataclasses import replace
+
+    from manager.apply.runner import run_apply
+
+    installer, driver = _install(tmp_path)
+    stack, own = _networks(driver, installer)
+    plan = installer.load().plan
+    secrets = installer.store.load_secrets()
+    # As an installation from before V2-ORCA-06 left it: the desktop on the stack network, the proxy on that
+    # alone, no network of the desktop's own, and no subnet recorded.
+    for alias in ("orcaslicer", "caddy"):
+        old = _container(driver, alias)
+        spec = replace(old.spec, network=stack, extra_networks=()).with_spec_label()
+        driver.remove(old.spec.name)
+        driver.create_container(spec)
+        driver.start(spec.name)
+    driver.remove_network(own)
+    secrets.discard(comp.ORCASLICER_SUBNET)
+    installer.store.save_secrets(secrets)
+    assert set(_container(driver, "orcaslicer").networks) == {stack}
+
+    assert run_apply(plan, installer.apply_env(), None)["state"] == "done"
+    desktop = _container(driver, "orcaslicer")
+    assert set(desktop.networks) == {own} and driver.network_options[own][0] is True
+    caddy = _container(driver, "caddy")
+    assert set(caddy.networks) == {stack, own}
+    subnet = driver.network_options[own][1]
+    assert comp.orcaslicer_subnet(installer.store.load_secrets()) == subnet
+    assert f"remote_ip {subnet}" in seeded(driver, "proxy-config")["Caddyfile"]
+
+    # Applying again changes nothing.
+    before = {name: (c.spec.spec_hash(), tuple(sorted(c.networks))) for name, c in driver.containers.items()}
+    driver.calls.clear()
+    assert run_apply(plan, installer.apply_env(), None)["state"] == "done"
+    after = {name: (c.spec.spec_hash(), tuple(sorted(c.networks))) for name, c in driver.containers.items()}
+    assert after == before
+    assert not [call for call in driver.calls if call[0] in ("create_network", "remove_network", "remove")
+                and "-seed" not in call[1]]  # fmt: skip
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_a_desktop_with_the_right_spec_but_on_the_stack_network_is_replaced(tmp_path):
+    from manager.apply.runner import run_apply
+
+    installer, driver = _install(tmp_path)
+    stack, own = _networks(driver, installer)
+    desktop = _container(driver, "orcaslicer")
+    driver.connect(stack, desktop.spec.name)
+    assert run_apply(installer.load().plan, installer.apply_env(), None)["state"] == "done"
+    assert set(_container(driver, "orcaslicer").networks) == {own}
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_a_subnet_from_an_older_backup_is_replaced_by_the_networks_own(tmp_path):
+    from manager.apply.runner import run_apply
+
+    installer, driver = _install(tmp_path)
+    _, own = _networks(driver, installer)
+    secrets = installer.store.load_secrets()
+    secrets.put(comp.ORCASLICER_SUBNET, "203.0.113.0/24")
+    installer.store.save_secrets(secrets)
+    assert run_apply(installer.load().plan, installer.apply_env(), None)["state"] == "done"
+    subnet = driver.network_options[own][1]
+    assert comp.orcaslicer_subnet(installer.store.load_secrets()) == subnet
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    assert "203.0.113.0/24" not in text and f"remote_ip {subnet}" in text
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_a_network_made_with_a_route_out_is_made_again_internal(tmp_path):
+    from manager.apply.runner import run_apply
+
+    installer, driver = _install(tmp_path)
+    _, own = _networks(driver, installer)
+    driver.network_options[own] = (False, driver.network_options[own][1])
+    assert run_apply(installer.load().plan, installer.apply_env(), None)["state"] == "done"
+    assert driver.network_options[own][0] is True
+    assert set(_container(driver, "orcaslicer").networks) == {own}
+    assert own in _container(driver, "caddy").networks
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_without_the_desktop_there_is_no_network_of_its_own_and_no_subnet(tmp_path):
+    installer, driver = _install(tmp_path, _answers(orca=SKIP))
+    plan = installer.load().plan
+    assert own_network_name(plan, comp.ORCASLICER_NETWORK) not in driver.networks
+    assert [n.name for n in driver.list_networks({INSTALL_LABEL: plan.install_id})] == [network_name(plan)]
+    assert _container(driver, "caddy").spec.extra_networks == ()
+    assert not installer.store.load_secrets().has(comp.ORCASLICER_SUBNET)
+
+
+@pytest.mark.req("V2-ORCA-06")
+def test_an_unreadable_subnet_stops_the_apply_with_its_own_code(tmp_path):
+    from manager.apply.runner import run_apply
+
+    installer, driver = _install(tmp_path)
+    _, own = _networks(driver, installer)
+    driver.network_options[own] = (True, "")
+    result = run_apply(installer.load().plan, installer.apply_env(), None)
+    assert result["state"] == "failed"
+    assert "ORCASLICER_NETWORK_UNREADABLE" in str(result)
