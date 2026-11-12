@@ -228,6 +228,36 @@ def test_networks_carry_aliases_and_are_protected_while_in_use(driver, install_i
     assert driver.list_networks({INSTALL_LABEL: install_id}) == []
 
 
+@pytest.mark.req("V2-ORCA-06")
+def test_a_network_can_be_internal_and_a_container_on_two_networks(driver, install_id):
+    _ready(driver)
+    labels = install_labels(install_id)
+    stack, own = f"ahi-{install_id}-net", f"ahi-{install_id}-own-net"
+    driver.create_network(stack, labels)
+    driver.create_network(own, labels, internal=True)
+    found = {n.name: n for n in driver.list_networks({INSTALL_LABEL: install_id})}
+    assert found[own].internal is True and found[stack].internal is False
+    assert "/" in found[own].subnet and ":" not in found[own].subnet
+    name = f"ahi-{install_id}-two"
+    driver.create_container(
+        ContainerSpec(
+            name=name,
+            image=IMAGE,
+            command=("sleep", "300"),
+            network=stack,
+            aliases=("two",),
+            extra_networks=((own, ("hub.example.test",)),),
+            labels=_labels(install_id),
+        )
+    )
+    driver.start(name)
+    assert set(driver.inspect(name).networks) == {stack, own}
+    driver.remove(name)
+    driver.remove_network(own)
+    driver.remove_network(stack)
+    assert driver.list_networks({INSTALL_LABEL: install_id}) == []
+
+
 @pytest.mark.req("V0-DRV-03")
 def test_operations_on_a_missing_container(driver):
     missing = f"ahi-missing-{uuid.uuid4().hex[:8]}"

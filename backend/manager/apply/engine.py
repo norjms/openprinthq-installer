@@ -1,6 +1,6 @@
 """The apply engine: plan in, stack out, idempotently and resumably (decision 3).
 
-``desired_stack`` turns a plan into the network, volumes and containers it implies. ``apply_plan`` makes
+``desired_stack`` turns a plan into the networks, volumes and containers it implies. ``apply_plan`` makes
 Docker match that, changing only what differs, so applying twice changes nothing the second time, and an
 apply that failed partway completes on the next run without repeating finished work.
 
@@ -48,11 +48,27 @@ class ServiceTemplate:
     image_healthcheck: bool = True
     # Shared memory in bytes, when Docker's 64 MB default is too small (see ContainerSpec.shm_size).
     shm_size: int | None = None
+    # A network of the component's own (see ComponentTemplate.networks), by its suffix, which the service is
+    # on instead of the stack network, so it reaches nothing there (V2-ORCA-06).
+    network: str | None = None
+    # Networks of other components the service joins as well, by suffix, each with the service's aliases
+    # there: the proxy on the OrcaSlicer desktop's network, under the hub's name (V2-ORCA-06).
+    extra_networks: Callable[[Plan], tuple[tuple[str, tuple[str, ...]], ...]] = lambda plan: ()
+
+
+@dataclass(frozen=True)
+class NetworkTemplate:
+    """A network a component has to itself, beside the stack network. ``internal`` gives it no route out of
+    the machine."""
+
+    suffix: str
+    internal: bool = True
 
 
 @dataclass(frozen=True)
 class ComponentTemplate:
     services: tuple[ServiceTemplate, ...]
+    networks: tuple[NetworkTemplate, ...] = ()
 
 
 Catalogue = Mapping[str, ComponentTemplate]
@@ -63,6 +79,8 @@ class DesiredStack:
     network: str | None
     volumes: tuple[str, ...]
     containers: tuple[ContainerSpec, ...]
+    # The installation's other networks, as (name, internal): those its managed components have to themselves.
+    networks: tuple[tuple[str, bool], ...] = ()
 
 
 @dataclass
@@ -80,6 +98,22 @@ def prefix(plan: Plan) -> str:
 
 def network_name(plan: Plan) -> str:
     return f"{prefix(plan)}-net"
+
+
+def own_network_name(plan: Plan, suffix: str) -> str:
+    """A network one component has to itself, such as the OrcaSlicer desktop's (V2-ORCA-06)."""
+    return f"{prefix(plan)}-{suffix}-net"
+
+
+def own_networks(plan: Plan, catalogue: Catalogue) -> dict[str, bool]:
+    """Every network of a managed component's own, by name, with whether it is internal. Whatever the scope
+    of an apply, so a component that joins another's network finds it there."""
+    out: dict[str, bool] = {}
+    for comp_name in plan.managed():
+        template = catalogue.get(comp_name)
+        for net in template.networks if template is not None else ():
+            out[own_network_name(plan, net.suffix)] = net.internal
+    return out
 
 
 def container_name(plan: Plan, component: str, service: str) -> str:
@@ -100,6 +134,14 @@ def desired_stack(
     secrets = secrets if secrets is not None else SecretStore()
     volumes: list[str] = []
     containers: list[ContainerSpec] = []
+    own = own_networks(plan, catalogue)
+
+    def joined(suffix: str) -> str:
+        name = own_network_name(plan, suffix)
+        if name not in own:
+            raise InstallerError("APPLY_INTERNAL_ERROR", f"no network {suffix} in this plan")
+        return name
+
     for comp_name in plan.managed():
         if scope is not None and comp_name not in scope:
             continue
@@ -121,8 +163,11 @@ def desired_stack(
                 image=service.image,
                 command=service.command,
                 env=tuple(sorted({**service.env(plan), **service.secret_env(plan, secrets)}.items())),
-                network=network,
+                network=joined(service.network) if service.network else network,
                 aliases=(service.name, *service.extra_aliases(plan)),
+                extra_networks=tuple(
+                    (joined(suffix), tuple(aliases)) for suffix, aliases in service.extra_networks(plan)
+                ),
                 mounts=tuple(mounts),
                 labels=tuple(sorted({**labels, COMPONENT_LABEL: comp_name}.items())),
                 restart=DEFAULT_RESTART,
@@ -133,12 +178,32 @@ def desired_stack(
             containers.append(spec.with_spec_label())
     if scope is not None:
         # A scoped apply always has the network: other components may already be on it.
-        return DesiredStack(network, tuple(sorted(set(volumes))), tuple(containers))
+        return DesiredStack(
+            network, tuple(sorted(set(volumes))), tuple(containers), tuple(sorted(own.items()))
+        )
     return DesiredStack(
         network=network if containers else None,
         volumes=tuple(sorted(set(volumes))),
         containers=tuple(containers),
+        networks=tuple(sorted(own.items())) if containers else (),
     )
+
+
+def _misplaced(spec: ContainerSpec, networks: tuple[str, ...], stack: str) -> bool:
+    """A container not on the networks its spec names, or on the stack network when its spec keeps it off,
+    such as an OrcaSlicer desktop from before it had a network of its own (V2-ORCA-06), or one detached from
+    a network that was made again."""
+    wanted = {name for name in (spec.network, *(n for n, _ in spec.extra_networks)) if name}
+    on = set(networks)
+    return not wanted <= on or (spec.network not in (None, stack) and stack in on)
+
+
+def _drop_network(driver: Driver, selector: dict[str, str], name: str) -> None:
+    """Detach this installation's containers from a network, then remove it."""
+    for container in driver.list_containers(selector):
+        if name in container.networks:
+            driver.disconnect(name, container.name)
+    driver.remove_network(name)
 
 
 def apply_plan(
@@ -153,10 +218,27 @@ def apply_plan(
     labels = install_labels(plan.install_id)
     result = ApplyResult()
 
+    # With no stack network wanted there are no others either; the end of this removes what is left.
+    networks = {n.name: n for n in driver.list_networks(selector)} if desired.network is not None else {}
     if desired.network is not None:
-        if desired.network not in {n.name for n in driver.list_networks(selector)}:
+        if desired.network not in networks:
             driver.create_network(desired.network, labels)
             result.changes.append(f"create network {desired.network}")
+    own = dict(desired.networks)
+    dropped = set()
+    for name, current_net in networks.items():
+        # A component's own network it no longer has, or one made otherwise than it should be (internal or
+        # not), goes; its containers are replaced below, onto the networks their specs name.
+        if name == network_name(plan) or (name in own and current_net.internal == own[name]):
+            continue
+        if name in own or desired.network is not None:
+            _drop_network(driver, selector, name)
+            dropped.add(name)
+            result.changes.append(f"remove network {name}")
+    for name, internal in desired.networks:
+        if name not in networks or name in dropped:
+            driver.create_network(name, labels, internal=internal)
+            result.changes.append(f"create network {name}")
 
     existing_volumes = {v.name for v in driver.list_volumes(selector)}
     for volume in desired.volumes:
@@ -179,7 +261,10 @@ def apply_plan(
 
     for spec in desired.containers:
         current = existing.get(spec.name)
-        if current is not None and current.labels.get(SPEC_LABEL) != spec.spec_hash():
+        if current is not None and (
+            current.labels.get(SPEC_LABEL) != spec.spec_hash()
+            or _misplaced(spec, current.networks, network_name(plan))
+        ):
             driver.remove(spec.name)
             result.changes.append(f"replace container {spec.name}")
             current = None

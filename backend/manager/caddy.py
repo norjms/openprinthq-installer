@@ -12,6 +12,11 @@ Each name the installation serves is a site:
   desktop at /apps/orcaslicer when installed (round 30), the hub everywhere else (decision 133);
 - the store's name, when the installer runs the store: WordPress.
 
+The OrcaSlicer desktop is on a network of its own, which only Caddy joins besides it, where the hub's name is
+Caddy (V2-ORCA-06). Requests from that network's subnet are refused on the hub's name, all but the farm's
+print host; and the print host is served to it, and to nothing else, over plain HTTP on a port of its own
+that is never published, since the desktop does not trust the installation's own certificate authority.
+
 When the hub does not answer (502, 503 or 504), Caddy shows the installer's own page from its config volume
 instead of an empty one (manager.pages): "starting up" while an apply is starting things again, "the hub is
 not answering" otherwise (V2-LOOK-02, V2-LOOK-03).
@@ -131,7 +136,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         f"# Caddy for {plan.install_id}, written by the ArtisanHub installer. Changes here are replaced.\n",
         "{\n" + "\n".join(globals_) + "\n}\n",
     ]
-    body = ""
+    body = _desktop_refusals(plan, secrets)
     guarded = comp.guarded_paths(plan)
     for path, target, port in comp.app_paths(plan):
         matcher = path.strip("/").replace("/", "_")
@@ -143,8 +148,49 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     out.append(_site(hub, _tls(plan, hub), body))
     if comp.store_mode(plan) is Mode.MANAGED:
         store = plan.hostnames["store"]
-        out.append(_site(store, _tls(plan, store), f"\t{_proxy(comp.STORE_WP_HOST, comp.STORE_WP_PORT)}\n"))
+        refused = _desktop_refusals(plan, secrets, printhost=False)
+        site = f"{refused}\t{_proxy(comp.STORE_WP_HOST, comp.STORE_WP_PORT)}\n"
+        out.append(_site(store, _tls(plan, store), site))
+    out.extend(_desktop_printhost(plan, secrets))
     return "\n".join(out)
+
+
+def _printhost_path() -> str:
+    return f"{comp.OPHQ_PATH}/printhost/*"
+
+
+def _desktop_refusals(plan: Plan, secrets: SecretStore, printhost: bool = True) -> str:
+    """Everything asked from the OrcaSlicer desktop's network is refused, on the hub's name all but the
+    farm's print host, on the store's name all of it (V2-ORCA-06). Nothing until an apply has recorded the
+    network's subnet, which it does before it writes this file. Caddy puts a handle before the site's other
+    handles and before a bare reverse_proxy, so it is decided first."""
+    subnet = comp.orcaslicer_subnet(secrets)
+    if comp.orcaslicer_mode(plan) is not Mode.MANAGED or not subnet:
+        return ""
+    allowed = ""
+    if printhost and comp.ophq_mode(plan) is Mode.MANAGED:
+        allowed = f"\t\tnot path {_printhost_path()}\n"
+    return (
+        f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n{allowed}\t}}\n"
+        "\thandle @from_orcaslicer {\n\t\trespond 403\n\t}\n"
+    )
+
+
+def _desktop_printhost(plan: Plan, secrets: SecretStore) -> list[str]:
+    """The farm's print host for the OrcaSlicer desktop: plain HTTP at the hub's name on a port that is never
+    published, the print host only, and only to the desktop's network (V2-ORCA-06)."""
+    subnet = comp.orcaslicer_subnet(secrets)
+    if comp.orcaslicer_mode(plan) is not Mode.MANAGED or comp.ophq_mode(plan) is not Mode.MANAGED:
+        return []
+    site = f"http://{plan.hostnames['hub']}:{comp.ORCASLICER_PRINTHOST_PORT}"
+    body = ""
+    if subnet:
+        body = (
+            f"\t@printhost {{\n\t\tremote_ip {subnet}\n\t\tpath {_printhost_path()}\n\t}}\n"
+            f"\thandle @printhost {{\n\t\t{_proxy(comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT)}\n\t}}\n"
+        )
+    body += "\thandle {\n\t\trespond 404\n\t}\n"
+    return [f"{site} {{\n{body}}}\n"]
 
 
 def files(plan: Plan, secrets: SecretStore) -> dict[str, str]:

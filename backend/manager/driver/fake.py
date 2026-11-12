@@ -80,6 +80,9 @@ class FakeDriver(Driver):
         self.containers: dict[str, _Container] = {}
         self.volumes: dict[str, dict[str, str]] = {}
         self.networks: dict[str, dict[str, str]] = {}
+        # Each network's (internal, subnet), the subnet given out the way Docker would, one per network.
+        self.network_options: dict[str, tuple[bool, str]] = {}
+        self._subnets = 0
         # What is stored in each volume, and in each host folder a container has bound: path inside it to
         # file. Host folders exist when a test creates them, or when bound to a container.
         self.volume_files: dict[str, dict[str, FakeFile]] = {}
@@ -155,6 +158,9 @@ class FakeDriver(Driver):
             raise InstallerError("DRIVER_IMAGE_NOT_FOUND", spec.image)
         if spec.network is not None and spec.network not in self.networks:
             raise InstallerError("DRIVER_NOT_FOUND", f"network {spec.network}")
+        for network, _ in spec.extra_networks:
+            if network not in self.networks:
+                raise InstallerError("DRIVER_NOT_FOUND", f"network {network}")
         for mount in spec.mounts:
             if mount.bind:
                 # Docker creates a missing host folder too, owned by root.
@@ -165,6 +171,8 @@ class FakeDriver(Driver):
         container = _Container(spec=spec)
         if spec.network is not None:
             container.networks[spec.network] = (spec.name, *spec.aliases)
+        for network, aliases in spec.extra_networks:
+            container.networks[network] = (spec.name, *aliases)
         self.containers[spec.name] = container
 
     def start(self, name: str) -> None:
@@ -361,16 +369,21 @@ class FakeDriver(Driver):
         self.volume_files.pop(name, None)
 
     # Networks
-    def create_network(self, name: str, labels: dict[str, str]) -> None:
+    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
         self._call("create_network", name)
         if name in self.networks:
             raise InstallerError("DRIVER_NAME_IN_USE", f"network {name}")
         self.networks[name] = dict(labels)
+        self._subnets += 1
+        # Slices of a documentation range, so no test names a real private address.
+        self.network_options[name] = (internal, f"198.51.100.{(self._subnets * 16) % 256}/28")
 
     def list_networks(self, labels: dict[str, str]) -> list[NetworkState]:
         self._call("list_networks", ",".join(f"{k}={v}" for k, v in sorted(labels.items())))
         return [
-            NetworkState(n, dict(lbl)) for n, lbl in sorted(self.networks.items()) if matches(lbl, labels)
+            NetworkState(n, dict(lbl), *self.network_options.get(n, (False, "")))
+            for n, lbl in sorted(self.networks.items())
+            if matches(lbl, labels)
         ]
 
     def remove_network(self, name: str) -> None:
@@ -381,6 +394,7 @@ class FakeDriver(Driver):
         if users:
             raise InstallerError("DRIVER_OPERATION_FAILED", f"network {name} is in use by {users}")
         del self.networks[name]
+        self.network_options.pop(name, None)
 
     def connect(self, network: str, container: str, aliases: tuple[str, ...] = ()) -> None:
         self._call("connect", f"{network}:{container}")

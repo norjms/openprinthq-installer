@@ -1057,6 +1057,14 @@ check = [
 ]
 telemetry = true
 
+[codes.ORCASLICER_NETWORK_UNREADABLE]
+message = "Docker did not say which addresses the OrcaSlicer desktop's own network has, so the proxy cannot keep that network to the farm's print host."
+check = [
+  "Run the installation again; it makes the network again if it has to.",
+  "Check that Docker gives out addresses on this machine: `docker network inspect` with the network named in the detail should show a subnet.",
+]
+telemetry = true
+
 [codes.STORE_NOT_READY]
 message = "The store's WordPress or its database is not answering yet."
 check = [

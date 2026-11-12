@@ -84,7 +84,16 @@ PHASE_MANUAL: dict[str, str] = {
         "/config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
         "/authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish "
         "its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub "
-        "`HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People."
+        "`HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. "
+        "Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` "
+        "(no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and "
+        "`SELKIES_ENABLE_DUAL_MODE=false` (the picture then needs only the websocket your proxy forwards). "
+        "Join only your proxy to that network as well, with the hub's name as its alias there. Have the "
+        "proxy refuse requests from that network's subnet (`docker network inspect`) on the hub's name, all "
+        "but /apps/farm/printhost/, and serve /apps/farm/printhost/ to that subnet alone over plain HTTP on "
+        "a port of its own that you never publish (the installer uses 8480); give the farm's control-plane "
+        "that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as "
+        "`http://<hub name>:8480/apps/farm/printhost`."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "models": (

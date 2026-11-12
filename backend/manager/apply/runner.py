@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from manager import components as comp
-from manager.apply.engine import apply_plan, desired_stack, network_name, prefix
+from manager.apply.engine import apply_plan, desired_stack, network_name, own_network_name, prefix
 from manager.driver.base import COMPONENT_LABEL, INSTALL_LABEL, Driver
 from manager.errors import InstallerError
 from manager.hubclient import HubClient
@@ -205,6 +205,27 @@ def _network(plan: Plan, env: ApplyEnv) -> None:
         if component and component not in managed:
             env.driver.remove(container.name)
     join_network(plan, env)
+    record_desktop_subnet(plan, env)
+
+
+def record_desktop_subnet(plan: Plan, env: ApplyEnv) -> None:
+    """The OrcaSlicer desktop's network's subnet, for the proxy's configuration, which refuses that network
+    everything but the farm's print host (V2-ORCA-06). Recorded again at every apply: a restore, or a network
+    made again, can give it another."""
+    if comp.orcaslicer_mode(plan) is not Mode.MANAGED:
+        if env.secrets.has(comp.ORCASLICER_SUBNET):
+            env.secrets.discard(comp.ORCASLICER_SUBNET)
+            env.save_secrets(env.secrets)
+        return
+    name = own_network_name(plan, comp.ORCASLICER_NETWORK)
+    found = next(
+        (n for n in env.driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == name), None
+    )
+    if found is None or not found.subnet:
+        raise InstallerError("ORCASLICER_NETWORK_UNREADABLE", name)
+    if comp.orcaslicer_subnet(env.secrets) != found.subnet:
+        env.secrets.put(comp.ORCASLICER_SUBNET, found.subnet)
+        env.save_secrets(env.secrets)
 
 
 def join_network(plan: Plan, env: ApplyEnv) -> None:
@@ -418,6 +439,7 @@ def _proxy(plan: Plan, env: ApplyEnv) -> None:
             changed = True
     if changed:
         env.save_secrets(env.secrets)
+    record_desktop_subnet(plan, env)
     seed_volume(plan, env, "proxy-config", "/seed", ophq.seed_files(caddy.files(plan, env.secrets)))
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
 

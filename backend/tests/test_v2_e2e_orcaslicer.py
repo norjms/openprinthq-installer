@@ -7,6 +7,11 @@ the "no access" page, gets in once the hub's owner turns it on for them on Peopl
 refused again once it is turned off (V2-ORCA-05); the farm's Slice tab reports the slicing service's
 OrcaSlicer version and the desktop's address; and a print-host key made there is taken by the farm's
 OctoPrint-compatible print host.
+
+From inside the desktop (V2-ORCA-06): it is on its own internal network and nothing else, the database, LLDAP,
+Authelia, Spoolman, the farm's services and the hub are not reachable by name or by address, nor is the
+internet; the hub's name is the proxy, which refuses it everything but the farm's print host, and the print
+host takes its key there, on the proxy's print-host port, which serves nothing to anyone else.
 Everything is labelled with this run's install ID and removed afterwards.
 """
 
@@ -15,15 +20,17 @@ import socket
 import ssl
 from urllib.parse import urljoin
 
+import docker
 import httpx
 import pytest
 
 from manager import authelia
 from manager import components as comp
 from manager import license as lic
-from manager.apply.engine import teardown
+from manager.apply.engine import container_name, network_name, own_network_name, teardown
 from manager.apply.runner import directory_client
 from manager.config import Settings
+from manager.driver.base import INSTALL_LABEL
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
@@ -48,7 +55,35 @@ DENIED = "/authelia/denied?app=OrcaSlicer"
 NEED = ComponentChoice(choice="need")
 
 
-@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05")
+# What listens on the stack network with no sign-in of its own, by alias: none of it is for the desktop.
+CLOSED = {
+    "postgres": 5432,
+    "lldap": 3890,
+    "authelia": 9091,
+    "spoolman": 8000,
+    "openprinthq-engine": 8000,
+    "openprinthq-control-plane": 8080,
+    "openprinthq-router": 80,
+    "hub": 8080,
+}
+
+
+def _inside(box, script: str) -> tuple[int, str]:
+    code, out = box.exec_run(["bash", "-c", script])
+    return code, out.decode("utf-8", errors="replace").strip()
+
+
+def _connects(box, host: str, port: int) -> bool:
+    code, _ = _inside(box, f"timeout 4 bash -c 'exec 3<>/dev/tcp/{host}/{port}' 2>/dev/null")
+    return code == 0
+
+
+def _status(box, url: str, *curl: str) -> str:
+    _, out = _inside(box, " ".join(["curl -s -k -m 10 -o /dev/null -w '%{http_code}'", *curl, f"'{url}'"]))
+    return out
+
+
+@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05", "V2-ORCA-06")
 def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcaslicer(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -101,6 +136,9 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         assert "ahi/ahi-dashboard.css" in page.text, page.text[:600]
         style = session.get(desktop + "/ahi/ahi-dashboard.css")
         assert style.status_code == 200 and "#8fd3ff" in style.text.lower(), style.text[:300]
+        # The desktop's own server answers behind its page, through the proxy (V2-ORCA-06).
+        health = session.get(desktop + "/api/health")
+        assert health.status_code == 200 and health.text.strip() == "OK", health.text[:300]
 
         # Someone who may use the hub, but was not given the desktop: signed in, and sent to "no access".
         directory = directory_client(installer.store.load_secrets())
@@ -140,7 +178,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         body = info.json()
         assert body["version"] == comp.ORCASLICER_VERSION, body
         assert body["desktop_url"] == desktop + "/", body
-        assert body["desktop_print_host"] == comp.ophq_printhost_internal_url(), body
+        assert body["desktop_print_host"] == comp.ophq_printhost_desktop_url(plan), body
 
         # A print-host key from the Slice tab is taken by the print host, as OrcaSlicer's connection test is.
         made = session.post(farm + "/api/slicer/printhost-key")
@@ -152,5 +190,53 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         ]
         refused = httpx.get(farm + "/printhost/api/version", headers={"X-Api-Key": "nope"}, verify=trusting)
         assert refused.status_code == 401
+
+        # V2-ORCA-06, from inside the desktop.
+        client = docker.from_env()
+        box = client.containers.get(container_name(plan, "orcaslicer", "orcaslicer"))
+        stack, own = network_name(plan), own_network_name(plan, comp.ORCASLICER_NETWORK)
+        networks = {n.name: n for n in docker_driver.list_networks({INSTALL_LABEL: plan.install_id})}
+        assert networks[own].internal is True and networks[stack].internal is False
+        assert set(box.attrs["NetworkSettings"]["Networks"]) == {own}, "on its own network only"
+        assert not box.attrs["HostConfig"].get("PortBindings"), "nothing published"
+        members = client.networks.get(own).attrs.get("Containers") or {}
+        caddy_name = container_name(plan, "proxy", comp.CADDY_HOST)
+        assert sorted(m["Name"] for m in members.values()) == sorted([box.name, caddy_name])
+        # By name: nothing on the stack network resolves or answers.
+        for alias, port in CLOSED.items():
+            assert not _connects(box, alias, port), f"{alias}:{port} answered the desktop"
+        # By address: none of them either.
+        addresses = {}
+        for other in client.containers.list(filters={"label": f"{INSTALL_LABEL}={plan.install_id}"}):
+            endpoint = (other.attrs["NetworkSettings"]["Networks"] or {}).get(stack) or {}
+            for alias in endpoint.get("Aliases") or ():
+                if alias in CLOSED and endpoint.get("IPAddress"):
+                    addresses[alias] = endpoint["IPAddress"]
+        assert {"postgres", "lldap", "spoolman", "hub", "openprinthq-engine"} <= set(addresses), addresses
+        for alias, address in addresses.items():
+            assert not _connects(box, address, CLOSED[alias]), f"{alias} at {address} answered the desktop"
+        # No route to the internet, and no names from it.
+        for address, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+            assert not _connects(box, address, port), f"{address}:{port} answered the desktop"
+        code, found = _inside(box, "getent hosts example.com")
+        assert code != 0, found
+        # The hub's name is the proxy there.
+        caddy_ip = client.containers.get(caddy_name).attrs["NetworkSettings"]["Networks"][own]["IPAddress"]
+        _, resolved = _inside(box, f"getent hosts {plan.hostnames['hub']}")
+        assert resolved.split()[0] == caddy_ip, resolved
+        # The proxy refuses it everything on the hub's name but the print host.
+        for path in ("/", "/healthz", "/authelia/", "/apps/orcaslicer/", "/apps/farm/", "/apps/models/"):
+            assert _status(box, hub_url + path) == "403", path
+        assert _status(box, farm + "/printhost/api/version", f"-H 'X-Api-Key: {key}'") == "200"
+        # The print host the farm tells it, through the front door with its key: the way OrcaSlicer sends.
+        printhost = comp.ophq_printhost_desktop_url(plan)
+        assert printhost.startswith(f"http://{plan.hostnames['hub']}:{comp.ORCASLICER_PRINTHOST_PORT}/")
+        assert _status(box, printhost + "/api/version", f"-H 'X-Api-Key: {key}'") == "200"
+        assert _status(box, printhost + "/api/version", "-H 'X-Api-Key: nope'") == "401"
+        root = f"http://{plan.hostnames['hub']}:{comp.ORCASLICER_PRINTHOST_PORT}/"
+        assert _status(box, root) == "404"
+        # That port serves nothing to anything else on the stack network, this test included.
+        elsewhere = httpx.get(printhost + "/api/version", headers={"X-Api-Key": key}, timeout=10)
+        assert elsewhere.status_code == 404, elsewhere.status_code
     finally:
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))

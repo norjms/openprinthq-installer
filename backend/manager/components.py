@@ -12,7 +12,7 @@ import secrets as random_secrets
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
-from manager.apply.engine import ComponentTemplate, ServiceTemplate
+from manager.apply.engine import ComponentTemplate, NetworkTemplate, ServiceTemplate
 from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
@@ -98,10 +98,18 @@ OPHQ_GO2RTC_HOST = "openprinthq-go2rtc"
 OPHQ_ROUTER_PORT = 80
 OPHQ_CONTROL_PORT = 8080
 OPHQ_DB_USER = "ophq"
-# The OrcaSlicer desktop (round 30): linuxserver.io's web desktop on the stack network, served by the proxy
-# under the hub's name behind Authelia's forward-auth.
+# The OrcaSlicer desktop (round 30): linuxserver.io's web desktop, served by the proxy under the hub's name
+# behind Authelia's forward-auth. It is on a network of its own, internal (no route out of the machine), which
+# only the proxy joins besides it, under the hub's name; never on the stack network (V2-ORCA-06).
 ORCASLICER_HOST = "orcaslicer"
 ORCASLICER_PORT = 3000
+ORCASLICER_NETWORK = "orcaslicer"
+# The desktop's network's subnet as Docker gave it out, kept beside the secrets so the proxy's configuration
+# can tell the desktop's requests from everyone else's. Not a secret; recorded at every apply.
+ORCASLICER_SUBNET = "secret:proxy.orcaslicer_subnet"
+# The proxy's port for the desktop's print-host uploads to the farm, plain HTTP, never published on the host:
+# the desktop does not trust the installation's own certificate authority (V2-ORCA-06).
+ORCASLICER_PRINTHOST_PORT = 8480
 ORCASLICER_UID = "1000"
 # The web desktop's page in the ArtisanHub look: the image's own copy of Selkies' dashboard (the retheme).
 ORCASLICER_DASHBOARD = "artisanhub-dashboard"
@@ -688,11 +696,24 @@ def orcaslicer_public_url(plan: Plan) -> str:
     return f"https://{plan.hostnames['hub']}{ORCASLICER_PATH}"
 
 
-def ophq_printhost_internal_url() -> str:
-    """The farm's print host as the OrcaSlicer desktop reaches it, on the stack network: past the proxy, so
-    a certificate from the installation's own authority, which the desktop does not trust, never matters.
-    The farm checks the print host's own key there; no sign-in is asked."""
-    return f"http://{OPHQ_ROUTER_HOST}:{OPHQ_ROUTER_PORT}{OPHQ_PATH}/printhost"
+def ophq_printhost_desktop_url(plan: Plan) -> str:
+    """The farm's print host as the OrcaSlicer desktop reaches it: through the proxy at the hub's name, which
+    on the desktop's network is the proxy, on the proxy's print-host port, over plain HTTP so a certificate
+    from the installation's own authority, which the desktop does not trust, never matters. That port serves
+    the print host alone, and only to the desktop; the farm checks the print host's own key (V2-ORCA-06)."""
+    return f"http://{plan.hostnames['hub']}:{ORCASLICER_PRINTHOST_PORT}{OPHQ_PATH}/printhost"
+
+
+def orcaslicer_subnet(store: SecretStore | None) -> str:
+    """The desktop's network's subnet, once an apply has recorded it."""
+    return store.get(ORCASLICER_SUBNET) if store is not None and store.has(ORCASLICER_SUBNET) else ""
+
+
+def _caddy_networks(plan: Plan) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The proxy joins the OrcaSlicer desktop's network, where the hub's name is the proxy (V2-ORCA-06)."""
+    if orcaslicer_mode(plan) is Mode.MANAGED:
+        return ((ORCASLICER_NETWORK, (plan.hostnames["hub"],)),)
+    return ()
 
 
 def ophq_internal_url() -> str:
@@ -740,7 +761,7 @@ def _ophq_control_env(plan: Plan) -> dict[str, str]:
     # The OrcaSlicer desktop, which the farm's Slice tab shows, and where it sends plates (round 30).
     if orcaslicer_mode(plan) is Mode.MANAGED:
         env["OPHQ_ORCASLICER_DESKTOP_URL"] = orcaslicer_public_url(plan)
-        env["OPHQ_ORCASLICER_PRINTHOST_URL"] = ophq_printhost_internal_url()
+        env["OPHQ_ORCASLICER_PRINTHOST_URL"] = ophq_printhost_desktop_url(plan)
     return env
 
 
@@ -786,6 +807,11 @@ def _orcaslicer_env(plan: Plan) -> dict[str, str]:
         "HARDEN_DESKTOP": "true",
         "NO_GAMEPAD": "true",
         "NO_WEBCAM": "true",
+        # The picture and input go over the websocket the proxy already forwards. WebRTC would need UDP
+        # ports and a TURN relay on the internet, which the desktop's network has no route to (V2-ORCA-06),
+        # so the page does not offer to switch to it.
+        "SELKIES_MODE": "websockets",
+        "SELKIES_ENABLE_DUAL_MODE": "false",
     }
 
 
@@ -856,8 +882,11 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     ),
     # The OrcaSlicer desktop (round 30): the same OrcaSlicer as the farm's slicing service, in a web desktop.
     # It has no sign-in of its own, so the proxy asks Authelia first (manager.caddy), and it is never
-    # published on a host port. Its settings and profiles live in its config volume.
+    # published on a host port. Its settings and profiles live in its config volume. Anyone using it is
+    # inside it, so it is on a network of its own, internal, which only the proxy joins (V2-ORCA-06): the
+    # database, LLDAP, Spoolman, the farm and the hub are not on it, and nothing on the internet is reachable.
     "orcaslicer": ComponentTemplate(
+        networks=(NetworkTemplate(ORCASLICER_NETWORK, internal=True),),
         services=(
             ServiceTemplate(
                 name=ORCASLICER_HOST,
@@ -866,8 +895,9 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 volumes=(("config", "/config"),),
                 # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
                 shm_size=1024 * 1024 * 1024,
+                network=ORCASLICER_NETWORK,
             ),
-        )
+        ),
     ),
     "tunnel": ComponentTemplate(
         services=(
@@ -1000,6 +1030,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # Web traffic only. Caddy's admin API is off (V1-PROXY-03).
                 ports=((80, 80), (443, 443)),
                 extra_aliases=lambda plan: tuple(sorted(set(plan.hostnames.values()))),
+                extra_networks=_caddy_networks,
             ),
         )
     ),
