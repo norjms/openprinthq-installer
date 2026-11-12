@@ -3,17 +3,19 @@ set up by the installer (V1-AUTH-04), the owner choosing a password on the hub's
 checked by a person signing in (V1-AUTH-02). Unit level; the e2e suite signs in for real."""
 
 import json
+import re
+import subprocess
 
 import pytest
 
-from manager import authelia, tls
+from manager import authelia, ophq, tls
 from manager import components as comp
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.plan import Farm
 from tests.support.api import signed_in
-from tests.support.v1 import FakeLldap, make_installer
+from tests.support.v1 import FakeLldap, make_installer, seeded
 from tests.test_v1_ophq import FakeControlPlane
 
 NEED = ComponentChoice(choice="need")
@@ -213,3 +215,46 @@ def test_the_owner_chooses_the_password_on_the_hubs_page_from_a_link_the_install
         if path.is_file():
             assert body["link"] not in path.read_text(errors="ignore"), path
     assert body["link"] not in json.dumps(installer.view())
+
+
+@pytest.mark.req("V2-SIGN-01")
+def test_authelia_runs_from_artisanhubs_sign_in_image_of_the_same_release():
+    assert re.fullmatch(
+        r"ghcr\.io/norjms/artisanhub-auth-portal:4\.39\.28@sha256:[0-9a-f]{64}", comp.AUTHELIA_IMAGE
+    ), comp.AUTHELIA_IMAGE
+
+
+@pytest.mark.req("V2-SIGN-02")
+def test_the_sign_in_page_is_told_the_installations_name_and_nothing_else(tmp_path):
+    installer, driver, *_ = make_installer(tmp_path)
+    installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
+    _answer(installer, ophq=NEED)
+    installer.start_apply(background=False)
+    plan = installer.load().plan
+    text = authelia.configuration(plan, installer.store.load_secrets())
+    assert 'asset_path: "/config/assets"' in text
+    files = seeded(driver, "auth-config")
+    assert set(files) == {authelia.CONFIG_FILE, authelia.INSTALL_FILE}
+    assert files[authelia.CONFIG_FILE] == text
+    assert json.loads(files[authelia.INSTALL_FILE]) == {"name": "Sign-in workshop"}
+    # Without a team name, the hub's name.
+    assert json.loads(authelia.install_info(plan.model_copy(update={"workspace_name": None}))) == {
+        "name": "hub.workshop.lan"
+    }
+
+
+@pytest.mark.req("V2-SIGN-02")
+def test_seed_files_in_folders_replace_only_their_folder_and_refuse_odd_names(tmp_path):
+    (tmp_path / "old.txt").write_text("old")
+    (tmp_path / "assets/stale").mkdir(parents=True)
+    (tmp_path / "keep").mkdir()
+    script = ophq.seed_files({"a.yml": "a: 1\n", "assets/locales/en/install.json": '{"name": "x"}'})[-1]
+    for _ in range(2):  # a second seeding finds the folders of the first
+        subprocess.run(["sh", "-c", script.replace("/seed", str(tmp_path))], check=True)
+    assert (tmp_path / "a.yml").read_text() == "a: 1\n"
+    assert (tmp_path / "assets/locales/en/install.json").read_text() == '{"name": "x"}'
+    assert not (tmp_path / "old.txt").exists() and not (tmp_path / "assets/stale").exists()
+    assert (tmp_path / "keep").is_dir(), "a folder no file names is left alone"
+    for bad in ("../x", "assets/../x", ".hidden", "a//b", "/abs", "a b"):
+        with pytest.raises(InstallerError):
+            ophq.seed_files({bad: ""})

@@ -24,6 +24,10 @@ from manager.secrets import SecretStore
 
 CONFIG_FILE = "configuration.yml"
 CONFIG_DIR = "/config"
+# Files Authelia serves from its volume (server.asset_path). The sign-in page reads the installation's name
+# from INSTALL_FILE (V2-SIGN-02).
+ASSET_DIR = "assets"
+INSTALL_FILE = f"{ASSET_DIR}/locales/en/install.json"
 BASE_DN = "dc=artisanhub,dc=local"
 # The hub's admin and user groups (the hub's own defaults), and the farm's owner and user groups.
 ADMIN_GROUP = "hub-admins"
@@ -111,6 +115,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "theme: auto\n"
         "server:\n"
         f"  address: {_q('tcp://:' + str(comp.AUTHELIA_PORT) + comp.AUTH_PATH)}\n"
+        f"  asset_path: {_q(CONFIG_DIR + '/' + ASSET_DIR)}\n"
         "log:\n  level: info\n"
         "telemetry:\n  metrics:\n    enabled: false\n"
         "identity_validation:\n"
@@ -172,6 +177,17 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "        response_types: [code]\n"
         "        token_endpoint_auth_method: client_secret_basic\n"
     )
+
+
+def install_info(plan: Plan) -> str:
+    """What the sign-in page says it is signing in to: the installation's name (its first team's), or the
+    hub's name when there is none. Nothing secret: anyone can read it before signing in."""
+    return json.dumps({"name": plan.workspace_name or plan.hostnames["hub"]}) + "\n"
+
+
+def files(plan: Plan, secrets: SecretStore) -> dict[str, str]:
+    """Every file of Authelia's volume, by its path in the volume."""
+    return {CONFIG_FILE: configuration(plan, secrets), INSTALL_FILE: install_info(plan)}
 
 
 @functools.lru_cache(maxsize=8)

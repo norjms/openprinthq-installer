@@ -252,6 +252,12 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
         authelia.configuration(plan, secrets).rstrip("\n"),
         "```",
         "",
+        f"Beside it, `{authelia.INSTALL_FILE}` gives the sign-in page the installation's name:",
+        "",
+        "```json",
+        authelia.install_info(plan).rstrip("\n"),
+        "```",
+        "",
         "## Caddy's configuration",
         "",
         f"Put this in Caddy's config volume as `{caddy.CADDYFILE}`, with `{caddy.LAN_CERT}` (the hub's "
