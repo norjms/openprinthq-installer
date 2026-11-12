@@ -147,7 +147,8 @@ def test_the_desktop_has_a_group_of_its_own_made_on_every_apply(tmp_path):
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
     assert authelia.ORCASLICER_GROUP == "orcaslicer-users"
     assert "group orcaslicer-users" in fake.changes
-    # Nobody is put in it: the owners get in through their own groups, everyone else when the hub's owner says.
+    # Nobody is put in it: the owners get in through their own groups, anyone else when the hub's owner
+    # says.
     assert fake.groups["orcaslicer-users"] == set()
     assert "owner" not in fake.groups["orcaslicer-users"]
     # Applying again changes nothing, and keeps whoever the hub's owner added.
