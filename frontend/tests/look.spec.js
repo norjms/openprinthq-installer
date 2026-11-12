@@ -136,6 +136,47 @@ for (const size of SIZES) {
       await check(page, 'proxy-starting', size);
     });
 
+    test(`the desktop gate's pages fit: starting, all in use, refused @V2-ORCA-09`, async ({ page }) => {
+      // The manager's "Starting your desktop" page as the gate serves it, its own script answered here.
+      const html = fs.readFileSync(path.join(GOLDEN, 'pages', 'desktop-gate.html'), 'utf8');
+      let answer = { status: 200, body: { state: 'starting' } };
+      await page.route('http://hub.workshop.lan/**', async (route) => {
+        const url = route.request().url();
+        if (url.includes('/_desktop/')) {
+          await route.fulfill({ status: answer.status, json: answer.body });
+        } else {
+          await route.fulfill({ status: 200, contentType: 'text/html', body: html });
+        }
+      });
+      await page.goto('http://hub.workshop.lan/apps/orcaslicer/');
+      await expect(page.getByRole('heading', { level: 1, name: 'Starting your desktop' })).toBeVisible();
+      await expect(page.getByRole('progressbar')).toBeVisible();
+      await check(page, 'gate-starting', size);
+      answer = {
+        status: 200,
+        body: {
+          state: 'busy',
+          owner: true,
+          running: [
+            { person: 'riley', name: 'Riley Chen', idle_minutes: 0 },
+            { person: 'owner', name: 'James Norman', idle_minutes: 12 },
+          ],
+        },
+      };
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: 'All desktops are in use' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Stop the desktop of Riley Chen' })).toBeVisible();
+      await expect(page.getByText('As the hub\'s owner, you can stop a desktop')).toBeVisible();
+      await check(page, 'gate-busy', size);
+      answer = {
+        status: 403,
+        body: { error: { code: 'ORCASLICER_DESKTOP_NOT_ALLOWED', message: "This sign-in may not use OrcaSlicer in the browser, or may not do that to another person's desktop." } },
+      };
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: 'Your desktop could not start' })).toBeVisible();
+      await check(page, 'gate-refused', size);
+    });
+
     test(`the install guide page fits, one part at a time @V2-LOOK-04`, async ({ page }) => {
       const file = path.join(GOLDEN, 'manual', 'install-guide.html');
       await page.goto(`file://${file}`);

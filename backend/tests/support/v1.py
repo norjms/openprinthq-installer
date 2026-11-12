@@ -191,6 +191,19 @@ class FakeHub:
     members: list[dict] = field(default_factory=list)
     password_links: list[str] = field(default_factory=list)
 
+    # The hub's shared folders (OrcaSlicer storage, step 3), as GET /api/platform/shares lists them; an
+    # InstallerError here is what the manager gets when the hub cannot be asked.
+    share_list: list[dict] = field(default_factory=list)
+    shares_error: str | None = None
+    shares_calls: int = 0
+
+    def shares(self, api_key: str) -> list[dict]:
+        assert api_key == self.key
+        self.shares_calls += 1
+        if self.shares_error:
+            raise InstallerError(self.shares_error, "GET /api/platform/shares: ConnectError")
+        return [dict(s) for s in self.share_list]
+
     def password_link(self, api_key: str, email: str) -> dict:
         assert api_key == self.key
         self.password_links.append(email)
