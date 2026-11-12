@@ -25,7 +25,7 @@ docker run -d --rm --name "$fake" --network "${project}_default" --network-alias
 
 docker run --rm --network "${project}_default" -e HOME=/tmp -e CI=1 \
   -e AHI_UI_URL=http://web:5173 -e AHI_FAKE_MANAGER_URL=http://fake-manager:18368 \
-  -e AHI_TRACE_UI=/repo/reports/trace-ui.json \
+  -e AHI_TRACE_UI=/repo/reports/trace-ui.json -e AHI_SHOTS="${AHI_SHOTS:-}" \
   -v "$ROOT:/repo" -w /repo/frontend "$PW_IMAGE" \
   sh -c "npm ci --no-audit --no-fund && npx playwright test"
 record "Playwright against the running dev frontend" V0-TEST-02
