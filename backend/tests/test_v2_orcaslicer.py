@@ -203,3 +203,14 @@ def test_the_bump_tool_moves_the_version_and_both_digests_together(monkeypatch, 
     monkeypatch.setattr(bump, "digest", lambda repo, tag: farm if repo == bump.FARM_REPO else desktop)
     assert bump.main(["--version", "2.6.0", "--write"]) == 0
     assert 'ORCASLICER_VERSION = "2.6.0"' in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.req("V2-SIGN-03")
+def test_someone_authelia_refuses_at_the_desktop_is_sent_to_the_no_access_page(tmp_path):
+    installer, driver = _install(tmp_path)
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    block = text.split("@apps_orcaslicer path /apps/orcaslicer /apps/orcaslicer/*\n")[1].split("\n\t}\n")[0]
+    auth = block.split("forward_auth authelia:9091 {")[1].split("\n\t\t}")[0]
+    assert "@denied status 403" in auth
+    assert "handle_response @denied {" in auth
+    assert "redir * /authelia/denied?app=OrcaSlicer 302" in auth

@@ -22,9 +22,9 @@ POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
-AUTHELIA_IMAGE = (
-    "authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54"
-)
+# The image is ArtisanHub's sign-in (norjms/artisanhub-auth-portal): the Authelia release its tag names, with
+# its web portal converted to the ArtisanHub look by a script and nothing else changed (V2-SIGN-01).
+AUTHELIA_IMAGE = "ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:e829583ce6e4577c5e344e25d87bce22523e09e24331bc58a92007b663629858"  # noqa: E501
 LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
 # record (V2-CF-03).

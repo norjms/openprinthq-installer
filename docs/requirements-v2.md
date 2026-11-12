@@ -75,6 +75,14 @@ add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). Th
 | V2-ORCA-03 | An installed ArtisanHub Farm is told the desktop's address and the print host the desktop sends plates to on the stack network; the full backup keeps the desktop's settings. | unit, e2e-docker |
 | V2-ORCA-04 | The farm's slicing service and the desktop are pinned at one OrcaSlicer version: a test refuses two, and `tools/orcaslicer_bump.py` moves the version and both digests together and refuses a version either image lacks. | unit |
 
+## SIGN: the sign-in's look (the retheme)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-SIGN-01 | Authelia runs from ArtisanHub's sign-in image, `ghcr.io/norjms/artisanhub-auth-portal`, pinned by digest: the same Authelia release as before (4.39.28), with only its web portal converted to the ArtisanHub look by the image's own conversion script. Its server, API and configuration are Authelia's, so signing in works as before. | unit, e2e-docker |
+| V2-SIGN-02 | The sign-in page names the installation: the installer writes `assets/locales/en/install.json` (the first team's name, or the hub's name) beside Authelia's configuration and sets `server.asset_path` to that folder. It holds nothing secret. | unit, e2e-docker |
+| V2-SIGN-03 | Someone signed in whom Authelia refuses at the proxy (the OrcaSlicer desktop) is sent to the sign-in's "no access" page, which names what they tried to open, rather than a bare 403. | unit |
+
 ## LIC: the license agreement's terms (B12 to B17, round 31)
 
 | ID | Requirement | Verified by |
