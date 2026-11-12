@@ -60,7 +60,7 @@ test('the store is asked with its own name and settings, and shows on the review
   await expect(review.locator('[data-review="store"]')).toHaveText('Installed for you');
 });
 
-test('a public store goes through a Cloudflare Tunnel unless the owner forwards ports @V2-CF-06', async ({
+test('a public store goes through a Cloudflare Tunnel unless the owner forwards ports @V2-CF-06 @V2-CF-07', async ({
   page,
 }) => {
   const heading = page.getByTestId('stage-heading');
@@ -104,7 +104,10 @@ test('a public store goes through a Cloudflare Tunnel unless the owner forwards 
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(heading).toHaveText('Guide and verify');
+  // The installer makes the tunnel with the Cloudflare token: nothing to make by hand (V2-CF-07).
+  const dns = page.locator('section[data-step="dns.cloudflare"]');
   await expect(
-    page.getByRole('heading', { name: 'Connect your store through a Cloudflare Tunnel' }),
+    dns.getByRole('heading', { name: 'Let the installer manage your DNS at Cloudflare' }),
   ).toBeVisible();
+  await expect(dns).toContainText('Account, Cloudflare Tunnel, Edit');
 });
