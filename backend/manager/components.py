@@ -875,7 +875,11 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 name="cloudflared",
                 image=CLOUDFLARED_IMAGE,
                 command=("tunnel", "--no-autoupdate", "run"),
-                secret_env=lambda plan, store: {"TUNNEL_TOKEN": store.get(TUNNEL_TOKEN)},
+                # The tunnel's own token, which the tunnel phase gets from Cloudflare just before it starts
+                # cloudflared (V2-CF-07); empty until then.
+                secret_env=lambda plan, store: {
+                    "TUNNEL_TOKEN": store.get(TUNNEL_TOKEN) if store.has(TUNNEL_TOKEN) else ""
+                },
             ),
         )
     ),
