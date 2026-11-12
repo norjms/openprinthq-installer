@@ -11,6 +11,7 @@ Everything is labelled with this run's install ID and removed afterwards.
 import json
 import socket
 import ssl
+import time
 
 import httpx
 import pytest
@@ -32,7 +33,7 @@ pytestmark = pytest.mark.e2e_docker
 ME = socket.gethostname()
 
 
-@pytest.mark.req("V2-STORE-03", "V2-STORE-04", "V2-STORE-05", "V2-STORE-06", "V2-STORE-07")
+@pytest.mark.req("V2-STORE-03", "V2-STORE-04", "V2-STORE-05", "V2-STORE-06", "V2-STORE-07", "V2-STORE-12")
 def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driver, e2e_install_id, tmp_path):
     data = tmp_path / "data"
     data.mkdir()
@@ -124,6 +125,18 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         )
         assert result.code == 0, result.output
         assert f"http://hub:8080|hub.{e2e_install_id}.example.test" in result.output
+
+        # The store's check from outside (V2-STORE-12), on the real WordPress: the code is kept, the mu-plugin
+        # answers only it, and records that it came through Cloudflare.
+        code = "e2e-reach-code-0123456789abcdef"
+        store.reach_new(cli, secrets, code, int(time.time()) + 600)
+        assert store.reach_seen(cli, secrets) is None
+        with httpx.Client(verify=trusting, follow_redirects=False, timeout=60) as http:
+            wrong = http.get(f"{base}/?{store.REACH_PARAM}=not-the-code")
+            assert wrong.status_code == 404, wrong.status_code
+            seen = http.get(f"{base}/?{store.REACH_PARAM}={code}", headers={"CF-Ray": "e2e-ray"})
+            assert seen.status_code == 200 and "received this check" in seen.text, seen.text[:300]
+        assert store.reach_seen(cli, secrets) == (code, "cloudflare")
 
         # The owner's step passes: the hub's connection to the store tests.
         installer.verify_step("store.owner", {})
