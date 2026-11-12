@@ -144,7 +144,8 @@ def test_the_tiers_hold_the_databases_then_the_files_and_the_library_only_when_a
         "data/lldap.pgdump",
         "data/spoolman-data.tar",
     ]
-    assert names("full") == names("databases") + ["data/hub-data.tar"]
+    # The model library's own data is in a full backup; its models are the hub's library (round 34).
+    assert names("full") == names("databases") + ["data/hub-data.tar", "data/models-data.tar"]
     assert names("full", True)[-1] == "data/hub-library.tar"
     connected = plan.model_copy(
         update={

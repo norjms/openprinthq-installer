@@ -175,6 +175,27 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "        scopes: [openid, email, profile, groups, offline_access]\n"
         "        grant_types: [authorization_code, refresh_token]\n"
         "        response_types: [code]\n"
+        "        token_endpoint_auth_method: client_secret_basic\n" + _models_client(plan, secrets)
+    )
+
+
+def _models_client(plan: Plan, secrets: SecretStore) -> str:
+    """The model library's client (round 34): it signs people in with the authorization code and a client
+    secret in the Basic header, and reads their groups to give the hub's admins its admin role."""
+    if comp.models_mode(plan) is not Mode.MANAGED:
+        return ""
+    return (
+        f"      - client_id: {_q(comp.MODELS_OIDC_CLIENT_ID)}\n"
+        "        client_name: ArtisanHub Models\n"
+        f"        client_secret: {_q(client_secret_digest(secrets.get(comp.MODELS_CLIENT_SECRET)))}\n"
+        "        public: false\n"
+        "        authorization_policy: one_factor\n"
+        "        consent_mode: implicit\n"
+        "        claims_policy: hub\n"
+        f"        redirect_uris: [{_q(comp.models_redirect_uri(plan))}]\n"
+        "        scopes: [openid, email, profile, groups]\n"
+        "        grant_types: [authorization_code]\n"
+        "        response_types: [code]\n"
         "        token_endpoint_auth_method: client_secret_basic\n"
     )
 

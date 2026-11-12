@@ -43,6 +43,14 @@ def farm_upstream(plan: Plan) -> str | None:
     return f"http://127.0.0.1:{port}"
 
 
+def models_upstream(plan: Plan) -> str | None:
+    """Where the proxy reaches the model library (round 34). It signs people in itself, through Authelia."""
+    if comp.models_mode(plan) is not Mode.MANAGED:
+        return None
+    port = comp.proxy_option(plan, "models_port", str(comp.DEFAULT_MODELS_HOST_PORT))
+    return f"http://127.0.0.1:{port}"
+
+
 def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     """(router name, title, path, upstream) for each app under the hub's name, in the order of the plan."""
     out = []
@@ -52,6 +60,9 @@ def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     farm = farm_upstream(plan)
     if farm:
         out.append(("artisanhub-farm", "ArtisanHub Farm, the print farm", comp.OPHQ_PATH, farm))
+    models = models_upstream(plan)
+    if models:
+        out.append(("artisanhub-models", "The model library", comp.MODELS_PATH, models))
     return out
 
 
