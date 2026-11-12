@@ -75,7 +75,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `cloudflare.tunnel`
 
-Your router cannot forward ports to this machine, so customers reach the store through a Cloudflare Tunnel. In Cloudflare Zero Trust, open Networks, Tunnels, create a tunnel of the cloudflared type, and add a public hostname for the store's name with the service HTTP and the address store-wordpress:80. Then copy the tunnel's token, the long value after --token in the command Cloudflare shows, and paste it here. The installer runs cloudflared with it.
+Customers reach the store through a Cloudflare Tunnel, so no port has to be open on your router. In Cloudflare Zero Trust, open Networks, Tunnels, create a tunnel of the cloudflared type, and add a public hostname for the store's name with the service HTTP and the address store-wordpress:80. Then copy the tunnel's token, the long value after --token in the command Cloudflare shows, and paste it here. The installer runs cloudflared with it.
 
 **Where:** [Cloudflare Zero Trust](https://one.dash.cloudflare.com/)
 
@@ -201,7 +201,7 @@ The hub sends alerts and invitations, and the store sends order emails. Resend d
 
 **You will need:**
 
-- Resend API key (secret, kept encrypted, required). Starts with re_. Full access.
+- Resend API key (secret, kept encrypted, optional). Starts with re_. Full access. Once it has been entered, leave it empty to use the same key.
 - Send from (text, required). The address the hub's and the store's messages come from, such as Your Shop <orders@yourshop.com>. Its domain is the one the records are for.
 - Send a test message to (text, required). A mailbox you can read now. The installer sends one test message to it.
 
@@ -270,6 +270,18 @@ Step ID: `reach.outside`
 The hub is meant to be used away from home, so check that it can be reached from the internet. From a device that is not on your network (a phone with Wi-Fi off works), run the command shown, or open its address in a browser, then check here. The command carries a one-time code that expires after 30 minutes.
 
 **How it is checked:** Asks the hub whether the one-time code arrived. Until it has, checking again shows the command.
+
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
+## Check the store from outside your network
+
+Step ID: `reach.store`
+
+Customers reach the store from the internet, so check that they can. From a device that is not on your network (a phone with Wi-Fi off works), open the address shown, or run the command, then check here. The address carries a one-time code that expires after 30 minutes.
+
+**How it is checked:** Asks the store whether the one-time code arrived. Until it has, checking again shows the address.
 
 This is checked once the hub is running.
 
