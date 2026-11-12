@@ -1398,3 +1398,38 @@ check = [
   "It needs the hub's library volume, which the hub makes when it starts: check the hub started first.",
 ]
 telemetry = true
+
+[codes.LOGIN_USERNAME_INVALID]
+message = "That username cannot be used."
+check = [
+  "Use 3 to 32 lower-case letters, digits, dots, dashes or underscores, starting with a letter.",
+]
+telemetry = true
+
+[codes.LOGIN_USERNAME_RESERVED]
+message = "That username is kept for an account the installer makes for itself."
+check = [
+  "Choose another username, such as your first name.",
+]
+telemetry = true
+
+[codes.LOGIN_EMAIL_INVALID]
+message = "That is not an email address."
+check = [
+  "Enter an address such as you@example.com.",
+]
+telemetry = true
+
+[codes.LOGIN_PASSWORD_MISMATCH]
+message = "The two passwords are not the same."
+check = [
+  "Type the password again in both fields.",
+]
+telemetry = true
+
+[codes.LOGIN_PASSWORD_WEAK]
+message = "The password is too short."
+check = [
+  "Use at least 12 characters. A few unrelated words make a long password that is easy to remember.",
+]
+telemetry = true

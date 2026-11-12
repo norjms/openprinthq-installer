@@ -235,7 +235,10 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
 
     assert run_apply(plan, installer.apply_env(), None)["state"] == "done"
     assert hub.keys_made == [("WooCommerce store", ["read"])]
-    assert cli.setups()[-1] == env
+    # The person's password went into the first setup only: the install deleted it once done (V2-OWNER-01).
+    assert env["AHI_ADMIN_USER"] == "ada" and env["AHI_ADMIN_EMAIL"] == "ada@workshop.example"
+    assert env["AHI_OWNER_PASSWORD"] == "a-long-test-password"
+    assert cli.setups()[-1] == {**env, "AHI_OWNER_PASSWORD": ""}
 
 
 @pytest.mark.req("V2-STORE-06")
@@ -298,7 +301,8 @@ def test_the_owner_gets_a_one_time_link_to_choose_the_store_administrators_passw
     installer.start_apply(background=False)
     answer = client.post("/api/v1/install/store/password-link").json()
     assert answer["link"].startswith(f"https://{SHOP}/wp-login.php?action=rp&key=")
-    assert answer["user"] == "store-admin"
+    # The store's administrator is the person's own login (V2-OWNER-01).
+    assert answer["user"] == "ada"
     assert "abc123" not in client.get("/api/v1/install/state").text
     step = next(s for s in installer.view()["steps"] if s["id"] == "store.owner")
     assert step["action"]["path"] == "store/password-link"

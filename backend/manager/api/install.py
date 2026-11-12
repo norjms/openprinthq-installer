@@ -152,6 +152,11 @@ def answer_components(body: ComponentsIn, request: Request) -> dict[str, Any]:
     return _installer(request).answer_components(body.answers)
 
 
+@router.post("/accounts/seen")
+def see_accounts(request: Request) -> dict[str, Any]:
+    return _installer(request).see_accounts()
+
+
 @router.post("/steps/{step_id}/verify")
 def verify_step(step_id: str, body: StepIn, request: Request) -> dict[str, Any]:
     return _installer(request).verify_step(step_id, body.values)

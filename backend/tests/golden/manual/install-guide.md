@@ -530,7 +530,7 @@ These are the checks the installer runs, with what each needs. Do the same by ha
 
 Step ID: `auth.signin`
 
-Open the hub and sign in as owner, the owner's login. The first person in the hub-admins group to sign in becomes the hub's owner.
+Open the hub and sign in with your login, the username and password you chose before the install. The first person in the hub-admins group to sign in becomes the hub's owner.
 
 **How it is checked:** Asks the hub whether its workspace has an owner who signed in.
 
@@ -554,8 +554,6 @@ Every night the installer backs up the hub's database, Spoolman, the logins and 
 - Backup passphrase again (secret, kept encrypted, required).
 
 **How it is checked:** Writes a test file to the folder from a short-lived container and removes it, then keeps a key made from the passphrase so nightly backups can run. The passphrase itself is not kept.
-
-This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 

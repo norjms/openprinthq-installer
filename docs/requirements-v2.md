@@ -119,6 +119,14 @@ the installer's styles.
 | V2-LOOK-03 | While an apply runs on an installation whose proxy is already up, the same answer is a "starting up" page (503) listing which parts are ready, starting or waiting and refreshing on its own; it is written as the apply moves and removed when it ends, and a page that cannot be written never fails the apply. A first install, or a proxy the user runs, gets none. | unit, e2e-docker, ui |
 | V2-LOOK-04 | The manual install guide (V1-DOC-01) is also generated as one web page in the installer's styles, loading nothing: a sidebar of its parts, one part at a time with the previous and next, every part shown when printed; the guide's text can never become markup. | unit, ui |
 
+## OWNER: the person's own login, and everything asked before the install (round 38)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-OWNER-01 | The first step before the install is the person's own login: a username (3 to 32 lower-case letters, digits, dots, dashes or underscores, starting with a letter; never one of the installer's own accounts), their name, their email and a password of at least 12 characters, typed twice. The installer makes that login in LLDAP with the password, in hub-admins and hub-users (and the farm's owners when it runs the farm), makes it the store's WordPress administrator with the same username, email and password, and the farm's owner by its email. The password is kept encrypted only until the install finishes, then deleted; a later apply leaves every password as it is. A forgotten password is chosen again from the hub's or WordPress's own one-time page. | unit, ui |
+| V2-OWNER-02 | Before any key is asked, the screens show the outside accounts the choices need, each with why, where to make it and what to do there, and whether the installation needs it: Cloudflare (needed for a tunnel, with the token's permissions), Resend or the person's mail server, somewhere off this machine for backups, and payments for a store. Changing the choices shows them again. | unit, ui |
+| V2-OWNER-03 | Everything a person gives is asked before the install, backups included (they can still be set up or changed from the summary). When the install finishes, the checks that need nothing from the person run on their own (the store's connection), and when backups were set up and none has run, the first one starts. What is left on the summary needs the running system: signing in, adding printers, the outside checks and the keys for devices. | unit |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.

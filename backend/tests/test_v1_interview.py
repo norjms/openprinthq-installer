@@ -54,7 +54,7 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
         }
     )
     assert view["stage"] == "steps"
-    assert [s["id"] for s in view["steps"]] == ["auth.signin", "backup.setup"]
+    assert [s["id"] for s in view["steps"]] == ["owner.account", "auth.signin", "backup.setup"]
 
 
 @pytest.mark.req("V1-MGR-04")
@@ -68,7 +68,12 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
             "spoolman": ComponentChoice(choice="have"),
         }
     )
-    assert [s["id"] for s in view["steps"]] == ["spoolman.connect", "auth.signin", "backup.setup"]
+    assert [s["id"] for s in view["steps"]] == [
+        "owner.account",
+        "spoolman.connect",
+        "auth.signin",
+        "backup.setup",
+    ]
     view = installer.go_back(Stage.FARM)
     assert view["stage"] == "farm" and view["farm"]["value"] == "openprinthq"
     with pytest.raises(InstallerError) as excinfo:
@@ -86,6 +91,7 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     # Used away from home now, so the check from outside joins; the Spoolman step went with its answer.
     # With Cloudflare offered for the public name (V2-CF-01), optional, so it holds nothing up.
     assert [s["id"] for s in view["steps"]] == [
+        "owner.account",
         "auth.signin",
         "dns.cloudflare",
         "reach.outside",
@@ -234,7 +240,7 @@ def _to_database_step(tmp_path, method, pg=None):
 def test_adopting_postgres_creates_the_hubs_database_and_user_and_never_keeps_the_admin_password(tmp_path):
     installer, pg = _to_database_step(tmp_path, "adopt")
     view = installer.verify_step("database.adopt", ADOPT)
-    step = view["steps"][0]
+    step = view["steps"][1]
     assert step["result"]["status"] == "passed", step["result"]
     assert step["result"]["detail"] == "postgresql://artisanhub@db.example.test:5432/artisanhub"
     assert pg.databases["artisanhub"] == "artisanhub"
@@ -262,17 +268,17 @@ def test_adopting_postgres_creates_the_hubs_database_and_user_and_never_keeps_th
 def test_adopting_with_a_wrong_or_unprivileged_login_fails_with_its_code(tmp_path):
     installer, pg = _to_database_step(tmp_path, "adopt")
     view = installer.verify_step("database.adopt", {**ADOPT, "admin_password": "wrong"})
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_AUTH_FAILED"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_AUTH_FAILED"
     pg.roles["plain"] = ("plain-pw", False)
     view = installer.verify_step(
         "database.adopt", {**ADOPT, "admin_user": "plain", "admin_password": "plain-pw"}
     )
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_NOT_PRIVILEGED"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_NOT_PRIVILEGED"
     pg.up = False
     view = installer.verify_step("database.adopt", ADOPT)
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_UNREACHABLE"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_UNREACHABLE"
     view = installer.verify_step("database.adopt", {**ADOPT, "database": "Bad Name"})
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_NAME_INVALID"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_NAME_INVALID"
     assert not installer.store.load_secrets().has(comp.DATABASE_PASSWORD)
 
 
@@ -291,14 +297,14 @@ def test_a_database_made_by_hand_is_verified_by_writing_and_reading_a_table(tmp_
     pg.roles["shopdb"] = ("hand-made", False)
     pg.databases["shopdb"] = "shopdb"
     installer, pg = _to_database_step(tmp_path, "manual", pg)
-    step = installer.view()["steps"][0]
+    step = installer.view()["steps"][1]
     assert "CREATE DATABASE artisanhub OWNER artisanhub;" in step["explain"]
     values = {"host": "db.example.test", "database": "shopdb", "user": "shopdb", "password": "nope"}
     view = installer.verify_step("database.manual", values)
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_AUTH_FAILED"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_AUTH_FAILED"
     assert not installer.store.load_secrets().has(comp.DATABASE_PASSWORD)
     view = installer.verify_step("database.manual", {**values, "password": "hand-made"})
-    assert view["steps"][0]["result"]["status"] == "passed"
+    assert view["steps"][1]["result"]["status"] == "passed"
     assert installer.store.load_secrets().get(comp.DATABASE_PASSWORD) == "hand-made"
     assert ("shopdb", "shopdb") in pg.connections
 
@@ -311,7 +317,7 @@ def test_a_hand_made_database_the_user_cannot_write_to_fails(tmp_path):
     installer, pg = _to_database_step(tmp_path, "manual", pg)
     values = {"host": "db.example.test", "database": "shopdb", "user": "reader", "password": "pw"}
     view = installer.verify_step("database.manual", values)
-    assert view["steps"][0]["result"]["error"]["code"] == "DB_CHECK_FAILED"
+    assert view["steps"][1]["result"]["error"]["code"] == "DB_CHECK_FAILED"
 
 
 @pytest.mark.req("V1-MGR-04")
