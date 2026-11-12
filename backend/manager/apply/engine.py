@@ -15,6 +15,7 @@ from manager.desktop_mounts import DesktopMount, volume_name
 from manager.driver.base import (
     COMPONENT_LABEL,
     DEFAULT_RESTART,
+    DESKTOP_LABEL,
     INSTALL_LABEL,
     SPEC_LABEL,
     ContainerSpec,
@@ -58,15 +59,19 @@ class ServiceTemplate:
     # Networks of other components the service joins as well, by suffix, each with the service's aliases
     # there: the proxy on the OrcaSlicer desktop's network, under the hub's name (V2-ORCA-06).
     extra_networks: Callable[[Plan], tuple[tuple[str, tuple[str, ...]], ...]] = lambda plan: ()
+    # Whether the plan has this service at all: the shared OrcaSlicer desktop only when people share one
+    # (V2-ORCA-09).
+    when: Callable[[Plan], bool] = lambda plan: True
 
 
 @dataclass(frozen=True)
 class NetworkTemplate:
     """A network a component has to itself, beside the stack network. ``internal`` gives it no route out of
-    the machine."""
+    the machine. ``when`` says whether the plan has it, as for services."""
 
     suffix: str
     internal: bool = True
+    when: Callable[[Plan], bool] = lambda plan: True
 
 
 @dataclass(frozen=True)
@@ -116,7 +121,8 @@ def own_networks(plan: Plan, catalogue: Catalogue) -> dict[str, bool]:
     for comp_name in plan.managed():
         template = catalogue.get(comp_name)
         for net in template.networks if template is not None else ():
-            out[own_network_name(plan, net.suffix)] = net.internal
+            if net.when(plan):
+                out[own_network_name(plan, net.suffix)] = net.internal
     return out
 
 
@@ -153,6 +159,8 @@ def desired_stack(
         if template is None:
             raise InstallerError("APPLY_UNKNOWN_COMPONENT", comp_name)
         for service in template.services:
+            if not service.when(plan):
+                continue
             mounts = []
             for suffix, target in service.volumes:
                 volume = f"{base}-{comp_name}-{suffix}"
@@ -238,6 +246,8 @@ def apply_plan(
     own = dict(desired.networks)
     dropped = set()
     for name, current_net in networks.items():
+        if DESKTOP_LABEL in current_net.labels:
+            continue  # a person's desktop's network: the manager's desktops keep it (V2-ORCA-09)
         # A component's own network it no longer has, or one made otherwise than it should be (internal or
         # not), goes; its containers are replaced below, onto the networks their specs name.
         if name == network_name(plan) or (name in own and current_net.internal == own[name]):
@@ -260,7 +270,7 @@ def apply_plan(
     existing = {
         c.name: c
         for c in driver.list_containers(selector)
-        if scope is None or c.labels.get(COMPONENT_LABEL) in scope
+        if (scope is None or c.labels.get(COMPONENT_LABEL) in scope) and DESKTOP_LABEL not in c.labels
     }
     wanted = {spec.name for spec in desired.containers}
 

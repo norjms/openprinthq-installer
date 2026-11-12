@@ -112,7 +112,13 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test")
         installer.answer_components(
-            {"database": NEED, "spoolman": NEED, "proxy": NEED, "openprinthq": NEED, "orcaslicer": NEED}
+            {
+                "database": NEED,
+                "spoolman": NEED,
+                "proxy": NEED,
+                "openprinthq": NEED,
+                "orcaslicer": ComponentChoice(choice="need", orcaslicer_desktops="shared"),
+            }
         )
         view = installer.start_apply(background=False)
         assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))

@@ -100,6 +100,9 @@ class ComponentChoice(_Model):
     # Customers reach the store through a Cloudflare Tunnel the owner made, for a router that cannot forward
     # ports (V2-CF-04).
     store_tunnel: bool | None = None
+    # For the OrcaSlicer desktop (V2-ORCA-09): one desktop everyone shares, or one for each person. Left out,
+    # one for each person on a machine that can run them, one shared otherwise.
+    orcaslicer_desktops: Literal["shared", "per-person"] | None = None
 
 
 class InterviewState(_Model):
@@ -287,6 +290,18 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     if orca and orca.choice == "need" and (not proxy or proxy.choice != "need"):
         # It has no sign-in of its own: the proxy the installer runs asks Authelia before it (round 30).
         raise InstallerError("ORCASLICER_NEEDS_MANAGED_PROXY")
+    if orca and orca.choice == "need":
+        # A desktop per person needs the memory and the Docker for it (V2-ORCA-09).
+        from manager import desktops
+
+        refused = desktops.refused_by_preflight(preflight_results(state))
+        if orca.orcaslicer_desktops == "per-person" and refused:
+            raise InstallerError(refused)
+        if orca.orcaslicer_desktops is None:
+            chosen = "shared" if refused else "per-person"
+            answers = {**answers, "orcaslicer": orca.model_copy(update={"orcaslicer_desktops": chosen})}
+    elif orca and orca.orcaslicer_desktops is not None:
+        answers = {**answers, "orcaslicer": orca.model_copy(update={"orcaslicer_desktops": None})}
     if proxy and proxy.choice == "need":
         busy = [
             k.removeprefix("preflight.port_")
@@ -630,6 +645,12 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             options = {"tls": "acme" if state.away_from_home else "lan"}
             if state.away_from_home:
                 options.update({k: v for k, v in (proxy_settings or {}).items() if v})
+            components[name] = Component(mode=Mode.MANAGED, options=options)
+        elif answer.choice == "need" and name == "orcaslicer":
+            # Only a desktop per person is written down: a plan without it shares one, as before (V2-ORCA-09).
+            options = {}
+            if answer.orcaslicer_desktops == comp.DESKTOPS_PER_PERSON:
+                options[comp.ORCASLICER_DESKTOPS_OPTION] = comp.DESKTOPS_PER_PERSON
             components[name] = Component(mode=Mode.MANAGED, options=options)
         elif answer.choice == "need":
             components[name] = Component(mode=Mode.MANAGED)

@@ -86,6 +86,10 @@ class Settings:
     backup_schedule: bool = True
     # The built installer screens, served on the manager's own port. Set in the images; unset means API only.
     ui_dir: Path | None = None
+    # People's OrcaSlicer desktops (V2-ORCA-09): how long one runs with nobody connected, and how often the
+    # manager looks. 0 turns the looking off, in tests that drive it by hand.
+    desktop_idle_seconds: int = 1800
+    desktop_tick_seconds: int = 60
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -107,4 +111,6 @@ class Settings:
             backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
             backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
             ui_dir=Path(env["AHI_UI_DIR"]) if env.get("AHI_UI_DIR") else None,
+            desktop_idle_seconds=int(env.get("AHI_DESKTOP_IDLE_SECONDS", "1800")),
+            desktop_tick_seconds=int(env.get("AHI_DESKTOP_TICK_SECONDS", "60")),
         )

@@ -10,7 +10,8 @@ from typing import BinaryIO
 
 import docker
 from docker import errors as docker_errors
-from docker.types import LogConfig
+from docker.types import IPAMConfig, IPAMPool, LogConfig
+from docker.types import Mount as DockerMount
 from requests import exceptions as requests_errors
 
 from manager.driver.base import (
@@ -165,11 +166,19 @@ class DockerDriver(Driver):
     def create_container(self, spec: ContainerSpec) -> None:
         api = self._api
         try:
+            binds = [m for m in spec.mounts if not m.subpath]
+            mounts = []
+            for m in spec.mounts:
+                if m.subpath:
+                    # A folder of a volume: only Docker's mount form says so (Engine 26 and newer).
+                    found = DockerMount(m.target, m.volume, type="volume", read_only=m.read_only)
+                    found["VolumeOptions"] = {"Subpath": m.subpath}
+                    mounts.append(found)
             host_config = api.create_host_config(
                 restart_policy={"Name": spec.restart},
-                binds={
-                    m.volume: {"bind": m.target, "mode": "ro" if m.read_only else "rw"} for m in spec.mounts
-                },
+                binds={m.volume: {"bind": m.target, "mode": "ro" if m.read_only else "rw"} for m in binds},
+                mounts=mounts or None,
+                mem_limit=spec.memory,
                 network_mode=spec.network,
                 port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
                 # Logs are capped per container (round 29), so a chatty service cannot fill a small disk.
@@ -187,7 +196,7 @@ class DockerDriver(Driver):
                 command=list(spec.command) or None,
                 environment=spec.env_dict(),
                 labels=spec.label_dict(),
-                volumes=[m.target for m in spec.mounts] or None,
+                volumes=[m.target for m in binds] or None,
                 ports=[c for _, c in spec.ports] or None,
                 host_config=host_config,
                 networking_config=networking_config,
@@ -267,6 +276,26 @@ class DockerDriver(Driver):
                 states.append(state)
         return sorted(states, key=lambda s: s.name)
 
+    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+        try:
+            created = self._api.exec_create(name, list(command), stdout=True, stderr=True)
+            output = self._api.exec_start(created["Id"])
+            code = self._api.exec_inspect(created["Id"]).get("ExitCode")
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"exec in {name}") from exc
+        text = output.decode("utf-8", errors="replace") if isinstance(output, bytes) else str(output)
+        return int(code if code is not None else -1), text
+
+    def address(self, name: str, network: str) -> str:
+        try:
+            raw = self._api.inspect_container(name)
+        except docker_errors.NotFound:
+            return ""
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"container {name}") from exc
+        found = ((raw.get("NetworkSettings") or {}).get("Networks") or {}).get(network) or {}
+        return str(found.get("IPAddress") or "")
+
     def logs(self, name: str, tail: int = 200) -> str:
         try:
             raw = self._api.logs(name, stdout=True, stderr=True, tail=tail)
@@ -324,17 +353,20 @@ class DockerDriver(Driver):
             raise self._fail(exc, f"volume {name}", conflict="DRIVER_OPERATION_FAILED") from exc
 
     # Networks
-    def create_network(self, name: str, labels: dict[str, str], internal: bool = False) -> None:
+    def create_network(
+        self, name: str, labels: dict[str, str], internal: bool = False, subnet: str | None = None
+    ) -> None:
         try:
             if any(n.get("Name") == name for n in self._api.networks(names=[name])):
                 raise InstallerError("DRIVER_NAME_IN_USE", f"network {name}")
-            self._api.create_network(name, driver="bridge", labels=dict(labels), internal=internal)
+            ipam = IPAMConfig(pool_configs=[IPAMPool(subnet=subnet)]) if subnet else None
+            self._api.create_network(name, driver="bridge", labels=dict(labels), internal=internal, ipam=ipam)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"network {name}") from exc
 
     def list_networks(self, labels: dict[str, str]) -> list[NetworkState]:
         try:
-            found = self._api.networks(filters=_label_filter(labels))
+            found = self._api.networks(filters=_label_filter(labels) if labels else None)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, "network list") from exc
         return sorted(
