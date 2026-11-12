@@ -4,6 +4,8 @@ installer drives it from outside).
 - ``/healthz`` (V1-HUB-05): database and migrations, so apply can wait for a ready hub.
 - ``/api/setup/v1`` (V1-HUB-03): first team, farm and an API key, once.
 - ``/api/connections/{kind}``: registering connected services, such as Spoolman (V1-SPOOL-04).
+- ``/api/platform/shares``: the shared folders the hub keeps, read when a person's desktop starts
+  (OrcaSlicer storage, step 3).
 
 The API key and setup token are sent as headers and never appear in an error detail.
 """
@@ -217,3 +219,24 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"team answered {response.status_code}")
         return [m for m in body.get("members", []) if isinstance(m, dict)]
+
+    def shares(self, api_key: str) -> list[dict[str, Any]]:
+        """The hub's shared folders (step 3): ``{"shares": [{"slug", "name", "read_group", "write_group",
+        "deleting"}]}``. An older hub without them answers 404: no shares. Entries without a slug are left
+        out."""
+        response = self._request(
+            "GET", "/api/platform/shares", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        if response.status_code == 404:
+            return []
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/platform/shares answered {response.status_code}")
+        try:
+            body = response.json()
+        except ValueError:
+            raise InstallerError("HUB_BAD_RESPONSE", "/api/platform/shares answered without JSON") from None
+        if isinstance(body, dict):
+            body = body.get("shares")
+        if not isinstance(body, list):
+            raise InstallerError("HUB_BAD_RESPONSE", "/api/platform/shares answered without a list")
+        return [s for s in body if isinstance(s, dict) and isinstance(s.get("slug"), str) and s["slug"]]
