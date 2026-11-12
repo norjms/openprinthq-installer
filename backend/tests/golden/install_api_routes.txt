@@ -22,6 +22,7 @@ POST /api/v1/install/backups/list
 POST /api/v1/install/components
 POST /api/v1/install/farm
 POST /api/v1/install/license/accept
+POST /api/v1/install/orcaslicer/desktops
 POST /api/v1/install/preflight
 POST /api/v1/install/preflight/continue
 POST /api/v1/install/restore

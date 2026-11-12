@@ -1441,3 +1441,73 @@ check = [
   "Use at least 12 characters. A few unrelated words make a long password that is easy to remember.",
 ]
 telemetry = true
+
+[codes.ORCASLICER_PER_PERSON_NEEDS_MEMORY]
+message = "A desktop for each person needs a machine with at least 8 GB of memory: each running desktop uses about 1.5 GB."
+check = [
+  "Choose one desktop for everyone, which needs about 1.5 GB in all.",
+  "Or install on a machine with 8 GB of memory or more.",
+]
+telemetry = true
+
+[codes.ORCASLICER_PER_PERSON_NEEDS_DOCKER]
+message = "A desktop for each person needs Docker Engine 26 or newer, which can give each desktop only its own folder of the outbox to the hub."
+check = [
+  "Choose one desktop for everyone, which works with this Docker.",
+  "Or update Docker Engine to 26 or newer and run the check again.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_POOL_UNAVAILABLE]
+message = "No free range of addresses was found for people's OrcaSlicer desktop networks."
+check = [
+  "The installer looks among the 10.250 to 10.253 ranges for one no network here uses. Remove unused Docker networks with `docker network prune`, then run the installation again.",
+  "Or choose one desktop for everyone.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_POOL_FULL]
+message = "This installation has given out a desktop network to as many people as its range holds (256)."
+check = [
+  "Remove the desktop files of people who have left, on People in the hub.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_NOT_PER_PERSON]
+message = "This installation has one OrcaSlicer desktop for everyone, not one for each person."
+check = [
+  "Open OrcaSlicer from the hub's menu.",
+  "The owner can change this in the installer, under OrcaSlicer in the browser.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_NOT_ALLOWED]
+message = "This sign-in may not use OrcaSlicer in the browser, or may not do that to another person's desktop."
+check = [
+  "Ask the hub's owner to turn on OrcaSlicer in the browser for you on People.",
+  "Only the hub's owner can stop someone else's desktop or remove their files.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_NOT_FOUND]
+message = "There are no OrcaSlicer desktop files for that person."
+check = [
+  "Reload People: they may have been removed already.",
+]
+telemetry = true
+
+[codes.ORCASLICER_DESKTOP_COPY_FAILED]
+message = "The shared OrcaSlicer desktop's settings could not be copied to the owner's own desktop."
+check = [
+  "Nothing was removed: the shared desktop's settings are still in the volume named in the detail.",
+  "Check free disk space, then run the installation again.",
+]
+telemetry = true
+
+[codes.ORCASLICER_GATE_UNAVAILABLE]
+message = "The installer could not join the network the proxy asks it to start people's desktops on."
+check = [
+  "Run the installation again; it makes the network again if it has to.",
+  "Restart the installer's container, then open OrcaSlicer again.",
+]
+telemetry = true

@@ -93,6 +93,11 @@ class Lldap:
         rows = self.gql("{ users { id email displayName groups { displayName } } }").get("users") or []
         return next((u for u in rows if u["id"] == uid), None)
 
+    def people(self) -> dict[str, str]:
+        """Every login, with its display name: the people whose desktops the owner sees (V2-ORCA-10)."""
+        rows = self.gql("{ users { id displayName } }").get("users") or []
+        return {r["id"]: r.get("displayName") or r["id"] for r in rows}
+
     def ensure_user(self, uid: str, email: str, name: str) -> bool:
         found = self.user(uid)
         if found is None:

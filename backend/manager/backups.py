@@ -76,7 +76,16 @@ class Item:
     volume: str = ""  # the volume's suffix, for a volume
 
 
-def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
+def items(
+    plan: Plan,
+    tier: str,
+    include_library: bool = False,
+    homes: tuple[str, ...] = (),
+    shared_config: bool = True,
+) -> list[Item]:
+    """``homes``: the logins with a desktop of their own (V2-ORCA-10), whose files the full tier holds.
+    ``shared_config``: whether the shared desktop's settings are still here to back up; with a desktop per
+    person they go once a full backup holds the owner's copy."""
     if tier not in TIERS:
         raise InstallerError("BACKUP_TIER_UNSUPPORTED", tier)
     managed = set(plan.managed())
@@ -103,9 +112,16 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         if "models" in managed:
             # The model library's index, thumbnails and settings (round 34); the models are the hub's library.
             out.append(Item("data/models-data.tar", "volume", "models", "data"))
-        if "orcaslicer" in managed:
+        if "orcaslicer" in managed and (shared_config or not comp.per_person(plan)):
             # The OrcaSlicer desktop's settings: its printers, filaments and processes (round 30).
             out.append(Item("data/orcaslicer-config.tar", "volume", "orcaslicer", "config"))
+        if "orcaslicer" in managed and comp.per_person(plan):
+            # Each person's own desktop: their settings and files, and their folders of the outbox to the
+            # hub (V2-ORCA-10).
+            for uid in homes:
+                out.append(Item(f"data/orcaslicer-home-{uid}.tar", "volume", "orcaslicer", f"home-{uid}"))
+            out.append(Item("data/orcaslicer-outbox-people.tar", "volume", "orcaslicer", "outbox-people"))
+        if "orcaslicer" in managed:
             # Files sent to the hub that it has not taken in yet, and those it refused (V2-ORCA-08).
             out.append(Item("data/orcaslicer-outbox.tar", "volume", "orcaslicer", "outbox"))
     if include_library:
@@ -644,7 +660,16 @@ def create_backup(
             "secrets.json", io.BytesIO(json.dumps(secrets.to_dict()).encode()), kind="secrets"
         )
         writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
-        for item in items(plan, tier, include_library):
+        homes: tuple[str, ...] = ()
+        shared_config = True
+        if tier == "full" and comp.per_person(plan):
+            from manager import desktops
+
+            homes = tuple(desktops.homes(plan, driver))
+            shared_config = desktops.shared_config_volume(plan) in {
+                v.name for v in driver.list_volumes(install_labels(plan.install_id))
+            }
+        for item in items(plan, tier, include_library, homes, shared_config):
             about = {"kind": item.kind, "component": item.component, "volume": item.volume}
 
             def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:

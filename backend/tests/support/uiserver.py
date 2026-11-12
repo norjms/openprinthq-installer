@@ -6,7 +6,8 @@ LLDAP of the unit tests. The UI is tested against the real state machine without
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
 ``first-run`` (the license agreement not yet accepted), ``offline`` (the same, with the record service out
 of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, nothing answered),
-``store-updates`` (installed with a store whose updates wait), ``summary`` (installed, with steps pending;
+``store-updates`` (installed with a store whose updates wait), ``orca-desktops`` (installed with one
+OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``restore`` (a fresh manager on a machine
 holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an install waiting on
 the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first as an apply just
@@ -120,6 +121,27 @@ def scenario(app: FastAPI, name: str) -> dict:
                 "proxy": need,
                 "store": shop(hostname="shop.workshop.lan", store_public=False),
             }  # fmt: skip
+        )
+        installer.start_apply(background=False)
+    elif name == "orca-desktops":
+        # Installed with one OrcaSlicer desktop everyone shares, on a machine that can give each person one
+        # (V2-ORCA-09).
+        from manager import components as comp
+
+        installer, driver, hub = _installer(root / "m")
+        driver.images.add(comp.ORCASLICER_DESKTOP_IMAGE)
+        installer.preflight(None)
+        installer.continue_preflight()
+        installer.answer_farm(Farm.WATCHTOWER, "UI workshop")
+        installer.answer_access(False, "hub.workshop.lan")
+        need = ComponentChoice(choice="need")
+        installer.answer_components(
+            {
+                "database": need,
+                "spoolman": need,
+                "proxy": need,
+                "orcaslicer": ComponentChoice(choice="need", orcaslicer_desktops="shared"),
+            }
         )
         installer.start_apply(background=False)
     elif name == "restore":

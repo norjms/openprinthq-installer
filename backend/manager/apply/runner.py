@@ -107,6 +107,8 @@ class ApplyEnv:
     # Cloudflare's API, (token) to a client, and this network's public address (manager.cloudflare).
     cloudflare: Callable[[str], Any] | None = None
     public_ip: Callable[[], str] | None = None
+    # This machine's address on its network, which the range of people's desktop networks must not overlap.
+    host_address: str = ""
 
 
 def _now(env: ApplyEnv) -> str:
@@ -181,7 +183,12 @@ def _secrets(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _images(plan: Plan, env: ApplyEnv) -> None:
-    wanted = sorted({c.image for c in desired_stack(plan, comp.CATALOGUE, env.secrets).containers})
+    wanted = {c.image for c in desired_stack(plan, comp.CATALOGUE, env.secrets).containers}
+    if comp.per_person(plan):
+        # People's desktops are started later, by the manager, on their first visit: their image is here by
+        # then, so nobody waits for a download (V2-ORCA-09).
+        wanted.add(comp.ORCASLICER_DESKTOP_IMAGE)
+    wanted = sorted(wanted)
     missing = [image for image in wanted if not env.driver.image_present(image)]
     count = len(missing)
     for n, image in enumerate(missing):
@@ -208,6 +215,14 @@ def _network(plan: Plan, env: ApplyEnv) -> None:
     record_desktop_subnet(plan, env)
 
 
+def record_desktop_pool(plan: Plan, env: ApplyEnv) -> None:
+    """The range people's desktop networks come out of, for the proxy to refuse (V2-ORCA-09)."""
+    from manager import desktops
+
+    if desktops.record_pool(plan, env.driver, env.secrets, env.host_address):
+        env.save_secrets(env.secrets)
+
+
 def record_desktop_subnet(plan: Plan, env: ApplyEnv) -> None:
     """The OrcaSlicer desktop's network's subnet, for the proxy's configuration, which refuses that network
     everything but the farm's print host (V2-ORCA-06). Recorded again at every apply: a restore, or a network
@@ -216,6 +231,7 @@ def record_desktop_subnet(plan: Plan, env: ApplyEnv) -> None:
         if env.secrets.has(comp.ORCASLICER_SUBNET):
             env.secrets.discard(comp.ORCASLICER_SUBNET)
             env.save_secrets(env.secrets)
+        record_desktop_pool(plan, env)
         return
     name = own_network_name(plan, comp.ORCASLICER_NETWORK)
     found = next(
@@ -226,6 +242,7 @@ def record_desktop_subnet(plan: Plan, env: ApplyEnv) -> None:
     if comp.orcaslicer_subnet(env.secrets) != found.subnet:
         env.secrets.put(comp.ORCASLICER_SUBNET, found.subnet)
         env.save_secrets(env.secrets)
+    record_desktop_pool(plan, env)
 
 
 def join_network(plan: Plan, env: ApplyEnv) -> None:
@@ -442,6 +459,11 @@ def _proxy(plan: Plan, env: ApplyEnv) -> None:
     record_desktop_subnet(plan, env)
     seed_volume(plan, env, "proxy-config", "/seed", ophq.seed_files(caddy.files(plan, env.secrets)))
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"proxy"}))
+    if comp.per_person(plan):
+        # A proxy made again is on none of the running desktops' networks yet (V2-ORCA-09).
+        from manager import desktops
+
+        desktops.join_proxy(plan, env.driver)
 
 
 def _https_status(url: str) -> int:
