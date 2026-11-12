@@ -61,7 +61,7 @@ def issuer(plan: Plan) -> str:
 
 
 def owner_email(plan: Plan) -> str:
-    return f"admin@{plan.hostnames['hub']}"
+    return comp.owner_email(plan)
 
 
 def _q(value: str) -> str:
@@ -277,4 +277,4 @@ def lldap_secret_env(plan: Plan, secrets: SecretStore) -> dict[str, str]:
 
 
 def summary(plan: Plan) -> dict[str, Any]:
-    return {"url": public_url(plan), "owner": OWNER, "owner_email": owner_email(plan)}
+    return {"url": public_url(plan), "owner": comp.owner(plan), "owner_email": owner_email(plan)}

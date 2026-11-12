@@ -42,7 +42,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `auth.signin`
 
-Open the hub and sign in as owner, the owner's login. The first person in the hub-admins group to sign in becomes the hub's owner.
+Open the hub and sign in with your login, the username and password you chose before the install. The first person in the hub-admins group to sign in becomes the hub's owner.
 
 **How it is checked:** Asks the hub whether its workspace has an owner who signed in.
 
@@ -66,8 +66,6 @@ Every night the installer backs up the hub's database, Spoolman, the logins and 
 - Backup passphrase again (secret, kept encrypted, required).
 
 **How it is checked:** Writes a test file to the folder from a short-lived container and removes it, then keeps a key made from the passphrase so nightly backups can run. The passphrase itself is not kept.
-
-This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
@@ -224,6 +222,24 @@ ArtisanHub Farm is installed and is this installation's print farm. Add your pri
 This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
+
+## Your login
+
+Step ID: `owner.account`
+
+Choose the login you will use for everything the installer sets up: the hub, the print farm, the model library, OrcaSlicer in the browser and the store's admin all take this username and password. The installer makes the login itself, so there is nothing to create afterwards. The password is kept encrypted on this machine only until the install finishes, then deleted.
+
+**You will need:**
+
+- Username (text, required). Lower-case letters, digits, dots, dashes or underscores, 3 to 32, starting with a letter.
+- Your name (text, required). As people in the hub see it, such as Ada Lovelace.
+- Your email (text, required). Where the hub, the farm and the store reach you, and where password resets go.
+- Password (secret, kept encrypted, required). At least 12 characters.
+- Password again (secret, kept encrypted, required).
+
+**How it is checked:** Checks the username, the email address and the password, and keeps the password encrypted until the install has set it everywhere.
+
+This step must pass before the installation can finish.
 
 ## Point your reverse proxy at the hub
 
