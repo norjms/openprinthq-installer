@@ -17,7 +17,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-ae8f0b1@sha256:d3f7139d1feaa3571ea4111459335e02b5c49814465cfa4e3480c93bc714b694"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-083f0d8@sha256:021487a1e52fa8251381d365e0e90ddee221070da13cac477dc9029644e565bd"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -569,6 +569,9 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         HUB_LLDAP_USER=authelia.HUB_ACCOUNT,
         HUB_LLDAP_GROUP=authelia.USER_GROUP,
     )
+    if models_mode(plan) is Mode.MANAGED:
+        # The model library (round 34): the hub links to it from its menu and from each model.
+        env["HUB_MODELS_URL"] = models_public_url(plan)
     return env
 
 

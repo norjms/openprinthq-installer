@@ -243,10 +243,13 @@ def test_the_proxy_serves_the_store_at_its_name_with_a_certificate_for_how_it_is
     assert not comp.needs_acme(plan)
 
     # Reached from the internet while the hub stays at home: Let's Encrypt for the store only, after its DNS.
-    installer, driver, *_ = _installer(tmp_path / "public")
+    installer, driver, hub = _installer(tmp_path / "public")
     installer._apply_overrides["name_resolves"] = lambda name: name == SHOP  # noqa: SLF001
     _answer(installer, shop(store_public=True))
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    # The hub reaches the public store through the proxy on the stack network, where the proxy answers with
+    # the installation's own certificate: it does not check it, or the connection could never pass (B22).
+    assert hub.connections["woo"] == {"url": f"https://{SHOP}", "verify_tls": False}
     plan = installer.load().plan
     assert comp.needs_acme(plan) and comp.acme_names(plan) == [SHOP]
     text = seeded(driver, "proxy-config")["Caddyfile"]

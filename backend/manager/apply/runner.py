@@ -535,6 +535,10 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
         "/seed",
         ophq.seed_files({ophq.ROUTER_TEMPLATE: ophq.router_template(plan)}),
     )
+    # The printer catalog the farm's Add a printer lists (B23), loaded or refreshed on every apply.
+    from manager import farm_catalog
+
+    farm_catalog.load(_connector(env), env.secrets)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"openprinthq"}))
     factory = env.ophq_client or ophq.ControlPlane
     control = factory(
@@ -609,11 +613,13 @@ def _store(plan: Plan, env: ApplyEnv) -> None:
         env.secrets.put(comp.STORE_HUB_KEY, env.hub.make_key(key, "WooCommerce store", ["read"]))
         env.save_secrets(env.secrets)
     store.setup(plan, cli, env.secrets, env.secrets.get(comp.STORE_HUB_KEY))
-    # The hub reaches the store at its own name, which on the stack network is the proxy (decision 23).
+    # The hub reaches the store at its own name, which on the stack network is the proxy (decision 23). That
+    # hop never leaves the stack network, and the proxy answers there with the installation's own certificate,
+    # so the hub does not check it, whether the store is public or not (B22).
     env.hub.set_connection(
         key,
         "woo",
-        {"url": store.public_url(plan), "verify_tls": comp.store_public(plan)},
+        {"url": store.public_url(plan), "verify_tls": False},
         secrets={
             "key": env.secrets.get(comp.STORE_WOO_KEY),
             "secret": env.secrets.get(comp.STORE_WOO_SECRET),

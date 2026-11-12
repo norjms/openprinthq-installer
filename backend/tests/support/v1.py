@@ -30,6 +30,8 @@ class FakePostgres:
     up: bool = True
     connections: list[tuple[str, str]] = field(default_factory=list)
     statements: list[str] = field(default_factory=list)
+    # Whole scripts run, as (user, database, script).
+    scripts: list[tuple[str, str, str]] = field(default_factory=list)
     # Databases a restore loaded, in order.
     restored: list[str] = field(default_factory=list)
 
@@ -47,6 +49,13 @@ class FakePostgres:
 class _FakeConn:
     def __init__(self, server: FakePostgres, user: str, database: str) -> None:
         self.server, self.user, self.database = server, user, database
+
+    def script(self, sql: str) -> None:
+        s = self.server
+        s.scripts.append((self.user, self.database, sql))
+        tables = s.tables.setdefault(self.database, {})
+        for name in re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", sql):
+            tables.setdefault(name, [])
 
     def run(self, sql: str, **params):
         s = self.server
