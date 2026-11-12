@@ -16,6 +16,7 @@
           "hub.example.test"
         ]
       ],
+      "extra_networks": [],
       "image": "nginx:1.27-alpine",
       "labels": [
         [
@@ -55,6 +56,7 @@
       ],
       "entrypoint": null,
       "env": [],
+      "extra_networks": [],
       "image": "redis:7-alpine",
       "labels": [
         [
@@ -92,6 +94,7 @@
     }
   ],
   "network": "ahi-golden-ophq-net",
+  "networks": [],
   "volumes": [
     "ahi-golden-ophq-demo-data"
   ]
