@@ -12,12 +12,16 @@ From inside the desktop (V2-ORCA-06): it is on its own internal network and noth
 Authelia, Spoolman, the farm's services and the hub are not reachable by name or by address, nor is the
 internet; the hub's name is the proxy, which refuses it everything but the farm's print host, and the print
 host takes its key there, on the proxy's print-host port, which serves nothing to anyone else.
+
+Its Files (V2-ORCA-07, V2-ORCA-08): the hub's library read-only, bookmarks, the file panel through the proxy,
+and a model saved to "Send to hub" taken into the hub's library, with a file it does not keep set aside.
 Everything is labelled with this run's install ID and removed afterwards.
 """
 
 import json
 import socket
 import ssl
+import time
 from urllib.parse import urljoin
 
 import docker
@@ -84,7 +88,7 @@ def _status(box, url: str, *curl: str) -> str:
     return out
 
 
-@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05", "V2-ORCA-06")
+@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05", "V2-ORCA-06", "V2-ORCA-07", "V2-ORCA-08")
 def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcaslicer(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -241,5 +245,49 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         # That port serves nothing to anything else on the stack network, this test included.
         elsewhere = httpx.get(printhost + "/api/version", headers={"X-Api-Key": key}, timeout=10)
         assert elsewhere.status_code == 404, elsewhere.status_code
+
+        # V2-ORCA-07: the desktop's Files. Its folders belong to the desktop's user, the hub's library is
+        # there read-only, OrcaSlicer's dialogs have bookmarks for them, and the file panel serves them.
+        folders = "/config/Files /config/Files/Exports '/config/Files/Send to hub'"
+        code, out = _inside(box, f"stat -c '%U %n' {folders}")
+        assert code == 0 and all(line.startswith("abc ") for line in out.splitlines()), out
+        worker = client.containers.get(container_name(plan, "hub", "hub-worker"))
+        seed = "mkdir -p /srv/library/e2e && printf 'solid e2e\\nendsolid e2e\\n' > /srv/library/e2e/seen.stl"
+        code, out = worker.exec_run(["sh", "-c", seed])
+        assert code == 0, out
+        code, out = _inside(box, "cat /config/Files/Library/e2e/seen.stl")
+        assert code == 0 and "solid e2e" in out, out
+        code, out = _inside(box, "s6-setuidgid abc touch /config/Files/Library/e2e/nope")
+        assert code != 0 and "Read-only" in out, out
+        code, out = _inside(box, "cat /config/.config/gtk-3.0/bookmarks")
+        assert code == 0, out
+        names = [line.split(" ", 1)[1] for line in out.splitlines()[:4]]
+        assert names == ["Files", "Library", "Exports", "Send to hub"], out
+        listing = session.get(desktop + "/api/files/")
+        assert listing.status_code == 200, listing.status_code
+        for href in ('href="Library/"', 'href="Exports/"', 'href="Send%20to%20hub/"'):
+            assert href in listing.text, listing.text[:600]
+
+        # V2-ORCA-08: a model saved to "Send to hub" becomes a draft in the hub's library and leaves the
+        # outbox; a file the hub does not keep moves to "Not sent" with the reason.
+        code, out = _inside(
+            box,
+            "s6-setuidgid abc sh -c \"printf 'solid clip\\nendsolid clip\\n'"
+            " > '/config/Files/Send to hub/E2E clip.stl'"
+            " && printf hello > '/config/Files/Send to hub/notes.txt'\"",
+        )
+        assert code == 0, out
+        hub = sign_in(hub_url, "owner", PASSWORD, trusting)
+        items = []
+        deadline = time.monotonic() + 240
+        while time.monotonic() < deadline:
+            items = hub.get(hub_url + "/api/models", params={"q": "E2E clip"}).json()["items"]
+            if items:
+                break
+            time.sleep(5)
+        assert [m["name"] for m in items] == ["E2E clip"], items
+        hub.close()
+        code, out = _inside(box, "ls -1 '/config/Files/Send to hub' '/config/Files/Send to hub/Not sent'")
+        assert code == 0 and "E2E clip.stl" not in out and "notes.txt.txt" in out, out
     finally:
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
