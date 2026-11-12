@@ -207,6 +207,7 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer.answer_access(False, "hub.workshop.lan")
         need = ComponentChoice(choice="need")
         installer.answer_components({"database": need, "spoolman": need, "proxy": need, "mail": need})
+        installer.see_accounts()
     elif name == "apply-gap":
         # Installed, but the first few reads show what a read in the gap between the apply journal saying
         # done and the stage becoming the summary shows: the screen must keep following, not stop there.

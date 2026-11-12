@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { signIn } from './signin-helper.js';
+import { fillLogin, passAccounts, signIn } from './signin-helper.js';
 
 // The installer's screens against the real install API over fakes (backend/tests/support/uiserver.py).
 const FAKE = process.env.AHI_FAKE_MANAGER_URL ?? 'http://localhost:18368';
@@ -63,7 +63,9 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(heading(page)).toHaveText('Guide and verify');
+  await expect(heading(page)).toHaveText('Create these accounts first');
+  await accessible(page, 'accounts');
+  await passAccounts(page);
   await accessible(page, 'steps');
   const install = page.getByRole('button', { name: 'Install' });
   await expect(install).toBeDisabled();
@@ -78,7 +80,9 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page)).toHaveText('Guide and verify');
+  // Going back before the keys shows the accounts again, since the choices may have changed.
+  await passAccounts(page);
+  await fillLogin(page);
   await page.getByRole('button', { name: 'Install' }).click();
   await expect(heading(page)).toHaveText(/Install|Summary/);
   await accessible(page, 'install');
@@ -108,6 +112,7 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
       .check();
   }
   await page.getByRole('button', { name: 'Continue' }).click();
+  await passAccounts(page);
   const card = page.locator('[data-step="spoolman.connect"]');
   await expect(card.getByRole('heading', { name: 'Connect your Spoolman' })).toBeVisible();
   await expect(card.getByText('The hub keeps its filament inventory in Spoolman')).toBeVisible();
@@ -379,7 +384,8 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
     .getByRole('radio', { name: 'I already run it' })
     .check();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page)).toHaveText('Guide and verify');
+  await passAccounts(page);
+  await fillLogin(page);
   const review = page.getByRole('region', { name: 'What will be installed' });
   await expect(review.locator('[data-review="farm"]')).toContainText(
     'OpenPrintHQ, for the workspace Copy workshop',
@@ -456,7 +462,7 @@ test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and th
   await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
   await expect(help).toContainText('/apps/farm.');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page)).toHaveText('Guide and verify');
+  await passAccounts(page);
   const review = page.getByRole('region', { name: 'What will be installed' });
   await expect(review.locator('[data-review="farm"]')).toContainText('Installed for you');
   await expect(review.locator('[data-review="farm-url"]')).toHaveText(/^https:\/\/[^/]+\/apps\/farm$/);

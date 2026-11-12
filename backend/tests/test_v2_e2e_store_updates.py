@@ -20,6 +20,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
 from tests.support.records import attach
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -49,6 +50,7 @@ def test_the_store_is_snapshotted_updated_and_rolled_back(docker_driver, e2e_ins
     installer.accept_license(lic.LICENSE_VERSION, "test")
     shop = f"shop.{e2e_install_id}.example.test"
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.LEGACY_FARM, "Update workshop")

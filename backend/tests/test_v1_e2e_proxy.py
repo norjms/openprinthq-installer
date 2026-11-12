@@ -24,6 +24,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
 from manager.preflight import PROBE_IMAGE
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -54,6 +55,7 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     state = installer.load()
     state.install_id = install_id
     installer.save(state)
+    with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
     installer.answer_farm(Farm.LEGACY_FARM, "Front door workshop")
@@ -229,7 +231,7 @@ def test_the_generated_configuration_works_in_caddy_nginx_and_traefik(
         docker_driver.start(spec.name)
         deadline = time.monotonic() + 60
         while True:
-            result = installer.verify_step("proxy.adopt", {})["steps"][0]["result"]
+            result = installer.verify_step("proxy.adopt", {})["steps"][1]["result"]
             if result["status"] == "passed" or time.monotonic() > deadline:
                 break
             time.sleep(2)

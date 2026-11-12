@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { signIn } from './signin-helper.js';
+import { fillLogin, signIn } from './signin-helper.js';
 
 // The shared look (V2-LOOK): every installer screen, the proxy's error and starting pages, and the install
 // guide as a web page, at both desktop sizes: no page scroll, nothing cut off, no serious accessibility
@@ -97,7 +97,11 @@ for (const size of SIZES) {
       await check(page, 'installer-components', size);
       await page.getByRole('button', { name: 'Continue' }).click();
 
+      await expect(heading(page)).toHaveText('Create these accounts first');
+      await check(page, 'installer-accounts', size);
+      await page.getByRole('button', { name: 'I have them, continue' }).click();
       await expect(heading(page)).toHaveText('Guide and verify');
+      await fillLogin(page);
       const card = page.locator('[data-step="spoolman.connect"]');
       await card.getByLabel('Spoolman address').fill('http://spoolman.test:7912');
       await card.getByRole('button', { name: 'Verify' }).click();
