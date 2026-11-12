@@ -1356,3 +1356,11 @@ check = [
 ]
 telemetry = true
 
+
+[codes.MODELS_UNREACHABLE]
+message = "The model library did not start answering in time."
+check = [
+  "Check the model library's container log on this machine (its name ends in -models-models).",
+  "It needs the hub's library volume, which the hub makes when it starts: check the hub started first.",
+]
+telemetry = true

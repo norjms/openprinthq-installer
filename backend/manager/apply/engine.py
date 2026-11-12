@@ -36,6 +36,9 @@ class ServiceTemplate:
     # template states plainly which of its values are secrets.
     secret_env: Callable[[Plan, SecretStore], dict[str, str]] = lambda plan, secrets: {}
     volumes: tuple[tuple[str, str], ...] = ()  # (volume suffix, mount target)
+    # Another component's volume, mounted read-only: (component, volume suffix, mount target). The model
+    # library reads the hub's library this way (round 34); the hub stays the only writer.
+    shared_volumes: tuple[tuple[str, str, str], ...] = ()
     # (host port, container port), fixed or worked out from the plan.
     ports: tuple[tuple[int, int], ...] | Callable[[Plan], tuple[tuple[int, int], ...]] = ()
     # More names on the stack network beyond the service's own, such as the hub's public host name on the
@@ -109,6 +112,10 @@ def desired_stack(
                 volume = f"{base}-{comp_name}-{suffix}"
                 volumes.append(volume)
                 mounts.append(Mount(volume=volume, target=target))
+            for owner, suffix, target in service.shared_volumes:
+                volume = f"{base}-{owner}-{suffix}"
+                volumes.append(volume)
+                mounts.append(Mount(volume=volume, target=target, read_only=True))
             spec = ContainerSpec(
                 name=f"{base}-{comp_name}-{service.name}",
                 image=service.image,

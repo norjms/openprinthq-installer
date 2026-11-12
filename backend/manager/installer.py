@@ -1019,6 +1019,10 @@ class Installer:
                     else None
                 ),
                 # Where the OrcaSlicer desktop is opened, when it is installed (round 30).
+                # Where the model library is opened (round 34).
+                "models_url": (
+                    f"https://{state.hub_hostname}{comp.MODELS_PATH}/" if state.hub_hostname else None
+                ),
                 "orcaslicer_url": (
                     f"https://{state.hub_hostname}{comp.ORCASLICER_PATH}/" if state.hub_hostname else None
                 ),

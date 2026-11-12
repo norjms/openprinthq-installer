@@ -316,6 +316,7 @@ def test_an_existing_proxy_gets_openprinthq_in_its_configuration(tmp_path):
     assert [(name, path) for name, _, path, _ in proxyconf.apps(plan)] == [
         ("artisanhub-auth", "/authelia"),
         ("artisanhub-farm", "/apps/farm"),
+        ("artisanhub-models", "/apps/models"),
     ]
     assert proxyconf.farm_upstream(plan) == "http://127.0.0.1:9088"
     npm = proxyconf.render("npm", plan)

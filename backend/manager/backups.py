@@ -100,6 +100,9 @@ def items(plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
         if "openprinthq" in managed:
             out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
+        if "models" in managed:
+            # The model library's index, thumbnails and settings (round 34); the models are the hub's library.
+            out.append(Item("data/models-data.tar", "volume", "models", "data"))
         if "orcaslicer" in managed:
             # The OrcaSlicer desktop's settings: its printers, filaments and processes (round 30).
             out.append(Item("data/orcaslicer-config.tar", "volume", "orcaslicer", "config"))
