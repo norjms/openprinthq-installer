@@ -146,8 +146,10 @@ class StepContext:
     https: Callable[[bool], httpx.Client] = _default_https
     # The Docker driver, for steps that run a helper container, such as checking the backup folder.
     driver: Callable[[], object] | None = None
-    # The names this installation serves on the internet, for steps about DNS (V2-CF-01).
+    # The names this installation serves on the internet, for steps about DNS (V2-CF-01), and those it
+    # serves through a Cloudflare Tunnel the installer makes (V2-CF-07).
     public_names: list[str] = field(default_factory=list)
+    tunnel_names: list[str] = field(default_factory=list)
     # Asks the public reachability checker to fetch a URL (V2-CF-05); None when none is configured.
     reach_checker: Callable[[str], dict[str, Any]] | None = None
     # Runs WP-CLI against the store the installer runs: (plan, driver) to a runner (manager.store.wp_cli).

@@ -71,22 +71,6 @@ This is checked once the hub is running.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
-## Connect your store through a Cloudflare Tunnel
-
-Step ID: `cloudflare.tunnel`
-
-Customers reach the store through a Cloudflare Tunnel, so no port has to be open on your router. In Cloudflare Zero Trust, open Networks, Tunnels, create a tunnel of the cloudflared type, and add a public hostname for the store's name with the service HTTP and the address store-wordpress:80. Then copy the tunnel's token, the long value after --token in the command Cloudflare shows, and paste it here. The installer runs cloudflared with it.
-
-**Where:** [Cloudflare Zero Trust](https://one.dash.cloudflare.com/)
-
-**You will need:**
-
-- Tunnel token (secret, kept encrypted, required).
-
-**How it is checked:** Reads the tunnel's account and ID from the token and, with a Cloudflare API token, asks Cloudflare for that tunnel.
-
-This step must pass before the installation can finish.
-
 ## Set up the hub's database on your PostgreSQL
 
 Step ID: `database.adopt`
@@ -137,15 +121,15 @@ This step must pass before the installation can finish.
 
 Step ID: `dns.cloudflare`
 
-If your domain's DNS is at Cloudflare, the installer can make the records your public names need, and get their certificates by a DNS record instead of on port 80, so no port has to be open for a certificate. In Cloudflare, create an API token from the "Edit zone DNS" template, for the zones of your names, and paste it here. Not at Cloudflare? Skip this: the summary lists the records to add yourself.
+If your domain's DNS is at Cloudflare, the installer can make the records your public names need, and get their certificates by a DNS record instead of on port 80, so no port has to be open for a certificate. In Cloudflare, create an API token from the "Edit zone DNS" template, for the zones of your names, and paste it here. If customers reach your store through a Cloudflare Tunnel, add the permission Account, Cloudflare Tunnel, Edit to the token: the installer makes the tunnel, routes the store's name to it and points its DNS record there, so there is nothing to set up in Cloudflare Zero Trust. Not at Cloudflare, and no tunnel? Skip this: the summary lists the records to add yourself.
 
 **Where:** [Cloudflare API tokens](https://dash.cloudflare.com/profile/api-tokens)
 
 **You will need:**
 
-- Cloudflare API token (secret, kept encrypted, required). Zone, DNS, Edit, for the zones of your names. It is kept only on this machine.
+- Cloudflare API token (secret, kept encrypted, required). Zone, DNS, Edit, for the zones of your names; with a tunnel, also Account, Cloudflare Tunnel, Edit. It is kept only on this machine.
 
-**How it is checked:** Checks the token with Cloudflare, finds the zone of each public name, and makes and removes a TXT record beside each one.
+**How it is checked:** Checks the token with Cloudflare, finds the zone of each public name, and makes and removes a TXT record beside each one. With a tunnel, also lists the account's tunnels.
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
