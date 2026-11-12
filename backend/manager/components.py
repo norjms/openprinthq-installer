@@ -573,7 +573,8 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         # The model library (round 34): the hub links to it from its menu and from each model.
         env["HUB_MODELS_URL"] = models_public_url(plan)
     if orcaslicer_mode(plan) is Mode.MANAGED:
-        # The hub's owner gives OrcaSlicer in the browser per person on People, through this group (V2-ORCA-05).
+        # The hub's owner gives OrcaSlicer in the browser per person on People, through this group
+        # (V2-ORCA-05).
         env["HUB_ORCASLICER_GROUP"] = authelia.ORCASLICER_GROUP
     return env
 
