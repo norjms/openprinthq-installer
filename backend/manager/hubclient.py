@@ -240,3 +240,14 @@ class HubClient:
         if not isinstance(body, list):
             raise InstallerError("HUB_BAD_RESPONSE", "/api/platform/shares answered without a list")
         return [s for s in body if isinstance(s, dict) and isinstance(s.get("slug"), str) and s["slug"]]
+
+    def forget_share(self, api_key: str, slug: str) -> None:
+        """Tell the hub a shared folder's files are gone, so it forgets the folder and its groups
+        (V2-ORCA-12). One it no longer has is forgotten already."""
+        response = self._request(
+            "DELETE", f"/api/platform/shares/{slug}", headers={"Authorization": f"Bearer {api_key}"}
+        )
+        if response.status_code not in (200, 404):
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"forgetting a shared folder answered {response.status_code}"
+            )

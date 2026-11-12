@@ -103,6 +103,10 @@ class DesktopsIn(BaseModel):
     desktops: Literal["shared", "per-person"]
 
 
+class ShareRemoveIn(BaseModel):
+    name: str = Field(max_length=200)
+
+
 class RestoreIn(RestoreSourceIn):
     hostnames: dict[str, str] = Field(default_factory=dict)
     confirm: bool = False
@@ -185,6 +189,18 @@ def start_apply(request: Request) -> dict[str, Any]:
 def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     """One OrcaSlicer desktop for everyone, or one for each person, after the install (V2-ORCA-09)."""
     return _installer(request).change_desktops(body.desktops)
+
+
+@router.get("/orcaslicer/shares")
+def orcaslicer_shares(request: Request) -> dict[str, Any]:
+    """The hub's shared folders and those with files here, for removing the files of one (V2-ORCA-12)."""
+    return _installer(request).desktops.shares_view()
+
+
+@router.post("/orcaslicer/shares/{slug}/remove")
+def remove_orcaslicer_share(slug: str, body: ShareRemoveIn, request: Request) -> dict[str, Any]:
+    """Remove a shared folder's files for good, after the owner typed its name (V2-ORCA-12)."""
+    return _installer(request).desktops.remove_share(slug, body.name)
 
 
 @router.get("/apply")

@@ -47,6 +47,13 @@ SRC_LIBRARY = "hub:library"
 SRC_OUTBOX = "orcaslicer:outbox"
 SRC_OUTBOX_PEOPLE = "orcaslicer:outbox-people"
 
+# Shared folders (step 3, V2-ORCA-11): a share's volume holds one folder its desktops mount, owned by the
+# desktop's user (the volume's own top is root's). Slugs as the hub makes them; its groups are named from the
+# slug here, never taken from the hub's answer, so a hub's list can't hand anyone a group of another kind.
+SHARE_FILES = "files"
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+SHARE_NAME_MAX = 60
+
 # What Docker allows in a volume name, kept to lower case so two people never map to one volume.
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,62}$")
 
@@ -98,7 +105,65 @@ def desktop_mounts(
         uid = checked_name("person", person)
         home = DesktopMount(f"person:{uid}", CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX_PEOPLE, OUTBOX, read_only=False, subpath=uid)
-    return [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox]
+    out = [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox]
+    if person is not None:
+        # One container for everyone can't tell people apart, so only a person's own desktop gets shares.
+        out.extend(share_mounts(groups, shares))
+    return out
+
+
+def share_slug(share: Mapping[str, Any]) -> str | None:
+    slug = share.get("slug")
+    return slug if isinstance(slug, str) and _SLUG.match(slug) else None
+
+
+def share_access(share: Mapping[str, Any], groups: frozenset[str]) -> str | None:
+    """``write``, ``read`` or None for a login with these LLDAP groups. Owners always write; a share
+    marked for removal is nobody's."""
+    from manager import authelia
+
+    slug = share_slug(share)
+    if slug is None or share.get("deleting"):
+        return None
+    if authelia.ADMIN_GROUP in groups or f"share-{slug}-write" in groups:
+        return "write"
+    if f"share-{slug}-read" in groups:
+        return "read"
+    return None
+
+
+def share_folder(share: Mapping[str, Any]) -> str:
+    """The share's folder name under ``SHARED``: its name, or its slug when the name could leave the
+    folder."""
+    name = " ".join(str(share.get("name") or "").split())[:SHARE_NAME_MAX].strip()
+    if not name or name in (".", "..") or any(c in name for c in "/\\") or any(ord(c) < 32 for c in name):
+        return str(share_slug(share))
+    return name
+
+
+def share_mounts(groups: frozenset[str], shares: Sequence[Mapping[str, Any]]) -> list[DesktopMount]:
+    """The shares a login may use, each at ``SHARED/<name>``: read-only or read and write by its groups."""
+    out: list[DesktopMount] = []
+    used: set[str] = set()
+    for share in sorted(shares, key=lambda s: (str(s.get("name") or "").lower(), str(s.get("slug")))):
+        access = share_access(share, groups)
+        if access is None:
+            continue
+        slug = share_slug(share)
+        folder = share_folder(share)
+        if folder.lower() in used:
+            folder = f"{folder} ({slug})"
+        used.add(folder.lower())
+        out.append(
+            DesktopMount(
+                f"share:{slug}", f"{SHARED}/{folder}", read_only=access == "read", subpath=SHARE_FILES
+            )
+        )
+    return out
+
+
+def share_prefix(plan: Plan) -> str:
+    return f"ahi-{plan.install_id}-share-"
 
 
 def hub_outbox_mounts(plan: Plan, secrets: SecretStore | None) -> list[DesktopMount]:
