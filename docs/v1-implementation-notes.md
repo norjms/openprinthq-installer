@@ -387,3 +387,30 @@ Failed sign-in attempts are limited to 10 a minute per client, kept in memory.
 The unit tests use a client signed in with the API token (`tests/support/api.py`) rather than weakening the
 sign-in. The fake manager for the UI tests runs the real sign-in and has a test-only route that hands out a
 code, as `signin-link` does; each UI test signs in first through the screens' own call.
+
+## OrcaSlicer storage, step 1: Files, the library and Send to hub (V2-ORCA-07, V2-ORCA-08)
+
+Decisions 188 and 189 of the installer decision log (round 38), taken while building it on 2026-11-12.
+
+188. **Everything a desktop's person sees is under `/config/Files`, and every desktop's mounts come from one
+     function.** Selkies' file panel serves a single folder for both uploads and downloads (`FILE_MANAGER_PATH`),
+     so the separate Uploads and Exports folders of the plan could not both be reached from the browser.
+     `/config/Files` holds the hub's library read-only at `Library` (the same volume GyroidHub reads, so hub
+     and GyroidHub files are both there), `Exports` (OrcaSlicer's default export folder), the outbox at
+     `Send to hub`, and shared folders at `Shared/<name>` (step 3); a browser upload lands at the top of
+     `Files`. The desktop's settings stay at `/config` in the volume they were in, so an existing desktop keeps
+     its printers and profiles. `manager.desktop_mounts.desktop_mounts(plan, secrets, person, groups)` is the
+     only place a desktop's mount list is built; per-person desktops (step 2) and shared folders (step 3) add
+     to it there. Names that become volume names are lower-case `[a-z0-9][a-z0-9_.-]{0,62}`, so two people
+     never share a volume (`ORCASLICER_NAME_INVALID`). The desktop image sets the folders' owner, OrcaSlicer's
+     bookmarks and its default export folder at each start, never touching a person's own choices.
+189. **Who sent a file to the hub is told by where the outbox is mounted, never by anything inside it.** The
+     shared desktop writes to the volume `orcaslicer-outbox`, which the hub's worker reads as
+     `/srv/orcaslicer-outbox/shared` and credits to "OrcaSlicer in the browser". A person's own desktop (step 2)
+     sees only its `<uid>` folder of a second volume, `orcaslicer-outbox-people`, read by the worker as
+     `people/<uid>`; a folder there that is not one of the hub's people is left alone. Two volumes, because a
+     shared desktop mounting the root of a volume that also held people's folders could write as anyone. Only
+     the hub's worker mounts the outbox, not its web server. Every 30 seconds it takes each 3MF, STL, STEP, OBJ
+     or G-code file that has not changed for 5 seconds, up to 500 MB (the clipper's limit), as a new draft
+     model with its licence unknown, and removes it from the outbox; anything else moves to `Not sent` beside
+     it with a `.txt` note saying why. The full backup keeps the outbox.
