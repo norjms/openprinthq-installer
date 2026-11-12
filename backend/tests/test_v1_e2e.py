@@ -25,6 +25,7 @@ from manager.hubclient import HubClient
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
+from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
 
@@ -70,6 +71,7 @@ def installed(docker_driver, tmp_path_factory):
     installer.save(state)
     anonymous = _anonymous_volumes(docker_driver)
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.OPENPRINTHQ, "End to end workshop")
@@ -237,6 +239,7 @@ def _eventually(fn, timeout=120):
 
 def _at_steps(tmp_path, docker_driver, database, spoolman):
     installer = Installer(_settings(tmp_path), driver_factory=lambda: docker_driver)
+    with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
     installer.answer_farm(Farm.WATCHTOWER, "Existing services")
@@ -265,7 +268,7 @@ def test_adopting_an_existing_postgres_creates_the_hubs_database_and_forgets_the
 
     def verified():
         view = installer.verify_step("database.adopt", values)
-        result = view["steps"][0]["result"]
+        result = view["steps"][1]["result"]
         assert result["status"] == "passed", result
         return result
 
@@ -295,13 +298,13 @@ def test_connecting_an_existing_spoolman_is_verified_with_a_real_api_call(existi
 
     def verified():
         view = installer.verify_step("spoolman.connect", {"url": "http://existing-spoolman:8000"})
-        result = view["steps"][0]["result"]
+        result = view["steps"][1]["result"]
         assert result["status"] == "passed", result
         return result
 
     assert _eventually(verified)["detail"].startswith("Spoolman ")
     view = installer.verify_step("spoolman.connect", {"url": "http://existing-db:5432"})
-    assert view["steps"][0]["result"]["error"]["code"] in ("SPOOL_UNREACHABLE", "SPOOL_NOT_SPOOLMAN")
+    assert view["steps"][1]["result"]["error"]["code"] in ("SPOOL_UNREACHABLE", "SPOOL_NOT_SPOOLMAN")
 
 
 @pytest.mark.req("V1-PRE-01")

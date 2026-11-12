@@ -23,6 +23,7 @@ from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.plan import Farm
 from tests.support.records import attach
+from tests.support.v1 import with_login
 from tests.test_v1_e2e_proxy import _served_certificate
 
 pytestmark = pytest.mark.e2e_docker
@@ -61,6 +62,7 @@ def test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns(
     hub = f"ahi-{e2e_install_id}.{ZONE}"
     api = cf.Cloudflare(TOKEN, lambda: httpx.Client(timeout=30))
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.WATCHTOWER, "Cloudflare workshop")
