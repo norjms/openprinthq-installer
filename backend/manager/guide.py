@@ -61,7 +61,9 @@ PHASE_MANUAL: dict[str, str] = {
         "Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place "
         "of "
         "the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs "
-        "people in through it; the first person in hub-admins to sign in becomes the hub's owner."
+        "people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "
+        '"Forgot your password?" opens the hub\'s own reset page, /account/password, which emails a '
+        "one-time link when the hub's mail is set up; Authelia's own reset stays off."
     ),
     "openprinthq": (
         "Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at "

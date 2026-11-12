@@ -86,6 +86,7 @@ add the same OrcaSlicer as a desktop in the browser (linuxserver.io's image). Th
 | V2-SIGN-01 | Authelia runs from ArtisanHub's sign-in image, `ghcr.io/norjms/artisanhub-auth-portal`, pinned by digest: the same Authelia release as before (4.39.28), with only its web portal converted to the ArtisanHub look by the image's own conversion script. Its server, API and configuration are Authelia's, so signing in works as before. | unit, e2e-docker |
 | V2-SIGN-02 | The sign-in page names the installation: the installer writes `assets/locales/en/install.json` (the first team's name, or the hub's name) beside Authelia's configuration and sets `server.asset_path` to that folder. It holds nothing secret. | unit, e2e-docker |
 | V2-SIGN-03 | Someone signed in whom Authelia refuses at the proxy (the OrcaSlicer desktop) is sent to the sign-in's "no access" page, which names what they tried to open, rather than a bare 403. | unit |
+| V2-SIGN-04 | "Forgot your password?" on the sign-in page opens the hub's own reset page: Authelia's `authentication_backend.password_reset` is `disable: false` with `custom_url` `https://<hub name>/account/password`, so Authelia registers none of its own reset endpoints, and password changes stay off. The hub emails a one-time link (30 minutes, works once) when its mail is set up and otherwise says to ask the hub's owner. | unit, e2e-docker |
 
 ## LIC: the license agreement's terms (B12 to B17, round 31)
 
