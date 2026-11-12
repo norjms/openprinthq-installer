@@ -8,8 +8,9 @@ Only this server has the test route ``POST /__test/scenario/{name}``, which star
 of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, nothing answered),
 ``store-updates`` (installed with a store whose updates wait), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``restore`` (a fresh manager on a machine
-holding a backup), ``apply-progress`` (an install under way, B10) and ``apply-gap`` (installed, read first as
-an apply just done). It is never part of the manager itself.
+holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an install waiting on
+the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first as an apply just
+done). It is never part of the manager itself.
 
 The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
 ``POST /__test/signin-code`` hands out a one-time code, as ``signin-link`` does on a real host, so a test
@@ -133,12 +134,14 @@ def scenario(app: FastAPI, name: str) -> dict:
         fresh = all_images_present()
         fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
         installer, _, _ = _installer(root / "m", driver=fresh, hub=FakeHub(complete=True, farm="openprinthq"))
-    elif name == "apply-progress":
-        # Installed, but read as an install under way: the passwords made, the third of nine downloads at
-        # 42 per cent, the rest to come (B10).
+    elif name in ("apply-progress", "apply-wait"):
+        # Installed, but read as an install under way: the passwords made, then either the third of nine
+        # downloads at 42 per cent (B10), or the downloads done and a wait for the hub whose last report says
+        # 4 seconds, which the screen counts on from (B20).
         installer, _, _ = _installer(root / "m")
         _to_summary(installer)
         real = installer.view
+        waiting = name == "apply-wait"
 
         def view(*args, **kwargs):
             body = real(*args, **kwargs)
@@ -146,12 +149,64 @@ def scenario(app: FastAPI, name: str) -> dict:
                 {"id": p["id"], "title": p["title"], "status": "pending"} for p in body["apply"]["phases"]
             ]
             phases[0]["status"] = "done"
-            detail = "Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB"
-            phases[1].update(status="running", progress={"fraction": 0.42, "detail": detail})
+            if waiting:
+                phases[1]["status"] = "done"
+                wait = {"what": "the hub", "waited": 4.0, "limit": 180}
+                detail = "Waiting for the hub to be ready: 4 s so far, up to 180 s"
+                progress = {"fraction": 0.022, "detail": detail, "wait": wait}
+                phases[2].update(status="running", progress=progress)
+            else:
+                detail = "Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB"
+                phases[1].update(status="running", progress={"fraction": 0.42, "detail": detail})
             apply = {**body["apply"], "state": "running", "phases": phases}
             return {**body, "stage": "apply", "apply": apply}
 
         installer.view = view
+    elif name == "resend-wait":
+        # At Guide and verify with email through Resend, which verifies the domain only on a check after the
+        # first, and a screen that checks again every 2 seconds instead of 15 (B21).
+        from manager.steps import mail as mail_step
+        from tests.test_v2_mail import FakeDns, FakeResend
+
+        class SlowResend(FakeResend):
+            def __init__(self) -> None:
+                super().__init__()
+                self.asked = 0
+
+            def __call__(self, request: httpx.Request) -> httpx.Response:
+                if request.url.path.endswith("/verify"):
+                    self.asked += 1
+                return super().__call__(request)
+
+            def _status(self, name: str) -> str:
+                return "verified" if self.asked else "pending"
+
+        mail_step.RECHECK_SECONDS = 2
+        resend = SlowResend()
+        app.state.resend = resend
+
+        def route(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "api.resend.com":
+                return resend(request)
+            if request.url.host == "cloudflare-dns.com":
+                return FakeDns({"_dmarc.workshop.example": ["v=DMARC1; p=none"]})(request)
+            return _http(request)
+
+        installer, _, _ = _installer(root / "m")
+        plain = installer._step_context  # noqa: SLF001
+
+        def ctx(inst):
+            base: StepContext = plain(inst)
+            base.http = lambda: httpx.Client(transport=httpx.MockTransport(route))
+            return base
+
+        installer._step_context = ctx  # noqa: SLF001
+        installer.preflight(None)
+        installer.continue_preflight()
+        installer.answer_farm(Farm.LEGACY_FARM, "Mail workshop")
+        installer.answer_access(False, "hub.workshop.lan")
+        need = ComponentChoice(choice="need")
+        installer.answer_components({"database": need, "spoolman": need, "proxy": need, "mail": need})
     elif name == "apply-gap":
         # Installed, but the first few reads show what a read in the gap between the apply journal saying
         # done and the stage becoming the summary shows: the screen must keep following, not stop there.

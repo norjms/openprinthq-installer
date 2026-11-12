@@ -20,6 +20,9 @@ SENDER_HELP = (
     "Its domain is the one the records are for."
 )
 TEST_HELP = "A mailbox you can read now. The installer sends one test message to it."
+KEY_HELP = "Starts with re_. Full access. Once it has been entered, leave it empty to use the same key."
+# While Resend has not verified the domain, the screen checks again on its own this often (B21).
+RECHECK_SECONDS = 15
 
 
 def _cloudflare(ctx: StepContext) -> cf.Cloudflare | None:
@@ -53,7 +56,7 @@ def _make_records(api: cf.Cloudflare, domain: str, records: list[dict]) -> str |
     ),
     act=Act(link=mail.RESEND_KEYS_PAGE, link_label="Resend API keys"),
     collect=(
-        Field(name="api_key", label="Resend API key", kind="secret", help="Starts with re_. Full access."),
+        Field(name="api_key", label="Resend API key", kind="secret", required=False, help=KEY_HELP),
         Field(name="sender", label="Send from", help=SENDER_HELP),
         Field(name="test_to", label="Send a test message to", help=TEST_HELP),
     ),
@@ -68,7 +71,13 @@ def resend(ctx: StepContext, values: dict[str, str]) -> StepResult:
         name, address = mail.address(values["sender"])
         _, to = mail.address(values["test_to"])
         domain = address.rsplit("@", 1)[1]
-        api = mail.Resend(values["api_key"].strip(), ctx.http)
+        # The key entered, or the one kept from an earlier check: the screen checks again without it (B21).
+        key = values.get("api_key", "").strip()
+        if not key and ctx.secrets.has(comp.MAIL_RESEND_KEY):
+            key = ctx.secrets.get(comp.MAIL_RESEND_KEY)
+        if not key:
+            return StepResult.fail("STEP_FIELD_MISSING", "api_key")
+        api = mail.Resend(key, ctx.http)
         found = api.domain(domain)
         records = list(found.get("records") or [])
         has_dmarc = any(t.startswith("v=DMARC1") for t in mail.txt(f"_dmarc.{domain}", ctx.http))
@@ -85,9 +94,11 @@ def resend(ctx: StepContext, values: dict[str, str]) -> StepResult:
             )
             return StepResult.fail(
                 "MAIL_DOMAIN_NOT_VERIFIED",
-                f"Resend has not verified {domain} yet. {how}, then check again in a few minutes.",
+                f"Resend has not verified {domain} yet. {how}. Resend usually sees them within a few minutes;"
+                " while this page is open, the installer checks again on its own.",
                 records=lines,
                 domain=domain,
+                recheck_seconds=str(RECHECK_SECONDS),
             )
         sender = f"{name} <{address}>" if name else address
         api.send(sender, to, mail.SUBJECT, mail.test_text())

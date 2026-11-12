@@ -76,6 +76,56 @@
     }, 15000);
     return () => clearInterval(timer);
   });
+  // A step waiting on something outside, such as Resend verifying a domain, says how often to check again;
+  // the card counts down to each check and makes it on its own, for up to ten minutes (B21). It needs the
+  // fields the owner filled in, so after a reload it waits for the button.
+  const RECHECK_FOR_MS = 10 * 60 * 1000;
+  const recheckEvery = $derived(
+    status === 'failed' && Number(step.show?.recheck_seconds) > 0 ? Number(step.show.recheck_seconds) : 0,
+  );
+  const recheckReady = $derived(
+    step.collect.every(
+      (/** @type {any} */ f) => !f.required || f.kind === 'secret' || String(values[f.name] ?? '').trim(),
+    ),
+  );
+  let recheckLeft = $state(0);
+  let rechecking = $state(false);
+  let recheckGaveUp = $state(false);
+  let recheckSince = 0;
+  $effect(() => {
+    const every = recheckEvery;
+    void step.result?.at; // each new result starts the count again
+    if (!every || !recheckReady) {
+      if (!every) recheckSince = 0;
+      recheckGaveUp = false;
+      return;
+    }
+    if (!recheckSince) recheckSince = Date.now();
+    if (Date.now() - recheckSince >= RECHECK_FOR_MS) {
+      recheckGaveUp = true;
+      return;
+    }
+    recheckGaveUp = false;
+    recheckLeft = every;
+    const timer = setInterval(() => {
+      if (busy || rechecking) return;
+      recheckLeft = Math.max(0, recheckLeft - 1);
+      if (recheckLeft > 0) return;
+      if (Date.now() - recheckSince >= RECHECK_FOR_MS) {
+        recheckGaveUp = true;
+        clearInterval(timer);
+        return;
+      }
+      rechecking = true;
+      // Secrets are not in the page any more; the manager uses the key it kept.
+      Promise.resolve(onverify(step.id, { ...values })).finally(() => {
+        rechecking = false;
+        recheckLeft = every;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  });
+
   async function copyLink() {
     if (!actionResult?.link) return;
     try {
@@ -243,6 +293,12 @@
       {/if}
     </div>
   </form>
+  {#if recheckEvery && recheckReady}
+    <p class="recheck muted" role="status" data-testid="recheck">
+      {#if rechecking}Checking again now.{:else if recheckGaveUp}Stopped checking on its own after 10 minutes.
+        Press Verify to check again.{:else}Checking again in {recheckLeft} s.{/if}
+    </p>
+  {/if}
   {#if step.result?.error}
     <ErrorBox error={{ ...step.result.error, detail: step.result.detail }} />
   {:else if step.result?.warning}
