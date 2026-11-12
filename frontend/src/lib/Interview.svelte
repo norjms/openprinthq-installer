@@ -762,6 +762,12 @@
               <dd data-review="auth-url">{st.access.auth_url}</dd>
             </div>
           {/if}
+          {#if st.access.models_url}
+            <div>
+              <dt>The model library</dt>
+              <dd data-review="models-url">{st.access.models_url}</dd>
+            </div>
+          {/if}
           {#if st.access.farm_url && st.components.answers.openprinthq?.choice === 'need'}
             <div>
               <dt>ArtisanHub Farm</dt>
