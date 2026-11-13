@@ -13,7 +13,7 @@ import pytest
 from manager import authelia, backups, desktops
 from manager import desktop_mounts as dm
 from manager.errors import InstallerError
-from tests.test_v2_orca_people import SHARED, _install, _plan
+from tests.test_v2_orca_people import OWNER, SHARED, _install, _plan
 
 
 def _share(slug, name, deleting=False):
@@ -61,8 +61,8 @@ def test_a_person_gets_the_shares_their_groups_give_read_only_or_read_and_write(
     )
     assert f"ahi-{plan.install_id}-share-old" not in driver.volumes
     # Sam has no OrcaSlicer at all; the owner writes to every folder not marked for removal.
-    installer.desktops.start(authelia.OWNER)
-    owner = _mounts(driver, plan, authelia.OWNER)
+    installer.desktops.start(OWNER)
+    owner = _mounts(driver, plan, OWNER)
     assert not owner[f"{dm.SHARED}/Production"].read_only and not owner[f"{dm.SHARED}/Jigs"].read_only
     assert f"{dm.SHARED}/Old" not in owner
 

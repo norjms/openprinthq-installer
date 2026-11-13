@@ -170,14 +170,22 @@ for (const size of SIZES) {
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: 'All desktops are in use' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Stop the desktop of Riley Chen' })).toBeVisible();
-      await expect(page.getByText('As the hub\'s owner, you can stop a desktop')).toBeVisible();
+      await expect(page.getByText("As the hub's owner, you can stop a desktop")).toBeVisible();
       await check(page, 'gate-busy', size);
       answer = {
         status: 403,
-        body: { error: { code: 'ORCASLICER_DESKTOP_NOT_ALLOWED', message: "This sign-in may not use OrcaSlicer in the browser, or may not do that to another person's desktop." } },
+        body: {
+          error: {
+            code: 'ORCASLICER_DESKTOP_NOT_ALLOWED',
+            message:
+              "This sign-in may not use OrcaSlicer in the browser, or may not do that to another person's desktop.",
+          },
+        },
       };
       await page.reload();
-      await expect(page.getByRole('heading', { level: 1, name: 'Your desktop could not start' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Your desktop could not start' }),
+      ).toBeVisible();
       await check(page, 'gate-refused', size);
     });
 
