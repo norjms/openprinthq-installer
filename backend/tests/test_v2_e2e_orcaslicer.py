@@ -9,9 +9,10 @@ OrcaSlicer version and the desktop's address; and a print-host key made there is
 OctoPrint-compatible print host.
 
 From inside the desktop (V2-ORCA-06): it is on its own internal network and nothing else, the database, LLDAP,
-Authelia, Spoolman, the farm's services and the hub are not reachable by name or by address, nor is the
-internet; the hub's name is the proxy, which refuses it everything but the farm's print host, and the print
-host takes its key there, on the proxy's print-host port, which serves nothing to anyone else.
+Authelia, Spoolman, the farm's services and the hub are not reachable by name or by address; the internet
+is, public addresses only, through the desktops' router, and the LAN and the machine itself are not
+(V2-ORCA-13); the hub's name is the proxy, which refuses it everything but the farm's print host, and the
+print host takes its key there, on the proxy's print-host port, which serves nothing to anyone else.
 
 Its Files (V2-ORCA-07, V2-ORCA-08): the hub's library read-only, bookmarks, the file panel through the proxy,
 and a model saved to "Send to hub" taken into the hub's library, with a file it does not keep set aside.
@@ -28,7 +29,7 @@ import docker
 import httpx
 import pytest
 
-from manager import authelia
+from manager import authelia, desktops, egress
 from manager import components as comp
 from manager import license as lic
 from manager.apply.engine import container_name, network_name, own_network_name, teardown
@@ -83,12 +84,21 @@ def _connects(box, host: str, port: int) -> bool:
     return code == 0
 
 
+def _host_lan_address() -> str:
+    """This machine's address on its LAN, as the route to the internet leaves from it."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect(("1.1.1.1", 53))
+        return probe.getsockname()[0]
+
+
 def _status(box, url: str, *curl: str) -> str:
     _, out = _inside(box, " ".join(["curl -s -k -m 10 -o /dev/null -w '%{http_code}'", *curl, f"'{url}'"]))
     return out
 
 
-@pytest.mark.req("V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05", "V2-ORCA-06", "V2-ORCA-07", "V2-ORCA-08")
+@pytest.mark.req(
+    "V2-ORCA-02", "V2-ORCA-03", "V2-ORCA-05", "V2-ORCA-06", "V2-ORCA-07", "V2-ORCA-08", "V2-ORCA-13"
+)
 def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcaslicer(
     docker_driver, e2e_install_id, tmp_path
 ):
@@ -214,7 +224,8 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         assert not box.attrs["HostConfig"].get("PortBindings"), "nothing published"
         members = client.networks.get(own).attrs.get("Containers") or {}
         caddy_name = container_name(plan, "proxy", comp.CADDY_HOST)
-        assert sorted(m["Name"] for m in members.values()) == sorted([box.name, caddy_name])
+        router_name = desktops.router_container(plan)
+        assert sorted(m["Name"] for m in members.values()) == sorted([box.name, caddy_name, router_name])
         # By name: nothing on the stack network resolves or answers.
         for alias, port in CLOSED.items():
             assert not _connects(box, alias, port), f"{alias}:{port} answered the desktop"
@@ -228,11 +239,45 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         assert {"postgres", "lldap", "spoolman", "hub", "openprinthq-engine"} <= set(addresses), addresses
         for alias, address in addresses.items():
             assert not _connects(box, address, CLOSED[alias]), f"{alias} at {address} answered the desktop"
-        # No route to the internet, and no names from it.
-        for address, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
-            assert not _connects(box, address, port), f"{address}:{port} answered the desktop"
+        # V2-ORCA-13: the internet, public addresses only, once the manager has set the desktop up.
+        router = client.containers.get(router_name)
+        assert router.attrs["HostConfig"]["CapAdd"] == ["NET_ADMIN"], router.attrs["HostConfig"]["CapAdd"]
+        assert not router.attrs["HostConfig"].get("PortBindings"), "the router publishes nothing"
+        out = own_network_name(plan, comp.ORCASLICER_EGRESS_NETWORK)
+        assert networks[out].internal is False
+        assert set(router.attrs["NetworkSettings"]["Networks"]) == {out, own}
+        assert [m["Name"] for m in (client.networks.get(out).attrs.get("Containers") or {}).values()] == [
+            router_name
+        ]
+        deadline = time.monotonic() + 120
+        while not desktops.ensure_egress(plan, docker_driver, box.name, own):
+            assert time.monotonic() < deadline, "the desktop was never given its way out"
+            time.sleep(2)
         code, found = _inside(box, "getent hosts example.com")
-        assert code != 0, found
+        assert code == 0, found
+        reached = _status(box, "https://example.com/")
+        assert reached.startswith(("2", "3")), reached
+        # Not the LAN, nor the machine itself (its address on the stack network and on the LAN), nor anything
+        # private, nor IPv6.
+        lan_router = ".".join(("192", "168", "1", "1"))
+        host_bridge = client.networks.get(stack).attrs["IPAM"]["Config"][0]["Gateway"]
+        host_lan = _host_lan_address()
+        for address, port in ((lan_router, 80), (lan_router, 53), (host_bridge, 18367), (host_bridge, 22),
+                              (host_lan, 18367), (host_lan, 22)):  # fmt: skip
+            assert not _connects(box, address, port), f"{address}:{port} answered the desktop"
+        code, _ = _inside(box, "timeout 4 bash -c 'exec 3<>/dev/tcp/2606:4700:4700::1111/443' 2>/dev/null")
+        assert code != 0, "IPv6 answered the desktop"
+        # Even with the desktop's own rules gone, the router forwards nothing private.
+        code, _ = box.exec_run(["nft", "delete", "table", "inet", egress.TABLE], privileged=True, user="root")
+        assert code == 0
+        assert not _connects(box, lan_router, 80), "the router forwarded to the LAN"
+        assert not _connects(box, host_lan, 22), "the router forwarded to the machine"
+        assert _status(box, "https://example.com/").startswith(("2", "3"))
+        # Only a privileged exec can take them away; the manager puts them back at its next set-up, made
+        # here at once by clearing its marker.
+        _inside(box, "sed -i '/ahi-egress/d' /etc/resolv.conf")
+        assert desktops.ensure_egress(plan, docker_driver, box.name, own)
+        assert not _connects(box, lan_router, 80)
         # The hub's name is the proxy there.
         caddy_ip = client.containers.get(caddy_name).attrs["NetworkSettings"]["Networks"][own]["IPAddress"]
         _, resolved = _inside(box, f"getent hosts {plan.hostnames['hub']}")

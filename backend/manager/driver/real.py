@@ -184,6 +184,9 @@ class DockerDriver(Driver):
                 # Logs are capped per container (round 29), so a chatty service cannot fill a small disk.
                 log_config=LogConfig(type=LogConfig.types.JSON, config=LOG_LIMITS),
                 shm_size=spec.shm_size,
+                cap_drop=list(spec.cap_drop) or None,
+                cap_add=list(spec.cap_add) or None,
+                sysctls=dict(spec.sysctls) or None,
             )
             networking_config = None
             if spec.network is not None:
@@ -276,9 +279,13 @@ class DockerDriver(Driver):
                 states.append(state)
         return sorted(states, key=lambda s: s.name)
 
-    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+    def exec(
+        self, name: str, command: tuple[str, ...], privileged: bool = False, user: str | None = None
+    ) -> tuple[int, str]:
         try:
-            created = self._api.exec_create(name, list(command), stdout=True, stderr=True)
+            created = self._api.exec_create(
+                name, list(command), stdout=True, stderr=True, privileged=privileged, user=user or ""
+            )
             output = self._api.exec_start(created["Id"])
             code = self._api.exec_inspect(created["Id"]).get("ExitCode")
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
