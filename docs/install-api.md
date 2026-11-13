@@ -74,9 +74,9 @@ document after its change:
 | `license` | `accepted` (true or false) and the current `version`. |
 | `stage`, `stages` | Where the interview is, and the order: `preflight`, `farm`, `access`, `components`, `steps`, `apply`, `summary`. |
 | `preflight` | The printer address given and each check, in the order shown (Docker Engine, Compose, processor, disk, ports 80 and 443, printer): `id`, `title`, the `requirement` it checks against, `status`, `detail`, and `error` or `warning` with the catalogue `code`, `message` and `check` list. |
-| `farm` | The two `choices`, the chosen `value`, the `workspace_name`, whether it is `locked`, the `notes` to show, one line of `descriptions` per farm, and the `workspace_help`. |
-| `access` | `away_from_home`, `hub_hostname`, `hostnames` (the one name this installation serves, `hub`), `auth_url`, `farm_url` and `orcaslicer_url` (where Authelia, ArtisanHub Farm and the OrcaSlicer desktop are served, paths of the hub's name, decision 133), and `name_warning`: for use away from home, a sentence when the hub's name had no DNS record when it was given (B11), otherwise `null`. |
-| `components` | The `questions` (with each one's `choices`, `labels`, `skip_consequence`, and whether "Install it" is `recommended`) and the `answers`. The OrcaSlicer desktop (`orcaslicer`, round 30) is optional: `need` or `skip`, and left unanswered it is not installed. |
+| `farm` | The two `choices`, the chosen `value`, whether it is `locked`, the `notes` to show, and one line of `descriptions` per farm. |
+| `access` | `shop_name` and `shop_name_help` (B27), `away_from_home`, `hub_hostname`, `hostnames` (the one name this installation serves, `hub`), `auth_url`, `farm_url` and `orcaslicer_url` (where Authelia, ArtisanHub Farm and the OrcaSlicer desktop are served, paths of the hub's name, decision 133), and `name_warning`: for use away from home, a sentence when the hub's name had no DNS record when it was given (B11), otherwise `null`. |
+| `components` | The `questions` (with each one's `choices`, `labels`, `skip_consequence`, an `about` line (round 39: the database's PostgreSQL version, why Resend), and whether "Install it" is `recommended`) and the `answers`. The OrcaSlicer desktop (`orcaslicer`, round 30) is optional: `need` or `skip`, and left unanswered it is not installed. |
 | `steps` | Each guide-and-verify step this installation needs: explanation, link, fields, `downloads`, whether it runs `after_apply` (from the summary, once the hub is up), what it asks the user to `show` (such as a command), an optional `action` (`id`, `label`, `path`, `note`: a button that posts to `path` under this API and opens the `link` it answers with), a `rerun_note` saying why it is pending again after a restore onto a new name (empty otherwise), and its `result`. |
 | `tls` | For the managed proxy: `mode` (`acme` or `lan`), and for `lan` whether the install's own authority is ready, its `download`, and `trust_instructions` per operating system. |
 | `pending` | Steps still `blocking` the installation, and deferred ones to do `later`. |
@@ -92,8 +92,8 @@ document after its change:
 |---|---|---|
 | `POST /preflight` | `{"printer_address": "192.0.2.10:7125"}` (optional) | Runs the checks; can be run again any time before apply. |
 | `POST /preflight/continue` | none | Moves on, if no check failed. |
-| `POST /farm` | `{"farm": "legacy_farm" or "openprinthq", "workspace_name": "..."}` | Records the farm. Refused with `FARM_LOCKED` once the hub is set up. |
-| `POST /access` | `{"away_from_home": false, "hub_hostname": "hub.example.org"}` | Records how the hub will be reached. |
+| `POST /farm` | `{"farm": "legacy_farm" or "openprinthq"}` | Records the farm. Refused with `FARM_LOCKED` once the hub is set up. |
+| `POST /access` | `{"away_from_home": false, "hub_hostname": "hub.example.org", "shop_name": "Artisan Prints"}` | Records the shop's name (1 to 120 characters; B27) and how the hub will be reached. |
 | `POST /components` | `{"answers": {"database": {"choice": "need"}, "proxy": {"choice": "need"}, "spoolman": {"choice": "have"}}}` | `have`, `need` or `skip` per component. The database takes `"method": "adopt"` or `"manual"` with `have`. The proxy takes `have` or `need`. With `have` it optionally takes `"hub_port"` (default 8080) and `"upstream"`, and, when the installer runs Authentik, `"auth_port"` (default 9000) and `"auth_upstream"`. Authentik (`auth`) takes `have` with `"method": "token"` or `"blueprint"`, or `need` with an optional `"hostname"` (default `auth.` beside the hub). |
 | `POST /steps/{id}/verify` | `{"values": {"field": "value"}}` | Runs one step's check and records the result. |
 | `POST /steps/{id}/defer` | none | Leaves a deferrable step for later. |

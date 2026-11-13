@@ -31,8 +31,8 @@ def _install(tmp_path, name="one", hub=None, auth=None, driver=None, pg=None, ho
     installer, driver, hub, pg = make_installer(tmp_path / name, driver=driver, hub=hub, pg=pg, auth=auth)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "Backup workshop")
-    installer.answer_access(False, hostname)
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, hostname, "Test workshop")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),

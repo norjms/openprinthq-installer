@@ -162,8 +162,8 @@ def _installer(tmp_path, http, smtp=None):
 def _answer(installer, mail_choice, store=None, away=True):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Mail workshop")
-    installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan")
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan", "Test workshop")
     answers = {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     if store is not None:
         answers["store"] = store

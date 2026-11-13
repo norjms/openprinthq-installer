@@ -25,8 +25,8 @@ def _installed(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Shop")
-    installer.answer_access(False, "hub.example.test")
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -44,7 +44,7 @@ def test_a_new_manager_on_the_same_data_folder_resumes_the_interview_where_it_wa
     first, *_ = make_installer(tmp_path)
     first.preflight("192.0.2.7")
     first.continue_preflight()
-    first.answer_farm(Farm.OPENPRINTHQ, "Resumed workshop")
+    first.answer_farm(Farm.OPENPRINTHQ)
     before = first.view()
 
     second, *_ = make_installer(tmp_path)
@@ -52,7 +52,7 @@ def test_a_new_manager_on_the_same_data_folder_resumes_the_interview_where_it_wa
     assert after == before
     assert after["stage"] == "access"
     assert after["install_id"] == before["install_id"]
-    assert after["farm"]["workspace_name"] == "Resumed workshop"
+    assert after["farm"]["value"] == "openprinthq"
 
 
 @pytest.mark.req("V1-MGR-02")

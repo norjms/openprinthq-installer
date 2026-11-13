@@ -58,8 +58,8 @@ def _answers(ophq_choice="need", proxy="need", hostname=None):
 def _ready(installer, answers=None, farm=Farm.OPENPRINTHQ, away=False, hub="beta-hub.example.test"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(farm, "Farm workshop")
-    installer.answer_access(away, hub)
+    installer.answer_farm(farm)
+    installer.answer_access(away, hub, "Test workshop")
     return installer.answer_components(answers if answers is not None else _answers())
 
 
@@ -81,8 +81,8 @@ def test_openprinthq_is_a_question_only_when_it_is_the_farm(tmp_path):
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Shop")
-    installer.answer_access(False, "hub.example.test")
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
     view = installer.view()
     assert "openprinthq" not in [q["name"] for q in view["components"]["questions"]]
     assert view["access"]["farm_url"] is None
@@ -91,8 +91,8 @@ def test_openprinthq_is_a_question_only_when_it_is_the_farm(tmp_path):
     assert raised.value.code == "INTERVIEW_ANSWER_INVALID"
 
     installer.go_back(iv.Stage.FARM)
-    installer.answer_farm(Farm.OPENPRINTHQ, "Shop")
-    installer.answer_access(False, "hub.example.test")
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
     questions = {q["name"]: q for q in installer.view()["components"]["questions"]}
     assert questions["openprinthq"]["choices"] == ["have", "need"], "the farm is never skipped"
     assert "can install ArtisanHub Farm" in installer.view()["farm"]["descriptions"]["openprinthq"]
@@ -134,7 +134,7 @@ def test_changing_the_farm_drops_the_openprinthq_answer(tmp_path):
     installer, *_ = make_installer(tmp_path)
     _ready(installer)
     installer.go_back(iv.Stage.FARM)
-    view = installer.answer_farm(Farm.LEGACY_FARM, "Shop")
+    view = installer.answer_farm(Farm.LEGACY_FARM)
     assert "openprinthq" not in view["components"]["answers"]
 
 
@@ -142,6 +142,7 @@ def test_changing_the_farm_drops_the_openprinthq_answer(tmp_path):
 
 
 @pytest.mark.req("V1-OPHQ-02")
+@pytest.mark.req("V2-COPY-06")
 def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_nothing(tmp_path):
     installer, driver, hub, control, auth, view = _install(tmp_path)
     assert view["apply"]["state"] == "done", view["apply"]
@@ -170,6 +171,8 @@ def test_installed_openprinthq_is_pinned_runs_without_the_socket_and_publishes_n
         assert "@sha256:" in by[third_party].image, third_party
     cp = by["openprinthq-control-plane"].env_dict()
     assert cp["OPHQ_ENGINE_URL"] == "http://openprinthq-engine:8000", "single-tenant mode"
+    # One set of printers for the installation's one team, limited per person by the hub's owner (B32).
+    assert cp["OPHQ_TEAM_MODE"] == "1"
     assert cp["OPHQ_SPOOLMAN_URL"] == "http://spoolman:8000", "one Spoolman for the hub and the farm"
     assert cp["OPHQ_PUBLIC_URL"] == "https://beta-hub.example.test/apps/farm"
     assert cp["OPHQ_GATEWAY_SECRET"] == by["openprinthq-router"].env_dict()["OPHQ_GATEWAY_SECRET"]
