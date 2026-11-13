@@ -163,7 +163,7 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         assert riley.get(desktop + "/_desktop/homes").status_code == 403
         assert riley.delete(f"{desktop}/_desktop/homes/{OWNER}", headers=CHANGE).status_code == 403
 
-        # Each desktop: alone with the proxy on its own internal network.
+        # Each desktop: alone with the proxy and the router on its own internal network.
         boxes = {uid: client.containers.get(desktops.container_name(plan, uid)) for uid in (OWNER, RILEY)}
         caddy_name = container_name(plan, "proxy", comp.CADDY_HOST)
         caddy = client.containers.get(caddy_name)
@@ -174,7 +174,8 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
             attrs = client.networks.get(net).attrs
             assert attrs["Internal"] is True
             members = sorted(m["Name"] for m in (attrs.get("Containers") or {}).values())
-            assert members == sorted([box.name, caddy_name]), members
+            # Beside the proxy, only the desktops' router (V2-ORCA-13).
+            assert members == sorted([box.name, caddy_name, desktops.router_container(plan)]), members
             assert box.attrs["HostConfig"]["RestartPolicy"]["Name"] == "no"
             assert box.attrs["HostConfig"]["Memory"] == desktops.DESKTOP_LIMIT
             assert not box.attrs["HostConfig"].get("PortBindings")
@@ -195,7 +196,22 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
             (other_ip, comp.ORCASLICER_PORT),
             (comp.DESKTOP_GATE_HOST, comp.DESKTOP_GATE_PORT),
             (gate_ip, comp.DESKTOP_GATE_PORT),
-            ("1.1.1.1", 443),
+        ):
+            assert not _connects(boxes[RILEY], host, port), f"{host}:{port} answered Riley's desktop"
+        # V2-ORCA-13: but the internet answers, through the router, and the LAN does not.
+        for uid in (RILEY, OWNER):
+            net = desktops.network_name(plan, uid)
+            deadline = time.monotonic() + 120
+            while not desktops.ensure_egress(plan, docker_driver, boxes[uid].name, net):
+                assert time.monotonic() < deadline, f"{uid}'s desktop was never given its way out"
+                time.sleep(2)
+        assert _connects(boxes[RILEY], "1.1.1.1", 443), "the internet did not answer Riley's desktop"
+        assert _status(boxes[RILEY], "https://example.com/").startswith(("2", "3"))
+        lan_router = ".".join(("192", "168", "1", "1"))
+        for host, port in (
+            (other_ip, comp.ORCASLICER_PORT),
+            (gate_ip, comp.DESKTOP_GATE_PORT),
+            (lan_router, 80),
         ):
             assert not _connects(boxes[RILEY], host, port), f"{host}:{port} answered Riley's desktop"
         # The proxy refuses it everything on the hub's name but the print host, the desktops included.

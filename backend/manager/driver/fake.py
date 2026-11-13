@@ -85,6 +85,8 @@ class FakeDriver(Driver):
         self._subnets = 0
         # What exec answers, by container name: (command) to (exit code, output). Unscripted: (0, "").
         self.exec_answers: dict[str, Callable[[tuple[str, ...]], tuple[int, str]]] = {}
+        # Every exec, as (container, command, privileged, user).
+        self.execs: list[tuple[str, tuple[str, ...], bool, str | None]] = []
         # What is stored in each volume, and in each host folder a container has bound: path inside it to
         # file. Host folders exist when a test creates them, or when bound to a container.
         self.volume_files: dict[str, dict[str, FakeFile]] = {}
@@ -247,8 +249,11 @@ class FakeDriver(Driver):
             raise InstallerError("DRIVER_OPERATION_FAILED", f"timed out waiting for {name} to exit")
         return container.exit_code
 
-    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+    def exec(
+        self, name: str, command: tuple[str, ...], privileged: bool = False, user: str | None = None
+    ) -> tuple[int, str]:
         self._call("exec", name)
+        self.execs.append((name, tuple(command), privileged, user))
         container = self._get(name)
         if not container.running:
             raise InstallerError("DRIVER_OPERATION_FAILED", f"container {name} is not running")
