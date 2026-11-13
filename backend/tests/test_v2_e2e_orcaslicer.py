@@ -283,7 +283,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
             " && printf hello > '/config/Files/Send to hub/notes.txt'\"",
         )
         assert code == 0, out
-        hub = sign_in(hub_url, "owner", PASSWORD, trusting)
+        hub = sign_in(hub_url, LOGIN["username"], PASSWORD, trusting)
         items = []
         deadline = time.monotonic() + 240
         while time.monotonic() < deadline:
