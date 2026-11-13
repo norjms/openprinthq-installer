@@ -317,6 +317,7 @@ check = [
   "To have OrcaSlicer in your browser, install on an amd64 machine.",
 ]
 telemetry = true
+retired = true
 
 [codes.PRE_ARCH_ARM_NO_FARM]
 message = "This is an ARM machine: everything installs here except ArtisanHub Farm, whose slicer needs amd64."
@@ -1056,6 +1057,7 @@ check = [
   "Or install everything on an amd64 machine.",
 ]
 telemetry = true
+retired = true
 
 [codes.ORCASLICER_NEEDS_MANAGED_PROXY]
 message = "The OrcaSlicer desktop needs the proxy the installer runs: the proxy is what asks people to sign in before it."

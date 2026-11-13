@@ -59,7 +59,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:49648c61740c89e77f652f0ce5ce7ce54c7c33c8a314fc737dcd4725cabc8213"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:46785039992c4e72763e06a7ab56f34057dbe50973b7ff332807a102e35f4655"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
 WORDPRESS_IMAGE = (
@@ -305,13 +305,11 @@ ALWAYS_MANAGED = ("hub", "auth", "directory", "models")
 
 
 def components_for(farm: str | None, arm: bool = False) -> list[str]:
-    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121), and the
-    OrcaSlicer desktop only on amd64, the one platform linuxserver.io publishes it for (the retheme)."""
-    return [
-        name
-        for name in COMPONENTS
-        if (name != "openprinthq" or farm == "openprinthq") and (name != "orcaslicer" or not arm)
-    ]
+    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121). The
+    OrcaSlicer desktop is offered on amd64 and arm64 alike, since linuxserver.io publishes it for both
+    (``arm`` is kept for callers that still pass it)."""
+    del arm
+    return [name for name in COMPONENTS if name != "openprinthq" or farm == "openprinthq"]
 
 
 def check_choice(name: str, choice: str) -> None:
