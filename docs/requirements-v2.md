@@ -134,6 +134,17 @@ the installer's styles.
 | V2-OWNER-02 | Before any key is asked, the screens show the outside accounts the choices need, each with why, where to make it and what to do there, and whether the installation needs it: Cloudflare (needed for a tunnel, with the token's permissions), Resend or the person's mail server, somewhere off this machine for backups, and payments for a store. Changing the choices shows them again. | unit, ui |
 | V2-OWNER-03 | Everything a person gives is asked before the install, backups included (they can still be set up or changed from the summary). When the install finishes, the checks that need nothing from the person run on their own (the store's connection), and when backups were set up and none has run, the first one starts. What is left on the summary needs the running system: signing in, adding printers, the outside checks and the keys for devices. | unit |
 
+## COPY: what the screens say, from the review of `sha-3104f1b` (B27 to B32, round 39)
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-COPY-01 | The shop's name is asked on "Your hub", beside the hub's name (`POST /access` takes `shop_name`, 1 to 120 characters; `POST /farm` takes only the farm), and is never called a team or a workspace: one installation is one team (B25). The plan keeps it as `workspace_name` for the hub's first setup (V1-HUB-03) and the sign-in page (B27). | unit, ui |
+| V2-COPY-02 | The database is named as PostgreSQL wherever it is asked about: step 4's row says the version the installer runs, read from the pinned image (`POSTGRES_VERSION`), and the oldest major accepted for one the user runs (`POSTGRES_MIN_MAJOR`, the same major); the manual guide says both. A database the user runs is checked with `SHOW server_version_num`, and an older major is refused (`DB_VERSION_TOO_OLD`) before anything is written (B28). | unit, ui |
+| V2-COPY-03 | The print farm is called ArtisanHub Farm on every screen, in the guide and in every message the installer writes; OpenPrintHQ is named once, on the farm choice, in the line saying ArtisanHub Farm is a fork of it (and in the license's list of the software installed, which must name it). Container, group and environment names, and requirement IDs, keep their identifiers (B29). | unit, ui |
+| V2-COPY-04 | Step 4's email row says why Resend: it sends the hub's alerts and invitations and the store's order emails with no mail server to run, the installer adds the domain's records, and its free plan (3,000 emails a month, up to 100 a day, as resend.com gave it on 2026-11-12) covers an installation like this (B30). | unit, ui |
+| V2-COPY-05 | The store's tunnel option says it also works when the internet provider blocks incoming connections (CGNAT, blocked ports 80 and 443, no public address), and the direct option that it needs a public address the provider does not block (B31). | ui |
+| V2-COPY-06 | The OrcaSlicer desktop choice no longer promises "their own printers": a person's desktop has their own settings and files and the printers the owner allows them; the shared desktop has the same printers for all. An installed ArtisanHub Farm runs in team mode (`OPHQ_TEAM_MODE=1`): one set of printers for the installation's one team, limited per person by the hub's owner (B32, with the hub's and the farm's changes). | unit |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.

@@ -47,8 +47,8 @@ def _answers(orca=PER_PERSON):
 def _ready(installer, orca=PER_PERSON):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
-    installer.answer_access(False, HUB)
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, HUB, "Test workshop")
     return installer.answer_components(_answers(orca))
 
 

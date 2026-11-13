@@ -65,8 +65,8 @@ def test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns(
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM, "Cloudflare workshop")
-        installer.answer_access(True, hub)
+        installer.answer_farm(Farm.LEGACY_FARM)
+        installer.answer_access(True, hub, "Test workshop")
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),

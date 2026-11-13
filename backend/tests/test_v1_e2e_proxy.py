@@ -58,8 +58,8 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Front door workshop")
-    installer.answer_access(away, host)
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(away, host, "Test workshop")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),

@@ -84,8 +84,8 @@ class FakeWpCli:
 def _answer(installer, store_choice, proxy=NEED, away=False):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Store workshop")
-    installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan")
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan", "Test workshop")
     return installer.answer_components(
         {
             "database": NEED,
@@ -111,8 +111,8 @@ def test_the_store_is_asked_with_three_answers_and_left_unanswered_there_is_none
     installer, *_ = _installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Store workshop")
-    installer.answer_access(False, "hub.workshop.lan")
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     view = installer.view()
     question = next(q for q in view["components"]["questions"] if q["name"] == "store")
     assert question["choices"] == ["have", "need", "skip"]
