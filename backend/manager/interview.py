@@ -44,7 +44,7 @@ FARM_NOTES = {
         "Choose one print farm. You can change it until you install. Once the hub is set up the farm is "
         "fixed: one installation runs exactly one farm, and the hub refuses the other one."
     ),
-    "hosting": "Only OpenPrintHQ can ever move to hosting. Watchtower is self-hosted only.",
+    "hosting": "Only ArtisanHub Farm can ever move to hosting. Watchtower is self-hosted only.",
 }
 
 # One line for each farm's card (decisions 8 and 10). The installer records the choice in the hub at its
@@ -56,14 +56,16 @@ FARM_DESCRIPTIONS = {
         "you run."
     ),
     "openprinthq": (
-        "Self-hosted now, and can move to hosting later. The installer can install ArtisanHub Farm, "
-        "OpenPrintHQ as part of ArtisanHub at /farm of the hub's name, or the hub connects to an "
-        "OpenPrintHQ you already run."
+        "Self-hosted now, and can move to hosting later. The installer can install ArtisanHub Farm "
+        "as part of ArtisanHub at /apps/farm of the hub's name, or the hub connects to an ArtisanHub Farm "
+        "you already run. ArtisanHub Farm is a fork of OpenPrintHQ; the hub connects to either."
     ),
 }
 
-# The hub's first setup creates its first team with this name (V1-HUB-03).
-WORKSPACE_HELP = "The name of the hub's first team, shown in the hub. You can use your shop's name."
+# The shop's name (B27, round 39): an installation is one team (B25), so this is simply the name the hub, its
+# sign-in page and its emails show. Kept in the plan as ``workspace_name``; the hub's first setup names the
+# installation's one team with it (V1-HUB-03).
+SHOP_NAME_HELP = "Your shop's or business's name. The hub, its sign-in page and its emails show it."
 
 
 class _Model(BaseModel):
@@ -206,16 +208,13 @@ def continue_from_preflight(state: InterviewState) -> None:
 # Farm, access, components
 
 
-def answer_farm(state: InterviewState, farm: Farm, workspace_name: str) -> None:
+def answer_farm(state: InterviewState, farm: Farm) -> None:
     # Checked first: once the hub is set up, this is the answer to any attempt to change the farm.
     if state.hub_setup_done and state.farm is not None and farm is not state.farm:
         raise InstallerError("FARM_LOCKED", f"this installation runs {state.farm.value}")
     _not_applied(state)
     _at_least(state, Stage.FARM)
-    name = workspace_name.strip()
-    if not 1 <= len(name) <= 120:
-        raise InstallerError("INTERVIEW_ANSWER_INVALID", "the workspace name is 1 to 120 characters")
-    state.farm, state.workspace_name = farm, name
+    state.farm = farm
     # OpenPrintHQ is only a question when it is the farm.
     if farm is not Farm.OPENPRINTHQ:
         state.components.pop("openprinthq", None)
@@ -227,15 +226,18 @@ def answer_farm(state: InterviewState, farm: Farm, workspace_name: str) -> None:
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost")
 
 
-def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str) -> None:
+def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str, shop_name: str) -> None:
     _not_applied(state)
     _at_least(state, Stage.ACCESS)
+    name = shop_name.strip()
+    if not 1 <= len(name) <= 120:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", "the shop's name is 1 to 120 characters")
     host = hub_hostname.strip().lower().rstrip(".")
     if not valid_hostname(host) or "." not in host:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", f"{hub_hostname!r} is not a full host name")
     if away_from_home and host.endswith(LOCAL_SUFFIXES):
         raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
-    state.away_from_home, state.hub_hostname = away_from_home, host
+    state.away_from_home, state.hub_hostname, state.workspace_name = away_from_home, host, name
     _advance(state, Stage.ACCESS)
 
 

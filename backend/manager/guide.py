@@ -42,10 +42,12 @@ PHASE_MANUAL: dict[str, str] = {
         "nothing but the proxy publishes a port."
     ),
     "database": (
-        "Start PostgreSQL with its volume and wait until it accepts connections. As its superuser, create a "
-        "role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP "
-        "(lldap), and with ArtisanHub Farm, ophq owning both ophq_control and ophq_engine. If you bring your "
-        "own PostgreSQL for the hub, create the hub's role and database there instead; the others stay here."
+        f"Start PostgreSQL {comp.POSTGRES_VERSION} with its volume and wait until it accepts connections. As "
+        "its superuser, create a role with a password and a database it owns for each of: the hub (hub), "
+        "Authelia (authelia), LLDAP (lldap), and with ArtisanHub Farm, ophq owning both ophq_control and "
+        "ophq_engine. If you bring your own PostgreSQL for the hub, it must be version "
+        f"{comp.POSTGRES_MIN_MAJOR} or newer: create the hub's role and database there instead; the others "
+        "stay here."
     ),
     "spoolman": "Start Spoolman with its volume and wait until /api/v1/info answers.",
     "auth": (
@@ -67,7 +69,7 @@ PHASE_MANUAL: dict[str, str] = {
         "one-time link when the hub's mail is set up; Authelia's own reset stays off."
     ),
     "openprinthq": (
-        "Only when OpenPrintHQ is the farm and you want it installed too, as ArtisanHub Farm at "
+        "Only when ArtisanHub Farm is the farm and you want it installed too, at "
         f"`https://{EXAMPLE_FARM}`. Put the router configuration below in the router's template volume, then "
         "start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the "
         "control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and "
@@ -105,12 +107,13 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "hub_setup": (
         "Open the hub. With no one set up yet it asks for the setup token you generated, the print farm "
-        "(Watchtower or OpenPrintHQ, fixed from then on) and the workspace name. The hub's setup API, "
+        "(Watchtower or ArtisanHub Farm, fixed from then on) and the shop's name. The hub's setup API, "
         "POST /api/setup/v1/initialize, does the same."
     ),
     "connections": (
         "In the hub's settings, connect Spoolman at its address on the stack network and test it. With "
-        f"ArtisanHub Farm installed, connect it too as OpenPrintHQ: address `{comp.ophq_internal_url()}`, "
+        "ArtisanHub Farm installed, connect it too as ArtisanHub Farm: address "
+        f"`{comp.ophq_internal_url()}`, "
         f"public address `https://{EXAMPLE_FARM}`, use as farm on, and the API key; then test it."
     ),
     "proxy": (
@@ -258,8 +261,8 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
             "",
             f"Put this in the router's template volume as `{ophq.ROUTER_TEMPLATE}`. nginx fills in the "
             "gateway secret from the router's settings when it starts. It sends everyone through "
-            "Authelia's forward-auth, except requests that carry an OpenPrintHQ API key and print-host "
-            "uploads, which OpenPrintHQ checks itself.",
+            "Authelia's forward-auth, except requests that carry a farm API key and print-host "
+            "uploads, which ArtisanHub Farm checks itself.",
             "",
             "```nginx",
             ophq.router_template(plan).rstrip("\n"),

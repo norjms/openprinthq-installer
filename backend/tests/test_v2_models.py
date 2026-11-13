@@ -22,8 +22,8 @@ def _answers(proxy=NEED):
 def _ready(installer, answers=None):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER, "Model workshop")
-    installer.answer_access(False, HUB)
+    installer.answer_farm(Farm.WATCHTOWER)
+    installer.answer_access(False, HUB, "Test workshop")
     return installer.answer_components(answers or _answers())
 
 

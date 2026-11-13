@@ -23,15 +23,15 @@
   const STAGE_TITLES = {
     preflight: 'Check this machine',
     farm: 'Print farm',
-    access: 'How the hub is reached',
+    access: 'Your hub',
     components: 'Components',
     steps: 'Guide and verify',
     apply: 'Install',
     summary: 'Summary',
   };
   const STAGE_LEDES = {
-    farm: 'Choose the print farm the hub works with, and name the workspace.',
-    access: 'Where people use the hub, and the name they type to open it.',
+    farm: 'Choose the print farm the hub works with.',
+    access: "Your shop's name, where people use the hub, and the name they type to open it.",
     components:
       'For each part the hub needs, choose whether you already run it or the installer installs it. If you are not sure, choose Install it for me.',
     apply: 'The installer is setting up the hub. This page follows along.',
@@ -42,7 +42,7 @@
     skip: 'Skip it',
   };
   /** @type {Record<string, string>} */
-  const FARM_TITLES = { watchtower: 'Watchtower', openprinthq: 'OpenPrintHQ' };
+  const FARM_TITLES = { watchtower: 'Watchtower', openprinthq: 'ArtisanHub Farm' };
   /** @type {Record<string, string>} */
   const REVIEW_CHOICES = {
     need: 'Installed for you',
@@ -156,7 +156,7 @@
   $effect(() => {
     if (!st) return;
     if (!farm && st.farm.value) farm = st.farm.value;
-    if (!workspace && st.farm.workspace_name) workspace = st.farm.workspace_name;
+    if (!workspace && st.access.shop_name) workspace = st.access.shop_name;
     if (!away && st.access.away_from_home !== null) away = String(st.access.away_from_home);
     if (!hostname && st.access.hub_hostname) hostname = st.access.hub_hostname;
     for (const q of st.components.questions) {
@@ -180,7 +180,7 @@
           answers.orcaslicer.orcaslicer_desktops = saved ?? st.orcaslicer_desktops?.default ?? 'shared';
       }
     }
-    // A question that is no longer asked (OpenPrintHQ, after the farm changed) is not answered.
+    // A question that is no longer asked (ArtisanHub Farm, after the farm changed) is not answered.
     for (const name of Object.keys(answers)) {
       if (!st.components.questions.some((/** @type {any} */ q) => q.name === name)) delete answers[name];
     }
@@ -491,7 +491,7 @@
         class="stack"
         onsubmit={(e) => {
           e.preventDefault();
-          act(() => post('/farm', { farm, workspace_name: workspace }));
+          act(() => post('/farm', { farm }));
         }}
       >
         <fieldset disabled={st.farm.locked} class="stack-sm">
@@ -526,17 +526,6 @@
           <p>{st.farm.notes.permanent}</p>
         </div>
         <p class="body-2">{st.farm.notes.hosting}</p>
-        <div class="field">
-          <label for="workspace">Workspace name</label>
-          <input
-            id="workspace"
-            bind:value={workspace}
-            required
-            maxlength="120"
-            aria-describedby="workspace-help"
-          />
-          <p class="help" id="workspace-help">{st.farm.workspace_help}</p>
-        </div>
       </form>
     {:else if st.stage === 'access'}
       <form
@@ -544,9 +533,28 @@
         class="stack"
         onsubmit={(e) => {
           e.preventDefault();
-          act(() => post('/access', { away_from_home: away === 'true', hub_hostname: hostname }));
+          act(() =>
+            post('/access', {
+              away_from_home: away === 'true',
+              hub_hostname: hostname,
+              shop_name: workspace,
+            }),
+          );
         }}
       >
+        <!-- The shop's name (B27, round 39): one installation is one team, so this is simply its name. -->
+        <div class="field">
+          <label for="shop-name">Your shop's name</label>
+          <input
+            id="shop-name"
+            bind:value={workspace}
+            required
+            maxlength="120"
+            autocomplete="organization"
+            aria-describedby="shop-name-help"
+          />
+          <p class="help" id="shop-name-help">{st.access.shop_name_help}</p>
+        </div>
         <fieldset class="stack-sm">
           <legend class="panel-title">Where will people use the hub?</legend>
           <div class="choices">
@@ -604,6 +612,7 @@
           {#if answers[q.name]}
             <fieldset class="component" data-component={q.name}>
               <legend class="component-title">{q.title}</legend>
+              {#if q.about}<p class="help component-about" data-testid={`about-${q.name}`}>{q.about}</p>{/if}
               <div class="seg">
                 {#each q.choices as choice (choice)}
                   <div class="seg-opt">
@@ -667,7 +676,7 @@
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'have'}
                   <p class="help sub">
                     Connect the hub to it in the hub's settings once the hub is installed: Connections,
-                    OpenPrintHQ.
+                    ArtisanHub Farm.
                   </p>
                 {/if}
                 {#if q.name === 'store' && answers.store.choice === 'need'}
@@ -754,7 +763,9 @@
                             checked={answers.store.store_tunnel !== false}
                             onchange={() => (answers.store.store_tunnel = true)}
                           />
-                          Through a Cloudflare Tunnel: no port to open on your router (recommended)
+                          Through a Cloudflare Tunnel: no port to open on your router, and it works even when your
+                          internet provider blocks incoming connections (CGNAT, blocked ports 80 and 443, or no
+                          public address) (recommended)
                         </label>
                         <label class="check">
                           <input
@@ -763,7 +774,8 @@
                             checked={answers.store.store_tunnel === false}
                             onchange={() => (answers.store.store_tunnel = false)}
                           />
-                          Directly: your router forwards ports 80 and 443 to this machine
+                          Directly: your router forwards ports 80 and 443 to this machine, which needs a public
+                          address your internet provider does not block
                         </label>
                       </fieldset>
                     {/if}
@@ -782,8 +794,8 @@
                           bind:group={answers.orcaslicer.orcaslicer_desktops}
                           onchange={() => (orcaPicked = true)}
                         />
-                        A desktop for each person: their own printers, settings and files (recommended; about 1.5
-                        GB of memory for each one open)
+                        A desktop for each person: their own settings and files, and the printers the owner allows
+                        them (recommended; about 1.5 GB of memory for each one open)
                       </label>
                     {/if}
                     <label class="check">
@@ -794,7 +806,8 @@
                         bind:group={answers.orcaslicer.orcaslicer_desktops}
                         onchange={() => (orcaPicked = true)}
                       />
-                      One desktop everyone shares: the same screen and settings for all (about 1.5 GB of memory)
+                      One desktop everyone shares: the same screen, settings and printers for all (about 1.5 GB
+                      of memory)
                     </label>
                     {#if !st.orcaslicer_desktops?.per_person_allowed && st.orcaslicer_desktops?.refused?.message}
                       <p class="help">{st.orcaslicer_desktops.refused.message}</p>
@@ -880,7 +893,7 @@
           <div>
             <dt>Print farm</dt>
             <dd data-review="farm">
-              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for the workspace {st.farm.workspace_name}.
+              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for {st.access.shop_name}.
               {st.components.answers.openprinthq?.choice === 'need'
                 ? 'Installed for you, and the hub connected to it.'
                 : 'The hub connects to the farm you run.'}

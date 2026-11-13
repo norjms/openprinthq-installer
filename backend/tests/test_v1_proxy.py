@@ -24,8 +24,8 @@ NEED = ComponentChoice(choice="need")
 def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman="need"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "Proxy workshop")
-    installer.answer_access(away, host)
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(away, host, "Test workshop")
     installer.answer_components(
         {"database": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
     )
@@ -58,12 +58,12 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER, "Away")
+    installer.answer_farm(Farm.WATCHTOWER)
     for local in ("hub.lan", "hub.local", "artisan.home.arpa", "hub.internal"):
         with pytest.raises(InstallerError) as excinfo:
-            installer.answer_access(True, local)
+            installer.answer_access(True, local, "Test workshop")
         assert excinfo.value.code == "HOSTNAME_NOT_PUBLIC"
-    installer.answer_access(True, "hub.example.org")
+    installer.answer_access(True, "hub.example.org", "Test workshop")
     view = installer.answer_components(
         {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     )
@@ -465,11 +465,11 @@ def test_a_name_with_no_dns_record_is_said_at_the_access_step_and_not_for_use_at
     assert "port 80" in warning
 
     installer.go_back(Stage.ACCESS)
-    installer.answer_access(False, "hub.example.lan")
+    installer.answer_access(False, "hub.example.lan", "Test workshop")
     assert installer.view()["access"]["name_warning"] is None
 
     installer._name_taken = lambda name: True  # noqa: SLF001
-    installer.answer_access(True, "hub.example.org")
+    installer.answer_access(True, "hub.example.org", "Test workshop")
     assert installer.view()["access"]["name_warning"] is None
 
 

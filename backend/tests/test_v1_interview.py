@@ -19,8 +19,8 @@ ADOPT = {"host": "db.example.test", "admin_user": "postgres", "admin_password": 
 def _to_components(installer):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "Test workshop")
-    installer.answer_access(False, "hub.example.test")
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
 
 
 def _code(excinfo) -> str:
@@ -33,7 +33,7 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
     assert installer.view()["stage"] == "preflight"
     assert installer.view()["stages"] == [s.value for s in Stage]
     with pytest.raises(InstallerError) as excinfo:
-        installer.answer_farm(Farm.WATCHTOWER, "Too early")
+        installer.answer_farm(Farm.WATCHTOWER)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
     with pytest.raises(InstallerError) as excinfo:
         installer.continue_preflight()
@@ -41,11 +41,14 @@ def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path)
 
     installer.preflight(None)
     assert installer.continue_preflight()["stage"] == "farm"
-    assert installer.answer_farm(Farm.OPENPRINTHQ, "Test workshop")["stage"] == "access"
+    assert installer.answer_farm(Farm.OPENPRINTHQ)["stage"] == "access"
     with pytest.raises(InstallerError) as excinfo:
         installer.start_apply(background=False)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
-    assert installer.answer_access(False, "Hub.Example.Test.")["access"]["hub_hostname"] == "hub.example.test"
+    assert (
+        installer.answer_access(False, "Hub.Example.Test.", "Test workshop")["access"]["hub_hostname"]
+        == "hub.example.test"
+    )
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -79,8 +82,8 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
     with pytest.raises(InstallerError) as excinfo:
         installer.go_back(Stage.SUMMARY)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
-    installer.answer_farm(Farm.WATCHTOWER, "Renamed")
-    installer.answer_access(True, "hub.example.test")
+    installer.answer_farm(Farm.WATCHTOWER)
+    installer.answer_access(True, "hub.example.test", "Test workshop")
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -156,18 +159,22 @@ def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(t
     assert client.get("/api/v1/install/state").json()["stage"] == "preflight"
     client.post("/api/v1/install/preflight", json={})
     assert client.post("/api/v1/install/preflight/continue").json()["stage"] == "farm"
-    bad = client.post("/api/v1/install/farm", json={"farm": "both", "workspace_name": "x"})
+    bad = client.post("/api/v1/install/farm", json={"farm": "both"})
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "REQUEST_INVALID"
     assert bad.json()["error"]["detail"] == "farm"
-    r = client.post("/api/v1/install/farm", json={"farm": "watchtower", "workspace_name": "Shop"})
+    r = client.post("/api/v1/install/farm", json={"farm": "watchtower"})
     assert r.json()["stage"] == "access"
-    r = client.post("/api/v1/install/access", json={"away_from_home": False, "hub_hostname": "localhost"})
+    r = client.post(
+        "/api/v1/install/access",
+        json={"away_from_home": False, "hub_hostname": "localhost", "shop_name": "Shop"},
+    )
     assert r.status_code == 400
     assert r.json()["error"]["code"] == "INTERVIEW_ANSWER_INVALID"
     assert r.json()["error"]["check"]
     r = client.post(
-        "/api/v1/install/access", json={"away_from_home": False, "hub_hostname": "hub.example.test"}
+        "/api/v1/install/access",
+        json={"away_from_home": False, "hub_hostname": "hub.example.test", "shop_name": "Shop"},
     )
     r = client.post(
         "/api/v1/install/components",
@@ -190,7 +197,7 @@ def test_the_farm_question_offers_exactly_one_farm_and_says_what_it_means(tmp_pa
     assert farm["choices"] == ["watchtower", "openprinthq"]
     assert "You can change it until you install" in farm["notes"]["permanent"]
     assert "Once the hub is set up the farm is fixed" in farm["notes"]["permanent"]
-    assert "Only OpenPrintHQ can ever move to hosting" in farm["notes"]["hosting"]
+    assert "Only ArtisanHub Farm can ever move to hosting" in farm["notes"]["hosting"]
 
 
 @pytest.mark.req("V1-FARM-03")
@@ -208,7 +215,7 @@ def test_once_the_hub_is_set_up_changing_the_farm_is_refused(tmp_path):
     view = installer.view()
     assert view["stage"] == "summary" and view["farm"]["locked"] is True
     with pytest.raises(InstallerError) as excinfo:
-        installer.answer_farm(Farm.WATCHTOWER, "Test workshop")
+        installer.answer_farm(Farm.WATCHTOWER)
     assert _code(excinfo) == "FARM_LOCKED"
 
 
@@ -407,7 +414,10 @@ def test_each_farm_has_a_description_that_says_who_installs_it(tmp_path):
     assert "you already run" in descriptions["openprinthq"]
     assert "Self-hosted only" in descriptions["watchtower"]
     assert "hosting later" in descriptions["openprinthq"]
-    assert "first team" in farm["workspace_help"]
+    # B27 (round 39): the shop's name is asked beside the hub's name, and never called a first team.
+    assert "workspace_help" not in farm
+    assert "first team" not in installer.view()["access"]["shop_name_help"]
+    assert "shop" in installer.view()["access"]["shop_name_help"]
 
 
 @pytest.mark.req("V1-MGR-04")

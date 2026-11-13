@@ -40,12 +40,12 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
 
   await expect(heading(page)).toHaveText('Print farm');
   await accessible(page, 'farm');
-  await page.getByRole('radio', { name: 'OpenPrintHQ' }).check();
-  await page.getByLabel('Workspace name').fill('Playwright workshop');
+  await page.getByRole('radio', { name: 'ArtisanHub Farm' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(heading(page)).toHaveText('How the hub is reached');
+  await expect(heading(page)).toHaveText('Your hub');
   await accessible(page, 'access');
+  await page.getByLabel("Your shop's name").fill('Playwright workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -76,7 +76,7 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   // Going back keeps the answers.
   await page.getByRole('navigation').getByRole('button', { name: 'Print farm' }).click();
   await expect(heading(page)).toHaveText('Print farm');
-  await expect(page.getByLabel('Workspace name')).toHaveValue('Playwright workshop');
+  await expect(page.getByRole('radio', { name: 'ArtisanHub Farm' })).toBeChecked();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -100,8 +100,8 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: 'Watchtower' }).check();
-  await page.getByLabel('Workspace name').fill('Errors workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel("Your shop's name").fill('Errors workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -247,12 +247,12 @@ test('every screen works from the keyboard @V1-UI-04', async ({ page }) => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   await expect(page.locator('input[name="farm"]:checked')).toHaveCount(1);
-  await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Workspace name')).toBeFocused();
-  await page.keyboard.type('Keyboard workshop');
   await page.keyboard.press('Enter');
-  await expect(heading(page)).toHaveText('How the hub is reached');
+  await expect(heading(page)).toHaveText('Your hub');
   await expect(heading(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel("Your shop's name")).toBeFocused();
+  await page.keyboard.type('Keyboard workshop');
   // Every input on every screen reached so far has a label.
   for (const input of await page.locator('input').all()) {
     const id = await input.getAttribute('id');
@@ -265,9 +265,9 @@ async function toComponents(page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('radio', { name: 'OpenPrintHQ' }).check();
-  await page.getByRole('textbox', { name: 'Workspace name' }).fill('Copy workshop');
+  await page.getByRole('radio', { name: 'ArtisanHub Farm' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel("Your shop's name").fill('Copy workshop');
   await page.getByRole('radio', { name: 'Only at home or in the workshop' }).check();
   await page.getByRole('textbox', { name: "The hub's name" }).fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -307,7 +307,7 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   await accessible(page, 'preflight with details');
 });
 
-test('the farm cards say what each farm is and the workspace name is explained @V1-FARM-01', async ({
+test('the farm cards say what each farm is and the shop name is explained @V1-FARM-01 @V2-COPY-01 @V2-COPY-03', async ({
   page,
 }) => {
   await page.goto('/');
@@ -317,12 +317,22 @@ test('the farm cards say what each farm is and the workspace name is explained @
   await expect(page.getByRole('radio', { name: 'Watchtower' })).toHaveAccessibleDescription(
     /Self-hosted only\. The installer does not install Watchtower/,
   );
-  await expect(page.getByRole('radio', { name: 'OpenPrintHQ' })).toHaveAccessibleDescription(
+  await expect(page.getByRole('radio', { name: 'ArtisanHub Farm' })).toHaveAccessibleDescription(
     /can move to hosting later\. The installer can install ArtisanHub Farm/,
   );
-  await expect(page.getByRole('textbox', { name: 'Workspace name' })).toHaveAccessibleDescription(
-    /first team/,
+  // OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (B29).
+  await expect(page.getByRole('radio', { name: 'ArtisanHub Farm' })).toHaveAccessibleDescription(
+    /ArtisanHub Farm is a fork of OpenPrintHQ/,
   );
+  await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(1);
+  // The shop's name is asked beside the hub's name, never as a first team (B27).
+  await page.getByRole('radio', { name: 'Watchtower' }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Your hub');
+  await expect(page.getByRole('textbox', { name: "Your shop's name" })).toHaveAccessibleDescription(
+    /shop's or business's name/,
+  );
+  await expect(page.getByText(/first team|workspace/i)).toHaveCount(0);
 });
 
 test('a hub used only at home is told to use a private name its devices can find @V1-UI-01', async ({
@@ -332,10 +342,10 @@ test('a hub used only at home is told to use a private name its devices can find
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: 'Watchtower' }).check();
-  await page.getByRole('textbox', { name: 'Workspace name' }).fill('Home workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
   const name = page.getByRole('textbox', { name: "The hub's name" });
   await expect(page.getByTestId('home-name-hint')).toHaveCount(0);
+  await page.getByLabel("Your shop's name").fill('Home workshop');
   await page.getByRole('radio', { name: 'Only at home or in the workshop' }).check();
   await expect(page.getByTestId('home-name-hint')).toContainText('hub.home.arpa');
   await expect(name).toHaveAttribute('placeholder', 'hub.home.arpa');
@@ -387,9 +397,7 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
   await passAccounts(page);
   await fillLogin(page);
   const review = page.getByRole('region', { name: 'What will be installed' });
-  await expect(review.locator('[data-review="farm"]')).toContainText(
-    'OpenPrintHQ, for the workspace Copy workshop',
-  );
+  await expect(review.locator('[data-review="farm"]')).toContainText('ArtisanHub Farm, for Copy workshop');
   await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
   await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
   await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/authelia');
@@ -444,7 +452,7 @@ test('the install screen moves on to the summary when it reads a finished instal
   await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
 });
 
-test('OpenPrintHQ can be installed too, as ArtisanHub Farm at /apps/farm, and the review says so @V1-OPHQ-01', async ({
+test('ArtisanHub Farm can be installed too, at /apps/farm, and the review says so @V1-OPHQ-01', async ({
   page,
 }) => {
   await toComponents(page);

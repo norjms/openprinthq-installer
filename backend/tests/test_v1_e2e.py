@@ -74,8 +74,8 @@ def installed(docker_driver, tmp_path_factory):
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ, "End to end workshop")
-        installer.answer_access(False, "hub.e2e.example.test")
+        installer.answer_farm(Farm.OPENPRINTHQ)
+        installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),
@@ -175,7 +175,7 @@ def test_the_managed_spoolman_runs_and_the_hubs_own_connection_test_passes(insta
 def test_after_setup_the_farm_cannot_be_changed_by_the_installer_or_in_the_hub(installed):
     installer, _ = installed
     with pytest.raises(InstallerError) as excinfo:
-        installer.answer_farm(Farm.WATCHTOWER, "End to end workshop")
+        installer.answer_farm(Farm.WATCHTOWER)
     assert excinfo.value.code == "FARM_LOCKED"
     with pytest.raises(InstallerError) as excinfo:
         HubClient(comp.hub_url()).set_connection(
@@ -242,8 +242,8 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER, "Existing services")
-    installer.answer_access(False, "hub.e2e.example.test")
+    installer.answer_farm(Farm.WATCHTOWER)
+    installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
     installer.answer_components(
         {
             "database": database,

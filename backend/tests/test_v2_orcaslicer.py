@@ -37,8 +37,8 @@ def _answers(orca=SHARED, proxy=NEED, farm="need"):
 def _ready(installer, answers):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
-    installer.answer_access(False, HUB)
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, HUB, "Test workshop")
     return installer.answer_components(answers)
 
 
@@ -72,8 +72,8 @@ def test_the_desktop_is_an_optional_question_left_unanswered_it_is_not_installed
     installer2, *_ = make_installer(tmp_path / "w")
     installer2.preflight(None)
     installer2.continue_preflight()
-    installer2.answer_farm(Farm.WATCHTOWER, "Watchtower workshop")
-    installer2.answer_access(False, HUB)
+    installer2.answer_farm(Farm.WATCHTOWER)
+    installer2.answer_access(False, HUB, "Test workshop")
     names = [q["name"] for q in installer2.view()["components"]["questions"]]
     assert "orcaslicer" in names
 
@@ -252,8 +252,8 @@ def test_on_arm_the_desktop_is_not_offered_and_install_it_is_refused(tmp_path):
     installer.continue_preflight()
     arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
     assert "PRE_ARCH_ARM_NO_ORCASLICER" in str(arch)
-    installer.answer_farm(Farm.OPENPRINTHQ, "ARM workshop")
-    installer.answer_access(False, HUB)
+    installer.answer_farm(Farm.OPENPRINTHQ)
+    installer.answer_access(False, HUB, "Test workshop")
     names = [q["name"] for q in installer.view()["components"]["questions"]]
     assert "orcaslicer" not in names and "openprinthq" in names
     with pytest.raises(InstallerError) as refused:
@@ -392,8 +392,8 @@ def test_without_the_farm_the_desktops_network_is_refused_everything(tmp_path):
     installer, driver, *_ = make_installer(tmp_path, auth=FakeLldap())
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER, "Watchtower workshop")
-    installer.answer_access(False, HUB)
+    installer.answer_farm(Farm.WATCHTOWER)
+    installer.answer_access(False, HUB, "Test workshop")
     installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "orcaslicer": SHARED})
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"]

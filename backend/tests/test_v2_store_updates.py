@@ -72,8 +72,8 @@ def _installed(tmp_path, cli: FakeUpdates, store_choice=None):
     installer.continue_preflight()
     from manager.plan import Farm
 
-    installer.answer_farm(Farm.WATCHTOWER, "Update workshop")
-    installer.answer_access(False, "hub.workshop.lan")
+    installer.answer_farm(Farm.WATCHTOWER)
+    installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     need = ComponentChoice(choice="need")
     installer.answer_components(
         {

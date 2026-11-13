@@ -18,10 +18,15 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-c72d4cd@sha256:c50bab5b4a1b7e867a234a2fad5cc0e1f0a243152850bab9caacfaa8d758b5bc"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-a1898d6@sha256:1ade82bbf1b32e5f16c6907bf9b8cec33a6cf20d388a003925623b9d6a4b3fd0"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
+# The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
+# round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
+# built and tested on.
+POSTGRES_VERSION = POSTGRES_IMAGE.split(":", 1)[1].split("-", 1)[0]
+POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is ArtisanHub's sign-in (norjms/artisanhub-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the ArtisanHub look by a script and nothing else changed (V2-SIGN-01).
@@ -38,9 +43,9 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-bd1289f@sha256:5d6edc844bd075fd816383342bdf48b9ca7378902fae4e736a322d7cb8617b2d"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-bd1289f@sha256:e08f9b88ef4457c97a730880d836cfbca5c3b885d48fffc3210210c747937992"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-bd1289f@sha256:7475aff68371c65e1bd3f1c4c6c3c3985e7387ef414f8b276b8ae99d22dde1a6"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7716a91@sha256:6b2265f2980729288ea775ada97126a764e1e50e30aad59bae2e8841722bb07c"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-7716a91@sha256:5fc2ec5558e2ad2738686725ab9cb7e2a467fd5b5946cb3d7e3fec4d4371a1e9"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7716a91@sha256:3a57d7f2451dbeb344b4980f259ff795d6fd862eb8cdd93cabbb1c09ec3ee2d7"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
@@ -220,13 +225,19 @@ class ComponentInfo:
     labels: tuple[tuple[str, str], ...] = ()
     # Whether "Install it" is shown as recommended: not for a component most installations do without.
     recommended: bool = True
+    # A line under the title saying what the part is or why to choose it (round 39: B28, B30).
+    about: str = ""
 
 
 COMPONENTS: dict[str, ComponentInfo] = {
     "database": ComponentInfo(
         name="database",
-        title="Database for the hub",
+        title="Database for the hub: PostgreSQL",
         choices=("have", "need"),
+        about=(
+            f"The installer runs PostgreSQL {POSTGRES_VERSION}. A PostgreSQL you already run must be version "
+            f"{POSTGRES_MIN_MAJOR} or newer."
+        ),
     ),
     "proxy": ComponentInfo(
         name="proxy",
@@ -235,7 +246,7 @@ COMPONENTS: dict[str, ComponentInfo] = {
     ),
     "openprinthq": ComponentInfo(
         name="openprinthq",
-        title="OpenPrintHQ, the print farm: install ArtisanHub Farm, or connect the one you run",
+        title="ArtisanHub Farm, the print farm: install it, or connect the one you run",
         # Asked only when OpenPrintHQ is the farm (components_for). Watchtower is never installed
         # (decision 126), and the farm itself is never skipped (invariant 1).
         choices=("have", "need"),
@@ -277,6 +288,14 @@ COMPONENTS: dict[str, ComponentInfo] = {
             "may not arrive. You can set it up later."
         ),
         labels=(("need", "Send with Resend"), ("have", "My own mail server"), ("skip", "Not yet")),
+        # Why Resend (B30, round 39). Resend's free plan as resend.com/pricing gave it on 2026-11-12:
+        # 3,000 emails a month, 100 a day.
+        about=(
+            "Resend sends the hub's alerts and invitations and the store's order emails for you, so there is "
+            "no mail server to run, and the installer adds the records your domain needs for them to be "
+            "trusted. Its free plan, 3,000 emails a month and up to 100 a day, covers an installation like "
+            "this."
+        ),
     ),
 }
 
@@ -835,6 +854,9 @@ def _ophq_control_env(plan: Plan) -> dict[str, str]:
         "OPHQ_OWNER_GROUP": "openprinthq-owners",
         "OPHQ_USER_GROUP": "openprinthq-users",
         "OPHQ_TZ": "Etc/UTC",
+        # One set of printers for the installation's one team (B32, round 39): everyone signed in is a member
+        # of the owner's farm, and sees and sends to the printers the hub's owner allows them.
+        "OPHQ_TEAM_MODE": "1",
     }
     # The hub's Spoolman, so filament on hand has one record (decision 123).
     spoolman = spoolman_url(plan)

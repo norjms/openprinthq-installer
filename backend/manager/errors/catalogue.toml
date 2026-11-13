@@ -461,6 +461,14 @@ check = [
 ]
 telemetry = true
 
+[codes.DB_VERSION_TOO_OLD]
+message = "Your PostgreSQL is older than the hub supports."
+check = [
+  "The detail names the version found and the oldest one accepted.",
+  "Upgrade that PostgreSQL, or choose \"Install it for me\" so the installer runs one for the hub.",
+]
+telemetry = true
+
 [codes.DB_CHECK_FAILED]
 message = "The hub's user could connect but could not write and read a table."
 check = [
@@ -952,7 +960,7 @@ telemetry = true
 [codes.OPHQ_NEEDS_MANAGED_AUTH]
 message = "The installer can install ArtisanHub Farm only with the Authentik it runs itself."
 check = [
-  "Choose \"Install it for me\" for Authentik, or connect an OpenPrintHQ you already run.",
+  "Choose \"Install it for me\" for Authentik, or connect an ArtisanHub Farm you already run.",
   "ArtisanHub Farm's sign-in goes through the Authentik the installer runs, on its private network.",
 ]
 telemetry = true
@@ -961,7 +969,7 @@ retired = true
 [codes.OPHQ_UNREACHABLE]
 message = "The installer could not reach ArtisanHub Farm."
 check = [
-  "Check the farm's openprinthq-* containers are running in Docker.",
+  "Check ArtisanHub Farm's containers (their names start with openprinthq-) are running in Docker.",
   "Read the detail for which call failed.",
 ]
 telemetry = true
@@ -970,7 +978,7 @@ telemetry = true
 message = "ArtisanHub Farm is not ready yet."
 check = [
   "Wait a minute and try again: its first start sets up its databases.",
-  "Check the logs of the openprinthq-control-plane and openprinthq-engine containers.",
+  "Check the logs of ArtisanHub Farm's containers, openprinthq-control-plane and openprinthq-engine.",
 ]
 telemetry = true
 
@@ -978,7 +986,7 @@ telemetry = true
 message = "ArtisanHub Farm refused a request from the installer."
 check = [
   "Read the detail for the call and its answer.",
-  "Check the openprinthq-control-plane container's log.",
+  "Check the log of ArtisanHub Farm's openprinthq-control-plane container.",
 ]
 telemetry = true
 
