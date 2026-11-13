@@ -268,6 +268,41 @@ def test_resend_without_a_key_entered_or_kept_asks_for_it(tmp_path):
     assert step["result"]["error"]["code"] == "STEP_FIELD_MISSING" and step["result"]["detail"] == "api_key"
 
 
+class SendOnlyResend(FakeResend):
+    """A key restricted to sending: the domains API refuses it, sending works from a verified domain only."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/domains"):
+            return httpx.Response(
+                401,
+                json={
+                    "name": "restricted_api_key",
+                    "message": "This API key is restricted to only send emails",
+                },
+            )
+        if request.url.path == "/emails" and not self.verified:
+            return httpx.Response(403, json={"name": "validation_error", "message": "domain is not verified"})
+        return super().__call__(request)
+
+
+@pytest.mark.req("V2-MAIL-06")
+def test_a_sending_only_key_works_for_a_domain_resend_already_verified(tmp_path):
+    resend = SendOnlyResend(verified=True)
+    dns = FakeDns({"_dmarc.workshop.example": ["v=DMARC1; p=none"]})
+    installer, *_ = _installer(tmp_path, _transport(resend=resend, dns=dns))
+    _answer(installer, NEED, away=False)
+    values = {"api_key": KEY, "sender": SENDER, "test_to": "owner@example.net"}
+    step = _step(installer.verify_step("mail.resend", values), "mail.resend")
+    assert step["result"]["status"] == "passed" and "warning" not in step["result"], step["result"]
+    assert "may only send" in step["result"]["detail"]
+    assert resend.sent and resend.sent[0]["to"] == ["owner@example.net"]
+    # Not verified at Resend: it says what to do instead.
+    installer, *_ = _installer(tmp_path / "unverified", _transport(resend=SendOnlyResend(), dns=dns))
+    _answer(installer, NEED, away=False)
+    step = _step(installer.verify_step("mail.resend", values), "mail.resend")
+    assert step["result"]["error"]["code"] == "MAIL_RESEND_KEY_SEND_ONLY"
+
+
 @pytest.mark.req("V2-MAIL-02")
 def test_a_refused_resend_key_says_so(tmp_path):
     installer, *_ = _installer(tmp_path, _transport(resend=FakeResend()))
