@@ -246,24 +246,18 @@ def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
 
 
 @pytest.mark.req("V2-ORCA-01")
-def test_on_arm_the_desktop_is_not_offered_and_install_it_is_refused(tmp_path):
+def test_on_arm_the_desktop_is_offered_and_installs_like_anywhere_else(tmp_path):
     installer = _arm_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
     arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
-    assert "PRE_ARCH_ARM_NO_ORCASLICER" in str(arch)
+    assert "arm64" in str(arch) and "PRE_ARCH_ARM_NO_ORCASLICER" not in str(arch)
     installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, HUB, "Test workshop")
     names = [q["name"] for q in installer.view()["components"]["questions"]]
-    assert "orcaslicer" not in names and "openprinthq" in names
-    with pytest.raises(InstallerError) as refused:
-        installer.answer_components(_answers(orca=SHARED))
-    assert refused.value.code == "ORCASLICER_NOT_ON_ARM"
-    # "Not now" from an older screen is let be; nothing of the desktop is in the plan.
-    view = installer.answer_components(_answers(orca=SKIP))
-    assert "orcaslicer" not in view["components"]["answers"]
-    view = installer.answer_components(_answers(orca=None))
-    assert "orcaslicer" not in view["components"]["answers"]
+    assert "orcaslicer" in names and "openprinthq" in names
+    view = installer.answer_components(_answers(orca=SHARED))
+    assert view["components"]["answers"]["orcaslicer"]["choice"] == SHARED.choice
 
 
 @pytest.mark.req("V2-ORCA-01")
