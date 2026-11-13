@@ -36,12 +36,15 @@ from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.signin import choose_password, create_person, sign_in_forward
+from tests.support.v1 import LOGIN, with_login
 from tests.test_v2_e2e_orcaslicer import _connects, _inside, _status
 
 pytestmark = pytest.mark.e2e_docker
 
 ME = socket.gethostname()
 PASSWORD = "Owner-chooses-this-3!"
+# The owner's own login, asked before the install (V2-OWNER-01).
+OWNER = LOGIN["username"]
 RILEY = "riley"
 RILEY_PASSWORD = "Riley-chooses-this-5!"
 NEED = ComponentChoice(choice="need")
@@ -87,6 +90,7 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
     installer.accept_license(lic.LICENSE_VERSION, "test")
     sessions: list[httpx.Client] = []
     try:
+        with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
         installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
@@ -114,7 +118,7 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         with httpx.Client(verify=trusting, follow_redirects=False, timeout=30) as http:
             # Not signed in: Authelia first, for the desktop and for the gate's calls alike.
             for path in ("/", "/_desktop/status", "/_desktop/page"):
-                answer = http.get(desktop + path, headers={"Accept": "text/html", "Remote-User": "owner"})
+                answer = http.get(desktop + path, headers={"Accept": "text/html", "Remote-User": OWNER})
                 assert answer.status_code == 302, (path, answer.status_code)
                 assert answer.headers["location"].startswith(f"{hub_url}/authelia/?rd="), answer.headers
 
@@ -122,7 +126,7 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         api = signed_in(create_app(installer.settings, installer))
         link = api.post("/api/v1/install/auth/password-link").json()["link"]
         choose_password(link, PASSWORD, trusting)
-        owner = sign_in_forward(desktop, authelia.OWNER, PASSWORD, trusting)
+        owner = sign_in_forward(desktop, OWNER, PASSWORD, trusting)
         sessions.append(owner)
         page = owner.get(desktop + "/")
         assert page.status_code == 200 and "Starting your desktop" in page.text, page.text[:300]
@@ -131,9 +135,9 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         assert owner.post(desktop + "/_desktop/start").status_code == 403
         cross = owner.post(desktop + "/_desktop/start", headers={**CHANGE, "Sec-Fetch-Site": "cross-site"})
         assert cross.status_code == 403
-        assert not [c for c in docker_driver.list_containers({DESKTOP_LABEL: authelia.OWNER})]
+        assert not [c for c in docker_driver.list_containers({DESKTOP_LABEL: OWNER})]
         started = owner.post(desktop + "/_desktop/start", headers=CHANGE)
-        assert started.status_code == 200 and started.json()["person"] == authelia.OWNER, started.text[:300]
+        assert started.status_code == 200 and started.json()["person"] == OWNER, started.text[:300]
         assert _ready(owner, desktop)["owner"] is True
         page = owner.get(desktop + "/")
         assert page.status_code == 200 and "ahi/ahi-dashboard.css" in page.text, page.text[:600]
@@ -148,21 +152,19 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
             directory.close()
         riley = sign_in_forward(desktop, RILEY, RILEY_PASSWORD, trusting)
         sessions.append(riley)
-        forged = riley.post(desktop + "/_desktop/start", headers={**CHANGE, "Remote-User": authelia.OWNER})
+        forged = riley.post(desktop + "/_desktop/start", headers={**CHANGE, "Remote-User": OWNER})
         assert forged.status_code == 200 and forged.json()["person"] == RILEY, forged.text[:300]
         assert forged.json()["owner"] is False
         _ready(riley, desktop)
-        page = riley.get(desktop + "/", headers={"Remote-User": authelia.OWNER})
+        page = riley.get(desktop + "/", headers={"Remote-User": OWNER})
         assert page.status_code == 200 and "ahi/ahi-dashboard.css" in page.text
         # Riley may not stop the owner's desktop, nor see or remove anyone's files.
-        assert riley.post(f"{desktop}/_desktop/stop/{authelia.OWNER}", headers=CHANGE).status_code == 403
+        assert riley.post(f"{desktop}/_desktop/stop/{OWNER}", headers=CHANGE).status_code == 403
         assert riley.get(desktop + "/_desktop/homes").status_code == 403
-        assert riley.delete(f"{desktop}/_desktop/homes/{authelia.OWNER}", headers=CHANGE).status_code == 403
+        assert riley.delete(f"{desktop}/_desktop/homes/{OWNER}", headers=CHANGE).status_code == 403
 
         # Each desktop: alone with the proxy on its own internal network.
-        boxes = {
-            uid: client.containers.get(desktops.container_name(plan, uid)) for uid in (authelia.OWNER, RILEY)
-        }
+        boxes = {uid: client.containers.get(desktops.container_name(plan, uid)) for uid in (OWNER, RILEY)}
         caddy_name = container_name(plan, "proxy", comp.CADDY_HOST)
         caddy = client.containers.get(caddy_name)
         pool = comp.orcaslicer_pool(installer.store.load_secrets())
@@ -184,12 +186,12 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
             _, resolved = _inside(box, f"getent hosts {plan.hostnames['hub']}")
             assert resolved.split()[0] == caddy_ip, resolved
         # Neither reaches the other, the manager's gate, or the internet.
-        other_ip = boxes[authelia.OWNER].attrs["NetworkSettings"]["Networks"][
-            desktops.network_name(plan, authelia.OWNER)
-        ]["IPAddress"]
+        other_ip = boxes[OWNER].attrs["NetworkSettings"]["Networks"][desktops.network_name(plan, OWNER)][
+            "IPAddress"
+        ]
         gate_ip = installer.desktops.gate.address
         for host, port in (
-            (f"orcaslicer-desk-{authelia.OWNER}", comp.ORCASLICER_PORT),
+            (f"orcaslicer-desk-{OWNER}", comp.ORCASLICER_PORT),
             (other_ip, comp.ORCASLICER_PORT),
             (comp.DESKTOP_GATE_HOST, comp.DESKTOP_GATE_PORT),
             (gate_ip, comp.DESKTOP_GATE_PORT),
@@ -211,13 +213,13 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         # Each sees only its own folder of the outbox; the hub's worker reads them all.
         code, _ = _inside(boxes[RILEY], f"echo plate > '{dm.OUTBOX}/riley-test.txt'")
         assert code == 0
-        _, owner_sees = _inside(boxes[authelia.OWNER], f"ls -A '{dm.OUTBOX}'")
+        _, owner_sees = _inside(boxes[OWNER], f"ls -A '{dm.OUTBOX}'")
         assert "riley-test.txt" not in owner_sees
         _, mode = _inside(boxes[RILEY], f"stat -c '%u' '{dm.OUTBOX}'")
         assert mode.strip() == comp.ORCASLICER_UID
         worker = client.containers.get(container_name(plan, "hub", "hub-worker"))
         _, people = _inside(worker, f"ls -A {dm.HUB_OUTBOX_PEOPLE}")
-        assert {authelia.OWNER, RILEY} <= set(people.split()), people
+        assert {OWNER, RILEY} <= set(people.split()), people
 
         # Idle: once nobody is connected, a tick removes the desktop and keeps its files (the owner's too:
         # this test holds no connection open to it).
@@ -237,12 +239,12 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         installer.desktops.idle_seconds = desktops.IDLE_SECONDS
         rows = owner.get(desktop + "/_desktop/homes").json()
         assert {r["person"]: (r["running"], r["current"]) for r in rows} == {
-            authelia.OWNER: (False, True),
+            OWNER: (False, True),
             RILEY: (False, True),
         }, rows
         assert owner.delete(f"{desktop}/_desktop/homes/{RILEY}").status_code == 403, "the page's header"
         left = owner.delete(f"{desktop}/_desktop/homes/{RILEY}", headers=CHANGE)
-        assert left.status_code == 200 and [r["person"] for r in left.json()] == [authelia.OWNER]
+        assert left.status_code == 200 and [r["person"] for r in left.json()] == [OWNER]
         assert RILEY not in desktops.homes(plan, docker_driver)
     finally:
         for session in sessions:

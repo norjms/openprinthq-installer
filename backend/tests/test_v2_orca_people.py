@@ -23,13 +23,15 @@ from manager.driver.fake import DEFAULT_HOST
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.plan import Farm
-from tests.support.v1 import FakeLldap, all_images_present, make_installer
+from tests.support.v1 import LOGIN, FakeLldap, all_images_present, make_installer
 from tests.test_v1_ophq import FakeControlPlane
 
 NEED = ComponentChoice(choice="need")
 PER_PERSON = ComponentChoice(choice="need", orcaslicer_desktops="per-person")
 SHARED = ComponentChoice(choice="need", orcaslicer_desktops="shared")
 HUB = "hub.workshop.lan"
+# The owner's own login, as the tests' installs make it (V2-OWNER-01).
+OWNER = LOGIN["username"]
 GIB = 1024**3
 LISTENING = (
     "  sl  local_address rem_address   st tx_queue rx_queue\n"
@@ -70,7 +72,7 @@ def _install(tmp_path, orca=PER_PERSON, host=None):
         lldap.users[uid] = f"{uid}@example.com"
         for group in groups:
             lldap.groups.setdefault(group, set()).add(uid)
-    lldap.names.update({"riley": "Riley Chen", "sam": "Sam Ortiz", "owner": "James Norman"})
+    lldap.names.update({"riley": "Riley Chen", "sam": "Sam Ortiz", OWNER: "James Norman"})
     return installer, driver, lldap
 
 
@@ -302,11 +304,11 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
     on_net = {n for n, c in driver.containers.items() if net in c.networks}
     assert on_net == {name, proxy.spec.name}
     # The owner's desktop is another, on another network.
-    installer.desktops.start(authelia.OWNER)
-    other = desktops.network_name(plan, authelia.OWNER)
+    installer.desktops.start(OWNER)
+    other = desktops.network_name(plan, OWNER)
     assert other != net and driver.network_options[other][1] != subnet
     assert {n for n, c in driver.containers.items() if other in c.networks} == {
-        desktops.container_name(plan, authelia.OWNER),
+        desktops.container_name(plan, OWNER),
         proxy.spec.name,
     }
 
@@ -387,10 +389,10 @@ def test_ready_once_it_listens_and_a_full_machine_says_who_is_using_it(tmp_path)
         lldap.users[uid] = f"{uid}@example.com"
         lldap.groups[authelia.ORCASLICER_GROUP].add(uid)
         installer.desktops.start(uid)
-    busy = installer.desktops.start(authelia.OWNER)
+    busy = installer.desktops.start(OWNER)
     assert busy["state"] == "busy" and busy["owner"] is True
     assert [p["name"] for p in busy["running"]] == ["p1", "p2", "Riley Chen"]
-    assert desktops.container_name(plan, authelia.OWNER) not in driver.containers
+    assert desktops.container_name(plan, OWNER) not in driver.containers
     # Riley's own is still theirs to open.
     assert installer.desktops.start("riley")["state"] == "ready"
 
@@ -406,7 +408,7 @@ def test_people_stop_their_own_and_only_the_owner_stops_anyone_elses(tmp_path):
     with pytest.raises(InstallerError):
         installer.desktops.stop("p1", by="riley")
     installer.desktops.stop("riley", by="riley")
-    installer.desktops.stop("p1", by=authelia.OWNER)
+    installer.desktops.stop("p1", by=OWNER)
     assert not any(DESKTOP_LABEL in c.spec.label_dict() for c in driver.containers.values())
     assert not any(DESKTOP_LABEL in labels for labels in driver.networks.values())
     # Their files stay.
@@ -483,7 +485,7 @@ def test_the_owner_switches_between_one_each_and_one_shared_and_nobodys_files_go
     assert view["apply"]["state"] == "done"
     plan = _plan(installer)
     assert comp.per_person(plan) and shared_name not in driver.containers
-    owner_home = f"ahi-{plan.install_id}-orcaslicer-home-{authelia.OWNER}"
+    owner_home = f"ahi-{plan.install_id}-orcaslicer-home-{OWNER}"
     assert "printers.json" in driver.volume_files[owner_home], "the shared settings became the owner's own"
     assert f"ahi-{plan.install_id}-orcaslicer-config" in driver.volumes, "kept until a backup holds the copy"
     installer.desktops.start("riley")
@@ -526,7 +528,7 @@ def test_the_gate_answers_for_the_login_it_is_given_alone(tmp_path):
     assert started.status_code == 200 and started.json()["person"] == "riley"
     assert gate.get(f"{base}/status", headers=_as("riley", False)).json()["state"] in ("starting", "ready")
     # Someone else's desktop: only the owner may stop it, or see and remove people's files.
-    assert gate.post(f"{base}/stop/riley", headers=_as(authelia.OWNER)).status_code == 200
+    assert gate.post(f"{base}/stop/riley", headers=_as(OWNER)).status_code == 200
     assert gate.get(f"{base}/homes", headers=_as("riley", False)).status_code == 403
     assert gate.delete(f"{base}/homes/riley", headers=_as("riley")).status_code == 403
 
@@ -554,7 +556,7 @@ def test_the_gate_shows_its_page_for_any_desktop_address_with_its_script_alone_a
 @pytest.mark.req("V2-ORCA-09")
 def test_with_one_shared_desktop_the_gate_starts_nothing(tmp_path):
     installer, *_ = _install(tmp_path, orca=SHARED)
-    r = _gate(installer).post(f"{comp.DESKTOP_GATE_PATH}/start", headers=_as(authelia.OWNER))
+    r = _gate(installer).post(f"{comp.DESKTOP_GATE_PATH}/start", headers=_as(OWNER))
     assert r.status_code == 404 and r.json()["error"]["code"] == "ORCASLICER_DESKTOP_NOT_PER_PERSON"
 
 
@@ -577,18 +579,18 @@ def test_the_owner_sees_peoples_desktop_files_and_removes_those_of_someone_who_l
     base = comp.DESKTOP_GATE_PATH
     installer.desktops.start("riley")
     installer.desktops.stop("riley", by="riley")
-    installer.desktops.start(authelia.OWNER)
+    installer.desktops.start(OWNER)
     del lldap.users["riley"]  # Riley has left the hub
-    rows = gate.get(f"{base}/homes", headers=_as(authelia.OWNER, False)).json()
+    rows = gate.get(f"{base}/homes", headers=_as(OWNER, False)).json()
     assert rows == [
-        {"person": authelia.OWNER, "name": "James Norman", "current": True, "running": True},
+        {"person": OWNER, "name": "James Norman", "current": True, "running": True},
         {"person": "riley", "name": "riley", "current": False, "running": False},
     ]
-    assert gate.delete(f"{base}/homes/riley", headers=_as(authelia.OWNER, False)).status_code == 403
-    left = gate.delete(f"{base}/homes/riley", headers=_as(authelia.OWNER))
-    assert left.status_code == 200 and [r["person"] for r in left.json()] == [authelia.OWNER]
+    assert gate.delete(f"{base}/homes/riley", headers=_as(OWNER, False)).status_code == 403
+    left = gate.delete(f"{base}/homes/riley", headers=_as(OWNER))
+    assert left.status_code == 200 and [r["person"] for r in left.json()] == [OWNER]
     assert f"ahi-{plan.install_id}-orcaslicer-home-riley" not in driver.volumes
-    assert gate.delete(f"{base}/homes/riley", headers=_as(authelia.OWNER)).status_code == 404
+    assert gate.delete(f"{base}/homes/riley", headers=_as(OWNER)).status_code == 404
 
 
 @pytest.mark.req("V2-ORCA-10")
@@ -596,7 +598,7 @@ def test_removing_a_running_desktops_files_stops_it_first(tmp_path):
     installer, driver, _ = _install(tmp_path)
     plan = _plan(installer)
     installer.desktops.start("riley")
-    installer.desktops.remove_home("riley", by=authelia.OWNER)
+    installer.desktops.remove_home("riley", by=OWNER)
     assert desktops.container_name(plan, "riley") not in driver.containers
     assert f"ahi-{plan.install_id}-orcaslicer-home-riley" not in driver.volumes
 
@@ -607,18 +609,18 @@ def test_a_full_backup_holds_every_persons_desktop_and_then_the_shared_settings_
     installer.change_desktops("per-person", background=False)
     installer.desktops.start("riley")
     plan = _plan(installer)
-    names = [i.name for i in backups.items(plan, "full", homes=("owner", "riley"))]
-    assert "data/orcaslicer-home-owner.tar" in names and "data/orcaslicer-home-riley.tar" in names
+    names = [i.name for i in backups.items(plan, "full", homes=(OWNER, "riley"))]
+    assert f"data/orcaslicer-home-{OWNER}.tar" in names and "data/orcaslicer-home-riley.tar" in names
     assert "data/orcaslicer-outbox-people.tar" in names and "data/orcaslicer-config.tar" in names
     assert "data/orcaslicer-home-riley.tar" not in [i.name for i in backups.items(plan, "databases")]
     item = next(i for i in backups.items(plan, "full", homes=("riley",)) if i.volume == "home-riley")
     assert backups.volume_name(plan, item) == desktops.home_volume(plan, "riley")
-    assert desktops.homes(plan, driver) == ["owner", "riley"]
+    assert desktops.homes(plan, driver) == [OWNER, "riley"]
     # After a full backup that holds the owner's copy, the shared settings go, and are not backed up again.
     assert installer.desktops.after_backup("databases") is False
     assert installer.desktops.after_backup("full") is True
     assert desktops.shared_config_volume(plan) not in driver.volumes
-    without = [i.name for i in backups.items(plan, "full", homes=("owner",), shared_config=False)]
+    without = [i.name for i in backups.items(plan, "full", homes=(OWNER,), shared_config=False)]
     assert "data/orcaslicer-config.tar" not in without
     assert installer.desktops.after_backup("full") is False
 

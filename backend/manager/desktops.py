@@ -723,7 +723,7 @@ class Desktops:
         if data.get("migrated"):
             return False
         volumes = {v.name for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})}
-        shared, owner = shared_config_volume(plan), home_volume(plan, authelia.OWNER)
+        shared, owner = shared_config_volume(plan), home_volume(plan, comp.owner(plan))
         if shared in volumes and owner not in volumes:
             from manager.backups import helper
 
