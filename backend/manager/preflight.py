@@ -135,7 +135,8 @@ def _arch(env: PreflightEnv, arch: str) -> Verification:
     if arch.lower() not in SUPPORTED_ARCH:
         return _result(env, StepStatus.FAILED, arch or "unknown", "PRE_ARCH_UNSUPPORTED")
     if arch.lower() in ARM_ARCH:
-        return _result(env, StepStatus.PASSED, "arm64", "PRE_ARCH_ARM_NO_ORCASLICER")
+        # Everything installs on ARM, the OrcaSlicer desktop too since linuxserver.io publishes it for arm64.
+        return _result(env, StepStatus.PASSED, "arm64")
     return _result(env, StepStatus.PASSED, "amd64")
 
 
