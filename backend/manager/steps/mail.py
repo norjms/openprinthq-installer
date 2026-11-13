@@ -78,7 +78,13 @@ def resend(ctx: StepContext, values: dict[str, str]) -> StepResult:
         if not key:
             return StepResult.fail("STEP_FIELD_MISSING", "api_key")
         api = mail.Resend(key, ctx.http)
-        found = api.domain(domain)
+        sender = f"{name} <{address}>" if name else address
+        try:
+            found = api.domain(domain)
+        except InstallerError as exc:
+            if not exc.detail.startswith("a sending-only key"):
+                raise
+            return _send_only(ctx, api, sender, address, to, domain)
         records = list(found.get("records") or [])
         has_dmarc = any(t.startswith("v=DMARC1") for t in mail.txt(f"_dmarc.{domain}", ctx.http))
         if not has_dmarc:
@@ -100,7 +106,6 @@ def resend(ctx: StepContext, values: dict[str, str]) -> StepResult:
                 domain=domain,
                 recheck_seconds=str(RECHECK_SECONDS),
             )
-        sender = f"{name} <{address}>" if name else address
         api.send(sender, to, mail.SUBJECT, mail.test_text())
     except InstallerError as exc:
         return StepResult.fail(exc.code, exc.detail)
@@ -110,6 +115,29 @@ def resend(ctx: StepContext, values: dict[str, str]) -> StepResult:
         outputs["records"] = mail.record_lines([mail.dmarc_record(domain)], domain)
     return StepResult.passed(
         detail=f"Resend sent a test message to {to} from {address}", warning=warning, **outputs
+    )
+
+
+def _send_only(
+    ctx: StepContext, api: mail.Resend, sender: str, address: str, to: str, domain: str
+) -> StepResult:
+    """A sending-only key cannot read or add the domain, but it can send from a domain Resend has already
+    verified, which the test message proves (V2-MAIL-06). Its records are then not made or listed."""
+    try:
+        api.send(sender, to, mail.SUBJECT, mail.test_text())
+    except InstallerError as exc:
+        return StepResult.fail("MAIL_RESEND_KEY_SEND_ONLY", f"{domain}: {exc.detail}")
+    has_dmarc = any(t.startswith("v=DMARC1") for t in mail.txt(f"_dmarc.{domain}", ctx.http))
+    outputs = {"sender": sender, "domain": domain}
+    if not has_dmarc:
+        outputs["records"] = mail.record_lines([mail.dmarc_record(domain)], domain)
+    return StepResult.passed(
+        detail=(
+            f"Resend sent a test message to {to} from {address}, with a key that may only send: {domain} was "
+            "already verified at Resend"
+        ),
+        warning=None if has_dmarc else "MAIL_DMARC_MISSING",
+        **outputs,
     )
 
 
