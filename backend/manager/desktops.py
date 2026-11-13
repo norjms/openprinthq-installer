@@ -25,10 +25,12 @@ desktop cannot reach the gate (it is not on the gate network, and the proxy refu
 person's desktop (each is alone on its network with the proxy).
 """
 
+import concurrent.futures
 import ipaddress
 import json
 import logging
 import re
+import socket
 import tarfile
 import threading
 import time
@@ -36,9 +38,10 @@ from collections.abc import Callable
 from io import BytesIO
 from typing import Any
 
-from manager import authelia
+from manager import authelia, egress
 from manager import components as comp
 from manager import desktop_mounts as dm
+from manager.apply.engine import container_name as stack_container
 from manager.apply.engine import own_network_name, prefix
 from manager.driver.base import (
     COMPONENT_LABEL,
@@ -53,6 +56,7 @@ from manager.driver.base import (
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
 from manager.plan import Plan
+from manager.plan.models import Mode
 from manager.preflight import parse_version
 from manager.secrets import SecretStore
 from manager.state import write_atomic
@@ -238,6 +242,118 @@ def join_proxy(plan: Plan, driver: Driver) -> None:
     for n in driver.list_networks({INSTALL_LABEL: plan.install_id}):
         if DESKTOP_LABEL in n.labels and n.name not in proxy.networks:
             driver.connect(n.name, proxy.name, (plan.hostnames["hub"],))
+
+
+# Internet for the desktops (V2-ORCA-13, manager.egress)
+
+# How often the installation's own names are looked up again, and how long a look-up may take.
+HAIRPIN_SECONDS = 600
+HAIRPIN_TIMEOUT = 3.0
+_hairpin: dict[tuple[str, ...], tuple[float, tuple[str, ...]]] = {}
+
+
+def router_container(plan: Plan) -> str:
+    return stack_container(plan, "orcaslicer", comp.ORCASLICER_EGRESS_HOST)
+
+
+def shared_container(plan: Plan) -> str:
+    return stack_container(plan, "orcaslicer", comp.ORCASLICER_HOST)
+
+
+def join_router(plan: Plan, driver: Driver, net: str) -> None:
+    """The router on a person's desktop network, under no name: the desktop only routes through it."""
+    router = driver.inspect(router_container(plan))
+    if router is not None and net not in router.networks:
+        driver.connect(net, router.name, ())
+
+
+def router_ready(plan: Plan, driver: Driver) -> bool:
+    """The router is running and its rules are loaded: nothing is routed through it before."""
+    name = router_container(plan)
+    state = driver.inspect(name)
+    if state is None or not state.running:
+        return False
+    try:
+        code, _ = driver.exec(name, egress.ROUTER_READY)
+    except InstallerError:
+        return False
+    return code == 0
+
+
+def _lookup(name: str) -> list[str]:
+    try:
+        return [i[4][0] for i in socket.getaddrinfo(name, 443, socket.AF_INET, socket.SOCK_STREAM)]
+    except OSError:
+        return []
+
+
+def hairpin(plan: Plan, clock: Callable[[], float] = time.monotonic) -> tuple[str, ...]:
+    """The public addresses the installation's own names have, which a desktop must not reach from the
+    outside either (out of the machine and back in). Looked up at most every HAIRPIN_SECONDS, in time; a
+    name that does not answer adds nothing, and the hub's name still goes to the proxy (/etc/hosts)."""
+    names = tuple(sorted({h for h in plan.hostnames.values() if h}))
+    now = clock()
+    cached = _hairpin.get(names)
+    if cached is not None and now - cached[0] < HAIRPIN_SECONDS:
+        return cached[1]
+    found: set[str] = set()
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(names)))
+    try:
+        futures = [pool.submit(_lookup, n) for n in names]
+        done, _ = concurrent.futures.wait(futures, timeout=HAIRPIN_TIMEOUT)
+        for f in done:
+            found.update(a for a in f.result() if egress.is_public(a))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    result = tuple(sorted(found))
+    _hairpin[names] = (now, result)
+    return result
+
+
+def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
+    """A running desktop routed through the router, its own rules first; done again when its route or its
+    marker is missing, as after it or Docker restarted. Nothing is done before the router's own rules are
+    there, so a desktop that cannot be set up has no way out at all. Returns whether it is set up."""
+    state = driver.inspect(box)
+    if state is None or not state.running:
+        return False
+    if not router_ready(plan, driver):
+        log.warning("the OrcaSlicer desktops' router is not ready; %s stays without internet for now", box)
+        return False
+    router = driver.address(router_container(plan), net)
+    proxy = driver.address(proxy_container(plan), net)
+    subnet = next(
+        (n.subnet for n in driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == net), ""
+    )
+    if not (router and proxy and subnet):
+        log.warning("%s: the router or the proxy is not on %s yet; no internet for now", box, net)
+        return False
+    hub, extra = plan.hostnames["hub"], hairpin(plan)
+    try:
+        code, text = driver.exec(box, egress.CHECK)
+    except InstallerError:
+        return False
+    if code == 0 and egress.in_place(text, router, subnet, hub, proxy, extra):
+        return True
+    script = egress.desktop_script(subnet, router, hub, proxy, extra)
+    try:
+        code, out = driver.exec(box, ("sh", "-c", script), privileged=True, user="root")
+    except InstallerError as exc:
+        log.warning("could not give %s its way out: %s", box, exc)
+        return False
+    if code != 0:
+        log.warning("could not give %s its way out: %s", box, out[-400:])
+        return False
+    log.info("%s goes out through the router, public addresses only", box)
+    return True
+
+
+def keep_shared(plan: Plan, driver: Driver) -> bool:
+    """The shared desktop's way out, when people share one."""
+    if comp.orcaslicer_mode(plan) is not Mode.MANAGED or comp.per_person(plan):
+        return False
+    net = own_network_name(plan, comp.ORCASLICER_NETWORK)
+    return ensure_egress(plan, driver, shared_container(plan), net)
 
 
 def share_volumes(plan: Plan, driver: Driver) -> list[str]:
@@ -430,6 +546,7 @@ class Desktops:
             driver.remove(name)  # stopped: made again, with today's mounts and groups
         net = self._network(plan, driver, uid, person_subnet(pool, self._index(uid)))
         self._join_proxy(plan, driver, net)
+        join_router(plan, driver, net)
         driver.create_volume(home_volume(plan, uid), labels)
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
@@ -471,6 +588,8 @@ class Desktops:
         driver.create_container(spec.with_spec_label())
         driver.start(name)
         log.info("started the OrcaSlicer desktop of %s", uid)
+        # Its way to the internet (V2-ORCA-13); the ticker tries again if the router is not ready yet.
+        ensure_egress(plan, driver, name, net)
 
     def _shares(self, secrets: SecretStore) -> list[dict[str, Any]]:
         """The hub's shared folders, read with the hub key the manager already holds (step 3). The hub never
@@ -578,6 +697,7 @@ class Desktops:
 
     def _drop_network(self, plan: Plan, driver: Driver, net: str) -> None:
         driver.disconnect(net, proxy_container(plan))
+        driver.disconnect(net, router_container(plan))
         driver.remove_network(net)
 
     def _own_folder(self, plan: Plan, driver: Driver, volume: str, uid: str) -> None:
@@ -665,6 +785,7 @@ class Desktops:
         plan, _, driver = ctx
         if not comp.per_person(plan):
             self._remove_all(plan, driver)
+            keep_shared(plan, driver)
             return
         now = self.clock()
         with self.lock:
@@ -687,6 +808,8 @@ class Desktops:
                     self._remove(plan, driver, uid)
                     continue
                 self._join_proxy(plan, driver, network_name(plan, uid))
+                join_router(plan, driver, network_name(plan, uid))
+                ensure_egress(plan, driver, c.name, network_name(plan, uid))
 
     def _remove_all(self, plan: Plan, driver: Driver) -> None:
         with self.lock:
@@ -710,6 +833,7 @@ class Desktops:
             self.stop_gate()
             self._remove_all(plan, driver)
             self._leave_gate(plan, driver)
+            keep_shared(plan, driver)
             return
         self.migrate(plan, driver)
         self.start_gate(plan, driver)

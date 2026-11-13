@@ -12,7 +12,7 @@ import secrets as random_secrets
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
-from manager import desktop_mounts
+from manager import desktop_mounts, egress
 from manager.apply.engine import ComponentTemplate, NetworkTemplate, ServiceTemplate
 from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
@@ -125,6 +125,10 @@ ORCASLICER_DESK_ALIAS = "orcaslicer-desk-"
 # The network only the proxy and the manager share, over which the proxy asks the manager to start a
 # person's desktop, on the manager's port for that and nothing else (V2-ORCA-09).
 ORCASLICER_GATE_NETWORK = "orcaslicer-gate"
+# Internet for the desktops (V2-ORCA-13): a router on every desktop network, whose own way out is a network
+# that is not internal and has nothing else on it (manager.egress). Public addresses only.
+ORCASLICER_EGRESS_HOST = "orcaslicer-egress"
+ORCASLICER_EGRESS_NETWORK = "orcaslicer-egress"
 DESKTOP_GATE_HOST = "installer-gate"
 DESKTOP_GATE_PORT = 18368
 # The range every person's desktop network comes out of, recorded at every apply, so the proxy refuses it as
@@ -965,12 +969,16 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     # It has no sign-in of its own, so the proxy asks Authelia first (manager.caddy), and it is never
     # published on a host port. Its settings and profiles live in its config volume. Anyone using it is
     # inside it, so it is on a network of its own, internal, which only the proxy joins (V2-ORCA-06): the
-    # database, LLDAP, Spoolman, the farm and the hub are not on it, and nothing on the internet is reachable.
+    # database, LLDAP, Spoolman, the farm and the hub are not on it. Its way to the internet, public addresses
+    # only, is the router below (V2-ORCA-13).
     "orcaslicer": ComponentTemplate(
         networks=(
             NetworkTemplate(ORCASLICER_NETWORK, internal=True),
             # With a desktop per person, the network the proxy asks the manager's gate on (V2-ORCA-09).
             NetworkTemplate(ORCASLICER_GATE_NETWORK, internal=True, when=lambda plan: per_person(plan)),
+            # The router's way out (V2-ORCA-13): the one network of OrcaSlicer's that is not internal, with
+            # nothing on it but the router.
+            NetworkTemplate(ORCASLICER_EGRESS_NETWORK, internal=False),
         ),
         services=(
             ServiceTemplate(
@@ -986,6 +994,21 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # Shared by everyone only when people share it; otherwise each person has their own, which
                 # the manager starts (manager.desktops, V2-ORCA-09).
                 when=lambda plan: not per_person(plan),
+            ),
+            # The desktops' router (V2-ORCA-13, manager.egress): the desktop's own image, which has nftables,
+            # running only the router's script, with NET_ADMIN and no other capability, forwarding in its own
+            # namespace. On its way out, and on the shared desktop's network; the manager joins it to each
+            # person's. Nothing is published and nothing reaches it.
+            ServiceTemplate(
+                name=ORCASLICER_EGRESS_HOST,
+                image=ORCASLICER_DESKTOP_IMAGE,
+                entrypoint=("sh", "-c", egress.ROUTER_SCRIPT),
+                cap_drop=("ALL",),
+                cap_add=("NET_ADMIN",),
+                sysctls=(("net.ipv4.ip_forward", "1"),),
+                network=ORCASLICER_EGRESS_NETWORK,
+                extra_networks=lambda plan: () if per_person(plan) else ((ORCASLICER_NETWORK, ()),),
+                image_healthcheck=False,
             ),
         ),
     ),

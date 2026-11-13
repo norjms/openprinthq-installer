@@ -302,7 +302,8 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
     proxy = driver.containers[desktops.proxy_container(plan)]
     assert proxy.networks[net] == (proxy.spec.name, HUB)
     on_net = {n for n, c in driver.containers.items() if net in c.networks}
-    assert on_net == {name, proxy.spec.name}
+    # Beside the proxy, only the desktops' router, under no name (V2-ORCA-13).
+    assert on_net == {name, proxy.spec.name, desktops.router_container(plan)}
     # The owner's desktop is another, on another network.
     installer.desktops.start(OWNER)
     other = desktops.network_name(plan, OWNER)
@@ -310,6 +311,7 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
     assert {n for n, c in driver.containers.items() if other in c.networks} == {
         desktops.container_name(plan, OWNER),
         proxy.spec.name,
+        desktops.router_container(plan),
     }
 
 

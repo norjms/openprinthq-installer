@@ -62,6 +62,12 @@ class ServiceTemplate:
     # Whether the plan has this service at all: the shared OrcaSlicer desktop only when people share one
     # (V2-ORCA-09).
     when: Callable[[Plan], bool] = lambda plan: True
+    # The program it runs, when not the image's own, and its capabilities and namespace settings: the
+    # OrcaSlicer desktops' router (V2-ORCA-13).
+    entrypoint: tuple[str, ...] | None = None
+    cap_drop: tuple[str, ...] = ()
+    cap_add: tuple[str, ...] = ()
+    sysctls: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -193,6 +199,10 @@ def desired_stack(
                 ports=service.ports(plan) if callable(service.ports) else service.ports,
                 no_healthcheck=not service.image_healthcheck,
                 shm_size=service.shm_size,
+                entrypoint=service.entrypoint,
+                cap_drop=service.cap_drop,
+                cap_add=service.cap_add,
+                sysctls=service.sysctls,
             )
             containers.append(spec.with_spec_label())
     if scope is not None:
