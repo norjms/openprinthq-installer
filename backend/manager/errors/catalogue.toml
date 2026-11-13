@@ -1564,3 +1564,11 @@ check = [
   "Check the hub is running, then remove it again here: the hub is told and nothing else changes.",
 ]
 telemetry = true
+
+[codes.MAIL_RESEND_KEY_SEND_ONLY]
+message = "The Resend key may only send email, and Resend refused to send from this domain."
+check = [
+  "A sending-only key works only for a domain Resend has already verified: verify it in Resend, Domains.",
+  "Or create an API key with Full access, so the installer adds the domain and its records itself.",
+]
+telemetry = true
