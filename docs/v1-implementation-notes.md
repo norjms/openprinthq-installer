@@ -475,3 +475,39 @@ Decisions 194 to 196 of the installer decision log (round 38), taken while build
      types the name, the manager removes the volume and tells the hub to forget the folder and its groups.
      An apply never removes a folder's files. Docker refusing a volume still mounted becomes
      `ORCASLICER_SHARE_IN_USE`; files removed while the hub could not be told is finished by trying again.
+
+## OrcaSlicer in the browser reaches the internet (V2-ORCA-13)
+
+Decisions 197 to 199 of the installer decision log (round 38), taken while building it on 2026-11-12, after
+James answered that the desktops get internet access.
+
+197. **A router on the desktops' networks, not rules on the host.** Three ways were weighed. Rules in Docker's
+     `DOCKER-USER` chain, put there by a helper with the host's network, are lost at every reboot and come
+     back only when the manager runs again, while Docker restarts the shared desktop on its own before that:
+     for that while a desktop on a network with a route out would reach the LAN, which is failing open. An
+     HTTP proxy keeps the desktop's network internal, but programs that do not use a proxy (the Bambu network
+     plugin's MQTT among them) would not work. So the desktops' networks stay internal and one more container,
+     the router, joins each of them under no name; its own way out is a network of OrcaSlicer's, not
+     internal, with nothing else on it. It is the desktop's own image (which has nftables and iproute2, so no
+     new image), running only a script that loads its rules before anything else and stops if it cannot,
+     with `NET_ADMIN` and no other capability and IP forwarding in its own namespace. It forwards only from
+     the desktops' side, only to public IPv4 addresses (never the private, CGNAT, loopback, link-local,
+     reserved or documentation ranges, nor IPv6), with its own address, and takes nothing in. The proxy
+     stays where it was and refuses the desktops' ranges as before; the print host is unchanged.
+198. **The manager gives each desktop its way out, rules first, from outside the desktop.** A desktop is
+     never given `NET_ADMIN`. The manager runs one privileged `docker exec` in it (the privileges are that
+     command's alone): rules in the desktop's own namespace (the same ranges dropped, its own network and
+     loopback allowed, plus the public addresses of the installation's own names so it cannot come back in
+     from outside), then its default route through the router, then the hub's name pinned to the proxy in
+     `/etc/hosts` and public resolvers (1.1.1.1, 9.9.9.9) in `/etc/resolv.conf` with a marker. Docker's own
+     resolver does not answer outside names for a container on internal networks only, and the machine's
+     own resolvers are on its LAN, so public resolvers are the ones a desktop can use. This happens only
+     after the router's rules are seen loaded, at every desktop start, after every apply and every minute
+     when the route or the marker is missing (a restart). So a desktop starts with no way out, gets one only
+     with rules in place, and loses it whenever it or Docker restarts until the manager is back; a router
+     that lost its rules still meets the desktop's own. Nothing depends on the host's rules, so a reboot
+     leaves nothing open.
+199. **Always on, no setting.** James asked for internet access; nothing asks for it off, so the interview
+     has no new question. Removing OrcaSlicer removes the router and its network with it. The router is the
+     one member of a desktop network beside the proxy that V2-ORCA-06 did not have; it answers nothing, so
+     a desktop still reaches nothing of the stack's.

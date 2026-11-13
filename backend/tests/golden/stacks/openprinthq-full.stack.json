@@ -4,6 +4,8 @@
       "aliases": [
         "web"
       ],
+      "cap_add": [],
+      "cap_drop": [],
       "command": [
         "sh",
         "-c",
@@ -44,12 +46,15 @@
       "ports": [],
       "restart": "unless-stopped",
       "shm_size": null,
+      "sysctls": [],
       "user": null
     },
     {
       "aliases": [
         "kv"
       ],
+      "cap_add": [],
+      "cap_drop": [],
       "command": [
         "redis-server",
         "--appendonly",
@@ -93,6 +98,7 @@
       "ports": [],
       "restart": "unless-stopped",
       "shm_size": null,
+      "sysctls": [],
       "user": null
     }
   ],

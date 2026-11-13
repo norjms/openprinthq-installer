@@ -342,9 +342,10 @@ def test_the_desktop_is_on_an_internal_network_of_its_own_which_only_the_proxy_j
     assert desktop.spec.network == own and desktop.spec.extra_networks == ()
     assert set(desktop.networks) == {own}, "off the stack network"
     assert not desktop.spec.ports, "nothing published on the host"
-    # Only the proxy joins it, where the hub's name is the proxy.
+    # Only the proxy joins it, where the hub's name is the proxy, and the router to the internet, under no
+    # name (V2-ORCA-13).
     members = {c.spec.aliases[0] for c in driver.containers.values() if own in c.networks}
-    assert members == {"orcaslicer", "caddy"}
+    assert members == {"orcaslicer", "caddy", comp.ORCASLICER_EGRESS_HOST}
     caddy = _container(driver, "caddy")
     assert caddy.spec.network == stack
     assert caddy.spec.extra_networks == ((own, (HUB,)),)
@@ -421,6 +422,8 @@ def test_an_existing_desktop_on_the_stack_network_is_moved_onto_its_own(tmp_path
         driver.remove(old.spec.name)
         driver.create_container(spec)
         driver.start(spec.name)
+    # Nor the desktops' router, which came later (V2-ORCA-13).
+    driver.remove(_container(driver, comp.ORCASLICER_EGRESS_HOST).spec.name)
     driver.remove_network(own)
     secrets.discard(comp.ORCASLICER_SUBNET)
     installer.store.save_secrets(secrets)

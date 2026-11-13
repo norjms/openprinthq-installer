@@ -73,6 +73,11 @@ class ContainerSpec:
     extra_networks: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # A memory limit in bytes, when the container has one: each person's OrcaSlicer desktop (V2-ORCA-09).
     memory: int | None = None
+    # Linux capabilities taken away and given, and network settings of the container's own namespace: the
+    # OrcaSlicer desktops' router, which forwards and has NET_ADMIN and nothing else (V2-ORCA-13).
+    cap_drop: tuple[str, ...] = ()
+    cap_add: tuple[str, ...] = ()
+    sysctls: tuple[tuple[str, str], ...] = ()
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -102,6 +107,10 @@ class ContainerSpec:
         if self.memory is None:
             # Containers with no memory limit keep the hash they had before this existed.
             del body["memory"]
+        for name in ("cap_drop", "cap_add", "sysctls"):
+            if not getattr(self, name):
+                # Containers with Docker's defaults keep the hash they had before these existed.
+                del body[name]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
@@ -218,9 +227,14 @@ class Driver(ABC):
         """Wait for a container to exit and return its exit code."""
 
     @abstractmethod
-    def exec(self, name: str, command: tuple[str, ...]) -> tuple[int, str]:
+    def exec(
+        self, name: str, command: tuple[str, ...], privileged: bool = False, user: str | None = None
+    ) -> tuple[int, str]:
         """Run a command in a running container, as its own user, and return its exit code and output.
-        Used only to read what a container itself knows, such as whether its port has connections."""
+        Used to read what a container itself knows, such as whether its port has connections, and, with
+        ``privileged`` as root, for the one thing the manager does inside an OrcaSlicer desktop: its rules
+        and its route to the router (V2-ORCA-13). The privileges are that command's alone, never the
+        container's."""
 
     @abstractmethod
     def address(self, name: str, network: str) -> str:
