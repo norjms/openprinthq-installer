@@ -255,6 +255,26 @@ def test_the_installer_makes_the_stores_tunnel_points_its_name_there_and_runs_it
     assert "auto_https disable_certs" in seeded(driver, "proxy-config")["Caddyfile"]
 
 
+@pytest.mark.req("V2-CF-04", "V1-PROXY-04")
+def test_a_public_hub_beside_a_tunnelled_store_still_gets_its_public_certificate(tmp_path):
+    """Found on the OCI beta: the installation's own certificate named the hub too, so Caddy, serving the
+    tunnelled store's route from it, took the hub's name as covered and never asked Let's Encrypt."""
+    from manager import tls
+
+    fake = FakeCloudflare()
+    installer, driver, _ = _installer(tmp_path, fake)
+    _answer(installer, shop(hostname=SHOP, store_public=True, store_tunnel=True), away=True)
+    installer.verify_step("dns.cloudflare", {"token": TOKEN})
+    installer.start_apply(background=False)
+    plan = installer.load().plan
+    assert comp.acme_names(plan) == ["hub.workshop.example"]
+    assert list(tls.describe(installer.store.load_secrets().get(tls.HUB_CERT)).names) == [SHOP]
+    text = seeded(driver, "proxy-config")["Caddyfile"]
+    hub_site = text.split("https://hub.workshop.example {\n")[1].split("\n}\n")[0]
+    assert "dns cloudflare" in hub_site and "lan.crt" not in hub_site
+    assert f"https://{SHOP} {{\n\ttls /etc/caddy/lan.crt" in text
+
+
 @pytest.mark.req("V2-CF-07")
 def test_a_token_that_may_not_manage_tunnels_says_what_to_add(tmp_path):
     installer, *_ = _installer(tmp_path, FakeCloudflare(tunnels_allowed=False))

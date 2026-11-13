@@ -164,10 +164,12 @@ def authority_covers(ca_cert_pem: str, hostnames: list[str]) -> bool:
     return all(any(h == r or h.endswith("." + r) for r in roots) for h in hostnames)
 
 
-def ensure_lan_certificates(plan: Plan, store: SecretStore) -> bool:
+def ensure_lan_certificates(plan: Plan, store: SecretStore, names: list[str] | None = None) -> bool:
     """Create the authority once, and (re)issue the hub's certificate when the names changed or it is in its
-    last 30 days. Returns whether anything was created."""
-    names = lan_hostnames(plan)
+    last 30 days. Returns whether anything was created. ``names`` narrows the certificate to the names that
+    get no public one: a name in it is one the proxy serves from it, so a public name there would never get
+    its Let's Encrypt certificate (Caddy skips a name a loaded certificate already covers)."""
+    names = names or lan_hostnames(plan)
     changed = False
     try:
         renewed = False

@@ -447,8 +447,11 @@ def _proxy(plan: Plan, env: ApplyEnv) -> None:
         if env.name_resolves is not None and not env.name_resolves(name):
             raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
     changed = False
-    if set(plan.hostnames.values()) - set(comp.acme_names(plan)):
-        changed = tls.ensure_lan_certificates(plan, env.secrets) or changed
+    local = [name for name in tls.lan_hostnames(plan) if name not in comp.acme_names(plan)]
+    if local:
+        # Only the names with no public certificate, such as a tunnelled store beside a public hub: Caddy
+        # would otherwise take the hub's name as covered and never ask Let's Encrypt for it.
+        changed = tls.ensure_lan_certificates(plan, env.secrets, local) or changed
     server = comp.proxy_option(plan, "acme_server")
     if comp.needs_acme(plan) and server and comp.proxy_option(plan, "acme_server_tls_verify") == "false":
         if not env.secrets.has(caddy.ACME_CA_ROOT):
