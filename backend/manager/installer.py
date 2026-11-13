@@ -196,12 +196,12 @@ class Installer:
     def continue_preflight(self) -> dict[str, Any]:
         return self._change(iv.continue_from_preflight)
 
-    def answer_farm(self, farm: Farm, workspace_name: str) -> dict[str, Any]:
-        return self._change(lambda s: iv.answer_farm(s, farm, workspace_name))
+    def answer_farm(self, farm: Farm) -> dict[str, Any]:
+        return self._change(lambda s: iv.answer_farm(s, farm))
 
-    def answer_access(self, away_from_home: bool, hub_hostname: str) -> dict[str, Any]:
+    def answer_access(self, away_from_home: bool, hub_hostname: str, shop_name: str) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
-            iv.answer_access(state, away_from_home, hub_hostname)
+            iv.answer_access(state, away_from_home, hub_hostname, shop_name)
             # Reached from away, the hub's name needs a DNS record before its certificate can be had (B11).
             # Checked now, so the person hears it before the install, not from a failed step at its end.
             state.hub_name_resolves = (
@@ -1107,13 +1107,14 @@ class Installer:
             "farm": {
                 "choices": [f.value for f in Farm],
                 "value": state.farm.value if state.farm else None,
-                "workspace_name": state.workspace_name,
                 "locked": state.hub_setup_done,
                 "notes": iv.FARM_NOTES,
                 "descriptions": iv.FARM_DESCRIPTIONS,
-                "workspace_help": iv.WORKSPACE_HELP,
             },
             "access": {
+                # The shop's name (B27): the name the hub, its sign-in page and its emails show.
+                "shop_name": state.workspace_name,
+                "shop_name_help": iv.SHOP_NAME_HELP,
                 "away_from_home": state.away_from_home,
                 "hub_hostname": state.hub_hostname,
                 # Away from home, the hub's name has no DNS record yet (B11): said, not refused, since the
@@ -1147,6 +1148,7 @@ class Installer:
                         "title": info.title,
                         "choices": list(info.choices),
                         "skip_consequence": info.skip_consequence,
+                        "about": info.about,
                         "labels": dict(info.labels),
                         "recommended": info.recommended,
                     }

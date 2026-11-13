@@ -28,6 +28,8 @@ class FakePostgres:
     databases: dict[str, str] = field(default_factory=lambda: {"postgres": "postgres"})
     tables: dict[str, dict[str, list[str]]] = field(default_factory=dict)
     up: bool = True
+    # What `SHOW server_version_num` answers (B28): PostgreSQL 16.4 unless a test says otherwise.
+    version_num: int = 160004
     connections: list[tuple[str, str]] = field(default_factory=list)
     statements: list[str] = field(default_factory=list)
     # Whole scripts run, as (user, database, script).
@@ -63,6 +65,8 @@ class _FakeConn:
         superuser = s.roles[self.user][1]
         if sql == "SELECT 1":
             return [[1]]
+        if sql == "SHOW server_version_num":
+            return [[str(s.version_num)]]
         if sql.startswith("SELECT count(*) FROM information_schema.tables"):
             return [[len(s.tables.get(self.database, {}))]]
         if sql.startswith("SELECT 1 FROM pg_roles"):

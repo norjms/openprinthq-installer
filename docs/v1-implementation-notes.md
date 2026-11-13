@@ -511,3 +511,30 @@ James answered that the desktops get internet access.
      has no new question. Removing OrcaSlicer removes the router and its network with it. The router is the
      one member of a desktop network beside the proxy that V2-ORCA-06 did not have; it answers nothing, so
      a desktop still reaches nothing of the stack's.
+
+## What the screens say, from the review of `sha-3104f1b` (B27 to B32, round 39)
+
+At James's "make all the changes build and publish the fixes" (2026-11-12 22:16).
+
+200. **The shop's name moves to "Your hub".** With one team per installation (B25) the name is the shop's,
+     not a first team's, and it belongs with the hub's own name rather than with the print farm. The step
+     is renamed "Your hub" and asks for it first. The plan's field stays `workspace_name`, since the hub's
+     setup API and the sign-in page already read it; only the API body and the screens changed.
+201. **PostgreSQL by name and by version, from the pinned image.** `POSTGRES_VERSION` is read from
+     `POSTGRES_IMAGE`, so the screens, the guide and the image cannot disagree. A PostgreSQL the user runs
+     must be the same major or newer: the hub is built and tested on that one, and nothing older was ever
+     checked, so no older version is promised. The check is a `SHOW server_version_num` before the read and
+     write test; a server that does not answer it is left to that test.
+202. **OpenPrintHQ named once.** The farm's card says ArtisanHub Farm is a fork of OpenPrintHQ, so an
+     OpenPrintHQ someone runs still connects; nowhere else on the screens or in messages. The license list
+     keeps naming it, as the license requires. Identifiers (`openprinthq` as a component name and farm
+     value, the `openprinthq-*` containers and groups, `OPHQ_*`) stay: renaming them would change existing
+     installations' containers, groups and backups for no one's benefit, and messages that name a container
+     say it is ArtisanHub Farm's.
+203. **Resend's free plan, as published.** The numbers are the ones resend.com's pricing page gave on
+     2026-11-12 (3,000 emails a month, 100 a day); they are in one string in `components.py` with that date
+     beside it, to be checked when Resend changes its plans.
+204. **Team mode for the farm.** An installed farm is always one team's, so the installer sets
+     `OPHQ_TEAM_MODE=1`; the farm's and the hub's changes (B32) give everyone the owner's printers, limited per
+     person by the hub's owner. The desktop choice's words follow.
+

@@ -78,12 +78,12 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: 'Continue' }).click();
 
       await expect(heading(page)).toHaveText('Print farm');
-      await page.getByRole('radio', { name: 'OpenPrintHQ' }).check();
-      await page.getByLabel('Workspace name').fill('Artisan Prints');
+      await page.getByRole('radio', { name: 'ArtisanHub Farm' }).check();
       await check(page, 'installer-farm', size);
       await page.getByRole('button', { name: 'Continue' }).click();
 
-      await expect(heading(page)).toHaveText('How the hub is reached');
+      await expect(heading(page)).toHaveText('Your hub');
+      await page.getByLabel("Your shop's name").fill('Artisan Prints');
       await page.getByLabel('Only at home or in the workshop').check();
       await page.getByLabel("The hub's name").fill('hub.workshop.lan');
       await check(page, 'installer-access', size);

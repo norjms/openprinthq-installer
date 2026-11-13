@@ -93,8 +93,8 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ, "Slicing workshop")
-        installer.answer_access(False, f"hub.{e2e_install_id}.example.test")
+        installer.answer_farm(Farm.OPENPRINTHQ)
+        installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         view = installer.answer_components(
             {
                 "database": NEED,

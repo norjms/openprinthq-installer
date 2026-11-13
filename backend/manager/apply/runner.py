@@ -606,10 +606,10 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
     control = factory(
         comp.ophq_control_url(), env.secrets.get(comp.OPHQ_GATEWAY_SECRET), comp.ophq_owner_email(plan)
     )
-    _wait(env, "OpenPrintHQ", control.ready)
+    _wait(env, "ArtisanHub Farm", control.ready)
     # The owner's account first, so that is the account OpenPrintHQ makes its owner.
     control.claim_owner()
-    _wait(env, "OpenPrintHQ's engine", lambda: _engine_running(control))
+    _wait(env, "ArtisanHub Farm's engine", lambda: _engine_running(control))
     if not env.secrets.has(comp.OPHQ_API_KEY):
         env.secrets.put(comp.OPHQ_API_KEY, control.mint_key())
         env.save_secrets(env.secrets)

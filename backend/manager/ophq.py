@@ -109,7 +109,7 @@ def router_template(plan: Plan) -> str:
         f" {plan.install_id}.\n"
         "# People sign in through Authelia's forward-auth here; the proxy in front only forwards.\n\n"
         'map $http_upgrade $connection_upgrade {\n    default upgrade;\n    "" "";\n}\n\n'
-        "# A request carrying an OpenPrintHQ API key is judged by the key alone.\n"
+        "# A request carrying a farm API key is judged by the key alone.\n"
         'map $http_authorization $ophq_bearer {\n    default 0;\n    "~*^Bearer ophqk_" 1;\n}\n'
         'map $http_x_api_key $ophq_header {\n    default 0;\n    "~^ophqk_" 1;\n}\n'
         'map "$ophq_bearer$ophq_header" $ophq_key {\n    default 1;\n    "00" 0;\n}\n\n'

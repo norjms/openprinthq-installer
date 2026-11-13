@@ -17,7 +17,7 @@ import secrets as random_secrets
 from contextlib import closing
 from typing import Any
 
-from manager.components import DATABASE_PASSWORD
+from manager.components import DATABASE_PASSWORD, POSTGRES_MIN_MAJOR
 from manager.errors import InstallerError
 from manager.steps.base import Act, Field, StepContext, StepResult, step
 
@@ -49,10 +49,25 @@ def address(host: str, port: int, user: str, database: str) -> str:
     return f"postgresql://{user}@{host}:{port}/{database}"
 
 
+def check_version(conn: Any) -> None:
+    """The server must be PostgreSQL POSTGRES_MIN_MAJOR or newer (B28, round 39): the version the hub is
+    built and tested on, the major of the PostgreSQL the installer runs."""
+    rows = conn.run("SHOW server_version_num") or []
+    try:
+        num = int(list(rows[0])[0])
+    except (IndexError, TypeError, ValueError):
+        return  # a server that does not say is checked by the read and write that follow
+    if num // 10000 < POSTGRES_MIN_MAJOR:
+        raise InstallerError(
+            "DB_VERSION_TOO_OLD", f"PostgreSQL {num // 10000} found; {POSTGRES_MIN_MAJOR} or newer is needed"
+        )
+
+
 def check_read_write(ctx: StepContext, host: str, port: int, user: str, password: str, database: str) -> None:
     """Connect as the hub's user, create a table, write a row, read it back, and drop the table."""
     conn: Any = ctx.pg(host=host, port=port, user=user, password=password, database=database)
     with closing(conn):
+        check_version(conn)
         token = random_secrets.token_hex(8)
         conn.run(f"CREATE TABLE IF NOT EXISTS {CHECK_TABLE} (token text NOT NULL)")
         conn.run(f"INSERT INTO {CHECK_TABLE} (token) VALUES (:token)", token=token)

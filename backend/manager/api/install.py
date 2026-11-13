@@ -49,12 +49,13 @@ class PreflightIn(_Body):
 
 class FarmIn(_Body):
     farm: Farm
-    workspace_name: str = Field(min_length=1, max_length=120)
 
 
 class AccessIn(_Body):
     away_from_home: bool
     hub_hostname: str = Field(min_length=1, max_length=253)
+    # The shop's name (B27): asked here, beside the hub's name, since round 39.
+    shop_name: str = Field(min_length=1, max_length=120)
 
 
 class ComponentsIn(_Body):
@@ -147,12 +148,12 @@ def continue_preflight(request: Request) -> dict[str, Any]:
 
 @router.post("/farm")
 def answer_farm(body: FarmIn, request: Request) -> dict[str, Any]:
-    return _installer(request).answer_farm(body.farm, body.workspace_name)
+    return _installer(request).answer_farm(body.farm)
 
 
 @router.post("/access")
 def answer_access(body: AccessIn, request: Request) -> dict[str, Any]:
-    return _installer(request).answer_access(body.away_from_home, body.hub_hostname)
+    return _installer(request).answer_access(body.away_from_home, body.hub_hostname, body.shop_name)
 
 
 @router.post("/components")

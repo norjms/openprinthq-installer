@@ -40,8 +40,8 @@ test.describe('the email question', () => {
     await page.getByRole('button', { name: 'Run the checks' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByRole('radio', { name: 'Legacy farm' }).check();
-    await page.getByLabel('Workspace name').fill('Mail workshop');
     await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel("Your shop's name").fill('Mail workshop');
     await page.getByLabel('Only at home or in the workshop').check();
     await page.getByLabel("The hub's name").fill('hub.workshop.lan');
     await page.getByRole('button', { name: 'Continue' }).click();

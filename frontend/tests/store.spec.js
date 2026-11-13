@@ -19,8 +19,8 @@ test('the store is asked with its own name and settings, and shows on the review
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: 'Legacy farm' }).check();
-  await page.getByLabel('Workspace name').fill('Store workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel("Your shop's name").fill('Store workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -68,8 +68,8 @@ test('a public store goes through a Cloudflare Tunnel unless the owner forwards 
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('radio', { name: 'Legacy farm' }).check();
-  await page.getByLabel('Workspace name').fill('Store workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel("Your shop's name").fill('Store workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();

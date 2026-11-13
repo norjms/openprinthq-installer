@@ -65,8 +65,8 @@ def test_the_person_signs_in_with_the_login_they_chose_before_the_install_and_ca
     try:
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ, "Owner workshop")
-        installer.answer_access(False, f"hub.{e2e_install_id}.example.test")
+        installer.answer_farm(Farm.OPENPRINTHQ)
+        installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Owner workshop")
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),

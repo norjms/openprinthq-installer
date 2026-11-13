@@ -17,8 +17,8 @@ from tests.support.v1 import make_installer
 def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(farm, "Apply workshop")
-    installer.answer_access(False, "hub.example.test")
+    installer.answer_farm(farm)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -135,7 +135,7 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
     installer.start_apply(background=False)
     digest = installer.store.load_apply()["plan_digest"]
     installer.go_back(Stage.ACCESS)
-    installer.answer_access(False, "hub2.example.test")
+    installer.answer_access(False, "hub2.example.test", "Test workshop")
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),

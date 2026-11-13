@@ -132,15 +132,27 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     first = _post(base, "preflight")
     assert {c["id"] for c in first["preflight"]["checks"]} >= {"preflight.docker_engine", "preflight.disk"}
     _post(base, "preflight/continue")
-    _post(base, "farm", {"farm": "openprinthq", "workspace_name": "Container workshop"})
+    _post(base, "farm", {"farm": "openprinthq"})
 
     # V1-MGR-02: a restart in the middle of the interview loses nothing.
     _restart(container, base)
     state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
     assert (state["install_id"], state["stage"]) == (first["install_id"], "access")
-    assert state["farm"]["workspace_name"] == "Container workshop"
+    assert state["farm"]["value"] == "openprinthq"
 
-    _post(base, "access", {"away_from_home": False, "hub_hostname": "hub.container.example.test"})
+    _post(
+        base,
+        "access",
+        {
+            "away_from_home": False,
+            "hub_hostname": "hub.container.example.test",
+            "shop_name": "Container workshop",
+        },
+    )
+    assert (
+        httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()["access"]["shop_name"]
+        == "Container workshop"
+    )
     _post(
         base,
         "components",

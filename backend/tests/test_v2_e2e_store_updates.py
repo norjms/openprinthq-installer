@@ -53,8 +53,8 @@ def test_the_store_is_snapshotted_updated_and_rolled_back(docker_driver, e2e_ins
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM, "Update workshop")
-        installer.answer_access(False, f"hub.{e2e_install_id}.example.test")
+        installer.answer_farm(Farm.LEGACY_FARM)
+        installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         need = ComponentChoice(choice="need")
         installer.answer_components(
             {

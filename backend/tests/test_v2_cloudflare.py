@@ -119,8 +119,10 @@ def _installer(tmp_path, fake: FakeCloudflare):
 def _answer(installer, store_choice, away=True, hub=None):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM, "Cloudflare workshop")
-    installer.answer_access(away, hub or ("hub.workshop.example" if away else "hub.workshop.lan"))
+    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_access(
+        away, hub or ("hub.workshop.example" if away else "hub.workshop.lan"), "Test workshop"
+    )
     return installer.answer_components(
         {
             "database": NEED,

@@ -95,8 +95,8 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         # Install the full stack.
         first.preflight(None)
         first.continue_preflight()
-        first.answer_farm(Farm.OPENPRINTHQ, "Restore workshop")
-        first.answer_access(False, old_hub)
+        first.answer_farm(Farm.OPENPRINTHQ)
+        first.answer_access(False, old_hub, "Test workshop")
         first.answer_components(
             {name: ComponentChoice(choice="need") for name in ("database", "spoolman", "proxy")}
         )
