@@ -82,13 +82,13 @@ def _hub(plan: Plan) -> str:
     id="addon.orca",
     title="Connect the OrcaSlicer add-on",
     explain=(
-        "The Legacy farm Print Queue add-on for OrcaSlicer shows the hub's plate checks and farm next to "
+        "The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to "
         "your slicer. Make its key here, then in the add-on's Artisan Hub settings enter the hub's address "
         "and the key. This step passes on its own once the add-on has used the key."
     ),
     variant=lambda plan: Variant(
         explain=(
-            "The Legacy farm Print Queue add-on for OrcaSlicer shows the hub's plate checks and farm next to "
+            "The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to "
             f"your slicer. Make its key here, then in the add-on's Artisan Hub settings enter {_hub(plan)} "
             "and the key. This step passes on its own once the add-on has used the key."
         ),

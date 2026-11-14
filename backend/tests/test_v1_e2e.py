@@ -24,7 +24,6 @@ from manager.errors import InstallerError
 from manager.hubclient import HubClient
 from manager.installer import Installer
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.v1 import with_login
 
 pytestmark = pytest.mark.e2e_docker
@@ -74,7 +73,6 @@ def installed(docker_driver, tmp_path_factory):
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
         installer.answer_components(
             {
@@ -172,11 +170,9 @@ def test_the_managed_spoolman_runs_and_the_hubs_own_connection_test_passes(insta
 
 
 @pytest.mark.req("V1-FARM-03")
-def test_after_setup_the_farm_cannot_be_changed_by_the_installer_or_in_the_hub(installed):
+def test_after_setup_the_hub_runs_artisanhub_farm_and_knows_no_other(installed):
     installer, _ = installed
-    with pytest.raises(InstallerError) as excinfo:
-        installer.answer_farm(Farm.LEGACY_FARM)
-    assert excinfo.value.code == "FARM_LOCKED"
+    assert HubClient(comp.hub_url()).setup_status().farm == "openprinthq"
     # The hub knows no other farm: a connection to one is not a service it has.
     with pytest.raises(InstallerError) as excinfo:
         HubClient(comp.hub_url()).set_connection(
@@ -243,7 +239,6 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
     installer.answer_components(
         {

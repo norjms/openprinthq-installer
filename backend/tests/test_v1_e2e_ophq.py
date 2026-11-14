@@ -22,7 +22,6 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.signin import choose_password, sign_in_forward
@@ -55,7 +54,6 @@ def test_openprinthq_installed_as_the_farm_signs_people_in_through_authelia(
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         installer.answer_components(
             {

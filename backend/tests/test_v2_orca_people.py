@@ -22,7 +22,6 @@ from manager.driver.base import DESKTOP_LABEL, HostInfo
 from manager.driver.fake import DEFAULT_HOST
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.v1 import LOGIN, FakeLldap, all_images_present, make_installer
 from tests.test_v1_ophq import FakeControlPlane
 
@@ -47,7 +46,6 @@ def _answers(orca=PER_PERSON):
 def _ready(installer, orca=PER_PERSON):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, HUB, "Test workshop")
     return installer.answer_components(_answers(orca))
 

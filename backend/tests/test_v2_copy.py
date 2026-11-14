@@ -5,10 +5,8 @@ import re
 import pytest
 
 from manager import components as comp
-from manager import interview as iv
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.v1 import FakePostgres, make_installer
 
 ADOPT = {"host": "db.example.test", "admin_user": "postgres", "admin_password": "admin-pw"}
@@ -18,10 +16,9 @@ def _questions(installer) -> dict:
     return {q["name"]: q for q in installer.view()["components"]["questions"]}
 
 
-def _to_components(installer, farm=Farm.OPENPRINTHQ, shop="Artisan Prints"):
+def _to_components(installer, shop="Artisan Prints"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(farm)
     installer.answer_access(False, "hub.example.test", shop)
 
 
@@ -29,7 +26,7 @@ def _to_components(installer, farm=Farm.OPENPRINTHQ, shop="Artisan Prints"):
 def test_the_shops_name_is_asked_beside_the_hubs_name_and_is_never_a_team(tmp_path):
     installer, *_ = make_installer(tmp_path)
     view = installer.view()
-    assert "workspace_name" not in view["farm"] and "workspace_help" not in view["farm"]
+    assert "farm" not in view
     assert "first team" not in view["access"]["shop_name_help"]
     assert "shop" in view["access"]["shop_name_help"]
     _to_components(installer, shop="  Artisan Prints ")
@@ -77,7 +74,7 @@ def test_a_postgresql_the_user_runs_must_be_the_supported_major_or_newer(tmp_pat
 
 def _user_facing_texts(installer) -> str:
     view = installer.view()
-    parts = [str(view["farm"]), str(view["access"].get("shop_name_help"))]
+    parts = [str(view["access"].get("shop_name_help"))]
     for q in view["components"]["questions"]:
         parts += [q["title"], q.get("about", ""), q.get("skip_consequence", ""), str(q.get("labels", {}))]
     return "\n".join(parts)
@@ -89,8 +86,7 @@ def test_openprinthq_is_named_once_in_the_line_saying_artisanhub_farm_is_a_fork_
     _to_components(installer)
     texts = _user_facing_texts(installer)
     assert texts.count("OpenPrintHQ") == 1
-    assert "ArtisanHub Farm is a fork of OpenPrintHQ" in iv.FARM_DESCRIPTIONS["openprinthq"]
-    assert "OpenPrintHQ" not in iv.FARM_NOTES["hosting"]
+    assert "ArtisanHub Farm is a fork of OpenPrintHQ" in comp.COMPONENTS["openprinthq"].about
     assert comp.COMPONENTS["openprinthq"].title.startswith("ArtisanHub Farm")
 
 

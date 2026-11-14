@@ -28,7 +28,6 @@ from fastapi import FastAPI
 from manager.config import Settings
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from manager.steps.base import StepContext
 from tests.support.records import FakeRecordService, attach
 from tests.support.v1 import (
@@ -78,7 +77,6 @@ def _installer(root: Path, driver=None, hub=None, license_accepted=True):
 def _to_summary(installer) -> None:
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     installer.answer_components(
         {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
@@ -110,7 +108,6 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer._apply_overrides["wp_cli"] = FakeUpdates(woo_to="11.3.0")  # noqa: SLF001
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM)
         installer.answer_access(False, "hub.workshop.lan", "Test workshop")
         need = ComponentChoice(choice="need")
         installer.answer_components(
@@ -132,7 +129,6 @@ def scenario(app: FastAPI, name: str) -> dict:
         driver.images.add(comp.ORCASLICER_DESKTOP_IMAGE)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM)
         installer.answer_access(False, "hub.workshop.lan", "Test workshop")
         need = ComponentChoice(choice="need")
         installer.answer_components(
@@ -154,7 +150,6 @@ def scenario(app: FastAPI, name: str) -> dict:
         driver.images.add(comp.ORCASLICER_DESKTOP_IMAGE)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM)
         installer.answer_access(False, "hub.workshop.lan", "Test workshop")
         need = ComponentChoice(choice="need")
         installer.answer_components(
@@ -260,7 +255,6 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer._step_context = ctx  # noqa: SLF001
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.LEGACY_FARM)
         installer.answer_access(False, "hub.workshop.lan", "Test workshop")
         need = ComponentChoice(choice="need")
         installer.answer_components({"database": need, "spoolman": need, "proxy": need, "mail": need})

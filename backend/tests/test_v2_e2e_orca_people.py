@@ -32,7 +32,6 @@ from manager.driver.base import DESKTOP_LABEL
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.signin import choose_password, create_person, sign_in_forward
@@ -93,7 +92,6 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         view = installer.answer_components(
             {

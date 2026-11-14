@@ -52,7 +52,7 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     "path, body",
     [
         ("preflight", {}),
-        ("farm", {"farm": "openprinthq"}),
+        ("access", {"away_from_home": False, "hub_hostname": "hub.example.test", "shop_name": "Shop"}),
         ("apply", {}),
         ("backups", {}),
         ("restore/check", {"folder": "/srv/b", "name": "x", "passphrase": "p"}),
