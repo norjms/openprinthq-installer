@@ -38,6 +38,7 @@ WEBHOOK_TOPICS = ("order.created", "order.updated")
 LINK_MINUTES = 60 * 24  # WordPress's own lifetime for a password reset key
 CONNECTOR_FILE = "artisanhub-connector.php"
 MAIL_FILE = "artisanhub-mail.php"
+SSO_FILE = "artisanhub-sign-in.php"
 CA_BUNDLE_FILE = "artisanhub-ca-bundle.crt"
 COUNTRY_RE = r"^[A-Z]{2}(:[A-Z0-9]{1,3})?$"
 CURRENCY_RE = r"^[A-Z]{3}$"
@@ -115,10 +116,14 @@ SETUP_SCRIPT = (
     .replace("__CONNECTOR__", CONNECTOR_FILE)
     .replace("__CA_BUNDLE__", CA_BUNDLE_FILE)
     .replace("__MAIL__", MAIL_FILE)
+    .replace("__SSO__", SSO_FILE)
 )
 
 # Sends the store's email through the installation's mail service, from the container's environment.
 MAIL_PLUGIN = _data("mail.php")
+
+# The administrator signs in with their ArtisanHub login (B36), from the container's environment.
+SSO_PLUGIN = _data("sso.php")
 
 READY_SCRIPT = _data("ready.sh")
 
@@ -228,6 +233,7 @@ def setup(plan: Plan, cli: WpCli, store: Any, hub_key: str) -> list[str]:
         "AHI_HTACCESS": HTACCESS,
         "AHI_CONNECTOR": connector(plan.hostnames["hub"], comp.hub_url()),
         "AHI_MAIL_PLUGIN": MAIL_PLUGIN,
+        "AHI_SSO_PLUGIN": SSO_PLUGIN,
         # A hub used only at home: WordPress trusts the installation's authority for it.
         "AHI_CA": store.get(tls.CA_CERT)
         if comp.proxy_option(plan, "tls") == "lan" and store.has(tls.CA_CERT)

@@ -327,7 +327,7 @@ This step must pass before the installation can finish.
 
 Step ID: `store.owner`
 
-Choose the store administrator's password, then sign in to the store's admin.
+Sign in to the store's admin with your ArtisanHub login.
 
 **How it is checked:** Asks the hub to test its connection to the store.
 

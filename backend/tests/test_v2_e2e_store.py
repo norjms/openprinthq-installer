@@ -143,6 +143,23 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         assert check.code == 0 and "AHI-PASSWORD-OK" in check.output, check.output[-400:]
         assert LOGIN["email"] in check.output
 
+        # B36: on the real WordPress, the sign-in page offers ArtisanHub, and the administrator's WordPress
+        # password is refused there: the one password is the ArtisanHub one.
+        with httpx.Client(verify=trusting, follow_redirects=False, timeout=60) as http:
+            page = http.get(f"{base}/wp-login.php")
+            assert page.status_code == 200 and "Sign in with ArtisanHub" in page.text, page.text[:300]
+            refused = http.post(
+                f"{base}/wp-login.php",
+                data={"log": LOGIN["username"], "pwd": LOGIN["password"], "wp-submit": "Log In"},
+                cookies={"wordpress_test_cookie": "WP Cookie check"},
+            )
+            assert refused.status_code == 200, refused.status_code
+            assert "signs in with ArtisanHub" in refused.text, refused.text[:400]
+            start = http.get(f"{base}/artisanhub-sign-in")
+            where = start.headers.get("location", "")
+            assert start.status_code in (302, 303) and "/authelia/api/oidc/authorization" in where, where
+            assert "code_challenge_method=S256" in where
+
         # The store's check from outside (V2-STORE-12), on the real WordPress: the code is kept, the mu-plugin
         # answers only it, and records that it came through Cloudflare.
         code = "e2e-reach-code-0123456789abcdef"

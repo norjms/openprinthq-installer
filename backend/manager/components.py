@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-76c10d8@sha256:694890cce293c53780db1fe19121abd250561b9171d894f55fed198716154cee"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-73dde2d@sha256:f0d64ba86c384115b28f0a5772b9b866d963ff8f7cf6dcc7714f554eb5472e3b"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -144,6 +144,9 @@ ORCASLICER_POOL = "secret:proxy.orcaslicer_pool"
 MODELS_HOST = "models"
 MODELS_PORT = 3000
 MODELS_OIDC_CLIENT_ID = "artisanhub-models"
+STORE_OIDC_CLIENT_ID = "artisanhub-store"
+# Where Authelia sends the store's administrator back (B36), a path WordPress's ArtisanHub sign-in answers.
+STORE_SSO_CALLBACK = "/artisanhub-sign-in/callback"
 MODELS_LIBRARY = "/library"
 # Its port on the host when an existing proxy forwards to it.
 DEFAULT_MODELS_HOST_PORT = 8089
@@ -175,6 +178,8 @@ HUB_API_KEY = "secret:hub.api_key"
 AUTH_CLIENT_SECRET = "secret:auth.client_secret"
 # The model library's client at Authelia (round 34).
 MODELS_CLIENT_SECRET = "secret:models.client_secret"
+# The store's administrator signs in through Authelia (B36): the store's own OpenID Connect client.
+STORE_CLIENT_SECRET = "secret:store.client_secret"
 AUTH_DB_PASSWORD = "secret:auth.db_password"
 AUTH_SESSION_SECRET = "secret:auth.session_secret"
 AUTH_STORAGE_KEY = "secret:auth.storage_key"
@@ -343,7 +348,7 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     if shop and shop.mode in (Mode.MANAGED, Mode.CONNECT):
         wanted.append(STORE_WEBHOOK_SECRET)
     if shop and shop.mode is Mode.MANAGED:
-        wanted += [STORE_DB_PASSWORD, STORE_ADMIN_PASSWORD]
+        wanted += [STORE_DB_PASSWORD, STORE_ADMIN_PASSWORD, STORE_CLIENT_SECRET]
     created = []
     for ref in wanted:
         if not store.has(ref):
@@ -590,8 +595,20 @@ def _store_mail_env(plan: Plan) -> dict[str, str]:
     return env
 
 
+def store_sso_redirect_uri(plan: Plan) -> str:
+    """Where Authelia sends the store's administrator back after signing in (B36)."""
+    return f"https://{plan.hostnames['store']}{STORE_SSO_CALLBACK}"
+
+
+def _store_sso_env(plan: Plan) -> dict[str, str]:
+    """The store's ArtisanHub sign-in (B36): Authelia, and the store's client there."""
+    return {"AHI_SSO_ISSUER": auth_public_url(plan), "AHI_SSO_CLIENT_ID": STORE_OIDC_CLIENT_ID}
+
+
 def _store_wp_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     env = {"WORDPRESS_DB_PASSWORD": store.get(STORE_DB_PASSWORD)}
+    if store.has(STORE_CLIENT_SECRET):
+        env["AHI_SSO_CLIENT_SECRET"] = store.get(STORE_CLIENT_SECRET)
     if mail_settings(plan) is not None and mail_password(plan, store):
         env["AHI_SMTP_PASSWORD"] = mail_password(plan, store)
     return env
@@ -1068,7 +1085,11 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ServiceTemplate(
                 name=STORE_WP_HOST,
                 image=WORDPRESS_IMAGE,
-                env=lambda plan: {**store_wordpress_db_env(), **_store_mail_env(plan)},
+                env=lambda plan: {
+                    **store_wordpress_db_env(),
+                    **_store_mail_env(plan),
+                    **_store_sso_env(plan),
+                },
                 secret_env=_store_wp_secret_env,
                 command=WORDPRESS_TUNED,
                 volumes=(("html", "/var/www/html"),),
