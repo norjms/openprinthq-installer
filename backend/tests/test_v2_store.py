@@ -239,6 +239,40 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
     assert cli.setups()[-1] == {**env, "AHI_OWNER_PASSWORD": ""}
 
 
+@pytest.mark.req("V2-STORE-07")
+def test_the_store_administrator_signs_in_with_their_artisanhub_login(tmp_path):
+    # B36: one identity. WordPress gets the sign-in plugin, the account that uses it, and Authelia a client
+    # for it.
+    import yaml
+
+    from manager import authelia
+
+    cli = FakeWpCli()
+    installer, driver, hub = _installer(tmp_path, cli)
+    _answer(installer, shop())
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    plan = installer.load().plan
+    secrets = installer.store.load_secrets()
+    env = cli.setups()[0]
+    assert "Plugin Name: ArtisanHub sign-in" in env["AHI_SSO_PLUGIN"]
+    assert f"wp-content/mu-plugins/{store.SSO_FILE}" in store.SETUP_SCRIPT
+    assert 'wp option update artisanhub_sso_admin "$AHI_ADMIN_USER"' in store.SETUP_SCRIPT
+    wp = next(c.spec for c in driver.containers.values() if c.spec.name.endswith("store-store-wordpress"))
+    wp_env = wp.env_dict()
+    assert wp_env["AHI_SSO_ISSUER"] == f"https://{plan.hostnames['hub']}/authelia"
+    assert wp_env["AHI_SSO_CLIENT_ID"] == comp.STORE_OIDC_CLIENT_ID
+    assert wp_env["AHI_SSO_CLIENT_SECRET"] == secrets.get(comp.STORE_CLIENT_SECRET)
+    clients = yaml.safe_load(authelia.configuration(plan, secrets))["identity_providers"]["oidc"]["clients"]
+    ours = next(c for c in clients if c["client_id"] == comp.STORE_OIDC_CLIENT_ID)
+    assert ours["redirect_uris"] == [f"https://{SHOP}/artisanhub-sign-in/callback"]
+    assert ours["require_pkce"] is True and ours["public"] is False
+    # Authelia keeps only a digest of the secret.
+    assert secrets.get(comp.STORE_CLIENT_SECRET) not in authelia.configuration(plan, secrets)
+    # The plugin refuses the administrator's WordPress password and offers the button.
+    assert "This account signs in with ArtisanHub" in store.SSO_PLUGIN
+    assert "Sign in with ArtisanHub" in store.SSO_PLUGIN
+
+
 @pytest.mark.req("V2-STORE-06")
 def test_the_proxy_serves_the_store_at_its_name_with_a_certificate_for_how_it_is_reached(tmp_path):
     from manager import tls
@@ -303,7 +337,9 @@ def test_the_owner_gets_a_one_time_link_to_choose_the_store_administrators_passw
     assert answer["user"] == "ada"
     assert "abc123" not in client.get("/api/v1/install/state").text
     step = next(s for s in installer.view()["steps"] if s["id"] == "store.owner")
-    assert step["action"]["path"] == "store/password-link"
+    # B36: the administrator signs in with ArtisanHub, so the step offers no WordPress password.
+    assert not step.get("action")
+    assert "Sign in with ArtisanHub" in step["explain"] and "same password as the hub" in step["explain"]
     assert step["act"]["link"] == f"https://{SHOP}/wp-admin/"
     assert installer.verify_step("store.owner", {})["steps"]  # verified against the hub's connection
     result = next(s for s in installer.view()["steps"] if s["id"] == "store.owner")["result"]

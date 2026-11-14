@@ -188,7 +188,32 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "        scopes: [openid, email, profile, groups, offline_access]\n"
         "        grant_types: [authorization_code, refresh_token]\n"
         "        response_types: [code]\n"
-        "        token_endpoint_auth_method: client_secret_basic\n" + _models_client(plan, secrets)
+        "        token_endpoint_auth_method: client_secret_basic\n"
+        + _models_client(plan, secrets)
+        + _store_client(plan, secrets)
+    )
+
+
+def _store_client(plan: Plan, secrets: SecretStore) -> str:
+    """The store's client (B36): the store's administrator signs in to WordPress with their ArtisanHub
+    login. The authorization code with PKCE, the client secret in the Basic header, and who signed in from
+    the userinfo endpoint."""
+    if comp.store_mode(plan) is not Mode.MANAGED or not secrets.has(comp.STORE_CLIENT_SECRET):
+        return ""
+    return (
+        f"      - client_id: {_q(comp.STORE_OIDC_CLIENT_ID)}\n"
+        "        client_name: ArtisanHub store\n"
+        f"        client_secret: {_q(client_secret_digest(secrets.get(comp.STORE_CLIENT_SECRET)))}\n"
+        "        public: false\n"
+        "        authorization_policy: one_factor\n"
+        "        consent_mode: implicit\n"
+        "        require_pkce: true\n"
+        "        pkce_challenge_method: S256\n"
+        f"        redirect_uris: [{_q(comp.store_sso_redirect_uri(plan))}]\n"
+        "        scopes: [openid, email, profile, groups]\n"
+        "        grant_types: [authorization_code]\n"
+        "        response_types: [code]\n"
+        "        token_endpoint_auth_method: client_secret_basic\n"
     )
 
 
