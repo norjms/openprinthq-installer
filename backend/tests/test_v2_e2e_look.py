@@ -58,7 +58,7 @@ def test_caddy_serves_the_error_and_starting_pages_for_a_hub_that_does_not_answe
     labels = install_labels(e2e_install_id)
     plan = Plan(
         install_id=e2e_install_id,
-        farm=Farm.WATCHTOWER,
+        farm=Farm.OPENPRINTHQ,
         workspace_name="Front door",
         hostnames={"hub": "front"},
         components={"hub": Component(mode=Mode.MANAGED), "proxy": Component(mode=Mode.MANAGED)},
