@@ -80,6 +80,9 @@ class Settings:
     # Empty: the shipped text only, and nothing can be accepted.
     license_url: str = ""
     license_record_url: str = ""
+    # The record service's public key, for tests only: a source build run by the build stage's own record
+    # service. A compiled (published) build ignores it and trusts only the key it ships with (B19).
+    license_record_key: str = ""
     # The hour, in the manager's time zone (TZ, UTC by default), after which the nightly backup runs.
     backup_hour: int = 3
     # Run the nightly backup schedule. Off in tests that drive it by hand.
@@ -108,6 +111,7 @@ class Settings:
             reach_checker=env.get("AHI_REACH_CHECKER", ""),
             license_url=_license_url(env.get("AHI_LICENSE_URL")),
             license_record_url=_record_url(env.get("AHI_LICENSE_RECORD_URL")),
+            license_record_key=(env.get("AHI_LICENSE_RECORD_KEY") or "").strip(),
             backup_hour=int(env.get("AHI_BACKUP_HOUR", "3")),
             backup_schedule=env.get("AHI_BACKUP_SCHEDULE", "1") != "0",
             ui_dir=Path(env["AHI_UI_DIR"]) if env.get("AHI_UI_DIR") else None,

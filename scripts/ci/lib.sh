@@ -23,7 +23,7 @@ dev_image() {
 
 # Run a command in the test image with the repository at /repo and the backend as working directory.
 in_dev() {
-  docker run --rm -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$ROOT:/repo" -w /repo/backend "$@"
+  docker run --rm -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e AHI_CI="${CI:-}" -v "$ROOT:/repo" -w /repo/backend "$@"
 }
 
 # Record that a CI step proved requirements: record "<name>" ID...

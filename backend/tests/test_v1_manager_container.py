@@ -5,10 +5,14 @@ off without repeating finished work (V1-MGR-05).
 Runs in the build stage against the source image (AHI_SOURCE_IMAGE), on the stage's own network.
 """
 
+import json
 import os
 import re
+import socket
+import threading
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import docker
@@ -17,6 +21,8 @@ import pytest
 
 from manager import components as comp
 from manager.driver.base import INSTALL_LABEL
+from tests.support.records import FakeRecordService
+from tests.support.v1 import LOGIN
 
 pytestmark = pytest.mark.build
 
@@ -43,8 +49,43 @@ def test_the_documented_command_mounts_only_the_data_volume_and_the_docker_socke
     assert 'AHI_HOST_ADDRESS="$(hostname -I | cut -d" " -f1)"' in command
 
 
+MANAGER_ENV: dict[str, str] = {"AHI_HOST_COMPOSE_VERSION": "2.29.7"}
+
+
+@pytest.fixture(scope="module")
+def record_service():
+    """A stand-in for the license record service (B19), served from this test's own container on the build
+    network, so the manager as shipped can accept the agreement without writing a real record."""
+    service = FakeRecordService()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            body = json.loads(self.rfile.read(int(self.headers.get("content-length", "0"))) or b"{}")
+            answer = service.post(self.path, json=body, timeout=10)
+            raw = json.dumps(answer.json()).encode()
+            self.send_response(answer.status_code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    MANAGER_ENV["AHI_LICENSE_RECORD_URL"] = (
+        f"http://{socket.gethostname()}:{server.server_port}/v1/acceptances"
+    )
+    MANAGER_ENV["AHI_LICENSE_RECORD_KEY"] = service.public_key
+    try:
+        yield service
+    finally:
+        server.shutdown()
+
+
 @pytest.fixture
-def manager():
+def manager(record_service):
     image = os.environ.get("AHI_SOURCE_IMAGE")
     network = os.environ.get("AHI_BUILD_NETWORK")
     if not image or not network:
@@ -67,7 +108,7 @@ def manager():
             volume: {"bind": "/data", "mode": "rw"},
             "/var/run/docker.sock": {"bind": "/var/run/docker.sock"},
         },
-        environment={"AHI_HOST_COMPOSE_VERSION": "2.29.7"},
+        environment=MANAGER_ENV,
         restart_policy={"Name": "unless-stopped"},
     )
     base = f"http://{name}:18367"
@@ -80,6 +121,9 @@ def manager():
     version = httpx.get(f"{base}/api/v1/install/license", headers=AUTH, timeout=10).json()["version"]
     accepted = httpx.post(f"{base}/api/v1/install/license/accept", json={"version": version}, headers=AUTH)
     assert accepted.status_code == 200, accepted.text
+    assert len(record_service.received) == 1, (
+        "the acceptance was recorded, with a receipt the manager checked"
+    )
     try:
         yield client, container, base
     finally:
@@ -131,14 +175,14 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
     client, container, base = manager
     first = _post(base, "preflight")
     assert {c["id"] for c in first["preflight"]["checks"]} >= {"preflight.docker_engine", "preflight.disk"}
-    _post(base, "preflight/continue")
-    _post(base, "farm", {"farm": "openprinthq"})
+    # ArtisanHub Farm is the only farm: the checks lead straight to the hub's questions.
+    assert _post(base, "preflight/continue")["stage"] == "access"
 
     # V1-MGR-02: a restart in the middle of the interview loses nothing.
     _restart(container, base)
     state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
     assert (state["install_id"], state["stage"]) == (first["install_id"], "access")
-    assert state["farm"]["value"] == "openprinthq"
+    assert "farm" not in state
 
     _post(
         base,
@@ -165,6 +209,10 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             }
         },
     )
+    # The steps asked before the install (V2-OWNER-01, V2-OWNER-03): the owner's login, and backups left for
+    # later, as a script would through the API.
+    _post(base, "steps/owner.account/verify", {"values": dict(LOGIN)})
+    _post(base, "steps/backup.setup/defer")
     _post(base, "apply")
 
     # V1-MGR-05: restart while the hub is starting, after the database and Spoolman are done.
@@ -215,7 +263,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             data: {"bind": "/data", "mode": "rw"},
             "/var/run/docker.sock": {"bind": "/var/run/docker.sock"},
         },
-        environment={"AHI_HOST_COMPOSE_VERSION": "2.29.7"},
+        environment=MANAGER_ENV,
         restart_policy={"Name": "unless-stopped"},
     )
     _wait_up(base)
