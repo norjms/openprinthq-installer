@@ -3,7 +3,8 @@
 ``store.connect`` connects a WooCommerce the user already runs: its address and a REST key made in it,
 verified
 with a real call. ``store.owner`` follows the store the installer runs: the owner chooses the administrator's
-password from a one-time link, and the step passes once the hub's connection to the store tests.
+account is the owner's ArtisanHub login, signed in through ArtisanHub (B36), and the step passes once the
+hub's connection to the store tests.
 ``reach.store`` checks that customers reach that store from the internet, with a one-time code in its address.
 """
 
@@ -14,7 +15,7 @@ from manager import components as comp
 from manager import store
 from manager.errors import InstallerError
 from manager.plan import Mode, Plan
-from manager.steps.base import Act, Action, Field, StepContext, StepResult, Variant, step
+from manager.steps.base import Act, Field, StepContext, StepResult, Variant, step
 
 KEYS_PAGE = "/wp-admin/admin.php?page=wc-settings&tab=advanced&section=keys&create-key=1"
 
@@ -60,33 +61,27 @@ def connect(ctx: StepContext, values: dict[str, str]) -> StepResult:
     )
 
 
-OWNER_ACTION = Action(
-    id="store-password-link",
-    label="Forgot the store's password? Choose a new one",
-    path="store/password-link",
-    note="Opens WordPress's own page for a new password.",
-)
-
-
 def _owner_variant(plan: Plan) -> Variant | None:
     if comp.store_mode(plan) is not Mode.MANAGED:
         return None
     url = store.public_url(plan)
+    # B36: the administrator is the owner's ArtisanHub login and signs in through ArtisanHub, so the one
+    # password is the hub's, changed there. No WordPress password to choose or reset.
     return Variant(
         explain=(
-            f"Your store is at {url}. Sign in at {url}/wp-admin as {store.admin_user(plan)}, with your own "
-            "password, to choose a theme and payments. The hub already publishes products to it. Forgot the "
-            "password? The button opens WordPress's own page for a new one."
+            f"Your store is at {url}. Open {url}/wp-admin and choose Sign in with ArtisanHub: you are "
+            f"{store.admin_user(plan)}, with the same password as the hub. Choose a theme and payments "
+            "there; "
+            "the hub already publishes products to it."
         ),
         act=Act(link=f"{url}/wp-admin/", link_label=f"The store's admin at {url}/wp-admin"),
-        action=OWNER_ACTION,
     )
 
 
 @step(
     id="store.owner",
     title="Open your store",
-    explain="Choose the store administrator's password, then sign in to the store's admin.",
+    explain="Sign in to the store's admin with your ArtisanHub login.",
     variant=_owner_variant,
     verify_description="Asks the hub to test its connection to the store.",
     after_apply=True,
