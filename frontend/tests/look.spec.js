@@ -66,22 +66,23 @@ for (const size of SIZES) {
       expect((await request.post(`${FAKE}/__test/scenario/fresh`)).ok()).toBeTruthy();
       await signIn(page);
       await page.goto('/');
-      await expect(heading(page)).toHaveText('Check this machine');
+      await expect(heading(page)).toHaveText('Your hub');
       const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
       expect(font).toMatch(/^Manrope,/);
       const title = await page.evaluate(() => getComputedStyle(document.querySelector('.title')).fontFamily);
       expect(title).toMatch(/^Sora,/);
-      await check(page, 'installer-preflight', size);
-      await page.getByRole('button', { name: 'Run the checks' }).click();
-      await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
-      await check(page, 'installer-preflight-checked', size);
-      await page.getByRole('button', { name: 'Continue' }).click();
 
-      await expect(heading(page)).toHaveText('Your hub');
       await page.getByLabel("Your shop's name").fill('Artisan Prints');
       await page.getByLabel('Only at home or in the workshop').check();
       await page.getByLabel("The hub's name").fill('hub.workshop.lan');
       await check(page, 'installer-access', size);
+      await page.getByRole('button', { name: 'Continue' }).click();
+
+      await expect(heading(page)).toHaveText('Check this machine');
+      await check(page, 'installer-preflight', size);
+      await page.getByRole('button', { name: 'Run the checks' }).click();
+      await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
+      await check(page, 'installer-preflight-checked', size);
       await page.getByRole('button', { name: 'Continue' }).click();
 
       await expect(heading(page)).toHaveText('Components');

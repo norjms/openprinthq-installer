@@ -1,5 +1,5 @@
 <script>
-  // The interview, in its order: preflight, access, components, steps, apply, summary (V1-UI-01).
+  // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
   import { ApiError, getState, post, call } from './api.js';
@@ -21,8 +21,8 @@
   let heading = $state();
 
   const STAGE_TITLES = {
-    preflight: 'Check this machine',
     access: 'Your hub',
+    preflight: 'Check this machine',
     components: 'Components',
     steps: 'Guide and verify',
     apply: 'Install',
@@ -381,16 +381,18 @@
 
 {#if st}
   <div class="head">
-    <p class="eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
+    <p class="eyebrow" data-testid="stage-eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
     <h2 class="title" id="stage-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
       {showAccounts ? 'Create these accounts first' : STAGE_TITLES[st.stage]}
     </h2>
     {#if st.stage === 'preflight'}
       <p class="lede" data-testid="preflight-lede">
-        The installer checks this machine first: the Docker Engine and Docker Compose versions, the processor
-        type, free disk space, memory, and that ports 80 and 443 are free. Nothing is changed. <a
-          href="/restore">Restoring from a backup instead?</a
-        >
+        Now the installer checks this machine: the Docker Engine and Docker Compose versions, the processor
+        type, free disk space, memory, and that ports 80 and 443 are free. Nothing is changed.
+      </p>
+    {:else if st.stage === 'access'}
+      <p class="lede" data-testid="access-lede">
+        {STAGE_LEDES.access} <a href="/restore">Restoring from a backup instead?</a>
       </p>
     {:else if showAccounts}
       <p class="lede" data-testid="accounts-lede">
@@ -526,6 +528,16 @@
             </div>
           </div>
         </fieldset>
+        <!-- B34: the domain's DNS on Cloudflare lets the installer make every record itself; said here, once. -->
+        <div class="panel hint" data-testid="dns-help">
+          <Icon name="check" size={20} />
+          <div class="stack-sm">
+            <p class="body-2"><strong>{st.access.dns_help.title}</strong></p>
+            {#each st.access.dns_help.paragraphs as para (para)}
+              <p class="body-2">{para}</p>
+            {/each}
+          </div>
+        </div>
         <div class="field">
           <label for="hostname">The hub's name</label>
           <input

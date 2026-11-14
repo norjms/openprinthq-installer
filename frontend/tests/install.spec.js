@@ -28,21 +28,23 @@ test.beforeEach(async ({ page, request }) => {
   await signIn(page);
 });
 
-test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-UI-04', async ({ page }) => {
+test('the interview runs in order, from the hub to the summary @V1-UI-01 @V1-UI-04', async ({ page }) => {
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Check this machine');
+  // B34: the hub is named first, then this machine is checked.
+  await expect(heading(page)).toHaveText('Your hub');
+  await expect(page.getByTestId('stage-eyebrow')).toHaveText('Step 1 of 6');
   // Later stages are not reachable out of turn: they are not links yet.
   await expect(page.getByRole('navigation').getByRole('button')).toHaveCount(0);
-  await accessible(page, 'preflight');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
-  await page.getByRole('button', { name: 'Continue' }).click();
-
-  await expect(heading(page)).toHaveText('Your hub');
   await accessible(page, 'access');
   await page.getByLabel("Your shop's name").fill('Playwright workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(heading(page)).toHaveText('Check this machine');
+  await accessible(page, 'preflight');
+  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(heading(page)).toHaveText('Components');
@@ -73,6 +75,11 @@ test('the interview runs in order, from preflight to the summary @V1-UI-01 @V1-U
   await expect(heading(page)).toHaveText('Your hub');
   await expect(page.getByLabel("Your shop's name")).toHaveValue('Playwright workshop');
   await page.getByRole('button', { name: 'Continue' }).click();
+  // The check comes next again, with its results kept.
+  await expect(heading(page)).toHaveText('Check this machine');
+  await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(heading(page)).toHaveText('Components');
   await page.getByRole('button', { name: 'Continue' }).click();
   // Going back before the keys shows the accounts again, since the choices may have changed.
   await passAccounts(page);
@@ -91,11 +98,11 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
   request,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Errors workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   // ArtisanHub Farm is always asked about: here, the one you run.
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
@@ -227,21 +234,24 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
 
 test('every screen works from the keyboard @V1-UI-04', async ({ page }) => {
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Check this machine');
+  await expect(heading(page)).toHaveText('Your hub');
   // Skip link first, then the form, all by Tab and Enter.
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the installation' })).toBeFocused();
-  await page.getByRole('button', { name: 'Run the checks' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
+  await page.getByLabel("Your shop's name").focus();
+  await page.keyboard.type('Keyboard workshop');
+  await page.getByLabel('Only at home or in the workshop').focus();
+  await page.keyboard.press('Space');
+  await page.getByLabel("The hub's name").focus();
+  await page.keyboard.type('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).focus();
   await page.keyboard.press('Enter');
   // The new stage's heading takes focus, so a screen reader hears where it is.
-  await expect(heading(page)).toHaveText('Your hub');
+  await expect(heading(page)).toHaveText('Check this machine');
   await expect(heading(page)).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByLabel("Your shop's name")).toBeFocused();
-  await page.keyboard.type('Keyboard workshop');
+  await page.getByRole('button', { name: 'Run the checks' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('list', { name: 'Checks' })).toBeVisible();
   // Every input on every screen reached so far has a label.
   for (const input of await page.locator('input').all()) {
     const id = await input.getAttribute('id');
@@ -252,17 +262,21 @@ test('every screen works from the keyboard @V1-UI-04', async ({ page }) => {
 /** Run the checks and answer the access questions, for a hub used only at home. */
 async function toComponents(page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Copy workshop');
   await page.getByRole('radio', { name: 'Only at home or in the workshop' }).check();
   await page.getByRole('textbox', { name: "The hub's name" }).fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page)).toHaveText('Components');
 }
 
 test('checks are listed in a fixed order with what each found and needs @V1-PRE-01', async ({ page }) => {
   await page.goto('/');
+  await page.getByLabel("Your shop's name").fill('Checks workshop');
+  await page.getByLabel('Only at home or in the workshop').check();
+  await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
   // The description names only checks that exist.
   const lede = page.getByTestId('preflight-lede');
   await expect(lede).toContainText('Docker Engine and Docker Compose versions');
@@ -298,9 +312,7 @@ test('there is no farm question, ArtisanHub Farm is explained, and the shop name
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  // ArtisanHub Farm is the only farm: the hub's questions come straight after the checks.
+  // ArtisanHub Farm is the only farm: the hub's questions come first (B34).
   await expect(heading(page)).toHaveText('Your hub');
   await expect(page.getByRole('navigation').getByRole('button', { name: 'Print farm' })).toHaveCount(0);
   await expect(page.getByText(/Legacy farm/)).toHaveCount(0);
@@ -312,6 +324,8 @@ test('there is no farm question, ArtisanHub Farm is explained, and the shop name
   await page.getByLabel("Your shop's name").fill('Farm workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page)).toHaveText('Components');
   // OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (B29).
@@ -326,8 +340,6 @@ test('a hub used only at home is told to use a private name its devices can find
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
   const name = page.getByRole('textbox', { name: "The hub's name" });
   await expect(page.getByTestId('home-name-hint')).toHaveCount(0);
   await page.getByLabel("Your shop's name").fill('Home workshop');

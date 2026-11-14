@@ -58,8 +58,8 @@ def _installer(docker_driver, e2e_install_id, tmp_path) -> Installer:
 def _answer(installer, e2e_install_id, mail_choice, store_choice=None, away=False, hub=None):
     with_login(installer)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, hub or f"hub.{e2e_install_id}.example.test", "Test workshop")
+    installer.continue_preflight()
     answers = {
         "database": NEED,
         "spoolman": ComponentChoice(choice="need"),

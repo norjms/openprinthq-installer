@@ -19,8 +19,8 @@ ADOPT = {"host": "db.example.test", "admin_user": "postgres", "admin_password": 
 
 def _to_components(installer):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.example.test", "Test workshop")
+    installer.continue_preflight()
 
 
 def _code(excinfo) -> str:
@@ -30,25 +30,25 @@ def _code(excinfo) -> str:
 @pytest.mark.req("V1-MGR-04")
 def test_the_interview_runs_in_order_and_refuses_questions_out_of_turn(tmp_path):
     installer, *_ = make_installer(tmp_path)
-    assert installer.view()["stage"] == "preflight"
+    # B34: the hub is named first, then this machine is checked.
+    assert installer.view()["stage"] == "access"
+    assert installer.view()["stages"][:2] == ["access", "preflight"]
     assert installer.view()["stages"] == [s.value for s in Stage]
     assert "farm" not in installer.view()["stages"]
     with pytest.raises(InstallerError) as excinfo:
-        installer.answer_access(False, "hub.example.test", "Test workshop")
-    assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
-    with pytest.raises(InstallerError) as excinfo:
         installer.continue_preflight()
-    assert _code(excinfo) == "PRE_NOT_RUN"
-
-    installer.preflight(None)
-    assert installer.continue_preflight()["stage"] == "access"
+    assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
     with pytest.raises(InstallerError) as excinfo:
         installer.start_apply(background=False)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
-    assert (
-        installer.answer_access(False, "Hub.Example.Test.", "Test workshop")["access"]["hub_hostname"]
-        == "hub.example.test"
-    )
+    view = installer.answer_access(False, "Hub.Example.Test.", "Test workshop")
+    assert view["access"]["hub_hostname"] == "hub.example.test"
+    assert view["stage"] == "preflight"
+    with pytest.raises(InstallerError) as excinfo:
+        installer.continue_preflight()
+    assert _code(excinfo) == "PRE_NOT_RUN"
+    installer.preflight(None)
+    assert installer.continue_preflight()["stage"] == "components"
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -83,6 +83,9 @@ def test_going_back_keeps_answers_and_changed_answers_drop_stale_steps(tmp_path)
         installer.go_back(Stage.SUMMARY)
     assert _code(excinfo) == "INTERVIEW_WRONG_STAGE"
     installer.answer_access(True, "hub.example.test", "Test workshop")
+    # Back past the check, it is shown again with its results kept; continuing needs no new run.
+    assert installer.view()["stage"] == "preflight"
+    installer.continue_preflight()
     view = installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -155,9 +158,7 @@ def test_the_install_api_is_versioned_and_its_routes_are_pinned(tmp_path):
 @pytest.mark.req("V1-MGR-04")
 def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(tmp_path):
     client, _ = _client(tmp_path)
-    assert client.get("/api/v1/install/state").json()["stage"] == "preflight"
-    client.post("/api/v1/install/preflight", json={})
-    assert client.post("/api/v1/install/preflight/continue").json()["stage"] == "access"
+    assert client.get("/api/v1/install/state").json()["stage"] == "access"
     # There is no farm question: ArtisanHub Farm is the only farm.
     assert client.post("/api/v1/install/farm", json={"farm": "openprinthq"}).status_code == 404
     r = client.post(
@@ -171,6 +172,9 @@ def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(t
         "/api/v1/install/access",
         json={"away_from_home": False, "hub_hostname": "hub.example.test", "shop_name": "Shop"},
     )
+    assert r.json()["stage"] == "preflight"
+    client.post("/api/v1/install/preflight", json={})
+    assert client.post("/api/v1/install/preflight/continue").json()["stage"] == "components"
     r = client.post(
         "/api/v1/install/components",
         json={
@@ -410,3 +414,27 @@ def test_the_view_gives_authelias_address_and_every_name_served(tmp_path):
     installer.start_apply(background=False)
     view = installer.view()
     assert view["plan"]["hostnames"] == view["access"]["hostnames"]
+
+
+@pytest.mark.req("V1-MGR-04")
+def test_an_interview_saved_at_the_check_before_the_hub_was_named_goes_back_to_the_hub(tmp_path):
+    # B34: saved by an older installer, when the check came first and the hub was not named yet.
+    from manager import interview as iv
+
+    state = iv.load_state({"install_id": "hub-0000aaaa", "stage": "preflight"})
+    assert state.stage is Stage.ACCESS
+    named = iv.load_state(
+        {"install_id": "hub-0000aaaa", "stage": "preflight", "hub_hostname": "hub.example.test"}
+    )
+    assert named.stage is Stage.PREFLIGHT
+
+
+@pytest.mark.req("V1-MGR-04")
+def test_the_hub_step_recommends_cloudflare_and_says_any_other_dns_is_by_hand(tmp_path):
+    # B34: said once, where the hub is named.
+    installer, *_ = make_installer(tmp_path)
+    help_ = installer.view()["access"]["dns_help"]
+    text = " ".join(help_["paragraphs"])
+    assert "Cloudflare" in help_["title"]
+    assert "registrar" in text and "no markup" in text
+    assert "by hand" in text

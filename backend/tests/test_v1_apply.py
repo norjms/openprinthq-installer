@@ -15,8 +15,8 @@ from tests.support.v1 import make_installer
 
 def _ready(installer, spoolman="need"):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.example.test", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -134,6 +134,7 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
     digest = installer.store.load_apply()["plan_digest"]
     installer.go_back(Stage.ACCESS)
     installer.answer_access(False, "hub2.example.test", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),

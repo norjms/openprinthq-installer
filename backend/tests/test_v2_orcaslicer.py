@@ -35,8 +35,8 @@ def _answers(orca=SHARED, proxy=NEED, farm="need"):
 
 def _ready(installer, answers):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, HUB, "Test workshop")
+    installer.continue_preflight()
     return installer.answer_components(answers)
 
 
@@ -69,8 +69,8 @@ def test_the_desktop_is_an_optional_question_left_unanswered_it_is_not_installed
     # Asked whichever the farm is: it is a slicer for anyone.
     installer2, *_ = make_installer(tmp_path / "w")
     installer2.preflight(None)
-    installer2.continue_preflight()
     installer2.answer_access(False, HUB, "Test workshop")
+    installer2.continue_preflight()
     names = [q["name"] for q in installer2.view()["components"]["questions"]]
     assert "orcaslicer" in names
 
@@ -246,10 +246,10 @@ def test_the_farm_installs_on_arm_now_that_its_slicer_is_built_for_it(tmp_path):
 def test_on_arm_the_desktop_is_offered_and_installs_like_anywhere_else(tmp_path):
     installer = _arm_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     arch = next(c for c in installer.view()["preflight"]["checks"] if c["id"] == "preflight.arch")
     assert "arm64" in str(arch) and "PRE_ARCH_ARM_NO_ORCASLICER" not in str(arch)
     installer.answer_access(False, HUB, "Test workshop")
+    installer.continue_preflight()
     names = [q["name"] for q in installer.view()["components"]["questions"]]
     assert "orcaslicer" in names and "openprinthq" in names
     view = installer.answer_components(_answers(orca=SHARED))
@@ -381,8 +381,8 @@ def test_the_proxy_refuses_the_desktops_network_all_but_the_farms_print_host(tmp
 def test_without_the_farm_the_desktops_network_is_refused_everything(tmp_path):
     installer, driver, *_ = make_installer(tmp_path, auth=FakeLldap())
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, HUB, "Test workshop")
+    installer.continue_preflight()
     installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "orcaslicer": SHARED})
     view = installer.start_apply(background=False)
     assert view["apply"]["state"] == "done", view["apply"]
