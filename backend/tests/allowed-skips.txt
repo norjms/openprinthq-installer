@@ -1,0 +1,11 @@
+# Tests CI may skip, one node ID per line, each with the reason it cannot run in CI. Anything else that
+# skips in CI fails the run (conftest.py). Keep this list short: a listed test is one CI does not prove.
+
+# Live accounts: these need real Resend and Cloudflare credentials, which CI does not have yet.
+tests/test_v2_e2e_cloudflare.py::test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns  # AHI_CF_TOKEN, AHI_CF_ZONE
+tests/test_v2_e2e_mail.py::test_resend_sends_the_test_from_a_verified_domain_and_its_relay_takes_the_hub_s_sign_in  # AHI_RESEND_KEY, AHI_RESEND_DOMAIN
+tests/test_v2_e2e_mail.py::test_a_new_sending_domain_gets_its_records_at_cloudflare_and_resend_verifies_it  # Resend and Cloudflare
+tests/test_v2_e2e_mail.py::test_the_store_and_the_hub_send_through_resend  # AHI_RESEND_KEY, AHI_RESEND_DOMAIN
+
+# Depends on WooCommerce's release history: skips when the current branch has no earlier patch to roll back to.
+tests/test_v2_e2e_store_updates.py::test_the_store_is_snapshotted_updated_and_rolled_back

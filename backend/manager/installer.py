@@ -106,7 +106,7 @@ class Installer:
         self.terms = lic.Terms(settings.data_dir, settings.license_url)
         # How acceptances reach the record service, and the key its receipts are checked with (B19).
         self.license_post: Callable[..., Any] | None = None
-        self.license_public_key = lic.RECORD_PUBLIC_KEY
+        self.license_public_key = lic.trusted_record_key(settings.license_record_key)
         # People's OrcaSlicer desktops (V2-ORCA-09, V2-ORCA-10).
         from manager.desktops import Desktops
 

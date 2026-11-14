@@ -44,6 +44,19 @@ REFRESH_SECONDS = 3600
 # source: the published image sets AHI_LICENSE_RECORD_URL when it is built (build/release.sh in
 # artisan-hub-deploy), and without one nothing can be accepted.
 RECORD_PUBLIC_KEY = "IqW7GdVCni8V0kEhqN9f0rJE0xCLAnHTXUo5EhtQC34="
+
+
+def trusted_record_key(override: str = "") -> str:
+    """The key receipts are checked with. A source build may be given another (AHI_LICENSE_RECORD_KEY), so the
+    build stage can run the manager as shipped against a record service of its own; a compiled build, which is
+    what is published, always trusts RECORD_PUBLIC_KEY."""
+    from manager import build_kind
+
+    if override and build_kind() == "source":
+        return override
+    return RECORD_PUBLIC_KEY
+
+
 MAX_TEXT = 200_000
 _VERSION = re.compile(r"^Version ([0-9][0-9A-Za-z.-]*),", re.M)
 
