@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-a1898d6@sha256:1ade82bbf1b32e5f16c6907bf9b8cec33a6cf20d388a003925623b9d6a4b3fd0"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-fbb3312@sha256:42a629a33bd71f245736affe0ac98fd9f56fbb160c0eefc2329c9879e5a40106"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )

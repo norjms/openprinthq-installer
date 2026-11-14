@@ -137,12 +137,13 @@ def test_a_fresh_hub_given_only_a_database_its_secrets_and_its_public_url_starts
     assert out["connections"] == [] and out["seed"] == []
 
 
-# V1-HUB-02: the farm is an installation setting, set explicitly and never inferred; the other farm is
-# refused; an upgrade writes an existing installation's effective farm as its explicit setting.
+# V1-HUB-02: the farm is an installation setting, set explicitly and never inferred. Since hub sha-fbb3312 the only
+# farm is ArtisanHub Farm (OpenPrintHQ): setup refuses any other, an installation set up with another one refuses to
+# start without changing anything, and an upgrade records ArtisanHub Farm only when it was already connected.
 
 
 @pytest.mark.req("V1-HUB-02")
-def test_a_new_hub_has_no_farm_and_refuses_every_farm_connection_until_one_is_chosen(tmp_path):
+def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_path):
     out = hub(
         tmp_path,
         """
@@ -155,23 +156,21 @@ def test_a_new_hub_has_no_farm_and_refuses_every_farm_connection_until_one_is_ch
             kind = "inferred"
         except FarmNotChosen:
             kind = "not chosen"
-        refused = {}
-        for k in ("legacy_farm", "openprinthq"):
-            try:
-                connect_allowed(k, existing=False)
-                refused[k] = None
-            except ValueError as e:
-                refused[k] = str(e)
+        try:
+            connect_allowed("openprinthq", existing=False)
+            refused = None
+        except ValueError as e:
+            refused = str(e)
         print(json.dumps({"kind": kind, "refused": refused, "state": state()}))
         """,
     )
     assert out["kind"] == "not chosen"
     assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False}
-    assert all(out["refused"].values()), out["refused"]
+    assert out["refused"]
 
 
 @pytest.mark.req("V1-HUB-02")
-def test_setup_sets_the_farm_explicitly_and_the_other_farm_is_refused_and_never_inferred(tmp_path):
+def test_setup_sets_artisanhub_farm_explicitly_and_refuses_any_other_farm(tmp_path):
     out = hub(
         tmp_path,
         """
@@ -179,64 +178,83 @@ def test_setup_sets_the_farm_explicitly_and_the_other_farm_is_refused_and_never_
         from app.main import app
         from app.clients import farm_kind
         from app.db import SessionLocal
-        from app.models import Connection, Installation
+        from app.models import Installation
         from app.services import installation
         from app.tenant import unscoped
 
         token = {"Authorization": "Bearer %s"}
         with TestClient(app) as client:
+            other = client.post("/api/setup/v1/initialize", headers=token,
+                                json={"farm": "legacy_farm", "team_name": "Contract workshop"})
             made = client.post("/api/setup/v1/initialize", headers=token,
-                               json={"farm": "legacy_farm", "team_name": "Contract workshop"})
+                               json={"farm": "openprinthq", "team_name": "Contract workshop"})
             key = {"Authorization": "Bearer " + made.json()["api_key"]}
-            other = client.put("/api/connections/openprinthq", headers=key,
-                               json={"config": {"url": "http://op.example.test"}})
-            own = client.put("/api/connections/legacy_farm", headers=key,
-                             json={"config": {"url": "http://wt.example.test"}})
+            own = client.put("/api/connections/openprinthq", headers=key,
+                             json={"config": {"url": "http://op.example.test"}})
             again = client.post("/api/setup/v1/initialize", headers=token,
                                 json={"farm": "openprinthq", "team_name": "Again"})
             status = client.get("/api/setup/v1/status").json()
-        # An OpenPrintHQ connection written behind the API's back, even marked as the farm, changes nothing:
-        # the farm comes from the installation's setting, not from which connections exist.
         s = SessionLocal()
         with unscoped():
-            s.add(Connection(team_id=1, kind="openprinthq", enabled=True,
-                             config={"url": "http://op.example.test", "use_as_farm": True}))
-            s.commit()
             source = s.get(Installation, 1).farm_source
         s.close()
         installation.forget()
-        print(json.dumps({"made": made.status_code, "other": [other.status_code, other.text],
-                          "own": own.status_code, "again": again.status_code, "status": status,
-                          "source": source, "kind": [farm_kind(), farm_kind(1)]}))
+        print(json.dumps({"other": other.status_code, "made": made.status_code, "own": own.status_code,
+                          "again": again.status_code, "status": status, "source": source,
+                          "kind": [farm_kind(), farm_kind(1)]}))
         """.replace("%s", SETUP_TOKEN),
         HUB_SETUP_TOKEN=SETUP_TOKEN,
     )
+    assert out["other"] == 422
     assert out["made"] == 200
-    assert out["status"] == {"api_version": 1, "setup_complete": True, "farm": "legacy_farm"}
+    assert out["status"] == {"api_version": 1, "setup_complete": True, "farm": "openprinthq"}
     assert out["source"] == "setup"
-    assert out["other"][0] == 400 and "exactly one farm" in out["other"][1]
     assert out["own"] == 200
     assert out["again"] == 409
-    assert out["kind"] == ["legacy_farm", "legacy_farm"]
+    assert out["kind"] == ["openprinthq", "openprinthq"]
+
+
+@pytest.mark.req("V1-HUB-02")
+def test_an_installation_on_another_farm_refuses_to_start_and_changes_nothing(tmp_path):
+    hub(tmp_path, "from app.db import init_db\ninit_db()\nprint('{}')")
+    out = hub(
+        tmp_path,
+        """
+        from sqlalchemy import text
+        from app.db import engine, init_db
+        from app.services.installation import UnsupportedFarm
+        with engine().begin() as c:
+            c.execute(text("UPDATE installation SET farm = 'legacy_farm', farm_source = 'setup' WHERE id = 1"))
+        try:
+            init_db()
+            refused = None
+        except UnsupportedFarm as e:
+            refused = str(e)
+        with engine().connect() as c:
+            farm = c.execute(text("SELECT farm FROM installation WHERE id = 1")).scalar()
+        print(json.dumps({"refused": refused, "farm": farm}))
+        """,
+    )
+    assert out["refused"] and "no longer supports" in out["refused"]
+    assert out["farm"] == "legacy_farm"
 
 
 # An installation from before the explicit setting: the hub's tables exist and are in use, but there is no
-# installation row. Each team's connections are what the old per-team inference read.
+# installation row. ArtisanHub Farm is recorded only when it is already connected; nothing else is guessed.
 UPGRADE_SCENARIOS = [
-    ({1: ["legacy_farm"]}, ("legacy_farm", "migrated"), {"1": "legacy_farm"}),
     (
         {1: ["openprinthq"], 2: ["openprinthq"]},
         ("openprinthq", "migrated"),
         {"1": "openprinthq", "2": "openprinthq"},
     ),
-    # Teams disagree: nothing is guessed, and each team keeps the farm it had.
-    ({1: ["legacy_farm"], 2: ["openprinthq"]}, (None, "legacy"), {"1": "legacy_farm", "2": "openprinthq"}),
+    ({1: ["legacy_farm"], 2: ["openprinthq"]}, ("openprinthq", "migrated"), {"1": "openprinthq", "2": "openprinthq"}),
+    ({1: ["legacy_farm"]}, (None, "legacy"), {"1": None}),
 ]
 
 
 @pytest.mark.req("V1-HUB-02")
 @pytest.mark.parametrize(("teams", "expected", "per_team"), UPGRADE_SCENARIOS)
-def test_on_upgrade_the_current_effective_farm_becomes_the_explicit_setting(
+def test_on_upgrade_a_connected_artisanhub_farm_becomes_the_explicit_setting(
     tmp_path, teams, expected, per_team
 ):
     hub(tmp_path, "from app.db import init_db\ninit_db()\nprint('{}')")
@@ -273,8 +291,14 @@ def test_on_upgrade_the_current_effective_farm_becomes_the_explicit_setting(
         from app.db import init_db
         init_db()
         from app.clients import farm_kind
-        from app.services.installation import state
-        per_team = {{t: farm_kind(int(t)) for t in {json.dumps(sorted(per_team))}}}
+        from app.services.installation import FarmNotChosen, state
+
+        def kind(t):
+            try:
+                return farm_kind(int(t))
+            except FarmNotChosen:
+                return None
+        per_team = {{t: kind(t) for t in {json.dumps(sorted(per_team))}}}
         print(json.dumps({{"state": state(), "per_team": per_team}}))
         """,
     )
