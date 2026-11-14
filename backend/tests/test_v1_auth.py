@@ -22,8 +22,8 @@ NEED = ComponentChoice(choice="need")
 
 def _answer(installer, away=False, host="hub.workshop.lan", ophq=None):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, host, "Sign-in workshop")
+    installer.continue_preflight()
     answers = {"database": NEED, "proxy": NEED, "spoolman": NEED}
     if ophq is not None:
         answers["openprinthq"] = ophq
@@ -52,8 +52,8 @@ def test_signing_in_is_part_of_every_installation_and_not_a_question(tmp_path):
     assert plan["components"]["directory"]["mode"] == "managed"
     installer2, *_ = make_installer(tmp_path / "old")
     installer2.preflight(None)
-    installer2.continue_preflight()
     installer2.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer2.continue_preflight()
     # An answer from the screens before round 29 is let be when it asks to install it, refused otherwise.
     installer2.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, "auth": NEED})
     with pytest.raises(InstallerError) as excinfo:

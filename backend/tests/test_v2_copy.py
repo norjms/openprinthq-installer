@@ -18,8 +18,8 @@ def _questions(installer) -> dict:
 
 def _to_components(installer, shop="Artisan Prints"):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.example.test", shop)
+    installer.continue_preflight()
 
 
 @pytest.mark.req("V2-COPY-01")

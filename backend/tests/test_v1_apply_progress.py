@@ -26,8 +26,8 @@ def test_the_download_phase_reports_each_image_and_its_bytes_and_ends_clean(tmp_
 
     monkeypatch.setattr(installer.store, "save_apply", record)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {n: ComponentChoice(choice="need") for n in ("database", "spoolman", "auth", "proxy")}
     )

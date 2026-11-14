@@ -23,8 +23,8 @@ NEED = ComponentChoice(choice="need")
 
 def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman="need"):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, host, "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {"database": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
     )
@@ -56,12 +56,12 @@ def test_a_hub_used_only_at_home_has_no_public_steps_and_uses_its_own_authority(
 def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outside(tmp_path):
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     for local in ("hub.lan", "hub.local", "artisan.home.arpa", "hub.internal"):
         with pytest.raises(InstallerError) as excinfo:
             installer.answer_access(True, local, "Test workshop")
         assert excinfo.value.code == "HOSTNAME_NOT_PUBLIC"
     installer.answer_access(True, "hub.example.org", "Test workshop")
+    installer.continue_preflight()
     view = installer.answer_components(
         {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     )

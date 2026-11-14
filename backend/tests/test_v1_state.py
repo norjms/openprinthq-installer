@@ -24,8 +24,8 @@ def _mode(path) -> int:
 def _installed(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.example.test", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -41,14 +41,14 @@ def _installed(tmp_path):
 @pytest.mark.req("V1-MGR-02")
 def test_a_new_manager_on_the_same_data_folder_resumes_the_interview_where_it_was(tmp_path):
     first, *_ = make_installer(tmp_path)
+    first.answer_access(False, "hub.example.test", "Test workshop")
     first.preflight("192.0.2.7")
-    first.continue_preflight()
     before = first.view()
 
     second, *_ = make_installer(tmp_path)
     after = second.view()
     assert after == before
-    assert after["stage"] == "access"
+    assert after["stage"] == "preflight"
     assert after["install_id"] == before["install_id"]
     assert second.load().farm.value == "openprinthq"
 
