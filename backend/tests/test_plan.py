@@ -52,7 +52,7 @@ def test_unknown_fields_and_bad_json_are_rejected():
 
 
 @pytest.mark.req("V0-PLAN-02")
-@pytest.mark.parametrize("farm", ["missing", ["watchtower", "openprinthq"], "both", "octoprint", ""])
+@pytest.mark.parametrize("farm", ["missing", "watchtower", ["openprinthq"], "both", "octoprint", ""])
 def test_a_plan_has_exactly_one_known_farm(farm):
     raw = _raw()
     if farm == "missing":
@@ -65,11 +65,11 @@ def test_a_plan_has_exactly_one_known_farm(farm):
 
 
 @pytest.mark.req("V0-PLAN-02")
-@pytest.mark.parametrize("farm", ["watchtower", "openprinthq"])
-def test_either_farm_alone_is_valid(farm):
+def test_artisanhub_farm_is_the_only_farm():
+    assert [f.value for f in Farm] == ["openprinthq"]
     raw = _raw()
-    raw["farm"] = farm
-    assert load_plan(raw).farm is Farm(farm)
+    raw["farm"] = "openprinthq"
+    assert load_plan(raw).farm is Farm.OPENPRINTHQ
 
 
 @pytest.mark.req("V0-PLAN-03")
@@ -111,7 +111,7 @@ def test_a_version_0_plan_migrates_forward():
     assert "schema_version" not in raw
     plan = load_plan(raw)
     assert plan.schema_version == 2
-    assert plan.farm is Farm.WATCHTOWER
+    assert plan.farm is Farm.OPENPRINTHQ
     assert plan.hostnames == {"hub": "hub.example.test"}
 
 
@@ -128,5 +128,5 @@ def test_a_plan_from_a_newer_schema_is_refused():
 def test_a_missing_migration_is_reported(monkeypatch):
     monkeypatch.setattr(migrations, "MIGRATIONS", {})
     with pytest.raises(InstallerError) as excinfo:
-        load_plan({"install_id": "old-1", "farm_choice": "watchtower", "hostname": "hub.lan"})
+        load_plan({"install_id": "old-1", "farm_choice": "openprinthq", "hostname": "hub.lan"})
     assert _code(excinfo) == "PLAN_MIGRATION_MISSING"

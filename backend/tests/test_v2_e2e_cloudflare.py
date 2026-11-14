@@ -21,7 +21,6 @@ from manager.apply.engine import teardown
 from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.records import attach
 from tests.support.v1 import with_login
 from tests.test_v1_e2e_proxy import _served_certificate
@@ -65,7 +64,6 @@ def test_cloudflare_makes_the_hubs_record_and_proves_its_certificate_by_dns(
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(True, hub, "Test workshop")
         installer.answer_components(
             {

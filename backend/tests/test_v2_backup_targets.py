@@ -90,13 +90,11 @@ def test_rclone_is_configured_by_its_environment_and_the_password_is_obscured_by
 @pytest.mark.req("V1-BACK-03")
 def test_the_setup_step_asks_for_the_credentials_a_target_needs(tmp_path):
     from manager.interview import ComponentChoice
-    from manager.plan import Farm
     from tests.support.v1 import make_installer
 
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     need = ComponentChoice(choice="need")
     installer.answer_components({"database": need, "proxy": need, "spoolman": need})

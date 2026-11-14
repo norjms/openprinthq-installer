@@ -1,3 +1,0 @@
-list_volumes artisanhub.install_id=golden-wt
-list_containers artisanhub.install_id=golden-wt
-list_networks artisanhub.install_id=golden-wt

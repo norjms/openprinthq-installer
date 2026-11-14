@@ -18,7 +18,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `addon.orca`
 
-The Watchtower Print Queue add-on for OrcaSlicer shows the hub's plate checks and farm next to your slicer. Make its key here, then in the add-on's Artisan Hub settings enter the hub's address and the key. This step passes on its own once the add-on has used the key.
+The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to your slicer. Make its key here, then in the add-on's Artisan Hub settings enter the hub's address and the key. This step passes on its own once the add-on has used the key.
 
 **How it is checked:** Asks the hub whether the add-on's key has been used.
 

@@ -9,7 +9,7 @@ from manager import store
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm, Mode
+from manager.plan import Mode
 from tests.support.api import signed_in
 from tests.support.v1 import make_installer, seeded
 
@@ -84,7 +84,6 @@ class FakeWpCli:
 def _answer(installer, store_choice, proxy=NEED, away=False):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
     installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan", "Test workshop")
     return installer.answer_components(
         {
@@ -111,7 +110,6 @@ def test_the_store_is_asked_with_three_answers_and_left_unanswered_there_is_none
     installer, *_ = _installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     view = installer.view()
     question = next(q for q in view["components"]["questions"] if q["name"] == "store")
@@ -415,7 +413,7 @@ def test_a_backup_holds_the_store_and_a_restore_onto_a_new_name_brings_it_back_f
     target, d2, hub2, pg2 = make_installer(
         tmp_path / "two",
         driver=target_driver,
-        hub=FakeHub(complete=True, farm="watchtower", key=hub.key),
+        hub=FakeHub(complete=True, farm="openprinthq", key=hub.key),
     )
     cli = FakeWpCli()
     target._apply_overrides["wp_cli"] = cli  # noqa: SLF001

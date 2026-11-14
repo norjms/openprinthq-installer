@@ -72,7 +72,7 @@ def test_annotations_survive_compilation(source, compiled):
         assert bad.status_code == 422
         missing = client.post("/api/v0/plans/validate", json={k: v for k, v in plan.items() if k != "farm"})
         assert missing.status_code == 422
-        answers = {"install_id": "built-1", "farm": "watchtower", "hub_hostname": "Hub.Lan"}
+        answers = {"install_id": "built-1", "farm": "openprinthq", "hub_hostname": "Hub.Lan"}
         made = client.post("/api/v0/plans/from-answers", json=answers)
         assert made.status_code == 200 and made.json()["hostnames"] == {"hub": "hub.lan"}
 

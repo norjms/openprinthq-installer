@@ -1,6 +1,6 @@
 {
   "install_id": "legacy-1",
-  "farm_choice": "watchtower",
+  "farm_choice": "openprinthq",
   "hostname": "hub.example.test",
   "components": {
     "demo": {"mode": "managed"}

@@ -24,7 +24,6 @@ NEED = ComponentChoice(choice="need")
 def _answer(installer, away=False, host="hub.example.lan", proxy=NEED, spoolman="need"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(away, host, "Test workshop")
     installer.answer_components(
         {"database": NEED, "proxy": proxy, "spoolman": ComponentChoice(choice=spoolman)}
@@ -58,7 +57,6 @@ def test_a_hub_used_away_from_home_needs_a_public_name_and_checks_it_from_outsid
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
     for local in ("hub.lan", "hub.local", "artisan.home.arpa", "hub.internal"):
         with pytest.raises(InstallerError) as excinfo:
             installer.answer_access(True, local, "Test workshop")
@@ -396,7 +394,7 @@ def test_the_hub_certificate_is_reissued_only_when_its_names_change(tmp_path):
     def plan(host):
         return Plan(
             install_id="tls-1",
-            farm=Farm.WATCHTOWER,
+            farm=Farm.OPENPRINTHQ,
             hostnames={"hub": host},
             components={"proxy": Component(mode=Mode.MANAGED)},
         )
