@@ -39,7 +39,6 @@ from manager.driver.base import INSTALL_LABEL
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.signin import (
@@ -119,7 +118,6 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         installer.answer_components(
             {

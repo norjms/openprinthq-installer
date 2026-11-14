@@ -18,7 +18,7 @@ from manager import components as comp
 from manager.driver.base import INSTALL_LABEL
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.plan import Farm, Mode
+from manager.plan import Mode
 from tests.support.backup import put_files
 from tests.support.samples import FIXED_TIME
 from tests.support.v1 import FakeHub, FakeLldap, all_images_present, make_installer, seeded
@@ -31,7 +31,6 @@ def _install(tmp_path, name="one", hub=None, auth=None, driver=None, pg=None, ho
     installer, driver, hub, pg = make_installer(tmp_path / name, driver=driver, hub=hub, pg=pg, auth=auth)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, hostname, "Test workshop")
     installer.answer_components(
         {

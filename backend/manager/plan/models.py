@@ -24,9 +24,8 @@ INSTALL_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{2,62}$"
 
 
 class Farm(StrEnum):
-    """Exactly one farm per installation (invariant 1, decision 8)."""
+    """The installation's one farm (invariant 1, decision 8): ArtisanHub Farm, the only one the hub runs."""
 
-    LEGACY_FARM = "legacy_farm"
     OPENPRINTHQ = "openprinthq"
 
 

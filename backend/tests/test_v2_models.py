@@ -8,7 +8,6 @@ from manager import components as comp
 from manager import interview as iv
 from manager.driver.base import COMPONENT_LABEL
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.v1 import FakeLldap, make_installer
 
 NEED = ComponentChoice(choice="need")
@@ -22,7 +21,6 @@ def _answers(proxy=NEED):
 def _ready(installer, answers=None):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM)
     installer.answer_access(False, HUB, "Test workshop")
     return installer.answer_components(answers or _answers())
 

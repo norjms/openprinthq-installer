@@ -145,9 +145,9 @@ class FakeHub:
         self, api_key: str, kind: str, config: dict[str, str], secrets: dict[str, str] | None = None
     ) -> None:
         assert api_key == self.key
-        other = {"legacy_farm": "openprinthq", "openprinthq": "legacy_farm"}.get(kind)
-        if other and self.farm == other:
-            raise InstallerError("HUB_CONNECTION_REFUSED", f"{kind}: one installation runs exactly one farm")
+        if kind == "legacy_farm":
+            # The hub knows no other farm: a connection to one is not a service it has.
+            raise InstallerError("HUB_BAD_RESPONSE", f"connection {kind} answered 404")
         self.connections[kind] = dict(config)
         if secrets:
             self.connection_secrets[kind] = dict(secrets)

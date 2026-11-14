@@ -247,9 +247,14 @@ COMPONENTS: dict[str, ComponentInfo] = {
     "openprinthq": ComponentInfo(
         name="openprinthq",
         title="ArtisanHub Farm, the print farm: install it, or connect the one you run",
-        # Asked only when OpenPrintHQ is the farm (components_for). Legacy farm is never installed
-        # (decision 126), and the farm itself is never skipped (invariant 1).
+        # The farm itself is never skipped (invariant 1).
         choices=("have", "need"),
+        # B29: OpenPrintHQ is named once, here, in the line saying ArtisanHub Farm is a fork of it.
+        about=(
+            "ArtisanHub Farm runs your printers and their print queue. The installer can install it "
+            "as part of ArtisanHub, at /apps/farm of the hub's name, or the hub connects to one you "
+            "already run. ArtisanHub Farm is a fork of OpenPrintHQ; the hub connects to either."
+        ),
     ),
     "spoolman": ComponentInfo(
         name="spoolman",
@@ -304,12 +309,11 @@ COMPONENTS: dict[str, ComponentInfo] = {
 ALWAYS_MANAGED = ("hub", "auth", "directory", "models")
 
 
-def components_for(farm: str | None, arm: bool = False) -> list[str]:
-    """The questions for this installation: OpenPrintHQ only when it is the farm (decision 121). The
-    OrcaSlicer desktop is offered on amd64 and arm64 alike, since linuxserver.io publishes it for both
-    (``arm`` is kept for callers that still pass it)."""
+def components_for(arm: bool = False) -> list[str]:
+    """The questions for this installation: every component. The OrcaSlicer desktop is offered on amd64 and
+    arm64 alike, since linuxserver.io publishes it for both (``arm`` is kept for callers that pass it)."""
     del arm
-    return [name for name in COMPONENTS if name != "openprinthq" or farm == "openprinthq"]
+    return list(COMPONENTS)
 
 
 def check_choice(name: str, choice: str) -> None:

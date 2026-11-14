@@ -7,12 +7,12 @@
       "url": null
     }
   },
-  "farm": "legacy_farm",
+  "farm": "openprinthq",
   "features": {},
   "hostnames": {
     "hub": "hub.lan"
   },
-  "install_id": "golden-wt",
+  "install_id": "golden-min",
   "schema_version": 2,
   "verifications": {},
   "workspace_name": null

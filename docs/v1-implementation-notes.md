@@ -10,7 +10,7 @@ recorded in the decision log in `artisan-hub-master`; the numbers are given.
 V1-FARM-03 refuses a farm change "once the hub holds files, jobs or spools". The hub's setup API records
 the farm once and has no way to change it, so in practice the farm is fixed from the moment the hub is set
 up, which is stricter than the requirement and never weaker. Before apply the farm can be changed freely.
-Moving a farm later is the open item on a Legacy farm to OpenPrintHQ migration path.
+Since hub sha-fbb3312 ArtisanHub Farm is the only farm and the installer no longer asks; moving a hub from another farm is the hub's own farm move (its docs/farm.md).
 
 ### Preflight reads what a container can see
 

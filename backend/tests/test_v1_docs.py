@@ -11,7 +11,6 @@ from manager.errors import catalogue
 from manager.guide import PHASE_MANUAL, render_install_guide
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from manager.steps.base import registry
 from tests.support.api import signed_in
 from tests.support.samples import check_golden
@@ -70,7 +69,6 @@ def test_every_failure_the_state_shows_is_a_catalogue_entry_with_its_message_and
     installer, driver, hub, pg = make_installer(tmp_path, compose_version=None)
     installer.preflight("192.0.2.1:1")
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     installer.answer_components(
         {
@@ -107,7 +105,7 @@ def test_every_error_the_api_returns_is_a_catalogue_entry_never_free_text(tmp_pa
         cases = [
             (client.get("/api/v1/install/no-such-thing"), 404, "API_NOT_FOUND"),
             (client.delete("/api/v1/install/state"), 405, "API_METHOD_NOT_ALLOWED"),
-            (client.post("/api/v1/install/farm", json={"farm": "both"}), 422, "REQUEST_INVALID"),
+            (client.post("/api/v1/install/access", json={"away_from_home": "maybe"}), 422, "REQUEST_INVALID"),
             (client.post("/api/v1/install/apply"), 400, None),
             (client.get("/api/v1/install/boom-for-test"), 500, "INTERNAL_ERROR"),
         ]

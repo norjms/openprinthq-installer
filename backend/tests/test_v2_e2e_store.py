@@ -24,7 +24,6 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.v1 import with_login
@@ -56,7 +55,6 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         with_login(installer)
         installer.preflight(None)
         installer.continue_preflight()
-        installer.answer_farm(Farm.OPENPRINTHQ)
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         installer.answer_components(
             {
