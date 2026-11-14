@@ -137,9 +137,10 @@ def test_a_fresh_hub_given_only_a_database_its_secrets_and_its_public_url_starts
     assert out["connections"] == [] and out["seed"] == []
 
 
-# V1-HUB-02: the farm is an installation setting, set explicitly and never inferred. Since hub sha-fbb3312 the only
-# farm is ArtisanHub Farm (OpenPrintHQ): setup refuses any other, an installation set up with another one refuses to
-# start without changing anything, and an upgrade records ArtisanHub Farm only when it was already connected.
+# V1-HUB-02: the farm is an installation setting, set explicitly and never inferred. Since hub sha-fbb3312
+# the only farm is ArtisanHub Farm (OpenPrintHQ): setup refuses any other, an installation set up with
+# another one refuses to start without changing anything, and an upgrade records ArtisanHub Farm only when
+# it was already connected.
 
 
 @pytest.mark.req("V1-HUB-02")
@@ -247,7 +248,11 @@ UPGRADE_SCENARIOS = [
         ("openprinthq", "migrated"),
         {"1": "openprinthq", "2": "openprinthq"},
     ),
-    ({1: ["legacy_farm"], 2: ["openprinthq"]}, ("openprinthq", "migrated"), {"1": "openprinthq", "2": "openprinthq"}),
+    (
+        {1: ["legacy_farm"], 2: ["openprinthq"]},
+        ("openprinthq", "migrated"),
+        {"1": "openprinthq", "2": "openprinthq"},
+    ),
     ({1: ["legacy_farm"]}, (None, "legacy"), {"1": None}),
 ]
 
