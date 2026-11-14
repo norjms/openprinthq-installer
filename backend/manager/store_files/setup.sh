@@ -28,6 +28,9 @@ wp rewrite flush >/dev/null
 mkdir -p wp-content/mu-plugins
 printf '%s' "$AHI_CONNECTOR" > wp-content/mu-plugins/__CONNECTOR__
 printf '%s' "$AHI_MAIL_PLUGIN" > wp-content/mu-plugins/__MAIL__
+# B36: the administrator signs in with their ArtisanHub login; this is the account that does.
+printf '%s' "$AHI_SSO_PLUGIN" > wp-content/mu-plugins/__SSO__
+wp option update artisanhub_sso_admin "$AHI_ADMIN_USER" >/dev/null
 if [ -n "${AHI_CA:-}" ]; then
   { cat wp-includes/certificates/ca-bundle.crt; printf '\n%s\n' "$AHI_CA"; } > wp-content/__CA_BUNDLE__
 else
