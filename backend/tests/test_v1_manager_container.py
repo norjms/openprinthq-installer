@@ -173,18 +173,8 @@ def _restart(container, base: str) -> None:
 @pytest.mark.req("V1-MGR-01", "V1-MGR-02", "V1-MGR-05")
 def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restarts(manager):
     client, container, base = manager
-    first = _post(base, "preflight")
-    assert {c["id"] for c in first["preflight"]["checks"]} >= {"preflight.docker_engine", "preflight.disk"}
-    # ArtisanHub Farm is the only farm: the checks lead straight to the hub's questions.
-    assert _post(base, "preflight/continue")["stage"] == "access"
-
-    # V1-MGR-02: a restart in the middle of the interview loses nothing.
-    _restart(container, base)
-    state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
-    assert (state["install_id"], state["stage"]) == (first["install_id"], "access")
-    assert "farm" not in state
-
-    _post(
+    # B34: the hub is named first; ArtisanHub Farm is the only farm, so there is no farm question.
+    first = _post(
         base,
         "access",
         {
@@ -193,10 +183,18 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             "shop_name": "Container workshop",
         },
     )
-    assert (
-        httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()["access"]["shop_name"]
-        == "Container workshop"
-    )
+    assert first["stage"] == "preflight"
+
+    # V1-MGR-02: a restart in the middle of the interview loses nothing.
+    _restart(container, base)
+    state = httpx.get(f"{base}/api/v1/install/state", headers=AUTH, timeout=10).json()
+    assert (state["install_id"], state["stage"]) == (first["install_id"], "preflight")
+    assert state["access"]["shop_name"] == "Container workshop"
+    assert "farm" not in state
+
+    checked = _post(base, "preflight")
+    assert {c["id"] for c in checked["preflight"]["checks"]} >= {"preflight.docker_engine", "preflight.disk"}
+    assert _post(base, "preflight/continue")["stage"] == "components"
     _post(
         base,
         "components",

@@ -42,11 +42,11 @@ for (const size of SIZES) {
       expect((await request.post(`${FAKE}/__test/scenario/fresh`)).ok()).toBeTruthy();
       await signIn(page);
       await page.goto('/');
-      await page.getByRole('button', { name: 'Run the checks' }).click();
-      await page.getByRole('button', { name: 'Continue' }).click();
       await page.getByLabel("Your shop's name").fill('Artisan Prints');
       await page.getByLabel('Only at home or in the workshop').check();
       await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Run the checks' }).click();
       await page.getByRole('button', { name: 'Continue' }).click();
       const orca = page.locator('fieldset[data-component="orcaslicer"]');
       await orca.getByRole('radio', { name: 'Install it' }).check();

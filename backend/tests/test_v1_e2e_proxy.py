@@ -56,8 +56,8 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     installer.save(state)
     with_login(installer)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, host, "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),

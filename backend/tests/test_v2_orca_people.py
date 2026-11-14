@@ -45,8 +45,8 @@ def _answers(orca=PER_PERSON):
 
 def _ready(installer, orca=PER_PERSON):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, HUB, "Test workshop")
+    installer.continue_preflight()
     return installer.answer_components(_answers(orca))
 
 

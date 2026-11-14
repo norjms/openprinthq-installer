@@ -51,8 +51,8 @@ def test_the_store_is_snapshotted_updated_and_rolled_back(docker_driver, e2e_ins
     try:
         with_login(installer)
         installer.preflight(None)
-        installer.continue_preflight()
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
+        installer.continue_preflight()
         need = ComponentChoice(choice="need")
         installer.answer_components(
             {

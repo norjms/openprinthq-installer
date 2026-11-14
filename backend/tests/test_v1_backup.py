@@ -30,8 +30,8 @@ FOLDER = "/srv/artisanhub-backups"
 def _install(tmp_path, name="one", hub=None, auth=None, driver=None, pg=None, hostname="hub.workshop.lan"):
     installer, driver, hub, pg = make_installer(tmp_path / name, driver=driver, hub=hub, pg=pg, auth=auth)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, hostname, "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="need"),
@@ -380,7 +380,7 @@ def test_a_restore_with_the_wrong_passphrase_or_a_bad_name_changes_nothing(tmp_p
     made = {op for op, n in d2.mutating_calls() if "-backup-read" not in n}
     assert made <= {"pull"}
     assert not d2.volumes and not d2.networks
-    assert target.load().stage.value == "preflight"
+    assert target.load().stage.value == "access"
 
 
 @pytest.mark.req("V1-BACK-06")

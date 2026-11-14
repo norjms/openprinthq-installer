@@ -68,8 +68,8 @@ def _walk(node, path=""):
 def test_every_failure_the_state_shows_is_a_catalogue_entry_with_its_message_and_checks(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path, compose_version=None)
     installer.preflight("192.0.2.1:1")
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": ComponentChoice(choice="have", method="manual"),

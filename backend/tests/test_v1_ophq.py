@@ -56,8 +56,8 @@ def _answers(ophq_choice="need", proxy="need", hostname=None):
 
 def _ready(installer, answers=None, away=False, hub="beta-hub.example.test"):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, hub, "Test workshop")
+    installer.continue_preflight()
     return installer.answer_components(answers if answers is not None else _answers())
 
 
@@ -78,8 +78,8 @@ def _install(tmp_path, **kw):
 def test_artisanhub_farm_is_always_a_question_and_never_skipped(tmp_path):
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.example.test", "Test workshop")
+    installer.continue_preflight()
     questions = {q["name"]: q for q in installer.view()["components"]["questions"]}
     assert questions["openprinthq"]["choices"] == ["have", "need"], "the farm is never skipped"
     assert "can install it" in questions["openprinthq"]["about"]

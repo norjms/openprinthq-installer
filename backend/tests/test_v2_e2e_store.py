@@ -54,8 +54,8 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
     try:
         with_login(installer)
         installer.preflight(None)
-        installer.continue_preflight()
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
+        installer.continue_preflight()
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),

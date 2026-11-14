@@ -39,11 +39,11 @@ test('the license agreement comes first, its accept bar in view, and is asked on
     .getByLabel(/I have read the ArtisanHub Installer License Agreement, version \d+, and accept it/)
     .check();
   await accept.click();
-  await expect(heading).toHaveText('Check this machine');
+  await expect(heading).toHaveText('Your hub');
 
   // Once accepted, the installer opens straight on its first step.
   await page.reload();
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
 });
 
 test('restoring a backup also waits for the agreement @V1-LIC-02', async ({ page }) => {
@@ -75,5 +75,5 @@ test('the agreement cannot be accepted while the installer cannot record it @V2-
   expect((await request.post(`${FAKE}/__test/record-service/up`)).ok()).toBeTruthy();
   await box.check();
   await accept.click();
-  await expect(heading).toHaveText('Check this machine');
+  await expect(heading).toHaveText('Your hub');
 });

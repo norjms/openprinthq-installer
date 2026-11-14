@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from manager import components as comp
 from manager.errors import InstallerError
@@ -27,8 +27,10 @@ from manager.steps.base import StepContext, StepResult, evaluate_step, get_step
 
 
 class Stage(StrEnum):
-    PREFLIGHT = "preflight"
+    # The hub comes first, then the machine is checked (B34, round 44): the owner names the shop and the hub
+    # before anything is checked, and the check of this machine can follow from where the hub is used.
     ACCESS = "access"
+    PREFLIGHT = "preflight"
     COMPONENTS = "components"
     STEPS = "steps"
     APPLY = "apply"
@@ -41,6 +43,19 @@ ORDER = list(Stage)
 # sign-in page and its emails show. Kept in the plan as ``workspace_name``; the hub's first setup names the
 # installation's one team with it (V1-HUB-03).
 SHOP_NAME_HELP = "Your shop's or business's name. The hub, its sign-in page and its emails show it."
+
+# Where the hub is named (B34, round 44): the domain's DNS on Cloudflare is what lets the installer make every
+# record itself; anywhere else each record is added by hand. Shown once, before anything is set up.
+DNS_HELP_TITLE = "Recommended: keep your domain on Cloudflare"
+DNS_HELP = (
+    "With your domain's DNS on Cloudflare, the installer sets up every name itself from one API token: the "
+    "hub's and the store's addresses, the email records (SPF, DKIM and DMARC), the certificates and the "
+    "Cloudflare Tunnel.",
+    "Cloudflare can also be the domain's registrar: buy the domain there, or move it there, at the price the "
+    "registry charges, with no markup. A domain bought elsewhere can still use Cloudflare for its DNS.",
+    "With any other DNS host, each of those records is set up by hand: the installer lists them, and you add "
+    "them at your DNS host and keep them right.",
+)
 
 
 class _Model(BaseModel):
@@ -85,7 +100,7 @@ class ComponentChoice(_Model):
 class InterviewState(_Model):
     schema_version: Literal[1] = 1
     install_id: str
-    stage: Stage = Stage.PREFLIGHT
+    stage: Stage = Stage.ACCESS
     printer_address: str | None = None
     # ArtisanHub Farm is the only farm, so it is no longer a question.
     farm: Farm = Farm.OPENPRINTHQ
@@ -114,6 +129,13 @@ class InterviewState(_Model):
     def _farm_stage_is_gone(cls, value: object) -> object:
         # An interview saved at the farm question, which no longer exists, goes on from the next one.
         return Stage.ACCESS.value if value == "farm" else value
+
+    @model_validator(mode="after")
+    def _hub_before_the_check(self) -> "InterviewState":
+        # Saved before B34, when the check came first: at the check with no hub named yet, back to the hub.
+        if self.stage is Stage.PREFLIGHT and self.hub_hostname is None:
+            self.stage = Stage.ACCESS
+        return self
 
     @field_validator("farm", mode="before")
     @classmethod
@@ -186,6 +208,7 @@ def preflight_results(state: InterviewState) -> dict[str, Verification]:
 
 def continue_from_preflight(state: InterviewState) -> None:
     _not_applied(state)
+    _at_least(state, Stage.PREFLIGHT)
     results = preflight_results(state)
     if not results:
         raise InstallerError("PRE_NOT_RUN")
@@ -205,7 +228,6 @@ LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".locald
 
 def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str, shop_name: str) -> None:
     _not_applied(state)
-    _at_least(state, Stage.ACCESS)
     name = shop_name.strip()
     if not 1 <= len(name) <= 120:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "the shop's name is 1 to 120 characters")

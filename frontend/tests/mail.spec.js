@@ -37,11 +37,11 @@ test.describe('the email question', () => {
   }) => {
     const heading = page.getByTestId('stage-heading');
     await page.goto('/');
-    await page.getByRole('button', { name: 'Run the checks' }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
     await page.getByLabel("Your shop's name").fill('Mail workshop');
     await page.getByLabel('Only at home or in the workshop').check();
     await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Run the checks' }).click();
     await page.getByRole('button', { name: 'Continue' }).click();
     // ArtisanHub Farm is always asked about: here, the one you run.
     await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
