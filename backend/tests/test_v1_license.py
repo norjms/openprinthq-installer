@@ -101,3 +101,15 @@ def test_it_is_asked_once_per_text_and_a_record_without_a_receipt_does_not_count
     (installer.settings.data_dir / "license.json").write_text(json.dumps(old))
     assert not installer.license_accepted()
     assert client.post("/api/v1/install/preflight", json={}).status_code == 403
+
+
+@pytest.mark.req("V2-LIC-04")
+def test_only_a_source_build_may_trust_another_record_key(monkeypatch):
+    import manager
+
+    assert lic.trusted_record_key("") == lic.RECORD_PUBLIC_KEY
+    monkeypatch.setattr(manager, "build_kind", lambda: "source")
+    assert lic.trusted_record_key("dGVzdA==") == "dGVzdA=="
+    # The published (compiled) build trusts only the key it ships with, whatever it is told.
+    monkeypatch.setattr(manager, "build_kind", lambda: "compiled")
+    assert lic.trusted_record_key("dGVzdA==") == lic.RECORD_PUBLIC_KEY
