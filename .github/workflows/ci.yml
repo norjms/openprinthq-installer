@@ -19,6 +19,11 @@ jobs:
     runs-on: [self-hosted, homelab, docker]
     timeout-minutes: 90
     steps:
+      # Containers in a run write into the workspace as root. If a run stopped before its clean-up gave the
+      # files back, the next checkout cannot remove them and fails before any test runs, so reclaim them first.
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
