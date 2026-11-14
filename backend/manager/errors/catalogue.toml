@@ -322,7 +322,7 @@ retired = true
 [codes.PRE_ARCH_ARM_NO_FARM]
 message = "This is an ARM machine: everything installs here except ArtisanHub Farm, whose slicer needs amd64."
 check = [
-  "Legacy farm and the hub, the store, Spoolman and signing in all run on ARM.",
+  "The hub, the store, Spoolman and signing in all run on ARM.",
   "To install ArtisanHub Farm, use an amd64 machine, or run it on one and connect it to the hub.",
 ]
 telemetry = true
@@ -559,10 +559,10 @@ check = [
 telemetry = true
 
 [codes.FARM_LOCKED]
-message = "The print farm cannot be changed once the hub has been set up."
+message = "This hub was set up with a print farm it no longer supports."
 check = [
-  "One installation runs exactly one print farm, chosen at setup.",
-  "To use the other farm, start a new installation.",
+  "ArtisanHub runs only on ArtisanHub Farm. A hub set up with another farm keeps it until it is moved.",
+  "Move the hub to ArtisanHub Farm (the hub's docs/farm.md, Moving from another farm), or start a new installation.",
 ]
 telemetry = true
 

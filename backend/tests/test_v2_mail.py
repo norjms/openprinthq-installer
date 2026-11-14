@@ -10,7 +10,6 @@ import pytest
 from manager import components as comp
 from manager import mail
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.v1 import make_installer
 from tests.test_v2_cloudflare import TOKEN, FakeCloudflare
 from tests.test_v2_store import SHOP, FakeWpCli, shop
@@ -162,7 +161,6 @@ def _installer(tmp_path, http, smtp=None):
 def _answer(installer, mail_choice, store=None, away=True):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM)
     installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan", "Test workshop")
     answers = {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
     if store is not None:

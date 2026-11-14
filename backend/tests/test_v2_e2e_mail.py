@@ -22,7 +22,6 @@ from manager.apply.engine import teardown
 from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from tests.support.records import attach
 from tests.support.v1 import with_login
 
@@ -60,7 +59,6 @@ def _answer(installer, e2e_install_id, mail_choice, store_choice=None, away=Fals
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(away, hub or f"hub.{e2e_install_id}.example.test", "Test workshop")
     answers = {
         "database": NEED,

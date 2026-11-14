@@ -10,14 +10,12 @@ from manager import components as comp
 from manager.apply.runner import PHASES
 from manager.driver.base import COMPONENT_LABEL, ContainerSpec
 from manager.interview import ComponentChoice, Stage
-from manager.plan import Farm
 from tests.support.v1 import make_installer
 
 
-def _ready(installer, spoolman="need", farm=Farm.OPENPRINTHQ):
+def _ready(installer, spoolman="need"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(farm)
     installer.answer_access(False, "hub.example.test", "Test workshop")
     installer.answer_components(
         {
@@ -152,16 +150,16 @@ def test_a_changed_plan_starts_a_fresh_journal(tmp_path):
 @pytest.mark.req("V1-FARM-02")
 def test_the_farm_is_set_in_the_hub_through_its_setup_api(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
-    _ready(installer, farm=Farm.LEGACY_FARM)
+    _ready(installer)
     installer.start_apply(background=False)
-    assert (hub.farm, hub.initialize_calls) == ("legacy_farm", 1)
+    assert (hub.farm, hub.initialize_calls) == ("openprinthq", 1)
     assert installer.store.load_secrets().get(comp.HUB_API_KEY) == hub.key
 
 
 @pytest.mark.req("V1-FARM-03")
 def test_a_hub_already_running_the_other_farm_is_refused(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
-    _ready(installer, farm=Farm.OPENPRINTHQ)
+    _ready(installer)
     hub.complete, hub.farm = True, "legacy_farm"
     view = installer.start_apply(background=False)
     assert view["apply"]["error"]["code"] == "FARM_LOCKED"

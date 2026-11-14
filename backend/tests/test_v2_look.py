@@ -59,7 +59,7 @@ def _plan(tls="lan", farm=True) -> Plan:
         components["openprinthq"] = Component(mode=Mode.MANAGED, options={"owner_email": "o@hub.example.org"})
     return Plan(
         install_id="look",
-        farm=Farm.OPENPRINTHQ if farm else Farm.LEGACY_FARM,
+        farm=Farm.OPENPRINTHQ,
         workspace_name="Workshop",
         hostnames={"hub": "hub.example.org"},
         components=components,

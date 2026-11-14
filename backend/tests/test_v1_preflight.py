@@ -225,7 +225,7 @@ def test_a_failed_check_blocks_continuing_until_it_passes(tmp_path):
     assert excinfo.value.code == "PRE_BLOCKED"
     driver.host = DEFAULT_HOST
     installer.preflight(None)
-    assert installer.continue_preflight()["stage"] == "farm"
+    assert installer.continue_preflight()["stage"] == "access"
 
 
 @pytest.mark.req("V1-PRE-01")

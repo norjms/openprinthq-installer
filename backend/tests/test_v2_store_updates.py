@@ -70,9 +70,6 @@ def _installed(tmp_path, cli: FakeUpdates, store_choice=None):
     hub.reachable.add("https://shop.workshop.lan")
     installer.preflight(None)
     installer.continue_preflight()
-    from manager.plan import Farm
-
-    installer.answer_farm(Farm.LEGACY_FARM)
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
     need = ComponentChoice(choice="need")
     installer.answer_components(

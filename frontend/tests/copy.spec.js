@@ -16,8 +16,6 @@ test('step 4 names PostgreSQL, says why Resend, and the tunnel and desktop choic
   await page.goto('/');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('radio', { name: 'ArtisanHub Farm' }).check();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Artisan Prints');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
@@ -32,8 +30,12 @@ test('step 4 names PostgreSQL, says why Resend, and the tunnel and desktop choic
   await expect(page.locator('fieldset[data-component="openprinthq"] legend')).toHaveText(
     'ArtisanHub Farm, the print farm: install it, or connect the one you run',
   );
-  // B29: no OpenPrintHQ on this screen at all.
-  await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(0);
+  // B29: OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (since the farm screen
+  // went with Legacy farm, that line is ArtisanHub Farm's question here).
+  await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(1);
+  await expect(page.getByTestId('about-openprinthq')).toContainText(
+    'ArtisanHub Farm is a fork of OpenPrintHQ',
+  );
   await expect(page.getByTestId('about-mail')).toContainText('no mail server to run');
   await expect(page.getByTestId('about-mail')).toContainText('3,000 emails a month and up to 100 a day');
 

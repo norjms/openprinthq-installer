@@ -77,11 +77,6 @@ for (const size of SIZES) {
       await check(page, 'installer-preflight-checked', size);
       await page.getByRole('button', { name: 'Continue' }).click();
 
-      await expect(heading(page)).toHaveText('Print farm');
-      await page.getByRole('radio', { name: 'ArtisanHub Farm' }).check();
-      await check(page, 'installer-farm', size);
-      await page.getByRole('button', { name: 'Continue' }).click();
-
       await expect(heading(page)).toHaveText('Your hub');
       await page.getByLabel("Your shop's name").fill('Artisan Prints');
       await page.getByLabel('Only at home or in the workshop').check();

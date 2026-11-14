@@ -28,7 +28,7 @@ class InterviewAnswers(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     install_id: str
-    farm: Farm
+    farm: Farm = Farm.OPENPRINTHQ
     hub_hostname: str
     store_hostname: str | None = None
     components: dict[str, ComponentAnswer] = Field(default_factory=dict)
