@@ -10,7 +10,7 @@ import pytest
 from manager import components as comp
 from manager.interview import ComponentChoice
 from manager.main import create_app
-from manager.plan import Farm, load_plan
+from manager.plan import load_plan
 from manager.secrets import SecretStore
 from manager.state import SECRETS_FILE, StateStore
 from tests.support.api import signed_in
@@ -25,7 +25,6 @@ def _installed(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
     installer.answer_access(False, "hub.example.test", "Test workshop")
     installer.answer_components(
         {
@@ -44,7 +43,6 @@ def test_a_new_manager_on_the_same_data_folder_resumes_the_interview_where_it_wa
     first, *_ = make_installer(tmp_path)
     first.preflight("192.0.2.7")
     first.continue_preflight()
-    first.answer_farm(Farm.OPENPRINTHQ)
     before = first.view()
 
     second, *_ = make_installer(tmp_path)
@@ -52,7 +50,7 @@ def test_a_new_manager_on_the_same_data_folder_resumes_the_interview_where_it_wa
     assert after == before
     assert after["stage"] == "access"
     assert after["install_id"] == before["install_id"]
-    assert after["farm"]["value"] == "openprinthq"
+    assert second.load().farm.value == "openprinthq"
 
 
 @pytest.mark.req("V1-MGR-02")

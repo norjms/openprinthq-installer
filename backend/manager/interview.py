@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from manager import components as comp
 from manager.errors import InstallerError
@@ -28,7 +28,6 @@ from manager.steps.base import StepContext, StepResult, evaluate_step, get_step
 
 class Stage(StrEnum):
     PREFLIGHT = "preflight"
-    FARM = "farm"
     ACCESS = "access"
     COMPONENTS = "components"
     STEPS = "steps"
@@ -37,30 +36,6 @@ class Stage(StrEnum):
 
 
 ORDER = list(Stage)
-
-# Decision 93: the farm is fixed from the hub's first setup on, so the note says exactly that.
-FARM_NOTES = {
-    "permanent": (
-        "Choose one print farm. You can change it until you install. Once the hub is set up the farm is "
-        "fixed: one installation runs exactly one farm, and the hub refuses the other one."
-    ),
-    "hosting": "Only ArtisanHub Farm can ever move to hosting. Watchtower is self-hosted only.",
-}
-
-# One line for each farm's card (decisions 8 and 10). The installer records the choice in the hub at its
-# first setup. It can install OpenPrintHQ, as ArtisanHub Farm (decisions 121 and 128); Watchtower stays one
-# you run (decision 126).
-FARM_DESCRIPTIONS = {
-    "watchtower": (
-        "Self-hosted only. The installer does not install Watchtower: the hub connects to the Watchtower "
-        "you run."
-    ),
-    "openprinthq": (
-        "Self-hosted now, and can move to hosting later. The installer can install ArtisanHub Farm "
-        "as part of ArtisanHub at /apps/farm of the hub's name, or the hub connects to an ArtisanHub Farm "
-        "you already run. ArtisanHub Farm is a fork of OpenPrintHQ; the hub connects to either."
-    ),
-}
 
 # The shop's name (B27, round 39): an installation is one team (B25), so this is simply the name the hub, its
 # sign-in page and its emails show. Kept in the plan as ``workspace_name``; the hub's first setup names the
@@ -112,7 +87,8 @@ class InterviewState(_Model):
     install_id: str
     stage: Stage = Stage.PREFLIGHT
     printer_address: str | None = None
-    farm: Farm | None = None
+    # ArtisanHub Farm is the only farm, so it is no longer a question.
+    farm: Farm = Farm.OPENPRINTHQ
     workspace_name: str | None = None
     away_from_home: bool | None = None
     hub_hostname: str | None = None
@@ -132,6 +108,20 @@ class InterviewState(_Model):
     # Whether the person has seen the outside accounts their choices need, which come before the keys
     # (V2-OWNER-02). Changing the choices shows them again.
     accounts_seen: bool = False
+
+    @field_validator("stage", mode="before")
+    @classmethod
+    def _farm_stage_is_gone(cls, value: object) -> object:
+        # An interview saved at the farm question, which no longer exists, goes on from the next one.
+        return Stage.ACCESS.value if value == "farm" else value
+
+    @field_validator("farm", mode="before")
+    @classmethod
+    def _only_artisanhub_farm(cls, value: object) -> object:
+        # An interview saved with another farm installs ArtisanHub Farm: the hub runs no other. A hub already
+        # set up with another farm is refused at apply (FARM_LOCKED).
+        del value
+        return Farm.OPENPRINTHQ.value
 
 
 def no_dns_warning(name: str | None) -> str:
@@ -205,20 +195,7 @@ def continue_from_preflight(state: InterviewState) -> None:
     _advance(state, Stage.PREFLIGHT)
 
 
-# Farm, access, components
-
-
-def answer_farm(state: InterviewState, farm: Farm) -> None:
-    # Checked first: once the hub is set up, this is the answer to any attempt to change the farm.
-    if state.hub_setup_done and state.farm is not None and farm is not state.farm:
-        raise InstallerError("FARM_LOCKED", f"this installation runs {state.farm.value}")
-    _not_applied(state)
-    _at_least(state, Stage.FARM)
-    state.farm = farm
-    # OpenPrintHQ is only a question when it is the farm.
-    if farm is not Farm.OPENPRINTHQ:
-        state.components.pop("openprinthq", None)
-    _advance(state, Stage.FARM)
+# Access, components
 
 
 # Names that only ever work at home. A hub used away from home needs a name the internet can resolve and a
@@ -244,7 +221,7 @@ def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str
 def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]) -> None:
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
-    wanted = comp.components_for(state.farm.value if state.farm else None)
+    wanted = comp.components_for()
     # Signing in is no longer a question (round 29); an answer of "install it" from older screens is let be.
     answers = {k: v for k, v in answers.items() if k != "auth" or v.choice != "need"}
     if "openprinthq" in wanted and "openprinthq" not in answers:
@@ -564,8 +541,8 @@ def _mail_component(state: InterviewState, answer: ComponentChoice) -> Component
 
 def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = None) -> Plan:
     """``proxy_settings`` are the manager's own settings for a proxy it runs, such as another ACME server."""
-    if state.farm is None or state.hub_hostname is None or state.away_from_home is None:
-        raise InstallerError("INTERVIEW_INCOMPLETE", "farm and access answers are needed")
+    if state.hub_hostname is None or state.away_from_home is None:
+        raise InstallerError("INTERVIEW_INCOMPLETE", "the access answers are needed")
     # The hub, and signing in (Authelia, with LLDAP behind it), are part of every installation (round 29), and
     # so is the model library (round 34).
     # The person's own login (V2-OWNER-01): its username, name and email, never its password.

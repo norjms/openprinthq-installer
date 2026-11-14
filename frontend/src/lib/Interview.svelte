@@ -1,5 +1,5 @@
 <script>
-  // The interview, in its order: preflight, farm, access, components, steps, apply, summary (V1-UI-01).
+  // The interview, in its order: preflight, access, components, steps, apply, summary (V1-UI-01).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
   import { ApiError, getState, post, call } from './api.js';
@@ -22,7 +22,6 @@
 
   const STAGE_TITLES = {
     preflight: 'Check this machine',
-    farm: 'Print farm',
     access: 'Your hub',
     components: 'Components',
     steps: 'Guide and verify',
@@ -30,7 +29,6 @@
     summary: 'Summary',
   };
   const STAGE_LEDES = {
-    farm: 'Choose the print farm the hub works with.',
     access: "Your shop's name, where people use the hub, and the name they type to open it.",
     components:
       'For each part the hub needs, choose whether you already run it or the installer installs it. If you are not sure, choose Install it for me.',
@@ -41,8 +39,6 @@
     need: 'Install it for me',
     skip: 'Skip it',
   };
-  /** @type {Record<string, string>} */
-  const FARM_TITLES = { watchtower: 'Watchtower', openprinthq: 'ArtisanHub Farm' };
   /** @type {Record<string, string>} */
   const REVIEW_CHOICES = {
     need: 'Installed for you',
@@ -141,8 +137,7 @@
   // Preflight
   let printer = $state('');
 
-  // Farm and access
-  let farm = $state('');
+  // Access
   let workspace = $state('');
   let away = $state('');
   let hostname = $state('');
@@ -155,7 +150,6 @@
 
   $effect(() => {
     if (!st) return;
-    if (!farm && st.farm.value) farm = st.farm.value;
     if (!workspace && st.access.shop_name) workspace = st.access.shop_name;
     if (!away && st.access.away_from_home !== null) away = String(st.access.away_from_home);
     if (!hostname && st.access.hub_hostname) hostname = st.access.hub_hostname;
@@ -180,7 +174,7 @@
           answers.orcaslicer.orcaslicer_desktops = saved ?? st.orcaslicer_desktops?.default ?? 'shared';
       }
     }
-    // A question that is no longer asked (ArtisanHub Farm, after the farm changed) is not answered.
+    // A question that is no longer asked is not answered.
     for (const name of Object.keys(answers)) {
       if (!st.components.questions.some((/** @type {any} */ q) => q.name === name)) delete answers[name];
     }
@@ -485,48 +479,6 @@
           {/each}
         </ul>
       {/if}
-    {:else if st.stage === 'farm'}
-      <form
-        id="farm-form"
-        class="stack"
-        onsubmit={(e) => {
-          e.preventDefault();
-          act(() => post('/farm', { farm }));
-        }}
-      >
-        <fieldset disabled={st.farm.locked} class="stack-sm">
-          <legend class="panel-title">Which print farm runs your printers?</legend>
-          <div class="choices">
-            {#each st.farm.choices as choice (choice)}
-              <div class="choice">
-                <input
-                  type="radio"
-                  id={`farm-${choice}`}
-                  name="farm"
-                  value={choice}
-                  bind:group={farm}
-                  required
-                  aria-describedby={st.farm.descriptions?.[choice] ? `farm-${choice}-about` : undefined}
-                />
-                <div class="choice-head">
-                  <label for={`farm-${choice}`}>{FARM_TITLES[choice] ?? choice}</label>
-                  <span class="dot" aria-hidden="true"></span>
-                </div>
-                {#if st.farm.descriptions?.[choice]}
-                  <p class="body-2" id={`farm-${choice}-about`} data-testid="farm-about">
-                    {st.farm.descriptions[choice]}
-                  </p>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        </fieldset>
-        <div class="banner">
-          <Icon name="warning" size={22} />
-          <p>{st.farm.notes.permanent}</p>
-        </div>
-        <p class="body-2">{st.farm.notes.hosting}</p>
-      </form>
     {:else if st.stage === 'access'}
       <form
         id="access-form"
@@ -893,7 +845,7 @@
           <div>
             <dt>Print farm</dt>
             <dd data-review="farm">
-              {FARM_TITLES[st.farm.value] ?? st.farm.value}, for {st.access.shop_name}.
+              ArtisanHub Farm, for {st.access.shop_name}.
               {st.components.answers.openprinthq?.choice === 'need'
                 ? 'Installed for you, and the hub connected to it.'
                 : 'The hub connects to the farm you run.'}
@@ -1143,8 +1095,6 @@
               >Continue</button
             >
           {/if}
-        {:else if st.stage === 'farm'}
-          <button type="submit" form="farm-form" disabled={busy}>Continue</button>
         {:else if st.stage === 'access'}
           <button type="submit" form="access-form" disabled={busy}>Continue</button>
         {:else if st.stage === 'components'}
@@ -1258,9 +1208,6 @@
   .row-detail {
     font-size: 12px;
     color: var(--text-2);
-  }
-  .choice .body-2 {
-    max-width: 46ch;
   }
   .hint {
     flex-direction: row;

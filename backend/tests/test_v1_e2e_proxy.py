@@ -22,7 +22,6 @@ from manager.config import Settings
 from manager.driver.base import ContainerSpec, Mount, install_labels
 from manager.installer import Installer
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from manager.preflight import PROBE_IMAGE
 from tests.support.v1 import with_login
 
@@ -58,7 +57,6 @@ def _install(tmp_path, driver, install_id, away, host, proxy, **settings):
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(away, host, "Test workshop")
     installer.answer_components(
         {

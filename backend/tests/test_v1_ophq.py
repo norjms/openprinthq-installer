@@ -12,7 +12,6 @@ from manager.apply.runner import run_apply
 from manager.driver.base import COMPONENT_LABEL
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.plan import Farm
 from manager.steps.base import StepContext, evaluate_step
 from tests.support.v1 import FakeLldap, make_installer, seeded
 
@@ -55,10 +54,9 @@ def _answers(ophq_choice="need", proxy="need", hostname=None):
     }
 
 
-def _ready(installer, answers=None, farm=Farm.OPENPRINTHQ, away=False, hub="beta-hub.example.test"):
+def _ready(installer, answers=None, away=False, hub="beta-hub.example.test"):
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(farm)
     installer.answer_access(away, hub, "Test workshop")
     return installer.answer_components(answers if answers is not None else _answers())
 
@@ -77,25 +75,14 @@ def _install(tmp_path, **kw):
 
 
 @pytest.mark.req("V1-OPHQ-01")
-def test_openprinthq_is_a_question_only_when_it_is_the_farm(tmp_path):
+def test_artisanhub_farm_is_always_a_question_and_never_skipped(tmp_path):
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.WATCHTOWER)
-    installer.answer_access(False, "hub.example.test", "Test workshop")
-    view = installer.view()
-    assert "openprinthq" not in [q["name"] for q in view["components"]["questions"]]
-    assert view["access"]["farm_url"] is None
-    with pytest.raises(InstallerError) as raised:
-        installer.answer_components(_answers())
-    assert raised.value.code == "INTERVIEW_ANSWER_INVALID"
-
-    installer.go_back(iv.Stage.FARM)
-    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, "hub.example.test", "Test workshop")
     questions = {q["name"]: q for q in installer.view()["components"]["questions"]}
     assert questions["openprinthq"]["choices"] == ["have", "need"], "the farm is never skipped"
-    assert "can install ArtisanHub Farm" in installer.view()["farm"]["descriptions"]["openprinthq"]
+    assert "can install it" in questions["openprinthq"]["about"]
     assert installer.view()["access"]["farm_url"] == "https://hub.example.test/apps/farm"
 
 
@@ -127,15 +114,6 @@ def test_the_farm_has_no_name_of_its_own(tmp_path):
     with pytest.raises(InstallerError) as raised:
         _ready(installer2, _answers(hostname="farm.example.test"))
     assert raised.value.code == "INTERVIEW_ANSWER_INVALID", "the farm has no name of its own"
-
-
-@pytest.mark.req("V1-OPHQ-01")
-def test_changing_the_farm_drops_the_openprinthq_answer(tmp_path):
-    installer, *_ = make_installer(tmp_path)
-    _ready(installer)
-    installer.go_back(iv.Stage.FARM)
-    view = installer.answer_farm(Farm.WATCHTOWER)
-    assert "openprinthq" not in view["components"]["answers"]
 
 
 # Apply

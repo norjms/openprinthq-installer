@@ -1,6 +1,6 @@
 {
-  "install_id": "golden-wt",
-  "farm": "watchtower",
+  "install_id": "golden-min",
+  "farm": "openprinthq",
   "hub_hostname": "hub.lan",
   "components": {
     "demo": {"choice": "skip"}

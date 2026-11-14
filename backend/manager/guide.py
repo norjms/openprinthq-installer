@@ -106,8 +106,8 @@ PHASE_MANUAL: dict[str, str] = {
         "/apps/models/healthz answers."
     ),
     "hub_setup": (
-        "Open the hub. With no one set up yet it asks for the setup token you generated, the print farm "
-        "(Watchtower or ArtisanHub Farm, fixed from then on) and the shop's name. The hub's setup API, "
+        "Open the hub. With no one set up yet it asks for the setup token you generated and the shop's "
+        "name, and records ArtisanHub Farm as its print farm. The hub's setup API, "
         "POST /api/setup/v1/initialize, does the same."
     ),
     "connections": (

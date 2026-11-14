@@ -85,9 +85,9 @@ Read from the hub's code before writing this list. Each point below drives requi
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-FARM-01 | The farm screen asks for exactly one farm, says the choice is effectively permanent once files, jobs or spools exist, and says only OpenPrintHQ can ever move to hosting. | ui |
+| V1-FARM-01 | ArtisanHub Farm is the only farm (hub sha-fbb3312 on): there is no farm screen, ArtisanHub Farm is always a component question (install it, or connect the one you run, never skipped), and no screen names another farm. An interview saved at the old farm question goes on at the hub's questions with ArtisanHub Farm. | unit, ui |
 | V1-FARM-02 | The installer sets the farm in the hub through the hub's setup API (V1-HUB-03). The hub never infers it (V1-HUB-02). | e2e-docker |
-| V1-FARM-03 | Once the hub holds files, jobs or spools, changing the farm is refused with a catalogue error. | unit, e2e-docker |
+| V1-FARM-03 | A hub already set up with another farm is refused at apply with a catalogue error (`FARM_LOCKED`) that points at the hub's farm move; the installer never changes a hub's farm. | unit, e2e-docker |
 
 ## HUB: changes in the open hub (invariants 3 and 4)
 

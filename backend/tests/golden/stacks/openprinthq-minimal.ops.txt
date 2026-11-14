@@ -1,0 +1,3 @@
+list_volumes artisanhub.install_id=golden-min
+list_containers artisanhub.install_id=golden-min
+list_networks artisanhub.install_id=golden-min

@@ -17,7 +17,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from manager.errors import InstallerError
 from manager.installer import Installer
 from manager.interview import ComponentChoice, Stage
-from manager.plan import Farm
 
 PREFIX = "/api/v1/install"
 SAFE = {"GET", "HEAD", "OPTIONS"}
@@ -45,10 +44,6 @@ class LicenseIn(_Body):
 
 class PreflightIn(_Body):
     printer_address: str | None = Field(default=None, max_length=255)
-
-
-class FarmIn(_Body):
-    farm: Farm
 
 
 class AccessIn(_Body):
@@ -144,11 +139,6 @@ def run_preflight(body: PreflightIn, request: Request) -> dict[str, Any]:
 @router.post("/preflight/continue")
 def continue_preflight(request: Request) -> dict[str, Any]:
     return _installer(request).continue_preflight()
-
-
-@router.post("/farm")
-def answer_farm(body: FarmIn, request: Request) -> dict[str, Any]:
-    return _installer(request).answer_farm(body.farm)
 
 
 @router.post("/access")

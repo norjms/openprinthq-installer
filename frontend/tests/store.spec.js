@@ -18,12 +18,12 @@ test('the store is asked with its own name and settings, and shows on the review
   await page.goto('/');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('radio', { name: 'Watchtower' }).check();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Store workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
+  // ArtisanHub Farm is always asked about: here, the one you run.
+  await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
 
   await expect(heading).toHaveText('Components');
   for (const name of ['database', 'proxy']) {
@@ -67,12 +67,12 @@ test('a public store goes through a Cloudflare Tunnel unless the owner forwards 
   await page.goto('/');
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('radio', { name: 'Watchtower' }).check();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Store workshop');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
   await page.getByRole('button', { name: 'Continue' }).click();
+  // ArtisanHub Farm is always asked about: here, the one you run.
+  await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
 
   await expect(heading).toHaveText('Components');
   for (const name of ['database', 'proxy', 'spoolman']) {

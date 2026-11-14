@@ -26,7 +26,7 @@ from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
-from manager.plan import Farm, Mode, StepStatus, Verification
+from manager.plan import Mode, StepStatus, Verification
 from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, is_arm, run_preflight
 from manager.preflight import ordered as ordered_checks
 from manager.state import StateStore, write_atomic
@@ -195,9 +195,6 @@ class Installer:
 
     def continue_preflight(self) -> dict[str, Any]:
         return self._change(iv.continue_from_preflight)
-
-    def answer_farm(self, farm: Farm) -> dict[str, Any]:
-        return self._change(lambda s: iv.answer_farm(s, farm))
 
     def answer_access(self, away_from_home: bool, hub_hostname: str, shop_name: str) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
@@ -1104,13 +1101,6 @@ class Installer:
                     for cid, v in ordered_checks(iv.preflight_results(state))
                 ],
             },
-            "farm": {
-                "choices": [f.value for f in Farm],
-                "value": state.farm.value if state.farm else None,
-                "locked": state.hub_setup_done,
-                "notes": iv.FARM_NOTES,
-                "descriptions": iv.FARM_DESCRIPTIONS,
-            },
             "access": {
                 # The shop's name (B27): the name the hub, its sign-in page and its emails show.
                 "shop_name": state.workspace_name,
@@ -1126,11 +1116,7 @@ class Installer:
                 ),
                 # Where the apps the installer runs are served: paths of the hub's name (decision 133).
                 "auth_url": f"https://{state.hub_hostname}{comp.AUTH_PATH}" if state.hub_hostname else None,
-                "farm_url": (
-                    f"https://{state.hub_hostname}{comp.OPHQ_PATH}"
-                    if state.hub_hostname and state.farm is Farm.OPENPRINTHQ
-                    else None
-                ),
+                "farm_url": f"https://{state.hub_hostname}{comp.OPHQ_PATH}" if state.hub_hostname else None,
                 # Where the OrcaSlicer desktop is opened, when it is installed (round 30).
                 # Where the model library is opened (round 34).
                 "models_url": (
@@ -1153,10 +1139,7 @@ class Installer:
                         "recommended": info.recommended,
                     }
                     for name, info in comp.COMPONENTS.items()
-                    if name
-                    in comp.components_for(
-                        state.farm.value if state.farm else None, is_arm(iv.preflight_results(state))
-                    )
+                    if name in comp.components_for(is_arm(iv.preflight_results(state)))
                 ],
                 "answers": {k: v.model_dump(exclude_none=True) for k, v in state.components.items()},
             },
