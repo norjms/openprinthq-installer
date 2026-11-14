@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-fbb3312@sha256:42a629a33bd71f245736affe0ac98fd9f56fbb160c0eefc2329c9879e5a40106"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-76c10d8@sha256:694890cce293c53780db1fe19121abd250561b9171d894f55fed198716154cee"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -43,9 +43,9 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7716a91@sha256:6b2265f2980729288ea775ada97126a764e1e50e30aad59bae2e8841722bb07c"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-7716a91@sha256:5fc2ec5558e2ad2738686725ab9cb7e2a467fd5b5946cb3d7e3fec4d4371a1e9"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7716a91@sha256:3a57d7f2451dbeb344b4980f259ff795d6fd862eb8cdd93cabbb1c09ec3ee2d7"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7eaf54b@sha256:98a0c6bb8110f55de7d23ba35647f921f1ddbbc7cd70276d948fa64153f2ea09"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-7eaf54b@sha256:126136cd2e0ae5ce780cd33fc3f0986dba475596188f09334057c9e5dc01d1b6"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser

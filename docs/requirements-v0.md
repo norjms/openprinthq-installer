@@ -57,7 +57,7 @@ Decision numbers are given where a requirement implements one.
 | ID | Requirement | Verified by |
 |---|---|---|
 | V0-PLAN-01 | The plan is a Pydantic model serialised as one document: schema version, farm, per-component mode, hostnames, optional features, and per-step verification records (step ID, status, timestamp, error code). | unit |
-| V0-PLAN-02 | Farm is required and is `openprinthq` (ArtisanHub Farm), the only farm since hub sha-fbb3312. A plan with none, a list, or any other value, `legacy_farm` included, fails validation (invariant 1, decision 8). | unit |
+| V0-PLAN-02 | Farm is required and is `openprinthq` (ArtisanHub Farm), the only farm since hub sha-8737ff4. A plan with none, a list, or any other value, `legacy_farm` included, fails validation (invariant 1, decision 8). | unit |
 | V0-PLAN-03 | Each component's mode is exactly one of `connect`, `managed` (pulled and owned by the installer) or `skip` (decision 4). | unit |
 | V0-PLAN-04 | The plan never contains secrets. Secret values live in a separate store and the plan holds references only (decision 36). A test serialises a fully populated plan and fails if any secret value appears in it. | unit |
 | V0-PLAN-05 | The schema is versioned with forward migrations. v0 ships schema version 1 and a migration from a fixture version 0, so the migration path is exercised from the start. Loading a plan newer than the code understands fails with a catalogue error. | unit |
