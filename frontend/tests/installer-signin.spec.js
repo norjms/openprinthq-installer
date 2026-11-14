@@ -35,16 +35,16 @@ test('a browser not signed in sees how to sign in, and a link signs it in @V1-MG
 
   const code = await newCode(page.request);
   await page.goto(`/signin#${code}`);
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
   expect(new URL(page.url()).hash).toBe('');
   await expect(page.getByTestId('signout-button')).toBeVisible();
   await accessible(page, 'signed in');
   // The browser stays signed in.
   await page.reload();
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
   // B5: opening the link again while signed in goes to the installer, not to an error.
   await page.goto(`/signin#${code}`);
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
   await expect(page.getByTestId('signin-error')).toHaveCount(0);
   // A link works once: in a browser not signed in, the used link is refused.
   await page.context().clearCookies();
@@ -75,7 +75,7 @@ test('sign out returns to the sign-in screen, and so does a session that ended @
 }) => {
   await signIn(page);
   await page.goto('/');
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
   await page.getByTestId('signout-button').click();
   await expect(page.getByTestId('signin-screen')).toBeVisible();
   await page.reload();
@@ -84,9 +84,12 @@ test('sign out returns to the sign-in screen, and so does a session that ended @
   // Signed in again, the session then ends elsewhere: the next call shows the sign-in screen.
   await signIn(page);
   await page.goto('/');
-  await expect(page.getByTestId('stage-heading')).toHaveText('Check this machine');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Your hub');
   await page.context().clearCookies();
-  await page.getByRole('button', { name: 'Run the checks' }).click();
+  await page.getByLabel("Your shop's name").fill('Session workshop');
+  await page.getByLabel('Only at home or in the workshop').check();
+  await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('signin-screen')).toBeVisible();
   await accessible(page, 'session ended');
 });

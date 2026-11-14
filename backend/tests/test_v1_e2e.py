@@ -72,8 +72,8 @@ def installed(docker_driver, tmp_path_factory):
     try:
         with_login(installer)
         installer.preflight(None)
-        installer.continue_preflight()
         installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
+        installer.continue_preflight()
         installer.answer_components(
             {
                 "database": ComponentChoice(choice="need"),
@@ -238,8 +238,8 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     installer = Installer(_settings(tmp_path), driver_factory=lambda: docker_driver)
     with_login(installer)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {
             "database": database,

@@ -14,11 +14,11 @@ test('step 4 names PostgreSQL, says why Resend, and the tunnel and desktop choic
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run the checks' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel("Your shop's name").fill('Artisan Prints');
   await page.getByLabel('Only at home or in the workshop').check();
   await page.getByLabel("The hub's name").fill('hub.workshop.lan');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('stage-heading')).toHaveText('Components');
 

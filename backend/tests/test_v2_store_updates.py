@@ -69,8 +69,8 @@ def _installed(tmp_path, cli: FakeUpdates, store_choice=None):
     installer._apply_overrides["wp_cli"] = cli  # noqa: SLF001
     hub.reachable.add("https://shop.workshop.lan")
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     need = ComponentChoice(choice="need")
     installer.answer_components(
         {

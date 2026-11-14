@@ -66,7 +66,7 @@ Read from the hub's code before writing this list. Each point below drives requi
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-UI-01 | The interview runs in order: preflight, farm choice, whether the hub is used away from home, the three-way question for each component, the guide-and-verify steps, apply, summary. | ui |
+| V1-UI-01 | The interview runs in order: the hub (the shop's name, whether the hub is used away from home, and its name, with the recommendation to keep the domain's DNS on Cloudflare and what any other DNS host means by hand), then preflight, the three-way question for each component, the guide-and-verify steps, apply, summary (B34; there is no farm choice). | ui |
 | V1-UI-02 | Every guide-and-verify step shows its explanation, deep link, any download, its fields and a verify button. A failure shows the catalogue message and what to check, never a raw error. | ui |
 | V1-UI-03 | Deferred and failed deferrable steps are listed as pending on the summary and can be resumed from there. | ui |
 | V1-UI-04 | Every screen is keyboard operable with labelled fields, and an automated accessibility check reports no serious or critical violations. | ui |

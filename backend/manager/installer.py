@@ -1105,6 +1105,7 @@ class Installer:
                 # The shop's name (B27): the name the hub, its sign-in page and its emails show.
                 "shop_name": state.workspace_name,
                 "shop_name_help": iv.SHOP_NAME_HELP,
+                "dns_help": {"title": iv.DNS_HELP_TITLE, "paragraphs": list(iv.DNS_HELP)},
                 "away_from_home": state.away_from_home,
                 "hub_hostname": state.hub_hostname,
                 # Away from home, the hub's name has no DNS record yet (B11): said, not refused, since the

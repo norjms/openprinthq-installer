@@ -94,8 +94,8 @@ def test_the_setup_step_asks_for_the_credentials_a_target_needs(tmp_path):
 
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     need = ComponentChoice(choice="need")
     installer.answer_components({"database": need, "proxy": need, "spoolman": need})
     installer.start_apply(background=False)

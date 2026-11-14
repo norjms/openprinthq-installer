@@ -216,6 +216,7 @@ def test_results_are_recorded_with_codes_shown_with_what_to_check_and_can_run_ag
 @pytest.mark.req("V1-PRE-03")
 def test_a_failed_check_blocks_continuing_until_it_passes(tmp_path):
     installer, driver, _, _ = make_installer(tmp_path)
+    installer.answer_access(False, "hub.example.test", "Test workshop")
     driver.host = HostInfo(engine_version="20.10.24", arch="x86_64", os="Linux", root_dir="/var/lib/docker")
     view = installer.preflight(None)
     failed = [c for c in view["preflight"]["checks"] if c["status"] == "failed"]
@@ -225,7 +226,7 @@ def test_a_failed_check_blocks_continuing_until_it_passes(tmp_path):
     assert excinfo.value.code == "PRE_BLOCKED"
     driver.host = DEFAULT_HOST
     installer.preflight(None)
-    assert installer.continue_preflight()["stage"] == "access"
+    assert installer.continue_preflight()["stage"] == "components"
 
 
 @pytest.mark.req("V1-PRE-01")

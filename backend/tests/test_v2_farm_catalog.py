@@ -15,8 +15,8 @@ def _install(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path, auth=FakeLldap())
     installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components(
         {"database": NEED, "proxy": NEED, "spoolman": NEED, "openprinthq": ComponentChoice(choice="need")}
     )
@@ -48,8 +48,8 @@ def test_applying_the_farm_loads_it_into_the_engines_database_as_the_farms_role(
 def test_without_the_farm_nothing_is_loaded(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED})
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
     assert pg.scripts == []

@@ -91,8 +91,8 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
     try:
         with_login(installer)
         installer.preflight(None)
-        installer.continue_preflight()
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
+        installer.continue_preflight()
         view = installer.answer_components(
             {
                 "database": NEED,

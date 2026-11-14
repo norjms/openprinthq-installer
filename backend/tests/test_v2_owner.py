@@ -18,8 +18,8 @@ def _step(view, step_id):
 
 def _to_steps(installer, away=False, **more):
     installer.preflight(None)
-    installer.continue_preflight()
     installer.answer_access(away, "hub.workshop.example" if away else "hub.workshop.lan", "Test workshop")
+    installer.continue_preflight()
     return installer.answer_components({"database": NEED, "proxy": NEED, "spoolman": NEED, **more})
 
 
