@@ -225,7 +225,9 @@ def test_an_installation_on_another_farm_refuses_to_start_and_changes_nothing(tm
         from app.db import engine, init_db
         from app.services.installation import UnsupportedFarm
         with engine().begin() as c:
-            c.execute(text("UPDATE installation SET farm = 'legacy_farm', farm_source = 'setup' WHERE id = 1"))
+            c.execute(
+                text("UPDATE installation SET farm = 'legacy_farm', farm_source = 'setup' WHERE id = 1")
+            )
         try:
             init_db()
             refused = None
