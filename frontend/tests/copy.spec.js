@@ -33,7 +33,9 @@ test('step 4 names PostgreSQL, says why Resend, and the tunnel and desktop choic
   // B29: OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (since the farm screen
   // went with Watchtower, that line is ArtisanHub Farm's question here).
   await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(1);
-  await expect(page.getByTestId('about-openprinthq')).toContainText('ArtisanHub Farm is a fork of OpenPrintHQ');
+  await expect(page.getByTestId('about-openprinthq')).toContainText(
+    'ArtisanHub Farm is a fork of OpenPrintHQ',
+  );
   await expect(page.getByTestId('about-mail')).toContainText('no mail server to run');
   await expect(page.getByTestId('about-mail')).toContainText('3,000 emails a month and up to 100 a day');
 
