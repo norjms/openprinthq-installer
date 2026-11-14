@@ -110,7 +110,7 @@ def test_a_full_install_sets_up_the_hub_through_its_setup_api(installed):
     assert _key(installer).startswith("ahk_")
     # The one-time setup refuses a second run, from the installer or anyone else.
     with pytest.raises(InstallerError) as excinfo:
-        hub.initialize(installer.store.load_secrets().get(comp.HUB_SETUP_TOKEN), "legacy_farm", "Again")
+        hub.initialize(installer.store.load_secrets().get(comp.HUB_SETUP_TOKEN), "openprinthq", "Again")
     assert excinfo.value.code in ("HUB_SETUP_ALREADY_DONE", "HUB_SETUP_TOKEN_REFUSED")
     # Everything the install made is labelled for it.
     for container in driver.list_containers({INSTALL_LABEL: installer.load().install_id}):
@@ -177,12 +177,13 @@ def test_after_setup_the_farm_cannot_be_changed_by_the_installer_or_in_the_hub(i
     with pytest.raises(InstallerError) as excinfo:
         installer.answer_farm(Farm.LEGACY_FARM)
     assert excinfo.value.code == "FARM_LOCKED"
+    # The hub knows no other farm: a connection to one is not a service it has.
     with pytest.raises(InstallerError) as excinfo:
         HubClient(comp.hub_url()).set_connection(
             _key(installer), "legacy_farm", {"url": "http://wt.example.test"}
         )
-    assert excinfo.value.code == "HUB_CONNECTION_REFUSED"
-    assert "exactly one farm" in excinfo.value.detail
+    assert excinfo.value.code == "HUB_BAD_RESPONSE"
+    assert "answered 404" in excinfo.value.detail
 
 
 # Existing services: a throwaway PostgreSQL and Spoolman standing in for ones the user already runs.
@@ -242,7 +243,7 @@ def _at_steps(tmp_path, docker_driver, database, spoolman):
     with_login(installer)
     installer.preflight(None)
     installer.continue_preflight()
-    installer.answer_farm(Farm.LEGACY_FARM)
+    installer.answer_farm(Farm.OPENPRINTHQ)
     installer.answer_access(False, "hub.e2e.example.test", "Test workshop")
     installer.answer_components(
         {
