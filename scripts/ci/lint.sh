@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 
 img="$(dev_image)"
-in_dev -w /repo "$img" sh -c "ruff check --no-cache backend tools && ruff format --no-cache --check backend tools"
+in_dev -w /repo "$img" sh -c "ruff check --no-cache backend tools && ruff format --check --no-cache backend tools"
 in_dev -w /repo "$img" python tools/check_em_dash.py /repo
 docker run --rm -e HOME=/tmp -v "$ROOT/frontend:/app" -w /app "$PW_IMAGE" \
   sh -c "npm ci --no-audit --no-fund && npm run check && npm run format:check"
