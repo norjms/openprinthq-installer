@@ -35,17 +35,27 @@ LIBRARY = f"{FILES}/Library"
 EXPORTS = f"{FILES}/Exports"
 OUTBOX = f"{FILES}/Send to hub"
 SHARED = f"{FILES}/Shared"  # step 3: one folder per share the person may use
+# Files the farm sends to the desktop (B49): its "Open in OrcaSlicer" writes the file here, then a marker the
+# desktop's watcher opens it by. Each person's desktop sees only its own folder.
+INBOX = f"{FILES}/From the farm"
 
 # Inside the hub's worker.
 HUB_OUTBOX = "/srv/orcaslicer-outbox"
 HUB_OUTBOX_SHARED = f"{HUB_OUTBOX}/shared"
 HUB_OUTBOX_PEOPLE = f"{HUB_OUTBOX}/people"
 
+# Inside the farm's control-plane, which writes to the inboxes (B49).
+FARM_INBOX = "/srv/orcaslicer-inbox"
+FARM_INBOX_SHARED = f"{FARM_INBOX}/shared"
+FARM_INBOX_PEOPLE = f"{FARM_INBOX}/people"
+
 # Volume sources: "<component>:<volume suffix>", or "person:<uid>" and "share:<slug>".
 SRC_CONFIG = "orcaslicer:config"
 SRC_LIBRARY = "hub:library"
 SRC_OUTBOX = "orcaslicer:outbox"
 SRC_OUTBOX_PEOPLE = "orcaslicer:outbox-people"
+SRC_INBOX = "orcaslicer:inbox"
+SRC_INBOX_PEOPLE = "orcaslicer:inbox-people"
 
 # Shared folders (step 3, V2-ORCA-11): a share's volume holds one folder its desktops mount, owned by the
 # desktop's user (the volume's own top is root's). Slugs as the hub makes them; its groups are named from the
@@ -101,11 +111,14 @@ def desktop_mounts(
     if person is None:
         home = DesktopMount(SRC_CONFIG, CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX, OUTBOX, read_only=False)
+        inbox = DesktopMount(SRC_INBOX, INBOX, read_only=False)
     else:
         uid = checked_name("person", person)
         home = DesktopMount(f"person:{uid}", CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX_PEOPLE, OUTBOX, read_only=False, subpath=uid)
-    out = [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox]
+        inbox = DesktopMount(SRC_INBOX_PEOPLE, INBOX, read_only=False, subpath=uid)
+    # The inbox is read-write: the desktop takes each marker away once it has opened the file (B49).
+    out = [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox, inbox]
     if person is not None:
         # One container for everyone can't tell people apart, so only a person's own desktop gets shares.
         out.extend(share_mounts(groups, shares))
@@ -175,4 +188,15 @@ def hub_outbox_mounts(plan: Plan, secrets: SecretStore | None) -> list[DesktopMo
     out = [DesktopMount(SRC_OUTBOX, HUB_OUTBOX_SHARED, read_only=False)]
     if comp.per_person(plan):
         out.append(DesktopMount(SRC_OUTBOX_PEOPLE, HUB_OUTBOX_PEOPLE, read_only=False))
+    return out
+
+
+def farm_inbox_mounts(plan: Plan, secrets: SecretStore | None) -> list[DesktopMount]:
+    """What the farm's control-plane mounts to send files to the desktops (B49): the shared desktop's inbox,
+    and with a desktop per person, the people's, where each person's folder is named by their login."""
+    from manager import components as comp
+
+    out = [DesktopMount(SRC_INBOX, FARM_INBOX_SHARED, read_only=False)]
+    if comp.per_person(plan):
+        out.append(DesktopMount(SRC_INBOX_PEOPLE, FARM_INBOX_PEOPLE, read_only=False))
     return out

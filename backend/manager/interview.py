@@ -196,6 +196,9 @@ class InterviewState(_Model):
     outputs: dict[str, dict[str, str]] = Field(default_factory=dict)
     plan: Plan | None = None
     hub_setup_done: bool = False
+    # The install has finished once (B50): from then on the installer's own port stays closed to the network,
+    # through an update or another apply too, not only on the summary (B45).
+    installed: bool = False
     # Steps a restore marked to run again because what they checked changed, such as the hostname. They
     # are verified from the summary and listed as pending until they pass.
     rerun: list[str] = Field(default_factory=list)
@@ -810,6 +813,7 @@ def apply_finished(state: InterviewState, journal: dict) -> None:
     state.apply_failed = journal.get("state") == "failed"
     if journal.get("state") == "done":
         state.stage = Stage.SUMMARY
+        state.installed = True
 
 
 def go_back(state: InterviewState, stage: Stage) -> None:

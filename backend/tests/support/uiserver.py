@@ -6,7 +6,8 @@ LLDAP of the unit tests. The UI is tested against the real state machine without
 Only this server has the test route ``POST /__test/scenario/{name}``, which starts a scenario afresh:
 ``first-run`` (the license agreement not yet accepted), ``offline`` (the same, with the record service out
 of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, nothing answered),
-``store-updates`` (installed with a store whose updates wait), ``orca-desktops`` (installed with one
+``store-updates`` (installed with a store whose updates wait),
+``update`` (installed by an older build, B50), ``orca-desktops`` (installed with one
 OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``link`` (installed with
 ArtisanHub Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
@@ -126,6 +127,18 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer, _, hub = _installer(root / "m")
         _to_summary(installer)
         app.state.hub = hub
+    elif name == "update":
+        # Installed by an older build (B50): one container is not what this build makes.
+        from dataclasses import replace
+
+        from manager.driver.base import SPEC_LABEL
+
+        installer, driver, hub = _installer(root / "m")
+        _to_summary(installer)
+        app.state.hub = hub
+        c = next(iter(sorted(driver.containers.values(), key=lambda c: c.spec.name)))
+        labels = {**c.spec.label_dict(), SPEC_LABEL: "an-older-build"}
+        c.spec = replace(c.spec, labels=tuple(sorted(labels.items())))
     elif name == "link":
         FARM_PRINTERS.clear()
         from tests.test_v1_ophq import FakeControlPlane

@@ -21,6 +21,8 @@ def test_the_shared_desktop_mounts_settings_library_and_outbox():
         ("orcaslicer:config", "/config", False, ""),
         ("hub:library", "/config/Files/Library", True, ""),
         ("orcaslicer:outbox", "/config/Files/Send to hub", False, ""),
+        # Files the farm sends it (B49), which it opens and may tidy.
+        ("orcaslicer:inbox", "/config/Files/From the farm", False, ""),
     ]
 
 
@@ -32,6 +34,9 @@ def test_a_persons_desktop_has_its_own_settings_and_only_its_own_outbox_folder()
     outbox = mounts["/config/Files/Send to hub"]
     assert (outbox.source, outbox.subpath, outbox.read_only) == ("orcaslicer:outbox-people", "alex", False)
     assert mounts["/config/Files/Library"].read_only
+    # Only their own folder of the people's inbox, too (B49).
+    inbox = mounts["/config/Files/From the farm"]
+    assert (inbox.source, inbox.subpath, inbox.read_only) == ("orcaslicer:inbox-people", "alex", False)
 
 
 @pytest.mark.req("V2-ORCA-07")

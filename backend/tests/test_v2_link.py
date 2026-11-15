@@ -81,6 +81,9 @@ def test_the_link_server_runs_pinned_with_net_admin_alone_and_is_reached_at_link
     assert {m.target for m in spec.mounts} == {"/data"}
     token = installer.store.load_secrets().get(comp.LINK_ADMIN_TOKEN)
     assert spec.env_dict()["LINK_ADMIN_TOKEN"] == token and len(token) >= 32
+    # And the read-only key the farm lists Link's printers with (B48), another secret.
+    status = installer.store.load_secrets().get(comp.LINK_STATUS_TOKEN)
+    assert spec.env_dict()["LINK_STATUS_TOKEN"] == status and len(status) >= 32 and status != token
     assert spec.env_dict()["LINK_PREFIX"] == "198.18.0.0/15"
     plan = installer.load().plan
     text = caddy.caddyfile(plan, installer.store.load_secrets())
@@ -183,3 +186,14 @@ def test_a_full_backup_keeps_link_hubs_key_and_sites(tmp_path):
     _ready(installer)
     plan = iv.build_plan(installer.load())
     assert "data/link-data.tar" in [i.name for i in backups.items(plan, "full")]
+
+
+@pytest.mark.req("V2-LINK-07")
+def test_the_farm_reads_links_printers_with_the_read_only_key_alone(tmp_path):
+    installer, driver, _ = _install(tmp_path)
+    secrets = installer.store.load_secrets()
+    control = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == comp.OPHQ_CONTROL_HOST)
+    env = control.env_dict()
+    assert env["OPHQ_LINK_URL"] == comp.link_api_url()
+    assert env["OPHQ_LINK_TOKEN"] == secrets.get(comp.LINK_STATUS_TOKEN)
+    assert secrets.get(comp.LINK_ADMIN_TOKEN) not in env.values()
