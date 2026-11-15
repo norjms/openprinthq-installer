@@ -390,6 +390,7 @@ message = "This machine could not reach the printer address you gave."
 check = [
   "Check the printer is on and on the same network as this machine.",
   "Check the address and port, and that no firewall blocks it.",
+  "If the printers are on another network, such as at home while this machine is in the cloud, carry on: after the install, the step Connect printers on another network sets up ArtisanHub Link for them.",
 ]
 telemetry = false
 
@@ -1572,3 +1573,28 @@ check = [
   "Or create an API key with Full access, so the installer adds the domain and its records itself.",
 ]
 telemetry = true
+
+[codes.LINK_UNREACHABLE]
+message = "The manager could not reach ArtisanHub Link's hub service."
+check = [
+  "Check the Link server's container log on this machine (its name ends in -link-link-server).",
+  "It needs the NET_ADMIN capability for its address range; check nothing on this machine removed it.",
+]
+telemetry = true
+
+[codes.LINK_NO_SITE]
+message = "No printer site is connected to ArtisanHub Link yet."
+check = [
+  "Make a pairing code here, then start ArtisanHub Link at the printer site with the hub's address and the code.",
+  "Check the site's log: it says when it paired and when it connected, or why the hub refused it.",
+  "If all your printers are on this machine's network, skip this step.",
+]
+telemetry = false
+
+[codes.LINK_NO_PRINTERS]
+message = "A printer site is connected, but it has not found any printers yet."
+check = [
+  "Check the printers are on and on the same network as the machine running ArtisanHub Link.",
+  "A printer that does not announce itself can be added by address: LINK_PRINTERS=bambu=192.0.2.20 for Docker.",
+]
+telemetry = false

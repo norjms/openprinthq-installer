@@ -480,6 +480,26 @@
             </li>
           {/each}
         </ul>
+        {#if st.preflight.checks.some((/** @type {any} */ c) => c.id === 'preflight.printer' && c.warning?.code === 'PRE_PRINTER_UNREACHABLE')}
+          <!-- B33: printers on another network join through ArtisanHub Link, set up once the hub runs. -->
+          <div class="panel hint" data-testid="link-offer">
+            <Icon name="check" size={20} />
+            <div class="stack-sm">
+              <p class="body-2"><strong>Printers on another network?</strong></p>
+              <p class="body-2">
+                ArtisanHub Link connects printers on another network to this hub, such as printers at home
+                while the hub runs in the cloud. You run it on one always-on machine near the printers, with
+                Docker or on Windows; it connects out over HTTPS, so nothing changes on that network's router.
+              </p>
+              <p class="body-2">
+                Carry on with the install. Afterwards, the step <strong
+                  >Connect printers on another network</strong
+                > gives you its download, a pairing code and the command to run, and lists the address to add each
+                printer by.
+              </p>
+            </div>
+          </div>
+        {/if}
       {/if}
     {:else if st.stage === 'access'}
       <form
@@ -1058,6 +1078,18 @@
           </details>
         {/if}
       </section>
+      {#if st.printer_sites?.length}
+        <!-- B33: printers on another network join through ArtisanHub Link; optional. -->
+        <section class="stack-sm" aria-labelledby="printer-sites-title" data-testid="printer-sites">
+          <div class="section-head">
+            <h3 class="panel-title" id="printer-sites-title">Printers on another network</h3>
+            <p class="body-2">Optional. Only for printers this machine cannot reach on its own network.</p>
+          </div>
+          {#each st.printer_sites as step (step.id)}
+            <StepCard {step} onverify={verify} {busy} />
+          {/each}
+        </section>
+      {/if}
       {#if st.companions?.length}
         <!-- The hub's companions, each with its key shown once (V2-ADD-01, V2-ADD-02). -->
         <section class="stack-sm" aria-labelledby="companions-title" data-testid="companions">

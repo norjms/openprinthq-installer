@@ -67,6 +67,16 @@
       keyCopied = false;
     }
   }
+  let commandCopied = $state(false);
+  async function copyCommand() {
+    if (!actionResult?.command) return;
+    try {
+      await navigator.clipboard.writeText(actionResult.command);
+      commandCopied = true;
+    } catch {
+      commandCopied = false;
+    }
+  }
   // A companion's step passes on its own: once its key is shown, it is checked every 15 seconds until the
   // hub reports the key's first use (V2-ADD-02).
   $effect(() => {
@@ -218,7 +228,7 @@
       {/if}
       {#if actionResult?.key}
         <div class="field" data-testid="step-action-key">
-          <label for={id('action-key')}>The key, shown this once</label>
+          <label for={id('action-key')}>{actionResult.key_label ?? 'The key, shown this once'}</label>
           <div class="link-line">
             <input
               id={id('action-key')}
@@ -231,6 +241,27 @@
             >
           </div>
           {#if actionResult.hub}<p class="help">The hub's address: <code>{actionResult.hub}</code></p>{/if}
+        </div>
+      {/if}
+      {#if actionResult?.command}
+        <div class="field" data-testid="step-action-command">
+          <label for={id('action-command')}
+            >Or run this on a Linux machine with Docker at the printer site</label
+          >
+          <div class="link-line">
+            <input
+              id={id('action-command')}
+              readonly
+              value={actionResult.command}
+              onfocus={(e) => e.currentTarget.select()}
+            />
+            <button
+              type="button"
+              class="ghost sm"
+              data-testid="step-action-copy-command"
+              onclick={copyCommand}>{commandCopied ? 'Copied' : 'Copy command'}</button
+            >
+          </div>
         </div>
       {/if}
       {#if step.action.note}<p class="help">{step.action.note}</p>{/if}
