@@ -141,6 +141,36 @@ def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     return connected, lines
 
 
+# The OrcaSlicer desktops know Link's printers by name (B46): <printer>.<site>.link, as the Link server last
+# reported them, kept here by the minute's check for the desktops' own.
+DOMAIN = "link"
+HOSTS: list[tuple[str, str]] = []
+
+
+def _slug(text: str) -> str:
+    out = "".join(c if c.isalnum() else "-" for c in text.lower().strip())
+    return "-".join(p for p in out.split("-") if p)[:40] or "printer"
+
+
+def printer_names(found: dict[str, Any]) -> dict[str, str]:
+    """Each Link printer's name for the desktops, by its 198.18 address: <printer>.<site>.link."""
+    names: dict[str, str] = {}
+    taken: set[str] = set()
+    for site in found.get("sites", []):
+        for p in sorted(site.get("printers", []), key=lambda p: str(p.get("overlay"))):
+            address = str(p.get("overlay") or "")
+            if not address:
+                continue
+            printer = _slug(str(p.get("name") or p.get("model") or p.get("family") or ""))
+            where = f"{_slug(str(site.get('name') or 'site'))}.{DOMAIN}"
+            name, n = f"{printer}.{where}", 2
+            while name in taken:
+                name, n = f"{printer}-{n}.{where}", n + 1
+            taken.add(name)
+            names[address] = name
+    return names
+
+
 class Upkeep:
     """Every minute, the farm's routes to the Link server (``keep_routes``)."""
 
@@ -153,6 +183,15 @@ class Upkeep:
         if state.plan is None or not state.hub_setup_done:
             return
         keep_routes(state.plan, self.installer.driver())
+        # The printers' names for the OrcaSlicer desktops (B46).
+        if comp.orcaslicer_mode(state.plan) is Mode.MANAGED:
+            ctx = self.installer._ctx(state)  # noqa: SLF001
+            if ctx.secrets.has(comp.LINK_ADMIN_TOKEN):
+                try:
+                    found = status(ctx.http, ctx.secrets)
+                except InstallerError:
+                    return
+                HOSTS[:] = sorted((n, a) for a, n in printer_names(found).items())
 
     def start_ticker(self, interval: float = TICK_SECONDS) -> threading.Thread:
         def loop() -> None:
