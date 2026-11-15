@@ -106,6 +106,15 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             f"        - {_q('group:' + ORCASLICER_GROUP)}\n"
             "      policy: one_factor"
         )
+    # The installer under the hub's name (B45): the hub's admins only.
+    rules.append(
+        "    - domain: " + _q(hub) + "\n"
+        "      resources:\n"
+        f"        - {_q('^' + comp.MANAGE_PATH + '([/?].*)?$')}\n"
+        "      subject:\n"
+        f"        - {_q('group:' + ADMIN_GROUP)}\n"
+        "      policy: one_factor"
+    )
     access = "\n".join(rules)
     # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop, by the proxy. With neither,
     # no rule is needed, and Authelia then wants a default that signs people in rather than one that denies

@@ -38,7 +38,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 13. **Start the model library and wait for it to be ready.** Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the `AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until /apps/models/healthz answers.
 14. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With ArtisanHub Farm installed, connect it too as ArtisanHub Farm: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
 15. **Create the DNS records at Cloudflare.** For names reached from the internet, add an A record for each pointing at your home's public address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.
-16. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia, /apps/models to the model library and, with ArtisanHub Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size.
+16. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia, /apps/models to the model library and, with ArtisanHub Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size. It also sends /manage to the installer on the stack network, port 18367, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set to a secret you generated and gave the installer.
 17. **Check each name through the proxy, with its certificate.** Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check each name's certificate: from Let's Encrypt for a name used away from home, or from your own authority for one used at home.
 18. **Set up the store and connect it to the hub.** For a store of your own: run MariaDB and WordPress on the same network, route the store's own name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, install WooCommerce 11.2.2, set the store's country, currency, units and taxes, turn on pretty permalinks, and put the hub's connector in wp-content/mu-plugins. In WooCommerce make a Read/Write REST key and order.created and order.updated webhooks to the hub's /hooks/woo with a secret, then give the hub the store's address, the key, the secret and the webhook secret in its settings. For a store you already run, do only the last two.
 19. **Connect the store through Cloudflare Tunnel.** For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public hostname for the store's name with the service http://store-wordpress:80, and run cloudflared with the tunnel's token on the same network.
@@ -77,7 +77,7 @@ No settings.
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | 5c08939bb76dcc66 |
+| `AHI_AUTHELIA_CONF` | 4fab3d03dfcc7939 |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -189,7 +189,8 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | b6c2af6c52d4e5c7 |
+| `AHI_CADDY_CONF` | 96b0088328678c37 |
+| `AHI_MANAGE_SECRET` | <secret: manage.proxy_secret> |
 
 ## ArtisanHub Farm's router configuration
 
@@ -402,6 +403,12 @@ access_control:
         - "group:openprinthq-owners"
         - "group:openprinthq-users"
       policy: one_factor
+    - domain: "hub.example.org"
+      resources:
+        - "^/manage([/?].*)?$"
+      subject:
+        - "group:hub-admins"
+      policy: one_factor
 session:
   secret: "<secret: auth.session_secret>"
   name: artisanhub_session
@@ -508,6 +515,21 @@ https://hub.example.org {
 	@link path /link /link/*
 	handle @link {
 		reverse_proxy link-server:8080 {
+			flush_interval -1
+		}
+	}
+	@manage path /manage /manage/*
+	handle @manage {
+		forward_auth authelia:9091 {
+			uri /authelia/api/authz/forward-auth
+			copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+			@denied status 403
+			handle_response @denied {
+				redir * /authelia/denied?app=the%20installer 302
+			}
+		}
+		reverse_proxy ahi-manager:18367 {
+			header_up X-Ahi-Manage {env.AHI_MANAGE_SECRET}
 			flush_interval -1
 		}
 	}

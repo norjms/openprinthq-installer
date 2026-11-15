@@ -129,7 +129,10 @@ PHASE_MANUAL: dict[str, str] = {
         "used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the "
         "hub, "
         f"the path {comp.AUTH_PATH} to Authelia, {comp.MODELS_PATH} to the model library and, with "
-        f"ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any size."
+        f"ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any "
+        f"size. It also sends {comp.MANAGE_PATH} to the installer on the stack network, port "
+        f"{comp.MANAGER_PORT}, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set "
+        "to a secret you generated and gave the installer."
     ),
     "proxy_host": (
         "Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check "

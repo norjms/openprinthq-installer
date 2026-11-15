@@ -49,26 +49,30 @@ def test_the_root_serves_the_index_page_uncached(tmp_path, ui):
 
 def test_a_deep_link_serves_the_app_shell_or_its_prerendered_page(tmp_path, ui):
     client = _client(tmp_path, ui)
+    # Under /manage (B45); a screen asked for at the root is sent there.
+    assert client.get("/restore", follow_redirects=False).headers["location"] == "/manage/restore"
     for path in ("/restore", "/restore/", "/guide/step/3"):
-        response = client.get(path, follow_redirects=False)
+        response = client.get("/manage" + path, follow_redirects=False)
         assert response.status_code == 200, path
         assert response.text == SHELL, path
         assert response.headers["cache-control"] == "no-cache"
     (ui / "restore.html").write_text("<!doctype html><title>restore</title>")
-    assert "restore" in client.get("/restore").text
-    assert client.get("/restore/").text == SHELL  # its relative asset paths would not resolve from there
+    assert "restore" in client.get("/manage/restore").text
+    assert (
+        client.get("/manage/restore/").text == SHELL
+    )  # its relative asset paths would not resolve from there
     (ui / "summary").mkdir()
     (ui / "summary" / "index.html").write_text("<!doctype html><title>summary</title>")
-    assert "summary" in client.get("/summary").text
+    assert "summary" in client.get("/manage/summary").text
 
 
 def test_hashed_assets_are_cached_for_good_and_typed(tmp_path, ui):
     client = _client(tmp_path, ui)
-    response = client.get(ASSET)
+    response = client.get("/manage" + ASSET)
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/javascript; charset=utf-8"
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
-    version = client.get("/_app/version.json")
+    version = client.get("/manage/_app/version.json")
     assert version.headers["content-type"] == "application/json"
     assert "immutable" not in version.headers.get("cache-control", "")
 

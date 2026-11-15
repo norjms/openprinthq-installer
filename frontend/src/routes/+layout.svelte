@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   import '$lib/theme.css';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
@@ -18,7 +19,7 @@
 
   // The screens need the installer's sign-in (V1-MGR-06). The sign-in page itself always shows.
   onMount(async () => {
-    if (page.url.pathname.startsWith('/signin')) return;
+    if (page.url.pathname.startsWith(`${base}/signin`)) return;
     try {
       const status = await authStatus();
       if (session.status === 'unknown') session.status = status.signed_in ? 'in' : 'out';
@@ -34,7 +35,7 @@
   let license = $state(null);
   let licenseChecked = $state(false);
   $effect(() => {
-    if (session.status !== 'in' || page.url.pathname.startsWith('/signin') || licenseChecked) return;
+    if (session.status !== 'in' || page.url.pathname.startsWith(`${base}/signin`) || licenseChecked) return;
     getLicense()
       .then((l) => (license = l))
       .catch((e) => {
@@ -68,7 +69,7 @@
 
   onMount(async () => {
     try {
-      const response = await fetch('/health');
+      const response = await fetch(`${base}/health`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       health = await response.json();
     } catch (e) {
@@ -76,8 +77,8 @@
     }
   });
 
-  const restoring = $derived(page.url.pathname.startsWith('/restore'));
-  const signingIn = $derived(page.url.pathname.startsWith('/signin'));
+  const restoring = $derived(page.url.pathname.startsWith(`${base}/restore`));
+  const signingIn = $derived(page.url.pathname.startsWith(`${base}/signin`));
   const signedOut = $derived(!signingIn && session.status === 'out');
 </script>
 
@@ -113,9 +114,11 @@
       {#if session.status === 'in' && !signingIn}
         <div class="rail-actions">
           {#if restoring}
-            <a class="btn secondary sm" href="/"><Icon name="back" size={14} />Back to the installation</a>
+            <a class="btn secondary sm" href={`${base}/`}
+              ><Icon name="back" size={14} />Back to the installation</a
+            >
           {:else}
-            <a class="btn secondary sm" href="/restore"
+            <a class="btn secondary sm" href={`${base}/restore`}
               ><Icon name="restore" size={14} />Restore from a backup</a
             >
           {/if}

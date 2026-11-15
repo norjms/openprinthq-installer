@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // The sign-in link lands here (V1-MGR-06). The one-time code is in the address after #, so it never
   // reaches the server's access log; it is taken out of the address at once, then spent.
   import { onMount } from 'svelte';
@@ -29,7 +30,7 @@
     try {
       if ((await authStatus()).signed_in) {
         session.status = 'in';
-        await goto('/', { replaceState: true });
+        await goto(`${base}/`, { replaceState: true });
         return;
       }
     } catch {
@@ -43,7 +44,7 @@
     try {
       await signIn(code);
       session.status = 'in';
-      await goto('/', { replaceState: true });
+      await goto(`${base}/`, { replaceState: true });
     } catch (e) {
       error = e instanceof ApiError ? e.error : MISSING;
       busy = false;

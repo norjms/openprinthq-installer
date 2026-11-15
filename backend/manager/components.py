@@ -215,6 +215,9 @@ OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
 OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
 # The control-scope key the hub uses for OpenPrintHQ, minted by the manager (decision 121).
 OPHQ_API_KEY = "secret:openprinthq.api_key"
+# The installer under the hub's name (B45): the proxy sends /manage to the manager, after Authelia lets a hub
+# admin in, with this secret, which the manager checks before it trusts who Authelia says is asking.
+MANAGE_PROXY_SECRET = "secret:manage.proxy_secret"
 # The manager's token for the Link server's API (B33).
 LINK_ADMIN_TOKEN = "secret:link.admin_token"
 # The store (V2-STORE): its database, the administrator's first password (the owner chooses their own from a
@@ -352,7 +355,7 @@ def check_choice(name: str, choice: str) -> None:
 def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     """Create the secrets a managed install needs, once. Existing values are kept, so applying again never
     changes a password a running database already uses."""
-    wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD]
+    wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD, MANAGE_PROXY_SECRET]
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
     wanted += [
@@ -560,6 +563,9 @@ def _caddy_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     from manager import caddy
 
     env = {"AHI_CADDY_CONF": caddy.digest(plan, store)}
+    if store.has(MANAGE_PROXY_SECRET):
+        # Sent to the manager with /manage (B45), from the environment: the volume's file holds no secret.
+        env["AHI_MANAGE_SECRET"] = store.get(MANAGE_PROXY_SECRET)
     if dns_cloudflare(plan):
         env["CF_API_TOKEN"] = store.get(CLOUDFLARE_TOKEN)
     return env
@@ -757,6 +763,17 @@ def _link_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
 # the stack's other apps under /apps/, a path the hub keeps free for them. The proxy in front sends each
 # app's path to it, whole.
 APPS_PATH = "/apps"
+# The installer itself, under the hub's name once installed (B45), and always under this path on its own port.
+MANAGE_PATH = "/manage"
+# The manager's name on the stack network, which it joins during apply.
+MANAGER_ALIAS = "ahi-manager"
+MANAGER_PORT = 18367
+
+
+def manage_url(plan: Plan) -> str:
+    return f"https://{plan.hostnames['hub']}{MANAGE_PATH}/"
+
+
 OPHQ_PATH = f"{APPS_PATH}/farm"
 ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
 # The pages and calls of the desktop's start, under the desktop's own path, which the proxy sends to the

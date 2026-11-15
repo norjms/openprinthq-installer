@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -393,7 +394,7 @@
       </p>
     {:else if st.stage === 'access'}
       <p class="lede" data-testid="access-lede">
-        {STAGE_LEDES.access} <a href="/restore">Restoring from a backup instead?</a>
+        {STAGE_LEDES.access} <a href={`${base}/restore`}>Restoring from a backup instead?</a>
       </p>
     {:else if showAccounts}
       <p class="lede" data-testid="accounts-lede">
@@ -1044,7 +1045,7 @@
           <h3 class="panel-title" id="trust-title">Trust this installation on your devices</h3>
           <p class="body-2">
             The hub uses a certificate from this installation's own authority, limited to its own names.
-            Install it on each device once: <a href="/api/v1/install/ca.crt" download
+            Install it on each device once: <a href={`${base}/api/v1/install/ca.crt`} download
               >Download the certificate</a
             >.
           </p>
@@ -1055,6 +1056,16 @@
             </details>
           {/each}
         </section>
+      {/if}
+      {#if st.manage_url}
+        <!-- B45: from now on this installation is run from the hub, signed in as one of its admins. -->
+        <div class="panel hint" data-testid="manage-url">
+          <Icon name="check" size={20} />
+          <p class="body-2">
+            From now on, run this installation from <a href={st.manage_url}>{st.manage_url}</a>, signed in to
+            the hub as one of its admins. This page's own address stops answering other computers.
+          </p>
+        </div>
       {/if}
       <section class="stack-sm" aria-labelledby="pending-title">
         <div class="section-head">

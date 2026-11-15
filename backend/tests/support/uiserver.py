@@ -329,7 +329,7 @@ def build_app() -> FastAPI:
     root = Path(tempfile.mkdtemp(prefix="ahi-ui-"))
     installer, _, _ = _installer(root / "m")
     settings = Settings(bind="0.0.0.0", port=18368, data_dir=root / "m" / "data", resume_apply=False,
-                        backup_schedule=False)  # fmt: skip
+                        backup_schedule=False, lock_after_install=False)  # fmt: skip
     app = create_app(settings, installer)
 
     @app.post("/__test/scenario/{name}")

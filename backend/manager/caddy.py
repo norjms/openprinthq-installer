@@ -80,7 +80,22 @@ def _proxy(target: str, port: int, streaming: bool = False) -> str:
 
 
 # What the sign-in's "no access" page calls each guarded path (V2-SIGN-03).
-APP_NAMES = {comp.ORCASLICER_PATH: "OrcaSlicer"}
+APP_NAMES = {comp.ORCASLICER_PATH: "OrcaSlicer", comp.MANAGE_PATH: "the installer"}
+# Tells the manager a request came through this proxy, after Authelia let a hub admin in (B45).
+MANAGE_HEADER = "X-Ahi-Manage"
+
+
+def _manage() -> str:
+    """The installer under the hub's name (B45): Authelia lets the hub's admins in, and the manager is told so
+    with a secret from Caddy's environment, which a request from anywhere else cannot carry."""
+    path = comp.MANAGE_PATH
+    return (
+        f"\t@manage path {path} {path}/*\n"
+        f"\thandle @manage {{\n\t\t{_forward_auth(APP_NAMES[path])}"
+        f"reverse_proxy {comp.MANAGER_ALIAS}:{comp.MANAGER_PORT} {{\n"
+        f"\t\t\theader_up {MANAGE_HEADER} {{env.AHI_MANAGE_SECRET}}\n"
+        "\t\t\tflush_interval -1\n\t\t}\n\t}\n"
+    )
 
 
 def _forward_auth(app: str) -> str:
@@ -201,6 +216,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         auth = _forward_auth(APP_NAMES.get(path, "this page")) if path in guarded else ""
         body += f"\t@{matcher} path {path} {path}/*\n"
         body += f"\thandle @{matcher} {{\n\t\t{auth}{_proxy(target, port, streaming=True)}\n\t}}\n"
+    body += _manage()
     body += f"\thandle {{\n\t\t{_proxy(comp.HUB_HOST, comp.HUB_PORT, streaming=True)}\n\t}}\n"
     body += _error_pages(plan, hub)
     out.append(_site(hub, _tls(plan, hub), body))

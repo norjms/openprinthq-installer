@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // One guide-and-verify step: what to do and why, where, any download, the fields it needs, and a verify
   // button. A failed check shows the catalogue message and what to check (V1-UI-02).
   import ErrorBox from './ErrorBox.svelte';
@@ -184,12 +185,13 @@
       {/if}
       {#if step.act.download}
         <li>
-          <a href={`/api/v1/install/${step.act.download}`} download>{step.act.download_label || 'Download'}</a
+          <a href={`${base}/api/v1/install/${step.act.download}`} download
+            >{step.act.download_label || 'Download'}</a
           >
         </li>
       {/if}
       {#each step.downloads ?? [] as d (d.path)}
-        <li><a href={`/api/v1/install/${d.path}`} download>{d.label}</a></li>
+        <li><a href={`${base}/api/v1/install/${d.path}`} download>{d.label}</a></li>
       {/each}
     </ul>
   {/if}

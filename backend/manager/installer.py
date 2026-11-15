@@ -1211,6 +1211,10 @@ class Installer:
                 if state.stage is iv.Stage.SUMMARY
                 else []
             ),
+            # Where the installer is reached once installed (B45): under the hub's name.
+            "manage_url": comp.manage_url(state.plan)
+            if state.stage is iv.Stage.SUMMARY and state.plan is not None
+            else None,
             # The Printers page (B41): with ArtisanHub Farm installed, from the summary on.
             "printers_page": state.stage is iv.Stage.SUMMARY
             and state.plan is not None
