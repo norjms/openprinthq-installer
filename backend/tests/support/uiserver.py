@@ -8,10 +8,11 @@ Only this server has the test route ``POST /__test/scenario/{name}``, which star
 of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, nothing answered),
 ``store-updates`` (installed with a store whose updates wait), ``orca-desktops`` (installed with one
 OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
-``POST /__test/use-app-keys`` then marks the companions' keys used), ``restore`` (a fresh manager on a machine
-holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an install waiting on
-the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first as an apply just
-done). It is never part of the manager itself.
+``POST /__test/use-app-keys`` then marks the companions' keys used), ``link`` (installed with
+ArtisanHub Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
+manager on a machine holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an
+install waiting on the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first
+as an apply just done). It is never part of the manager itself.
 
 The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
 ``POST /__test/signin-code`` hands out a one-time code, as ``signin-link`` does on a real host, so a test
@@ -46,6 +47,19 @@ BACKUP_FOLDER, BACKUP_PASSPHRASE = "/srv/artisanhub-backups", "correct horse bat
 def _http(request: httpx.Request) -> httpx.Response:
     if str(request.url) == f"{SPOOLMAN}/api/v1/info":
         return httpx.Response(200, json={"version": "0.27.1"})
+    if request.url.host == "link-server" and request.url.path == "/api/pairing-codes":
+        return httpx.Response(200, json={"code": "KX7P-29QD-MV4A"})
+    if request.url.host == "link-server" and request.url.path == "/api/status":
+        printer = {
+            "overlay": "198.18.0.1",
+            "ip": "192.0.2.60",
+            "family": "bambu",
+            "name": "P1S",
+            "online": True,
+        }
+        return httpx.Response(
+            200, json={"sites": [{"id": "a1", "name": "Home", "connected": True, "printers": [printer]}]}
+        )
     raise httpx.ConnectError("connection refused", request=request)
 
 
@@ -96,6 +110,20 @@ def scenario(app: FastAPI, name: str) -> dict:
     elif name == "summary":
         installer, _, hub = _installer(root / "m")
         _to_summary(installer)
+        app.state.hub = hub
+    elif name == "link":
+        from tests.test_v1_ophq import FakeControlPlane
+
+        installer, _, hub = _installer(root / "m")
+        installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
+        installer.preflight(None)
+        installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+        installer.continue_preflight()
+        need = ComponentChoice(choice="need")
+        installer.answer_components(
+            {"database": need, "spoolman": need, "auth": need, "proxy": need, "openprinthq": need}
+        )
+        installer.start_apply(background=False)
         app.state.hub = hub
     elif name == "store-updates":
         # Installed with the store the installer runs, WordPress with a minor release and WooCommerce with a
