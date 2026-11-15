@@ -4,23 +4,65 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Every stage on main each night, whatever a push was able to skip (decision 205).
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
+  # tools/ci_scope.py reads which pull request a push to main came from, and its CI result.
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The jobs run side by side on ci01's runners (decision 205). Each has its own tag, AHI_JOB, which goes into
+# its run ID (scripts/ci/lib.sh), so its names never meet another job's and its clean-up removes only its own.
+# Every job targets the self-hosted homelab runner ci01 (decision 77). Private repositories only.
 jobs:
-  v0:
-    name: lint, test, build, trace
-    # The self-hosted homelab runner ci01 (decision 77). Private repositories only.
+  scope:
+    name: scope
     runs-on: [self-hosted, homelab, docker]
-    timeout-minutes: 90
+    timeout-minutes: 5
+    env:
+      AHI_JOB: s
+    outputs:
+      ui: ${{ steps.scope.outputs.ui }}
+      e2e: ${{ steps.scope.outputs.e2e }}
+      full: ${{ steps.scope.outputs.full }}
     steps:
       # Containers in a run write into the workspace as root. If a run stopped before its clean-up gave the
       # files back, the next checkout cannot remove them and fails before any test runs, so reclaim them first.
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: scope
+        name: Which jobs this change needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 tools/ci_scope.py
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
+
+  checks:
+    name: lint, secrets, unit
+    needs: scope
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 30
+    env:
+      AHI_JOB: c
+    steps:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
 
@@ -37,11 +79,93 @@ jobs:
       - name: Unit tests, no Docker, no network
         run: scripts/ci/unit.sh
 
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-checks
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
+
+  ui:
+    name: ui
+    needs: scope
+    if: needs.scope.outputs.ui == 'true'
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 30
+    env:
+      AHI_JOB: u
+    steps:
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
+      - uses: actions/checkout@v4
+
       - name: Dev environment and Playwright
         run: scripts/ci/ui.sh
 
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-ui
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
+
+  e2e:
+    name: e2e ${{ matrix.shard }}/3
+    needs: scope
+    if: needs.scope.outputs.e2e == 'true'
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      AHI_JOB: e${{ matrix.shard }}
+      AHI_E2E_SHARD: ${{ matrix.shard }}/3
+    steps:
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
+      - uses: actions/checkout@v4
+
       - name: End to end tests against real Docker
         run: scripts/ci/e2e.sh
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-e2e-${{ matrix.shard }}
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
+
+  build:
+    name: hub contract, build
+    needs: scope
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 30
+    env:
+      AHI_JOB: b
+    steps:
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
+      - uses: actions/checkout@v4
 
       - name: Hub contract inside the pinned hub image
         run: scripts/ci/hub.sh
@@ -49,8 +173,54 @@ jobs:
       - name: Compiled build and comparison
         run: scripts/ci/build.sh
 
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-build
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Clean up
+        if: always()
+        run: scripts/ci/cleanup.sh
+
+  trace:
+    name: trace
+    needs: [scope, checks, ui, e2e, build]
+    if: always() && needs.scope.result == 'success'
+    runs-on: [self-hosted, homelab, docker]
+    timeout-minutes: 10
+    env:
+      AHI_JOB: t
+    steps:
+      - name: Reclaim the workspace
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+
+      - uses: actions/checkout@v4
+
+      - name: Every job passed or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "a job ended $result ($RESULTS)"; exit 1 ;;
+            esac
+          done
+
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          pattern: reports-*
+          merge-multiple: true
+          path: reports/
+
       - name: Traceability report
         if: always()
+        env:
+          AHI_TRACE_SCOPE: ${{ needs.scope.outputs.full == 'true' && 'full' || 'partial' }}
         run: scripts/ci/trace.sh
 
       - name: Upload reports

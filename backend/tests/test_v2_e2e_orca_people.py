@@ -28,7 +28,7 @@ from manager import license as lic
 from manager.apply.engine import container_name, teardown
 from manager.apply.runner import directory_client
 from manager.config import Settings
-from manager.driver.base import DESKTOP_LABEL
+from manager.driver.base import DESKTOP_LABEL, INSTALL_LABEL
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
@@ -133,7 +133,7 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
         assert owner.post(desktop + "/_desktop/start").status_code == 403
         cross = owner.post(desktop + "/_desktop/start", headers={**CHANGE, "Sec-Fetch-Site": "cross-site"})
         assert cross.status_code == 403
-        assert not [c for c in docker_driver.list_containers({DESKTOP_LABEL: OWNER})]
+        assert not docker_driver.list_containers({DESKTOP_LABEL: OWNER, INSTALL_LABEL: plan.install_id})
         started = owner.post(desktop + "/_desktop/start", headers=CHANGE)
         assert started.status_code == 200 and started.json()["person"] == OWNER, started.text[:300]
         assert _ready(owner, desktop)["owner"] is True

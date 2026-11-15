@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from pathlib import Path
@@ -26,7 +27,44 @@ def ctx(tmp_path) -> StepContext:
 def docker_driver():
     from manager.driver import real_driver
 
-    return real_driver()
+    # Docker picks the host ports, so test installs never fight over 80 and 443, with each other or with
+    # anything else on the machine, and shards can run side by side.
+    return real_driver(any_host_port=True)
+
+
+# CI runs the end to end suite in shards (AHI_E2E_SHARD="k/n"), each module whole, since a module's tests
+# share its installs. Modules go to the least loaded shard, longest first, by their seconds in
+# e2e-weights.json; a module not listed yet counts as a minute.
+E2E_WEIGHTS = Path(__file__).with_name("e2e-weights.json")
+
+
+def e2e_shard_of(modules: list[str], shards: int, weights: dict[str, float]) -> dict[str, int]:
+    load = [0.0] * shards
+    out: dict[str, int] = {}
+    for module in sorted(modules, key=lambda m: (-weights.get(m, 60.0), m)):
+        k = min(range(shards), key=lambda i: (load[i], i))
+        out[module] = k
+        load[k] += weights.get(module, 60.0)
+    return out
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    shard = os.environ.get("AHI_E2E_SHARD", "")
+    if not shard:
+        return
+    index, _, total = shard.partition("/")
+    k, n = int(index) - 1, int(total)
+    if not 0 <= k < n:
+        raise pytest.UsageError(f"AHI_E2E_SHARD={shard}: wants k/n with 1 <= k <= n")
+    weights = json.loads(E2E_WEIGHTS.read_text(encoding="utf-8"))
+    module = {item: item.nodeid.split("::", 1)[0] for item in items}
+    plan = e2e_shard_of(sorted(set(module.values())), n, weights)
+    keep = [item for item in items if plan[module[item]] == k]
+    dropped = [item for item in items if plan[module[item]] != k]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = keep
 
 
 @pytest.fixture

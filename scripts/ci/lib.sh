@@ -5,7 +5,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REPORTS="$ROOT/reports"
-RUN_ID="${GITHUB_RUN_ID:-local}"
+# One ID per CI job: the run's, then the job's tag (AHI_JOB, set in the workflow), since a run's jobs share the
+# machine with each other and with other runs' jobs. Names and install IDs carry it, and cleanup.sh acts on it.
+RUN_ID="${GITHUB_RUN_ID:-local}${AHI_JOB:-}"
 PYTHON_IMAGE="python:3.12-slim-bookworm"
 PW_IMAGE="mcr.microsoft.com/playwright:v1.65.0-noble"
 GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1"
@@ -17,6 +19,21 @@ dev_image() {
   tag="ahi-dev:$(cat "$ROOT/backend/Dockerfile.dev" "$ROOT/backend/requirements.txt" "$ROOT/backend/requirements-dev.txt" | sha256sum | cut -c1-12)"
   if ! docker image inspect "$tag" >/dev/null 2>&1; then
     docker build --quiet -t "$tag" -f "$ROOT/backend/Dockerfile.dev" "$ROOT/backend" >/dev/null
+  fi
+  echo "$tag"
+}
+
+# Playwright's image with the frontend's packages installed, tagged by a hash of what goes into it like the
+# test image. Run it with an anonymous volume at /repo/frontend/node_modules, which Docker fills from the image.
+pw_image() {
+  local tag ctx
+  tag="ahi-pw:$( (cat "$ROOT/frontend/package.json" "$ROOT/frontend/package-lock.json"; echo "$PW_IMAGE") | sha256sum | cut -c1-12)"
+  if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    ctx="$(mktemp -d)"
+    cp "$ROOT/frontend/package.json" "$ROOT/frontend/package-lock.json" "$ctx/"
+    printf 'FROM %s\nWORKDIR /repo/frontend\nCOPY package.json package-lock.json ./\nRUN npm ci --no-audit --no-fund\n' \
+      "$PW_IMAGE" | docker build --quiet -t "$tag" -f - "$ctx" >/dev/null
+    rm -rf "$ctx"
   fi
   echo "$tag"
 }

@@ -85,6 +85,16 @@ ALLOWED_GROUPS = frozenset({authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP, aut
 STATE_FILE = "desktops.json"
 # What the desktop knows about its own connections: its TCP tables.
 TCP_TABLES = ("sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true")
+# The desktop's web server listens before its page is in place and answers 404 until then, so a desktop is
+# ready only once its page and its health check answer, under its path (SUBFOLDER). Exit 127 means no curl
+# in the image: listening has to do.
+SERVING = (
+    "sh",
+    "-c",
+    f"curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/"
+    f" && curl -fsS -o /dev/null --max-time 3"
+    f" http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/api/health",
+)
 
 
 # Names
@@ -201,7 +211,13 @@ def record_pool(plan: Plan, driver: Driver, secrets: SecretStore, host_address: 
             secrets.discard(comp.ORCASLICER_POOL)
             return True
         return False
-    others = [n.subnet for n in driver.list_networks({}) if DESKTOP_LABEL not in n.labels]
+    # Every other network on the machine, another installation's desktops included: only this one's own
+    # desktop networks come from the pool.
+    others = [
+        n.subnet
+        for n in driver.list_networks({})
+        if not (DESKTOP_LABEL in n.labels and n.labels.get(INSTALL_LABEL) == plan.install_id)
+    ]
     current = comp.orcaslicer_pool(secrets)
     if current:
         net = ipaddress.ip_network(current)
@@ -501,7 +517,13 @@ class Desktops:
             code, text = driver.exec(name, TCP_TABLES)
         except InstallerError:
             return False
-        return code == 0 and parse_tcp(text, comp.ORCASLICER_PORT)[0]
+        if code != 0 or not parse_tcp(text, comp.ORCASLICER_PORT)[0]:
+            return False
+        try:
+            code, _ = driver.exec(name, SERVING)
+        except InstallerError:
+            return False
+        return code in (0, 127)
 
     def status(self, uid: str) -> dict[str, Any]:
         (plan, secrets, driver), person = self.caller(uid)

@@ -10,6 +10,7 @@ Needs the pinned hub image present or pullable; CI pulls it before the run (scri
 
 import json
 import os
+import re
 import socket
 import time
 
@@ -46,10 +47,19 @@ def _leftovers(driver, install_id):
     )
 
 
-def _anonymous_volumes(driver) -> set[str]:
-    """Unlabelled volumes no container uses: what an image's VOLUME line leaves if a removal forgets it."""
-    found = driver._api.volumes(filters={"dangling": True}).get("Volumes") or []  # noqa: SLF001
-    return {v["Name"] for v in found}
+def _anonymous_volumes(driver, install_id) -> set[str]:
+    """The unlabelled volumes the install's containers use: what an image's VOLUME line leaves if a removal
+    forgets it. Only this install's: other installs run beside it, in the other end to end shards."""
+    names = set()
+    for container in driver.list_containers({INSTALL_LABEL: install_id}):
+        for mount in driver._api.inspect_container(container.name).get("Mounts") or []:  # noqa: SLF001
+            if mount.get("Type") == "volume" and re.fullmatch(r"[0-9a-f]{64}", mount.get("Name", "")):
+                names.add(mount["Name"])
+    return names
+
+
+def _still_there(driver, volumes: set[str]) -> set[str]:
+    return volumes & {v["Name"] for v in driver._api.volumes().get("Volumes") or []}  # noqa: SLF001
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +78,6 @@ def installed(docker_driver, tmp_path_factory):
     state = installer.load()
     state.install_id = e2e_install_id
     installer.save(state)
-    anonymous = _anonymous_volumes(docker_driver)
     try:
         with_login(installer)
         installer.preflight(None)
@@ -90,9 +99,10 @@ def installed(docker_driver, tmp_path_factory):
             pytest.fail(f"apply failed: {json.dumps(view['apply'], indent=1)}\n{json.dumps(logs, indent=1)}")
         yield installer, docker_driver
     finally:
+        anonymous = _anonymous_volumes(docker_driver, e2e_install_id)
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
         assert _leftovers(docker_driver, e2e_install_id) == ([], [], [])
-        assert _anonymous_volumes(docker_driver) - anonymous == set()
+        assert _still_there(docker_driver, anonymous) == set()
 
 
 def _key(installer) -> str:
@@ -189,7 +199,6 @@ def test_after_setup_the_hub_runs_artisanhub_farm_and_knows_no_other(installed):
 def existing(docker_driver, e2e_install_id):
     labels = install_labels(e2e_install_id)
     net = f"ahi-{e2e_install_id}-existing"
-    anonymous = _anonymous_volumes(docker_driver)
     docker_driver.create_network(net, labels)
     services = {
         "existing-db": ContainerSpec(
@@ -217,10 +226,11 @@ def existing(docker_driver, e2e_install_id):
         docker_driver.connect(net, ME)
         yield
     finally:
+        anonymous = _anonymous_volumes(docker_driver, e2e_install_id)
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
         assert _leftovers(docker_driver, e2e_install_id) == ([], [], [])
         # The stand-in PostgreSQL has nothing mounted at its VOLUME path; its anonymous volume goes too.
-        assert _anonymous_volumes(docker_driver) - anonymous == set()
+        assert _still_there(docker_driver, anonymous) == set()
 
 
 def _eventually(fn, timeout=120):

@@ -63,7 +63,10 @@ def _ipv4_subnet(network: dict) -> str:
 
 
 class DockerDriver(Driver):
-    def __init__(self, base_url: str | None = None, timeout: int = 120) -> None:
+    def __init__(self, base_url: str | None = None, timeout: int = 120, any_host_port: bool = False) -> None:
+        # With any_host_port, Docker picks a free host port for each published port, so test installs can run
+        # side by side on one machine. Installs never set it: there the host port is the point.
+        self._any_host_port = any_host_port
         try:
             if base_url:
                 self._client = docker.DockerClient(base_url=base_url, timeout=timeout)
@@ -180,7 +183,7 @@ class DockerDriver(Driver):
                 mounts=mounts or None,
                 mem_limit=spec.memory,
                 network_mode=spec.network,
-                port_bindings={f"{c}/tcp": h for h, c in spec.ports} or None,
+                port_bindings={f"{c}/tcp": None if self._any_host_port else h for h, c in spec.ports} or None,
                 # Logs are capped per container (round 29), so a chatty service cannot fill a small disk.
                 log_config=LogConfig(type=LogConfig.types.JSON, config=LOG_LIMITS),
                 shm_size=spec.shm_size,
