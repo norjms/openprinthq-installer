@@ -97,6 +97,89 @@ class ComponentChoice(_Model):
     orcaslicer_desktops: Literal["shared", "per-person"] | None = None
 
 
+class ExpressAnswers(_Model):
+    """Everything an express install asks on one page (B47): every component installed, and only what that
+    needs from the person. Left blank, a value that is optional leaves its step for the step-by-step
+    screens."""
+
+    shop_name: str = Field(min_length=1, max_length=120)
+    hub_hostname: str = Field(min_length=1, max_length=253)
+    away_from_home: bool = True
+    store_hostname: str = Field(min_length=1, max_length=253)
+    store_country: str = Field(default="US", pattern=r"^[A-Z]{2}(:[A-Z0-9]{1,3})?$")
+    store_currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    store_weight_unit: Literal["kg", "g", "lbs", "oz"] = "lbs"
+    store_dimension_unit: Literal["m", "cm", "mm", "in", "yd"] = "in"
+    store_taxes: bool = False
+    store_public: bool = True
+    store_tunnel: bool = True
+    orcaslicer_desktops: Literal["shared", "per-person"] | None = None
+    username: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=1, max_length=1024)
+    cloudflare_token: str = Field(default="", max_length=1024)
+    resend_api_key: str = Field(default="", max_length=1024)
+    mail_sender: str = Field(default="", max_length=254)
+    mail_test_to: str = Field(default="", max_length=254)
+    backup_folder: str = Field(default="/srv/artisanhub-backups", max_length=1024)
+    backup_passphrase: str = Field(default="", max_length=1024)
+    # Off, the express install stops before installing, with every answer given and checked.
+    start: bool = True
+
+    def components(self) -> dict[str, "ComponentChoice"]:
+        from manager import components as comp
+
+        answers = {name: ComponentChoice(choice="need") for name in comp.COMPONENTS}
+        answers["store"] = ComponentChoice(
+            choice="need",
+            hostname=self.store_hostname,
+            store_title=self.shop_name,
+            store_email=self.email,
+            store_country=self.store_country,
+            store_currency=self.store_currency,
+            store_weight_unit=self.store_weight_unit,
+            store_dimension_unit=self.store_dimension_unit,
+            store_taxes=self.store_taxes,
+            store_public=self.store_public,
+            store_tunnel=self.store_tunnel if self.store_public else False,
+        )
+        answers["orcaslicer"] = ComponentChoice(choice="need", orcaslicer_desktops=self.orcaslicer_desktops)
+        return answers
+
+    def step_values(self) -> dict[str, dict[str, str]]:
+        """Each step's values, in the order the screens ask them; a step whose values are blank is left."""
+        values = {
+            "owner.account": {
+                "username": self.username,
+                "name": self.name,
+                "email": self.email,
+                "password": self.password,
+                "password_again": self.password,
+            },
+            "dns.cloudflare": {"token": self.cloudflare_token} if self.cloudflare_token else {},
+            "mail.resend": (
+                {
+                    "api_key": self.resend_api_key,
+                    "sender": self.mail_sender,
+                    "test_to": self.mail_test_to or self.email,
+                }
+                if self.resend_api_key
+                else {}
+            ),
+            "backup.setup": (
+                {
+                    "folder": self.backup_folder,
+                    "passphrase": self.backup_passphrase,
+                    "passphrase_again": self.backup_passphrase,
+                }
+                if self.backup_passphrase
+                else {}
+            ),
+        }
+        return {k: v for k, v in values.items() if v}
+
+
 class InterviewState(_Model):
     schema_version: Literal[1] = 1
     install_id: str

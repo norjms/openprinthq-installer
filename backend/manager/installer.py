@@ -237,6 +237,27 @@ class Installer:
     def go_back(self, stage: iv.Stage) -> dict[str, Any]:
         return self._change(lambda s: iv.go_back(s, stage))
 
+    def express(self, answers: iv.ExpressAnswers) -> dict[str, Any]:
+        """The express install (B47): the same answers and checks the step-by-step screens make, one after
+        another, then the install. It stops at the first that fails; the state is left where it stopped, so
+        the step-by-step screen there shows what to fix and carries on from it. Nothing it is given is kept
+        but what those screens keep."""
+        self.answer_access(answers.away_from_home, answers.hub_hostname, answers.shop_name)
+        self.preflight(None)
+        self.continue_preflight()
+        self.answer_components(answers.components())
+        view = self.see_accounts()
+        for step_id, values in answers.step_values().items():
+            if step_id not in iv.required_steps(self.load()):
+                continue
+            view = self.verify_step(step_id, values)
+            step = next(s for s in view["steps"] if s["id"] == step_id)
+            if step["result"]["status"] != StepStatus.PASSED.value:
+                return {**view, "express": {"stopped_at": step_id}}
+        if not answers.start:
+            return {**view, "express": {"stopped_at": None}}
+        return {**self.start_apply(), "express": {"stopped_at": None}}
+
     # Apply
 
     def apply_env(self) -> ApplyEnv:
