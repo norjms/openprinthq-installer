@@ -252,7 +252,8 @@ def join_network(plan: Plan, env: ApplyEnv) -> None:
     me = env.driver.inspect(env.self_container)
     network = network_name(plan)
     if me is not None and network not in me.networks:
-        env.driver.connect(network, env.self_container)
+        # Under a name of its own, which the proxy sends /manage to (B45).
+        env.driver.connect(network, env.self_container, (comp.MANAGER_ALIAS,))
 
 
 def _connector(env: ApplyEnv) -> Callable[..., Any]:

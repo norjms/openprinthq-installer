@@ -137,7 +137,7 @@ def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
             if not p.get("online"):
                 continue
             what = p.get("name") or p.get("model") or p.get("family") or "printer"
-            lines.append(f"{what} at {site.get('name')} ({p.get('ip')})")
+            lines.append(f"{what} at {site.get('name')}")
     return connected, lines
 
 

@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // Restoring a backup: choose it, check it, change the names if the hub moves, and confirm anything it
   // would replace (V1-BACK-04, V1-BACK-06). The progress then shows on the installation page.
   import { goto } from '$app/navigation';
@@ -75,7 +76,7 @@
       }
       await call('POST', '/restore', { folder, name, passphrase, hostnames: changed, confirm, credentials });
       passphrase = '';
-      await goto('/');
+      await goto(`${base}/`);
     });
 </script>
 
@@ -85,7 +86,7 @@
   <p class="lede">
     Restoring brings back the hub's data, sign-in and settings from a backup the installer made. If the hub
     moves to a new name, give it below: the installer updates everything that uses the name and asks you to
-    check sign-in again. <a href="/">Back to the installation</a>
+    check sign-in again. <a href={`${base}/`}>Back to the installation</a>
   </p>
 </div>
 

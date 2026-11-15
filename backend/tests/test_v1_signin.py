@@ -24,7 +24,9 @@ from manager.signin import (
 from tests.support.api import signed_in
 from tests.support.v1 import make_installer
 
-LINE = re.compile(r"Sign in to the installer: open http://<this machine>:18367/signin#([A-Za-z0-9_-]{40,}) ")
+LINE = re.compile(
+    r"Sign in to the installer: open http://<this machine>:18367/manage/signin#([A-Za-z0-9_-]{40,}) "
+)
 
 
 class Clock:
@@ -411,7 +413,9 @@ def test_the_link_carries_the_machines_address_when_the_start_command_passes_it(
     with TestClient(create_app(settings, installer)):
         pass
     out = capsys.readouterr().out
-    line = re.compile(r"Sign in to the installer: open http://192\.0\.2\.20:18367/signin#([\w-]{40,}) ")
+    line = re.compile(
+        r"Sign in to the installer: open http://192\.0\.2\.20:18367/manage/signin#([\w-]{40,}) "
+    )
     found = line.findall(out)
     assert len(found) == 1, out
     assert "<this machine>" not in out
@@ -423,7 +427,7 @@ def test_signin_link_uses_the_address_too(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("AHI_HOST_ADDRESS", "192.0.2.20 198.51.100.5 2001:db8::1")
     assert entry.main(["signin-link"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("Sign in to the installer: open http://192.0.2.20:18367/signin#")
+    assert out.startswith("Sign in to the installer: open http://192.0.2.20:18367/manage/signin#")
 
 
 @pytest.mark.parametrize(
@@ -446,7 +450,7 @@ def test_only_a_plain_host_name_or_address_goes_into_the_link(value, expected):
 
 
 def test_without_an_address_the_link_still_says_to_fill_it_in():
-    assert "http://<this machine>:18367/signin#abc " in link_line("abc", 18367)
+    assert "http://<this machine>:18367/manage/signin#abc " in link_line("abc", 18367)
     assert link_line("abc", 18367, "192.0.2.20").startswith(
         "Sign in to the installer: open http://192.0.2.20:18367/"
     )

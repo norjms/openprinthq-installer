@@ -31,7 +31,7 @@ def healthcheck(port: int) -> int:
 COMMANDS = ("signin-link", "api-token", "signout-all")
 
 
-def command(name: str, settings: "Settings") -> int:
+def command(name: str, settings: "Settings", extra: tuple[str, ...] = ()) -> int:
     """A host command. Secrets go to standard output only, so a script can read them; the explanation
     goes to standard error."""
     from manager.errors import InstallerError
@@ -40,6 +40,18 @@ def command(name: str, settings: "Settings") -> int:
     signin = SignIn(settings.data_dir)
     try:
         if name == "signin-link":
+            if "--direct" in extra:
+                # Break-glass (B45): the installer's own port answers the network again for a while.
+                from datetime import UTC, datetime
+
+                from manager.manage import open_direct
+
+                until = datetime.fromtimestamp(open_direct(settings.data_dir), UTC)
+                print(
+                    f"The installer's own port is open to the network until {until:%H:%M} UTC.",
+                    file=sys.stderr,
+                    flush=True,
+                )
             print(link_line(signin.new_code(), settings.port, settings.host_address), flush=True)
         elif name == "api-token":
             token = signin.new_token()
@@ -67,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     if "--healthcheck" in args:
         return healthcheck(settings.port)
     if args and args[0] in COMMANDS:
-        return command(args[0], settings)
+        return command(args[0], settings, tuple(args[1:]))
     if args:
         print(f"unknown command {args[0]!r}; the commands are {', '.join(COMMANDS)}", file=sys.stderr)
         return 2

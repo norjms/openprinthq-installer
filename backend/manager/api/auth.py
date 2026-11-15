@@ -75,6 +75,8 @@ def sign_in(body: SignInIn, request: Request, response: Response) -> SignedIn:
 @router.get("/status", response_model=SignedIn)
 def status(request: Request) -> SignedIn:
     """Whether this browser is signed in, and nothing more."""
+    if getattr(request.state, "via_hub", False):
+        return SignedIn(signed_in=True)  # a hub admin through the hub's proxy (B45)
     return SignedIn(signed_in=_signin(request).check_session(request.cookies.get(COOKIE)) is not None)
 
 

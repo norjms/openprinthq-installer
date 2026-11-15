@@ -74,7 +74,8 @@ def test_the_printers_page_lists_the_farms_printers_and_those_link_sees(tmp_path
     assert [p["name"] for p in view["farm"]] == ["MK3S"]
     seen = {p["address"]: p for p in view["seen"]}
     assert (
-        seen["198.18.0.3"]["where"] == "Home, 192.0.2.60"
+        seen["198.18.0.3"]["where"] == "at Home"
+        and seen["198.18.0.3"]["found_at"] == "192.0.2.60"
         and seen["198.18.0.3"]["serial"] == "31B8AP610800641"
     )
     assert seen["198.18.0.3"]["in_farm"] is None and seen["198.18.0.3"]["can_add"] is True

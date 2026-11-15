@@ -1,10 +1,12 @@
 // The install API client. The UI is only a client of the API (V1-MGR-04): every change goes through it,
 // and every call that changes something returns the whole state.
 
+import { base } from '$app/paths';
 import { session } from './session.svelte.js';
 
-const BASE = '/api/v1/install';
-const AUTH = '/api/v1/auth';
+// Under /manage, on the installer's own port and through the hub's proxy alike (B45).
+const BASE = `${base}/api/v1/install`;
+const AUTH = `${base}/api/v1/auth`;
 
 /**
  * An error from the manager. It always carries a catalogue entry: a code, a message and things to check.

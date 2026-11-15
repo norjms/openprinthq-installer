@@ -28,7 +28,7 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await expect(command).toHaveValue(/LINK_HUB=https:\/\/hub\.workshop\.lan -e LINK_PAIR_CODE=KX7P-29QD-MV4A/);
   // Checked on its own every 15 seconds, and lists the address to add the printer by.
   await expect(step.getByTestId('step-status')).toHaveText('Passed', { timeout: 25000 });
-  await expect(step).toContainText('P1S at Home (192.0.2.60)');
+  await expect(step).toContainText('P1S at Home');
   await expect(page.locator('body')).not.toContainText('198.18');
 });
 
@@ -38,8 +38,13 @@ test('a printer Link sees is added to the farm with its access code, which is no
   await page.goto('/');
   const printers = page.getByTestId('printers');
   await expect(printers.getByRole('heading', { name: 'Printers' })).toBeVisible();
+  // B45: from now on the installation is run from the hub.
+  await expect(page.getByTestId('manage-url').getByRole('link')).toHaveAttribute(
+    'href',
+    'https://hub.workshop.lan/manage/',
+  );
   const row = printers.locator('tr[data-printer="198.18.0.1"]');
-  await expect(row).toContainText('Home, 192.0.2.60');
+  await expect(row).toContainText('at Home');
   await row.getByRole('button', { name: 'Add' }).click();
   const form = printers.getByTestId('printer-form');
   await expect(form.getByLabel('Its name in the farm')).toHaveValue('P1S');
