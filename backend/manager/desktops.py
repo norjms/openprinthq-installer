@@ -86,13 +86,14 @@ STATE_FILE = "desktops.json"
 # What the desktop knows about its own connections: its TCP tables.
 TCP_TABLES = ("sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true")
 # The desktop's web server listens before its page is in place and answers 404 until then, so a desktop is
-# ready only once its page and its health check answer. Exit 127 means no curl in the image: listening has to
-# do.
+# ready only once its page and its health check answer, under its path (SUBFOLDER). Exit 127 means no curl
+# in the image: listening has to do.
 SERVING = (
     "sh",
     "-c",
-    f"curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}/"
-    f" && curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}/api/health",
+    f"curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/"
+    f" && curl -fsS -o /dev/null --max-time 3"
+    f" http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/api/health",
 )
 
 
