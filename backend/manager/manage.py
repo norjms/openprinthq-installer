@@ -40,19 +40,37 @@ def via_hub(headers: dict[str, str], secret: str | None) -> bool:
     return ADMIN_GROUP in groups and bool(headers.get("remote-user", "").strip())
 
 
-def _gateway() -> str:
-    """This container's default gateway: how the host itself, and a published port, reach it."""
+ROUTES = Path("/proc/net/route")
+
+
+def gateways(routes: str) -> set[str]:
+    """Docker's gateways for this container, from its route table: the default route's, and the first address
+    of each network it is on, which Docker gives the host. A request from the host itself, or to a published
+    port, comes from one of them. Read on each request, as the manager joins the stack network after it starts
+    and its default route then moves there (found on the OCI beta)."""
+    found: set[str] = set()
+    for line in routes.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 8:
+            continue
+        try:
+            dest, gateway, mask = (
+                int.from_bytes(bytes.fromhex(x), "little") for x in (parts[1], parts[2], parts[7])
+            )
+        except ValueError:
+            continue
+        if gateway:
+            found.add(str(ipaddress.IPv4Address(gateway)))
+        elif mask:
+            found.add(str(ipaddress.IPv4Address((dest & mask) + 1)))
+    return found
+
+
+def _routes() -> str:
     try:
-        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
-            parts = line.split()
-            if len(parts) > 2 and parts[1] == "00000000":
-                return str(ipaddress.IPv4Address(bytes.fromhex(parts[2])[::-1]))
-    except (OSError, ValueError):
-        pass
-    return ""
-
-
-GATEWAY = _gateway()
+        return ROUTES.read_text()
+    except OSError:
+        return ""
 
 
 def from_this_machine(client: str | None) -> bool:
@@ -65,7 +83,7 @@ def from_this_machine(client: str | None) -> bool:
             return True
     except ValueError:
         return False
-    return bool(GATEWAY) and client == GATEWAY
+    return client in gateways(_routes())
 
 
 def open_until(data_dir: Path) -> float:
