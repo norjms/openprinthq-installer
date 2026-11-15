@@ -22,7 +22,7 @@ ENTRY = {"source": ["python", "-m", "manager"], "compiled": ["/app/artisanhub-ma
 CONTAINER = {"source": "AHI_SOURCE_CONTAINER", "compiled": "AHI_COMPILED_CONTAINER"}
 URL = {"source": "AHI_SOURCE_URL", "compiled": "AHI_COMPILED_URL"}
 LINK = re.compile(
-    r"^Sign in to the installer: open http://<this machine>:18367/signin#([A-Za-z0-9_-]{40,}) ", re.M
+    r"^Sign in to the installer: open http://<this machine>:18367/manage/signin#([A-Za-z0-9_-]{40,}) ", re.M
 )
 
 
