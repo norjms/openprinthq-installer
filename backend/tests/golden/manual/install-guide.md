@@ -13,10 +13,10 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/artisan-hub-farm-slicer:2.5.0@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
-| `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7eaf54b@sha256:98a0c6bb8110f55de7d23ba35647f921f1ddbbc7cd70276d948fa64153f2ea09` | none | none |
-| `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-f2730a2@sha256:8c6d3e575e3f6d421b2136c87d567871c5beb9666f58e65a5516ff3888a25620` | none | none |
+| `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-15eb0a1@sha256:64af8f3a4693e2b7b8e336e9a8291f43b5841e18c67be3a30047e1878196b76d` | none | none |
+| `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-15eb0a1@sha256:dabe7f03ce221790d012a2390053df69a369a5567bc5f8c1367c44bfa49d70f1` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
-| `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/artisanhub-link-server:sha-9f6c655@sha256:c31bfa1d237856f7e66aae465f578a11d575784e9189854dde1fb0a8a7726a1c` | `artisanhub-link-data` at `/data` | none |
+| `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e968bfef44f0c7e586530fb761a917db43017337de4afc23e59b51f8b2a8ff30` | `artisanhub-link-data` at `/data` | none |
 | `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-73dde2d@sha256:f0d64ba86c384115b28f0a5772b9b866d963ff8f7cf6dcc7714f554eb5472e3b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-73dde2d@sha256:f0d64ba86c384115b28f0a5772b9b866d963ff8f7cf6dcc7714f554eb5472e3b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
@@ -104,6 +104,7 @@ No settings.
 |---|---|
 | `OPHQ_ENGINE_URL` | `http://openprinthq-engine:8000` |
 | `OPHQ_GO2RTC_URL` | `http://openprinthq-go2rtc:1984` |
+| `OPHQ_LINK_URL` | `http://link-server:7001` |
 | `OPHQ_OWNER_GROUP` | `openprinthq-owners` |
 | `OPHQ_PUBLIC_URL` | `https://hub.example.org/apps/farm` |
 | `OPHQ_SLICER_URL` | `http://openprinthq-slicer:3000` |
@@ -114,6 +115,7 @@ No settings.
 | `PORT` | `8080` |
 | `DATABASE_URL` | postgresql://ophq:<secret: openprinthq.db_password>@postgres:5432/ophq_control |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
+| `OPHQ_LINK_TOKEN` | <secret: link.status_token> |
 | `SESSION_SECRET` | <secret: openprinthq.session_secret> |
 
 ### `artisanhub-openprinthq-openprinthq-web`
@@ -135,6 +137,7 @@ No settings.
 |---|---|
 | `LINK_PREFIX` | `198.18.0.0/15` |
 | `LINK_ADMIN_TOKEN` | <secret: link.admin_token> |
+| `LINK_STATUS_TOKEN` | <secret: link.status_token> |
 
 ### `artisanhub-hub-hub`
 

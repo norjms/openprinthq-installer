@@ -515,7 +515,12 @@ def test_the_desktop_has_the_library_read_only_and_its_files_under_the_file_pane
     desktop = _specs(driver, "orcaslicer")["orcaslicer"]
     base = f"ahi-{plan.install_id}"
     mounts = {m.target: m for m in desktop.mounts}
-    assert set(mounts) == {"/config", "/config/Files/Library", "/config/Files/Send to hub"}
+    assert set(mounts) == {
+        "/config",
+        "/config/Files/Library",
+        "/config/Files/Send to hub",
+        "/config/Files/From the farm",
+    }
     # Its settings stay where they were, so an existing desktop keeps its printers and profiles.
     assert mounts["/config"].volume == f"{base}-orcaslicer-config" and not mounts["/config"].read_only
     # The hub's library, the one GyroidHub reads: hub and GyroidHub files both, and never written to.
@@ -565,3 +570,35 @@ def test_the_full_backup_keeps_what_is_waiting_in_the_outbox(tmp_path):
     plan = installer.load().plan
     assert "data/orcaslicer-outbox.tar" not in [i.name for i in backups.items(plan, "databases")]
     assert "data/orcaslicer-outbox.tar" in [i.name for i in backups.items(plan, "full")]
+
+
+@pytest.mark.req("V2-ORCA-15")
+def test_the_farm_writes_to_the_desktops_inbox_which_the_desktop_reads(tmp_path):
+    from manager import desktop_mounts as dm
+
+    installer, driver = _install(tmp_path)
+    plan = installer.load().plan
+    base = f"ahi-{plan.install_id}"
+    desktop = _specs(driver, "orcaslicer")["orcaslicer"]
+    inbox = {m.target: m for m in desktop.mounts}["/config/Files/From the farm"]
+    control = _specs(driver, "openprinthq")[comp.OPHQ_CONTROL_HOST]
+    farm = {m.target: m for m in control.mounts}
+    assert farm[dm.FARM_INBOX_SHARED].volume == inbox.volume == f"{base}-orcaslicer-inbox"
+    assert not farm[dm.FARM_INBOX_SHARED].read_only and not inbox.read_only
+    env = control.env_dict()
+    assert env["OPHQ_ORCASLICER_INBOX"] == dm.FARM_INBOX
+    assert "OPHQ_ORCASLICER_DESKTOPS" not in env  # one desktop everyone shares
+    # The inbox is all the farm gets of the desktop: no settings, no library, no outbox.
+    assert {m.volume for m in control.mounts} == {f"{base}-orcaslicer-inbox"}
+
+
+@pytest.mark.req("V2-ORCA-15")
+def test_with_a_desktop_each_the_farm_has_the_peoples_inbox_and_says_so(tmp_path, monkeypatch):
+    from manager import desktop_mounts as dm
+
+    installer, _ = _install(tmp_path)
+    plan = installer.load().plan
+    monkeypatch.setattr(comp, "per_person", lambda plan: True)
+    mounts = {m.target: m.source for m in dm.farm_inbox_mounts(plan, None)}
+    assert mounts == {dm.FARM_INBOX_SHARED: dm.SRC_INBOX, dm.FARM_INBOX_PEOPLE: dm.SRC_INBOX_PEOPLE}
+    assert comp._ophq_control_env(plan)["OPHQ_ORCASLICER_DESKTOPS"] == comp.DESKTOPS_PER_PERSON  # noqa: SLF001
