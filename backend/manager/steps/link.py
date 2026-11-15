@@ -3,8 +3,9 @@
 When the printers are not on this machine's network (the hub in the cloud, printers at home or in a second
 shop), one machine at each printer site runs ArtisanHub Link. This step makes the one-time code the site pairs
 with, shows the command for Docker and the download for Windows, and passes once a site is connected and
-reports a printer, listing the address to add each printer by in ArtisanHub Farm. It is optional: printers on
-this machine's network need none of it.
+reports a printer, naming each printer it found and where it is. They are added from the Printers page. The
+198.18 addresses the Link server gives them stay behind the scenes (B43). It is optional: printers on this
+machine's network need none of it.
 """
 
 from manager import components as comp
@@ -18,8 +19,8 @@ EXPLAIN = (
     "through ArtisanHub Link. Run it on one always-on machine at the printer site: with Docker, make a "
     "pairing code here and run the command it shows; on Windows, download the installer and give it the "
     "hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. "
-    "This step passes when the site is connected and has found a printer, and lists the address to add "
-    "each printer by in ArtisanHub Farm. Skip it if your printers are on this machine's network."
+    "This step passes when the site is connected and has found a printer; add them to ArtisanHub Farm from "
+    "Printers. Skip it if your printers are on this machine's network."
 )
 
 ACTION = Action(
