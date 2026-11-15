@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Every stage on main each night, whatever a push was able to skip (decision 159).
+  # Every stage on main each night, whatever a push was able to skip (decision 205).
   schedule:
     - cron: "23 9 * * *"
   workflow_dispatch:
@@ -19,7 +19,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The jobs run side by side on ci01's runners (decision 159). Each has its own tag, AHI_JOB, which goes into
+# The jobs run side by side on ci01's runners (decision 205). Each has its own tag, AHI_JOB, which goes into
 # its run ID (scripts/ci/lib.sh), so its names never meet another job's and its clean-up removes only its own.
 # Every job targets the self-hosted homelab runner ci01 (decision 77). Private repositories only.
 jobs:

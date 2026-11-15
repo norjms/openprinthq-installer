@@ -71,7 +71,7 @@ scan over the full history, unit tests, the dev environment with Playwright, e2e
 Docker, the hub contract checks inside the pinned hub image, the compiled build, and the traceability
 report, which fails if any requirement lacks a passing test.
 
-The jobs run side by side on ci01's four runners (decision 159): lint, secrets and unit; the UI; the e2e
+The jobs run side by side on ci01's five runners (decision 205): lint, secrets and unit; the UI; the e2e
 tests in three shards (`AHI_E2E_SHARD`, balanced by `backend/tests/e2e-weights.json`, which a unit test
 keeps to the e2e modules); the hub contract and build; then the report. Each job has its own tag
 (`AHI_JOB`) in its run ID, so its names and its clean-up never meet another job's, and test installs let

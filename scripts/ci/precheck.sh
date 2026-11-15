@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Before a push (decision 159): lint, the unit suite, the end to end modules a change touches and, when the
+# Before a push (decision 205): lint, the unit suite, the end to end modules a change touches and, when the
 # screens changed, the UI suite, on this machine, so a failure costs a minute or two here rather than a CI run.
 # CI still runs everything. Against origin/main by default: scripts/ci/precheck.sh [base]
 # Set AHI_E2E_ALL=1 to run the whole end to end suite.
