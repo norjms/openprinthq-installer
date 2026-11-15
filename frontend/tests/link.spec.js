@@ -28,7 +28,8 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await expect(command).toHaveValue(/LINK_HUB=https:\/\/hub\.workshop\.lan -e LINK_PAIR_CODE=KX7P-29QD-MV4A/);
   // Checked on its own every 15 seconds, and lists the address to add the printer by.
   await expect(step.getByTestId('step-status')).toHaveText('Passed', { timeout: 25000 });
-  await expect(step).toContainText('add it as 198.18.0.1');
+  await expect(step).toContainText('P1S at Home (192.0.2.60)');
+  await expect(page.locator('body')).not.toContainText('198.18');
 });
 
 test('a printer Link sees is added to the farm with its access code, which is not kept @V2-PRINT-01 @V2-PRINT-02', async ({
