@@ -110,6 +110,10 @@ def items(
         out.append(Item("data/hub-data.tar", "volume", "hub", "data"))
         if "openprinthq" in managed:
             out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
+        if "proxy" in managed:
+            # The proxy's certificates and its ACME account (B44): a restore keeps them, so moving an
+            # installation does not ask the certificate authority again and spend its weekly limit.
+            out.append(Item("data/proxy-data.tar", "volume", "proxy", "data"))
         if "link" in managed:
             # The Link server's key and the printer sites paired with it, with their printers' addresses
             # (B33).

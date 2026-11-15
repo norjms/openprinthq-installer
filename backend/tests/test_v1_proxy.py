@@ -345,6 +345,40 @@ def test_a_failed_public_certificate_stops_apply_with_what_to_check_and_resumes_
     assert view["apply"]["state"] == "done"
 
 
+@pytest.mark.req("V1-PROXY-04")
+def test_lets_encrypts_weekly_limit_says_when_to_try_again_and_not_to_fix_dns(tmp_path):
+    # B44: the limit is the authority's, so DNS and port 80 are not the advice.
+    installer, driver, hub, pg = make_installer(tmp_path)
+    limited = json.dumps(
+        {"level": "error", "msg": "could not get certificate from issuer", "error": "HTTP 429 "
+         "urn:ietf:params:acme:error:rateLimited - too many certificates (5) already issued for this "
+         "exact set of identifiers in the last 168h0m0s, retry after 2026-11-15 04:51:35 UTC: see the "
+         "rate limits"}
+    )  # fmt: skip
+    status = {"code": 502, "log": limited}
+    installer._apply_overrides["https_get"] = lambda url: status["code"]  # noqa: SLF001
+    installer._apply_overrides["logs"] = lambda name: status["log"]  # noqa: SLF001
+    _answer(installer, away=True, host="hub.example.org")
+    view = installer.start_apply(background=False)
+    assert view["apply"]["error"]["code"] == "PROXY_ACME_RATE_LIMITED", view["apply"]
+    assert view["apply"]["error"]["detail"] == "it may be asked again after 2026-11-15 04:51:35 UTC"
+    assert not any("port 80" in line for line in view["apply"]["error"]["check"])
+    status.update(code=200, log="")
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+
+
+@pytest.mark.req("V1-BACK-02")
+def test_a_full_backup_keeps_the_proxys_certificates(tmp_path):
+    from manager import backups
+    from manager import interview as iv
+
+    installer, *_ = make_installer(tmp_path)
+    _answer(installer, away=True, host="hub.example.org")
+    plan = iv.build_plan(installer.load())
+    assert "data/proxy-data.tar" in [i.name for i in backups.items(plan, "full")]
+    assert "data/proxy-data.tar" not in [i.name for i in backups.items(plan, "databases")]
+
+
 @pytest.mark.req("V1-PROXY-05")
 def test_a_hub_used_at_home_gets_a_certificate_from_the_installs_own_authority(tmp_path):
     installer, driver, *_ = make_installer(tmp_path)

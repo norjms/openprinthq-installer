@@ -504,17 +504,27 @@ def _proxy_host(plan: Plan, env: ApplyEnv) -> None:
             if not 200 <= status < 300:
                 failure = caddy.acme_failure((env.logs or (lambda n: env.driver.logs(n, tail=300)))(name))
                 if failure and comp.needs_acme(plan):
+                    if "rateLimited" in failure:
+                        # The authority's own limit: nothing at DNS or port 80 helps until it passes (B44).
+                        raise InstallerError("PROXY_ACME_RATE_LIMITED", _retry_after(failure))
                     raise InstallerError("PROXY_ACME_FAILED", failure)
                 raise InstallerError("PROXY_NOT_REACHED", f"{url} answered {status}")
 
     try:
         _wait(env, "proxy route", routed)
     except InstallerError as exc:
-        if "PROXY_ACME_FAILED" in exc.detail:
-            raise InstallerError(
-                "PROXY_ACME_FAILED", exc.detail.split("PROXY_ACME_FAILED", 1)[1].strip()
-            ) from None
+        for code in ("PROXY_ACME_RATE_LIMITED", "PROXY_ACME_FAILED"):
+            if code in exc.detail:
+                raise InstallerError(code, exc.detail.split(code, 1)[1].strip()) from None
         raise
+
+
+def _retry_after(failure: str) -> str:
+    """When the certificate authority says it may be asked again, from its refusal."""
+    import re
+
+    found = re.search(r"retry after ([0-9-]+ [0-9:]+ UTC)", failure)
+    return f"it may be asked again after {found.group(1)}" if found else failure
 
 
 def directory_client(secrets: SecretStore, factory: Any = None) -> Any:
