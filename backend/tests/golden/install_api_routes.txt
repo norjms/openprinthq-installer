@@ -37,3 +37,4 @@ POST /api/v1/install/steps/{step_id}/verify
 POST /api/v1/install/store/password-link
 POST /api/v1/install/store/updates
 POST /api/v1/install/store/updates/rollback
+POST /api/v1/install/update

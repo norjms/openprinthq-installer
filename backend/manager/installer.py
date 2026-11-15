@@ -403,9 +403,54 @@ class Installer:
                 update={"components": {**state.plan.components, "orcaslicer": orca}}
             )
             # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.installed = True
             state.stage = iv.Stage.APPLY
             state.apply_failed = False
             self.save(state)
+        return self.start_apply(background=background)
+
+    def update_view(self, state: iv.InterviewState) -> dict[str, Any] | None:
+        """Whether this installer's build would change the running installation (B50): a new build pins new
+        images or sets things up otherwise, and the manager running it changes nothing until it is applied.
+        Every container the installer runs carries a hash of its whole spec; any that differs from what this
+        build wants, or is missing, is an update. A person's own desktop is the manager's to start, not part
+        of it. None before the install has finished, or when the containers cannot be read."""
+        if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+            return None
+        from manager.apply.engine import desired_stack
+        from manager.driver.base import INSTALL_LABEL, SPEC_LABEL
+
+        try:
+            desired = desired_stack(state.plan, comp.CATALOGUE, self.store.load_secrets())
+            running = {
+                c.name: c.labels.get(SPEC_LABEL)
+                for c in self.driver().list_containers({INSTALL_LABEL: state.plan.install_id})
+            }
+        except InstallerError as exc:
+            # A secret this build adds is made by the apply: the update is what makes it.
+            return {"ready": True, "changes": None} if exc.code == "SECRET_NOT_FOUND" else None
+        changed = [spec.name for spec in desired.containers if running.get(spec.name) != spec.spec_hash()]
+        return {"ready": bool(changed), "changes": len(changed)}
+
+    def apply_update(self, background: bool = True) -> dict[str, Any]:
+        """Applies this installer's build to the installed plan again (B50): the same answers, with what this
+        build pins and how it sets each part up. Everything kept in the installation's volumes stays: its
+        data, printers, files and certificates. As after a restore, the hub's one-time setup is done, so the
+        plan is kept and each phase runs again, replacing only the containers whose spec changed."""
+        from manager.apply.runner import new_journal
+
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "update once the install has finished")
+            state.installed = True  # an install from before B50 has finished, though it did not say so
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+            # A fresh journal: the plan is the same, so the last one would read as finished.
+            self.store.save_apply(new_journal(state.plan))
+        log.info("applying this installer's build to the installation")
         return self.start_apply(background=background)
 
     def rejoin_stack_network(self) -> bool:
@@ -1259,6 +1304,8 @@ class Installer:
             "orcaslicer_desktops": self.desktops_view(state),
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
+            # This installer's build, waiting to be applied (B50).
+            "update": self.update_view(state),
             # Whether each secret is set. Never a value (V1-MGR-03).
             "secrets": {ref: True for ref in secrets.refs()},
         }

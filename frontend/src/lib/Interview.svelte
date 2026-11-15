@@ -1180,6 +1180,23 @@
           <OrcaShares {busy} {call} />
         {/if}
       {/if}
+      {#if st.update?.ready}
+        <!-- B50: this installer's build, waiting to be applied to the installation. -->
+        <section class="panel stack-sm" data-testid="update-ready" aria-labelledby="update-title">
+          <h3 class="panel-title" id="update-title">An update is ready</h3>
+          <p class="body-2">
+            This installer has a newer build of your installation{st.update.changes
+              ? `: ${plural(st.update.changes, 'part changes', 'parts change')}`
+              : ''}. Applying it keeps your data, printers, files and certificates. Parts it replaces restart,
+            so the hub may not answer for a few minutes.
+          </p>
+          <div class="actions">
+            <button type="button" disabled={busy} onclick={() => act(() => post('/update'))}
+              >Apply the update</button
+            >
+          </div>
+        </section>
+      {/if}
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />
       {/if}

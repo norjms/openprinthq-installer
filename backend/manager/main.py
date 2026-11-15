@@ -136,7 +136,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
         if manage.open_until(settings.data_dir) > time.time():
             return None
         state = app.state.installer.load()
-        if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+        if state.plan is None or not (state.installed or state.stage is iv.Stage.SUMMARY):
             return None
         url = comp.manage_url(state.plan)
         if request.scope["path"].startswith("/api/"):
