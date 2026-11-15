@@ -183,6 +183,12 @@ def express(body: ExpressAnswers, request: Request) -> dict[str, Any]:
     return _installer(request).express(body)
 
 
+@router.post("/update", status_code=202)
+def apply_update(request: Request) -> dict[str, Any]:
+    """Applies this installer's build to the installation, keeping its data (B50)."""
+    return _installer(request).apply_update()
+
+
 @router.post("/orcaslicer/desktops", status_code=202)
 def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     """One OrcaSlicer desktop for everyone, or one for each person, after the install (V2-ORCA-09)."""

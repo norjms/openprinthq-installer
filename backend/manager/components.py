@@ -43,8 +43,8 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7eaf54b@sha256:98a0c6bb8110f55de7d23ba35647f921f1ddbbc7cd70276d948fa64153f2ea09"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-f2730a2@sha256:8c6d3e575e3f6d421b2136c87d567871c5beb9666f58e65a5516ff3888a25620"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-15eb0a1@sha256:64af8f3a4693e2b7b8e336e9a8291f43b5841e18c67be3a30047e1878196b76d"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-15eb0a1@sha256:dabe7f03ce221790d012a2390053df69a369a5567bc5f8c1367c44bfa49d70f1"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-73c3b8d@sha256:1570f3019ad683c3d73ea433f5209aa0728d7a013dede03d332eba003ca53610"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
@@ -61,11 +61,11 @@ GYROIDHUB_IMAGE = (
 )
 # ArtisanHub Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
 # artisan-hub-deploy's build/release.sh link-server).
-LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-9f6c655@sha256:c31bfa1d237856f7e66aae465f578a11d575784e9189854dde1fb0a8a7726a1c"  # noqa: E501
+LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e968bfef44f0c7e586530fb761a917db43017337de4afc23e59b51f8b2a8ff30"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:46785039992c4e72763e06a7ab56f34057dbe50973b7ff332807a102e35f4655"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:0d9adbaba69ccce19edabe8a79f1393d2c42a557150283bfd29044cd13f8d247"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
 WORDPRESS_IMAGE = (
@@ -220,6 +220,8 @@ OPHQ_API_KEY = "secret:openprinthq.api_key"
 MANAGE_PROXY_SECRET = "secret:manage.proxy_secret"
 # The manager's token for the Link server's API (B33).
 LINK_ADMIN_TOKEN = "secret:link.admin_token"
+# The Link server's read-only key (B48): the farm reads which printers Link sees with it, and nothing else.
+LINK_STATUS_TOKEN = "secret:link.status_token"
 # The store (V2-STORE): its database, the administrator's first password (the owner chooses their own from a
 # one-time link), WooCommerce's REST key pair and webhook secret for the hub, and the hub key the connector
 # uses.
@@ -367,7 +369,7 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
         wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
     if link_mode(plan) is Mode.MANAGED:
-        wanted.append(LINK_ADMIN_TOKEN)
+        wanted += [LINK_ADMIN_TOKEN, LINK_STATUS_TOKEN]
     shop = plan.components.get("store")
     if shop and shop.mode in (Mode.MANAGED, Mode.CONNECT):
         wanted.append(STORE_WEBHOOK_SECRET)
@@ -959,15 +961,33 @@ def _ophq_control_env(plan: Plan) -> dict[str, str]:
     if orcaslicer_mode(plan) is Mode.MANAGED:
         env["OPHQ_ORCASLICER_DESKTOP_URL"] = orcaslicer_public_url(plan)
         env["OPHQ_ORCASLICER_PRINTHOST_URL"] = ophq_printhost_desktop_url(plan)
+        # Where "Open in OrcaSlicer" puts a file for the desktop (B49, desktop_mounts.farm_inbox_mounts).
+        env["OPHQ_ORCASLICER_INBOX"] = desktop_mounts.FARM_INBOX
+        if per_person(plan):
+            env["OPHQ_ORCASLICER_DESKTOPS"] = DESKTOPS_PER_PERSON
+    # ArtisanHub Link's printers for Add a printer, read with the Link server's read-only key (B48).
+    if link_mode(plan) is Mode.MANAGED:
+        env["OPHQ_LINK_URL"] = link_api_url()
     return env
 
 
+def _ophq_control_mounts(plan: Plan, secrets: SecretStore) -> list:
+    """The OrcaSlicer desktops' inboxes, read-write, in the farm's control-plane, when the desktop is
+    installed (B49)."""
+    if orcaslicer_mode(plan) is not Mode.MANAGED:
+        return []
+    return desktop_mounts.farm_inbox_mounts(plan, secrets)
+
+
 def _ophq_control_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
-    return {
+    env = {
         "DATABASE_URL": _ophq_db_url(store, OPHQ_CONTROL_DB),
         "SESSION_SECRET": store.get(OPHQ_SESSION_SECRET),
         "OPHQ_GATEWAY_SECRET": store.get(OPHQ_GATEWAY_SECRET),
     }
+    if link_mode(plan) is Mode.MANAGED:
+        env["OPHQ_LINK_TOKEN"] = store.get(LINK_STATUS_TOKEN)
+    return env
 
 
 def _ophq_engine_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
@@ -1136,7 +1156,10 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 name=LINK_HOST,
                 image=LINK_SERVER_IMAGE,
                 env=lambda plan: {"LINK_PREFIX": LINK_PREFIX},
-                secret_env=lambda plan, store: {"LINK_ADMIN_TOKEN": store.get(LINK_ADMIN_TOKEN)},
+                secret_env=lambda plan, store: {
+                    "LINK_ADMIN_TOKEN": store.get(LINK_ADMIN_TOKEN),
+                    "LINK_STATUS_TOKEN": store.get(LINK_STATUS_TOKEN),
+                },
                 volumes=(("data", "/data"),),
                 cap_drop=("ALL",),
                 cap_add=("NET_ADMIN",),
@@ -1220,6 +1243,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 image=OPHQ_CONTROL_PLANE_IMAGE,
                 env=_ophq_control_env,
                 secret_env=_ophq_control_secret_env,
+                mounts=_ophq_control_mounts,
             ),
             ServiceTemplate(
                 name=OPHQ_WEB_HOST,

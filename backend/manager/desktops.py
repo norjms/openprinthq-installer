@@ -566,6 +566,10 @@ class Desktops:
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
         self._own_folder(plan, driver, outbox, uid)
+        # Their own folder of the inbox the farm sends files to (B49), made before it is mounted.
+        inbox = dm.volume_name(plan, dm.SRC_INBOX_PEOPLE)
+        driver.create_volume(inbox, labels)
+        self._own_folder(plan, driver, inbox, uid)
         shares = self._shares(secrets)
         wanted = dm.desktop_mounts(plan, secrets, uid, groups, shares=shares)
         for m in wanted:
@@ -720,8 +724,8 @@ class Desktops:
         driver.remove_network(net)
 
     def _own_folder(self, plan: Plan, driver: Driver, volume: str, uid: str) -> None:
-        """The person's own folder of the people's outbox, owned by the desktop's user, made before it is
-        mounted."""
+        """The person's own folder of the people's outbox or inbox, owned by the desktop's user, made before
+        it is mounted."""
         from manager.backups import helper
 
         buffer = BytesIO()
