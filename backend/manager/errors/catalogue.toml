@@ -1638,3 +1638,11 @@ check = [
   "In Cloudflare, Zero Trust, Networks, Tunnels, check the installation's tunnel is Healthy and the store's name points at it.",
 ]
 telemetry = true
+
+[codes.PROXY_ACME_RATE_LIMITED]
+message = "Let's Encrypt has issued as many certificates for these names this week as it allows."
+check = [
+  "Nothing needs fixing at your DNS or router: wait until the time in the detail, then run the installation again. It carries on from this step.",
+  "Let's Encrypt issues at most 5 certificates a week for the same names. Restoring a full backup keeps the certificates, so moving or reinstalling an installation does not spend them.",
+]
+telemetry = true
