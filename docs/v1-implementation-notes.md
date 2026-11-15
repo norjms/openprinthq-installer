@@ -538,3 +538,34 @@ At James's "make all the changes build and publish the fixes" (2026-11-12 22:16)
      `OPHQ_TEAM_MODE=1`; the farm's and the hub's changes (B32) give everyone the owner's printers, limited per
      person by the hub's owner. The desktop choice's words follow.
 
+
+## CI side by side (V0-SCAF-05, V0-SCAF-08)
+
+Taken at James's go on 2026-11-15 ("1-5 do it now"): runs took 20 to 22 minutes in one job, 13 of them the end
+to end suite, and 2 of the last 5 runs needed a second attempt.
+
+205. **CI's jobs run side by side on ci01, which has five runners**, and stop fighting over the machine.
+     - The jobs are scope, lint/secrets/unit, ui, e2e in three shards, hub contract/build, and the
+       traceability report over every job's reports. The shards take modules whole, balanced by measured
+       seconds in `backend/tests/e2e-weights.json`; a unit test keeps that file to the e2e modules.
+     - Each job has a tag (`AHI_JOB`) in its run ID, so names and install IDs never meet another job's, and
+       `cleanup.sh` removes only its own job's resources, plus any CI leftovers over two hours old, which
+       only a cancelled run leaves.
+     - Test installs let Docker pick their host ports (`real_driver(any_host_port=True)`), so nothing in CI
+       holds 80 or 443: a cancelled run's proxy on port 80 is what failed the next run's full install. The
+       build suite's existing-proxy ports and the dev environment's are picked per run as well.
+     - ci01's Docker hands out 256 networks of /24 instead of its default /16s (REPO_RULES.md):
+       the build stage had leaked 13 unlabelled networks, nearly exhausting the default pool. The build
+       network is labelled now.
+     - The unit suite runs on 4 xdist workers, by module; the trace plugin writes one file per worker.
+       Playwright's packages are baked into an image tagged by the lock file's hash.
+     - `tools/ci_scope.py` skips ui and e2e for a change to documentation only, e2e for one to the
+       frontend only, and both for a push to `main` whose tree a pull request head that passed already
+       had. A pull request is merged only when up to date with `main` (`merge_when_green.py`), so a squash
+       merge's tree is its head's. The report then requires only what ran, and a nightly run on `main`
+       runs every stage.
+     - A desktop is ready only once its page and health check answer under its path, not when its port
+       listens: in between its web server answers 404, which a person's page reloaded into, and which made
+       the per-person desktop test flaky.
+     - `scripts/ci/precheck.sh` runs lint, unit and the e2e modules and screens a change touches, in
+       about a minute and a half, before a push.

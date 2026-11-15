@@ -22,7 +22,7 @@ services:
       - manager-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
-      - "127.0.0.1:18367:18367"
+      - "127.0.0.1:${AHI_MANAGER_HOST_PORT-18367}:18367"
     healthcheck:
       test: ["CMD", "python", "-m", "manager", "--healthcheck"]
       interval: 5s
@@ -40,7 +40,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
     ports:
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:${AHI_WEB_HOST_PORT-5173}:5173"
     depends_on:
       manager:
         condition: service_healthy

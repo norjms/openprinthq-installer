@@ -62,6 +62,15 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     out = os.environ.get("AHI_TRACE_OUT")
     if not out:
         return
+    # Under pytest-xdist the tests run in workers, each with its own results: each writes its own file beside
+    # the one configured (the report reads every file in the folder), and the controller, which ran none,
+    # writes nothing.
+    worker = getattr(session.config, "workerinput", None)
+    if worker:
+        path = Path(out)
+        out = str(path.with_name(f"{path.stem}-{worker['workerid']}{path.suffix}"))
+    elif session.config.pluginmanager.hasplugin("dsession"):
+        return
     results = [
         {"name": nodeid, "reqs": list(_ids_by_test[nodeid]), "outcome": outcome}
         for nodeid, outcome in sorted(_outcomes.items())
