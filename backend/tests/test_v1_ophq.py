@@ -2,7 +2,6 @@
 
 import re
 
-import httpx
 import pytest
 
 from manager import authelia, backups, ophq, proxyconf
@@ -12,7 +11,6 @@ from manager.apply.runner import run_apply
 from manager.driver.base import COMPONENT_LABEL
 from manager.errors import InstallerError
 from manager.interview import ComponentChoice
-from manager.steps.base import StepContext, evaluate_step
 from tests.support.v1 import FakeLldap, make_installer, seeded
 
 
@@ -246,30 +244,11 @@ def test_applying_again_keeps_the_owner_and_the_key(tmp_path):
 
 
 @pytest.mark.req("V1-OPHQ-05")
-def test_the_printers_step_passes_once_openprinthq_reports_a_printer(tmp_path):
+def test_there_is_no_printers_step_to_verify(tmp_path):
+    # Printers are added from the Printers page, during the install and after it (B41).
     installer, *_rest, view = _install(tmp_path)
-    step = next(s for s in view["steps"] if s["id"] == "openprinthq.printers")
-    assert step["after_apply"] is True
-    assert "https://beta-hub.example.test/apps/farm/app/printers/add" in str(step)
-    printers: list[dict] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/apps/farm/api/engine/api/v1/printers/"
-        assert request.headers["authorization"] == "Bearer ophqk_fake_key_1"
-        return httpx.Response(200, json=printers)
-
-    state = installer.load()
-    ctx = StepContext(
-        data_dir=installer.settings.data_dir,
-        secrets=installer.store.load_secrets(),
-        http=lambda: httpx.Client(transport=httpx.MockTransport(handler)),
-        plan=state.plan,
-    )
-    result = evaluate_step("openprinthq.printers", {}, ctx)
-    assert not result.ok and result.error_code == "OPHQ_NO_PRINTERS"
-    printers.append({"id": 1, "name": "H2D"})
-    result = evaluate_step("openprinthq.printers", {}, ctx)
-    assert result.ok and "H2D" in result.detail
+    assert "openprinthq.printers" not in [s["id"] for s in view["steps"]]
+    assert view["printers_page"] is True
 
 
 # The proxy
