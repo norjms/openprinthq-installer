@@ -1629,3 +1629,12 @@ check = [
   "Read the detail for which one.",
 ]
 telemetry = false
+
+[codes.REACH_STORE_TUNNEL_NOT_SEEN]
+message = "The store, behind its Cloudflare Tunnel, has not received the check from outside yet."
+check = [
+  "Open the address shown on a device that is not on your network, such as a phone with Wi-Fi off.",
+  "No ports need forwarding: check the tunnel's container (its name ends in -tunnel-cloudflared) is running.",
+  "In Cloudflare, Zero Trust, Networks, Tunnels, check the installation's tunnel is Healthy and the store's name points at it.",
+]
+telemetry = true

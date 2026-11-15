@@ -61,10 +61,10 @@ GYROIDHUB_IMAGE = (
 )
 # ArtisanHub Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
 # artisan-hub-deploy's build/release.sh link-server).
-LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-e38f776@sha256:46f551f2dbc96d58f1e1ec1a1bcfe65dabb3a716e8e2a46c55f77db0c76b5640"  # noqa: E501
+LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-9f6c655@sha256:c31bfa1d237856f7e66aae465f578a11d575784e9189854dde1fb0a8a7726a1c"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
-LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases"
+LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:46785039992c4e72763e06a7ab56f34057dbe50973b7ff332807a102e35f4655"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"

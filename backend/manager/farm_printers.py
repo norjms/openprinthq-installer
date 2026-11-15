@@ -51,6 +51,18 @@ KINDS: dict[str, Kind] = {
     )
 }  # fmt: skip
 
+# The model codes Bambu Lab printers announce (DevModel), as people know them.
+BAMBU_MODELS = {
+    "BL-P001": "X1 Carbon", "3DPrinter-X1-Carbon": "X1 Carbon", "BL-P002": "X1", "3DPrinter-X1": "X1",
+    "C13": "X1E", "C11": "P1P", "C12": "P1S", "N7": "P2S", "N1": "A1 mini", "N2S": "A1",
+    "O1D": "H2D", "O1C": "H2C", "O1C2": "H2C", "O1S": "H2S",
+}  # fmt: skip
+
+
+def model_name(family: str, model: str) -> str:
+    return BAMBU_MODELS.get(model, model) if family == "bambu" else model
+
+
 # The secret fields the owner may send, and nothing else of theirs.
 _SECRET_FIELDS = {"access_code", "moonraker_api_key"}
 
@@ -111,17 +123,24 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
             sites.append(
                 {"id": site.get("id"), "name": site.get("name"), "connected": bool(site.get("connected"))}
             )
-            for p in site.get("printers", []):
+            printers = site.get("printers", [])
+            # One printer at one address: an entry that stopped answering when a newer one for the same
+            # printer took over (its serial heard later) is left out.
+            answering = {(p.get("family"), p.get("ip")) for p in printers if p.get("online")}
+            for p in printers:
+                if not p.get("online") and (p.get("family"), p.get("ip")) in answering:
+                    continue
                 address = str(p.get("overlay") or "")
                 family = str(p.get("family") or "")
+                model = model_name(family, str(p.get("model") or ""))
                 added = by_address.get(address)
                 seen.append(
                     {
                         "address": address,
                         "family": family,
                         "kind": KINDS[family].title if family in KINDS else family,
-                        "name": p.get("name") or p.get("model") or "",
-                        "model": p.get("model") or "",
+                        "name": p.get("name") or model,
+                        "model": model,
                         "serial": p.get("serial") or "",
                         "where": f"{site.get('name')}, {p.get('ip')}",
                         "online": bool(p.get("online")) and bool(site.get("connected")),

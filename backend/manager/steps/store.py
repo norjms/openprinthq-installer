@@ -147,7 +147,7 @@ def outside(ctx: StepContext, values: dict[str, str]) -> StepResult:
                 if via:
                     return _passed(via, **previous)
                 detail = f"{_describe(report)}; or open the address from outside your network"
-            return StepResult.fail("REACH_NOT_SEEN", detail, **previous)
+            return StepResult.fail(_not_seen(ctx, plan), detail, **previous)
         token = random_secrets.token_urlsafe(24)
         expires = ctx.clock() + timedelta(minutes=REACH_MINUTES)
         store.reach_new(cli, ctx.secrets, token, int(expires.timestamp()))
@@ -167,7 +167,13 @@ def outside(ctx: StepContext, values: dict[str, str]) -> StepResult:
             detail = f"{_describe(report)}; or open the address from outside your network"
     except InstallerError as exc:
         return StepResult.fail(exc.code, exc.detail)
-    return StepResult.fail("REACH_NOT_SEEN", detail, **outputs)
+    return StepResult.fail(_not_seen(ctx, plan), detail, **outputs)
+
+
+def _not_seen(ctx: StepContext, plan: Plan) -> str:
+    """The store behind a Cloudflare Tunnel needs no forwarded ports, so its advice is the tunnel's."""
+    name = plan.hostnames.get("store", "")
+    return "REACH_STORE_TUNNEL_NOT_SEEN" if name and name in (ctx.tunnel_names or ()) else "REACH_NOT_SEEN"
 
 
 def _describe(report: dict) -> str:

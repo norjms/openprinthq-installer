@@ -88,3 +88,18 @@ def test_a_reachability_checker_opens_the_address_itself(tmp_path):
     assert step["result"]["status"] == "passed" and asked == [
         f"https://{SHOP}/?artisanhub-reach={cli.reach_token}"
     ]
+
+
+@pytest.mark.req("V2-STORE-12")
+def test_a_store_behind_its_tunnel_is_not_told_to_forward_ports(tmp_path):
+    from manager.errors import lookup
+    from manager.steps.base import StepContext
+    from manager.steps.store import _not_seen
+
+    installer, _, _ = _installed(tmp_path, store_public=True)
+    plan = installer.load().plan
+    assert _not_seen(StepContext(data_dir=tmp_path), plan) == "REACH_NOT_SEEN"
+    tunnelled = StepContext(data_dir=tmp_path, tunnel_names=[SHOP])
+    assert _not_seen(tunnelled, plan) == "REACH_STORE_TUNNEL_NOT_SEEN"
+    advice = " ".join(lookup("REACH_STORE_TUNNEL_NOT_SEEN").check)
+    assert "No ports need forwarding" in advice and "router" not in advice
