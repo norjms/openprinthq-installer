@@ -61,7 +61,7 @@ GYROIDHUB_IMAGE = (
 )
 # ArtisanHub Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
 # artisan-hub-deploy's build/release.sh link-server).
-LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-71e6f1d@sha256:6193ddb614ccde20b0801e1be2de9d819ec5cf78df4c88c9c27d641d9280898f"  # noqa: E501
+LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-e38f776@sha256:46f551f2dbc96d58f1e1ec1a1bcfe65dabb3a716e8e2a46c55f77db0c76b5640"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases"
