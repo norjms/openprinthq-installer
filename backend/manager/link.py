@@ -128,8 +128,8 @@ def docker_command(hub_url: str, code: str) -> str:
 
 
 def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
-    """The connected sites, and one line per printer reachable through them: name, address there, and the
-    address to add it by."""
+    """The connected sites, and one line per printer reachable through them: its name, its site and its
+    address there. Not the 198.18 address the Link server gives it, which nobody needs to see (B43)."""
     connected = [s for s in found.get("sites", []) if s.get("connected")]
     lines = []
     for site in connected:
@@ -137,7 +137,7 @@ def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
             if not p.get("online"):
                 continue
             what = p.get("name") or p.get("model") or p.get("family") or "printer"
-            lines.append(f"{what} at {site.get('name')} ({p.get('ip')}): add it as {p.get('overlay')}")
+            lines.append(f"{what} at {site.get('name')} ({p.get('ip')})")
     return connected, lines
 
 
