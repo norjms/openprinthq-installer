@@ -28,6 +28,8 @@
     Object.fromEntries((view?.kinds ?? []).map((/** @type {any} */ k) => [k.family, k])),
   );
   const kind = $derived(kinds[form.family]);
+  /** The 198.18 addresses the Link server gives printers: used behind the scenes, never shown (B43). */
+  const linked = (/** @type {string} */ a) => /^198\.1[89]\./.test(String(a ?? ''));
   const toAdd = $derived((view?.seen ?? []).filter((/** @type {any} */ p) => !p.in_farm));
 
   /** @param {any} e */
@@ -95,7 +97,7 @@
   {#if view}
     <table class="printers" data-testid="printers-seen">
       <thead>
-        <tr><th>Printer</th><th>Kind</th><th>Where</th><th>Address in the farm</th><th></th></tr>
+        <tr><th>Printer</th><th>Kind</th><th>Where</th><th></th></tr>
       </thead>
       <tbody>
         {#each view.seen as p (p.address)}
@@ -103,7 +105,6 @@
             <th scope="row">{p.name || p.kind}{p.model && p.model !== p.name ? ` (${p.model})` : ''}</th>
             <td>{p.kind}</td>
             <td>{p.where}{p.online ? '' : ', not answering'}</td>
-            <td><code>{p.address}</code></td>
             <td class="end">
               {#if p.in_farm}
                 <span class="chip ok">In the farm as {p.in_farm}</span>
@@ -115,21 +116,20 @@
             </td>
           </tr>
           {#if open === p.address}
-            <tr><td colspan="5">{@render addForm()}</td></tr>
+            <tr><td colspan="4">{@render addForm()}</td></tr>
           {/if}
         {/each}
         {#each view.farm.filter((/** @type {any} */ f) => !view.seen.some((/** @type {any} */ p) => p.address === f.address)) as f (f.id)}
           <tr data-printer={f.address}>
             <th scope="row">{f.name}</th>
             <td>{f.connection_type}</td>
-            <td>This machine's network</td>
-            <td><code>{f.address}</code></td>
+            <td>{linked(f.address) ? 'Through ArtisanHub Link' : `This machine's network, ${f.address}`}</td>
             <td class="end"><span class="chip ok">In the farm</span></td>
           </tr>
         {/each}
         {#if !view.seen.length && !view.farm.length}
           <tr
-            ><td colspan="5"
+            ><td colspan="4"
               >No printers yet. Connect a printer site above, or add a printer by its address.</td
             ></tr
           >

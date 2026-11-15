@@ -2,7 +2,8 @@
 
 The manager keeps running once the hub is installed, and is where the installation is run from. So printers
 are added here rather than verified: the Printers page lists the printers ArtisanHub Link sites report (each
-with its 198.18 address) and those already in ArtisanHub Farm, and adds one to the farm with what only its
+by its site and its address there; the 198.18 address the farm reaches it at stays out of sight, B43) and
+those already in ArtisanHub Farm, and adds one to the farm with what only its
 owner knows (a Bambu Lab access code, a PrusaLink password, an OctoPrint or Moonraker API key). That goes
 straight to the farm's own API, through its router with the hub's key, and is never kept here, logged or shown
 again. A printer Link does not see (one on this machine's network) is added by its address the same way.
