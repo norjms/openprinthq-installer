@@ -148,7 +148,8 @@ def test_both_images_need_the_sign_in_and_their_host_commands_make_links_and_tok
             assert refused.json()["error"]["code"] == "AUTH_REQUIRED"
         assert anonymous.get("/health").status_code == 200
         assert anonymous.get("/api/v1/auth/status").json() == {"signed_in": False}
-        assert anonymous.get("/manage/").status_code == 200  # the screens load, so the sign-in screen can show
+        # The screens load, so the sign-in screen can show.
+        assert anonymous.get("/manage/").status_code == 200
 
     # The start, with no browser signed in, wrote a link in the log.
     logs = docker.from_env().containers.get(os.environ[CONTAINER[build]]).logs().decode()
