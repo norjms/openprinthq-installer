@@ -163,6 +163,18 @@ If you already run this service, the installer connects to it instead of install
 
 You can leave this step for later; the installation finishes with it listed as pending.
 
+## Connect printers on another network
+
+Step ID: `link.site`
+
+Printers on another network from this hub, such as at home while the hub runs in the cloud, connect through ArtisanHub Link. Run it on one always-on machine at the printer site: with Docker, make a pairing code here and run the command it shows; on Windows, download the installer and give it the hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. This step passes when the site is connected and has found a printer, and lists the address to add each printer by in ArtisanHub Farm. Skip it if your printers are on this machine's network.
+
+**How it is checked:** Asks ArtisanHub Link which printer sites are connected and what printers they found.
+
+This is checked once the hub is running.
+
+You can leave this step for later; the installation finishes with it listed as pending.
+
 ## Data folder is writable
 
 Step ID: `local.data_dir_writable`
@@ -215,7 +227,7 @@ This step must pass before the installation can finish.
 
 Step ID: `openprinthq.printers`
 
-ArtisanHub Farm is installed and is this installation's print farm. Add your printers to it: open the farm at /farm of the hub's name, sign in as akadmin, and add each printer by its address. A Bambu Lab printer also needs LAN mode on and its access code, both on the printer's screen; a Klipper printer needs only its address. Then verify.
+ArtisanHub Farm is installed and is this installation's print farm. Add your printers to it: open the farm at /farm of the hub's name, sign in as akadmin, and add each printer by its address. A Bambu Lab printer also needs LAN mode on and its access code, both on the printer's screen; a Klipper printer needs only its address. A printer at a site connected through ArtisanHub Link is added by the address the step before lists for it, starting 198.18. Then verify.
 
 **How it is checked:** Asks ArtisanHub Farm, with the hub's key, how many printers it has.
 

@@ -111,6 +111,10 @@ class Installer:
         from manager.desktops import Desktops
 
         self.desktops = Desktops(self, idle_seconds=settings.desktop_idle_seconds)
+        # The farm's routes to ArtisanHub Link, kept every minute (B33).
+        from manager.link import Upkeep
+
+        self.link = Upkeep(self)
 
     # Plumbing
 
@@ -808,6 +812,34 @@ class Installer:
         link = store.password_link(plan, cli, self.store.load_secrets())
         return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.admin_user(plan)}
 
+    def link_pairing_code(self) -> dict[str, Any]:
+        """A one-time code for a printer site to pair with ArtisanHub Link (B33), with the hub's address and
+        the Docker command that uses both. Handed back only; the Link server keeps its hash. The step's own
+        result is cleared, so it checks again for the new site."""
+        from manager import link
+
+        with self.lock:
+            state = self.load()
+            plan = state.plan
+            if (
+                state.stage is not iv.Stage.SUMMARY
+                or plan is None
+                or comp.link_mode(plan) is not Mode.MANAGED
+            ):
+                raise InstallerError("STEP_NOT_YET", "ArtisanHub Link has to be installed first")
+            ctx = self._ctx(state, "link.site")
+            code = link.pairing_code(ctx.http, ctx.secrets)
+            state.verifications.pop("link.site", None)
+            self.save(state)
+        hub = comp.link_public_url(plan)
+        return {
+            "key": code,
+            "key_label": "The pairing code, shown this once",
+            "hub": hub,
+            "command": link.docker_command(hub, code),
+            "expires_in_minutes": link.CODE_MINUTES,
+        }
+
     def addon_key(self, companion: str) -> dict[str, Any]:
         """A key in the hub for one of its companions, shown once with the hub's address (V2-ADD-01). Making
         another revokes the one the installer made before (V2-ADD-02). The key is handed back only; the step
@@ -1149,6 +1181,13 @@ class Installer:
             "companions": (
                 [self._step_view(state, step_id) for step_id in iv.COMPANION_STEPS]
                 if state.stage is iv.Stage.SUMMARY
+                else []
+            ),
+            # Printers on another network, through ArtisanHub Link (B33): optional, so not among the steps
+            # still to do, and offered here once the hub runs.
+            "printer_sites": (
+                [self._step_view(state, "link.site")]
+                if state.stage is iv.Stage.SUMMARY and "link.site" in iv.required_steps(state)
                 else []
             ),
             "pending": {"blocking": block, "later": later},

@@ -70,10 +70,12 @@ def scan(root: Path, domain_hashes: set[str] = DEPLOYMENT_DOMAIN_HASHES) -> list
                     continue
                 if ip.is_private and not ip.is_loopback and str(ip) not in ALLOWED_IPS:
                     # 192.0.2.0/24 and the other documentation ranges count as private to Python;
-                    # they are what examples should use, so they pass.
+                    # they are what examples should use, so they pass. So does 198.18.0.0/15, the
+                    # benchmarking range ArtisanHub Link gives printers at other sites (B33): no home or
+                    # deployment network uses it.
                     if any(
                         ip in ipaddress.ip_network(n)
-                        for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")
+                        for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "198.18.0.0/15")
                     ):
                         continue
                     hits.append(f"{rel}:{lineno}: private address {ip}")

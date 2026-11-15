@@ -18,7 +18,8 @@ EXPLAIN = (
     "the farm at /farm of the hub's name, sign in as akadmin, and add each printer by its address. A "
     "Bambu Lab printer also "
     "needs LAN mode on and its access code, both on the printer's screen; a Klipper printer needs only "
-    "its address. Then verify."
+    "its address. A printer at a site connected through ArtisanHub Link is added by the address the step "
+    "before lists for it, starting 198.18. Then verify."
 )
 
 

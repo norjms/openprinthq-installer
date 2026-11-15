@@ -232,6 +232,13 @@ def addon_key(companion: str, request: Request) -> dict[str, Any]:
     return _installer(request).addon_key(companion)
 
 
+@router.post("/link/pairing-code")
+def link_pairing_code(request: Request) -> dict[str, Any]:
+    """A one-time code for a printer site to pair with ArtisanHub Link (B33): ``{"key": ..., "hub": ...,
+    "command": ..., "expires_in_minutes": 30}``. Handed back only, never stored or logged."""
+    return _installer(request).link_pairing_code()
+
+
 class StoreUpdateIn(_Body):
     include_major: bool = False
 
