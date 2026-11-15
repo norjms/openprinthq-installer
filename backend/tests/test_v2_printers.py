@@ -21,6 +21,7 @@ LINK_STATUS = {
                  "model": "O1C2", "serial": "31B8AP610800641", "online": True},
                 {"overlay": "198.18.0.5", "ip": "192.0.2.37", "family": "prusalink", "name": "PrusaLink",
                  "online": True},
+                {"overlay": "198.18.0.2", "ip": "192.0.2.60", "family": "bambu", "online": False},
             ],
         }
     ]
@@ -78,6 +79,8 @@ def test_the_printers_page_lists_the_farms_printers_and_those_link_sees(tmp_path
     )
     assert seen["198.18.0.3"]["in_farm"] is None and seen["198.18.0.3"]["can_add"] is True
     assert seen["198.18.0.5"]["kind"] == "Prusa (PrusaLink)"
+    assert seen["198.18.0.3"]["model"] == "H2C"  # its announced code, O1C2, as people know it
+    assert "198.18.0.2" not in seen  # the same printer's older entry, no longer answering
     farm.printers.append({"id": 9, "name": "H2C", "ip_address": "198.18.0.3"})
     assert {p["address"]: p for p in installer.printers_view()["seen"]}["198.18.0.3"]["in_farm"] == "H2C"
     assert {k["family"] for k in view["kinds"]} == {"bambu", "prusalink", "octoprint", "moonraker", "duet"}
