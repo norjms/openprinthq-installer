@@ -784,6 +784,13 @@ def _tunnel(plan: Plan, env: ApplyEnv) -> None:
     name = f"{prefix(plan)}-tunnel-cloudflared"
 
     def connected() -> None:
+        # Cloudflare's own word first: a cloudflared running for hours has its "Registered" lines far back in
+        # its log, behind the requests it served (found applying an update on the OCI beta, B50).
+        try:
+            if api.tunnel_healthy(account, tunnel_id):
+                return
+        except InstallerError:
+            pass
         if "Registered tunnel connection" not in env.driver.logs(name, tail=200):
             raise InstallerError("TUNNEL_NOT_CONNECTED", "cloudflared has not registered a connection yet")
 

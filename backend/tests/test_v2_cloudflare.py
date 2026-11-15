@@ -86,6 +86,8 @@ class FakeCloudflare:
                 return self._ok({"tunnel_id": rest[0]})
             if len(rest) == 2 and rest[1] == "token":
                 return self._ok(f"run-token-{rest[0]}")
+            if len(rest) == 1 and method == "GET" and rest[0] in self.tunnels:
+                return self._ok({"status": "inactive", **self.tunnels[rest[0]]})
         return httpx.Response(404, json={"success": False, "errors": [{"code": 7003}], "result": None})
 
     @staticmethod
@@ -280,3 +282,19 @@ def test_a_token_that_may_not_manage_tunnels_says_what_to_add(tmp_path):
     view = installer.verify_step("dns.cloudflare", {"token": TOKEN})
     assert _result(view, "dns.cloudflare")["error"]["code"] == "CF_TUNNEL_NOT_ALLOWED"
     assert "Cloudflare Tunnel, Edit" in json.dumps(_result(view, "dns.cloudflare")["error"])
+
+
+@pytest.mark.req("V2-CF-07", "V2-UPDATE-01")
+def test_a_tunnel_cloudflare_calls_healthy_is_connected_whatever_its_log_shows(tmp_path):
+    """Found applying an update on the OCI beta: cloudflared had run for hours, its "Registered tunnel
+    connection" lines far behind the requests it served, so a connected tunnel read as not connected."""
+    fake = FakeCloudflare()
+    installer, driver, _ = _installer(tmp_path, fake)
+    _answer(installer, shop(hostname=SHOP, store_public=True, store_tunnel=True), away=True)
+    installer.verify_step("dns.cloudflare", {"token": TOKEN})
+    view = installer.start_apply(background=False)
+    assert {p["id"]: p["status"] for p in view["apply"]["phases"]}["tunnel"] == "failed"
+    plan = installer.load().plan
+    driver.containers[f"ahi-{plan.install_id}-tunnel-cloudflared"].logs = "ERR Request failed\n" * 300
+    fake.tunnels["tun1"]["status"] = "healthy"
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
