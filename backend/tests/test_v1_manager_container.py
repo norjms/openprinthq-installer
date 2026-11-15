@@ -108,7 +108,9 @@ def manager(record_service):
             volume: {"bind": "/data", "mode": "rw"},
             "/var/run/docker.sock": {"bind": "/var/run/docker.sock"},
         },
-        environment=MANAGER_ENV,
+        # The test drives the API from another container, which the closed port refuses after the install
+        # (B45, V2-MANAGE-03, tested apart); here it stays open.
+        environment={**MANAGER_ENV, "AHI_LOCK_AFTER_INSTALL": "0"},
         restart_policy={"Name": "unless-stopped"},
     )
     base = f"http://{name}:18367"
@@ -261,7 +263,9 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             data: {"bind": "/data", "mode": "rw"},
             "/var/run/docker.sock": {"bind": "/var/run/docker.sock"},
         },
-        environment=MANAGER_ENV,
+        # The test drives the API from another container, which the closed port refuses after the install
+        # (B45, V2-MANAGE-03, tested apart); here it stays open.
+        environment={**MANAGER_ENV, "AHI_LOCK_AFTER_INSTALL": "0"},
         restart_policy={"Name": "unless-stopped"},
     )
     _wait_up(base)
