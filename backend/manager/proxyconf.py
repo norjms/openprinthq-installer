@@ -51,6 +51,14 @@ def models_upstream(plan: Plan) -> str | None:
     return f"http://127.0.0.1:{port}"
 
 
+def link_upstream(plan: Plan) -> str | None:
+    """Where the proxy reaches Link Hub's site port (B33). Link Hub checks each site's key itself."""
+    if comp.link_mode(plan) is not Mode.MANAGED:
+        return None
+    port = comp.proxy_option(plan, "link_port", str(comp.DEFAULT_LINK_HOST_PORT))
+    return f"http://127.0.0.1:{port}"
+
+
 def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     """(router name, title, path, upstream) for each app under the hub's name, in the order of the plan."""
     out = []
@@ -63,6 +71,9 @@ def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     models = models_upstream(plan)
     if models:
         out.append(("artisanhub-models", "The model library", comp.MODELS_PATH, models))
+    link = link_upstream(plan)
+    if link:
+        out.append(("artisanhub-link", "ArtisanHub Link, for printer sites", comp.LINK_PATH, link))
     return out
 
 

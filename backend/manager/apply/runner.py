@@ -37,6 +37,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("auth", "Start the directory of logins (LLDAP) and set up the owner's"),
     ("auth_config", "Start Authelia, the hub's sign-in"),
     ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
+    ("link", "Start ArtisanHub Link for printers on other networks"),
     ("orcaslicer", "Start OrcaSlicer in the browser"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
@@ -642,6 +643,32 @@ def _models(plan: Plan, env: ApplyEnv) -> None:
     _wait(env, "the model library", ready)
 
 
+def _link(plan: Plan, env: ApplyEnv) -> None:
+    """ArtisanHub Link (B33): Link Hub, then the farm's routes to it, which the manager keeps from then on
+    (manager.link). Sites pair after the install, from the step that makes their code."""
+    if comp.link_mode(plan) is not Mode.MANAGED:
+        return
+    from manager import link
+
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"link"}))
+    get = env.http_get or _http_status
+    url = f"{comp.link_api_url()}/healthz"
+
+    def ready() -> None:
+        status = get(url)
+        if status != 200:
+            raise InstallerError("LINK_UNREACHABLE", f"{url} answered {status}")
+
+    _wait(env, "ArtisanHub Link", ready)
+
+    def routed() -> None:
+        link.keep_routes(plan, env.driver)
+        if not env.driver.address(link.hub_container(plan), network_name(plan)):
+            raise InstallerError("LINK_UNREACHABLE", "Link Hub has no address on the stack network yet")
+
+    _wait(env, "the routes to ArtisanHub Link", routed)
+
+
 def _store(plan: Plan, env: ApplyEnv) -> None:
     """The store the installer runs, set up with WP-CLI and connected to the hub; or an existing WooCommerce,
     given the hub's webhook and connected (V2-STORE-04, V2-STORE-05, V2-STORE-08)."""
@@ -772,6 +799,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "auth_config": _auth_config,
     "openprinthq": _openprinthq,
     "orcaslicer": _orcaslicer,
+    "link": _link,
     "models": _models,
     "hub": _hub,
     "hub_setup": _hub_setup,

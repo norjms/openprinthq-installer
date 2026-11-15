@@ -337,7 +337,9 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     steps.append("auth.signin")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
-        # Guide and verify: the printers are added in OpenPrintHQ, then counted (decision 121).
+        # Printers on another network first join through ArtisanHub Link, optional (B33); then the printers
+        # are added in OpenPrintHQ, and counted (decision 121).
+        steps.append("link.site")
         steps.append("openprinthq.printers")
     store = answers.get("store")
     public_store = bool(store and store.choice == "need" and store.store_public is not False)
@@ -595,6 +597,8 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                 if found is not None and found.status is StepStatus.PASSED and found.detail:
                     options["printer"] = found.detail
                 components[name] = Component(mode=Mode.MANAGED, options=options)
+                # ArtisanHub Link comes with the farm, so printers on another network can join it (B33).
+                components["link"] = Component(mode=Mode.MANAGED)
             continue
         if name == "store":
             if answer.choice == "need":

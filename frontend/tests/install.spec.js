@@ -305,6 +305,10 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   // documentation address, so the printer check warns.
   await expect(rows.nth(7).getByTestId('check-status')).toHaveText('Warning');
   await expect(rows.nth(0).getByTestId('check-status')).toHaveText('Passed');
+  // B33: a printer this machine cannot reach may be on another network; ArtisanHub Link is offered for it.
+  const offer = page.getByTestId('link-offer');
+  await expect(offer).toContainText('Printers on another network?');
+  await expect(offer).toContainText('Connect printers on another network');
   await accessible(page, 'preflight with details');
 });
 

@@ -78,6 +78,14 @@ PHASE_MANUAL: dict[str, str] = {
         "artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer "
         "lists its models. Load it again after each update of the farm."
     ),
+    "link": (
+        "With ArtisanHub Farm, start Link Hub, `ghcr.io/norjms/artisanhub-link-hub`, with a volume at /data, "
+        "`LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. Send /link "
+        f"of the hub's name to its port {comp.LINK_PORT}, whole. Then, in each of the farm's engine, go2rtc "
+        f"and control-plane containers, as root: `ip route replace {comp.LINK_PREFIX} via <Link Hub's "
+        "address>`, again whenever one restarts. Wait until its API answers /healthz on port "
+        f"{comp.LINK_API_PORT}."
+    ),
     "orcaslicer": (
         "Only if you want OrcaSlicer in your browser, on an amd64 machine: start "
         "`ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), "
@@ -177,6 +185,7 @@ def example_plan() -> Plan:
             "directory": Component(mode=Mode.MANAGED),
             "models": Component(mode=Mode.MANAGED),
             "openprinthq": Component(mode=Mode.MANAGED, options={"owner_email": f"admin@{EXAMPLE_HUB}"}),
+            "link": Component(mode=Mode.MANAGED),
             "proxy": Component(mode=Mode.MANAGED, options={"tls": "lan"}),
         },
         features={"away_from_home": False},
@@ -184,7 +193,7 @@ def example_plan() -> Plan:
 
 
 def _services(plan: Plan) -> list[tuple[str, ServiceTemplate]]:
-    order = ("database", "spoolman", "directory", "auth", "openprinthq", "hub", "proxy")
+    order = ("database", "spoolman", "directory", "auth", "openprinthq", "link", "hub", "proxy")
     return [(name, service) for name in order for service in comp.CATALOGUE[name].services]
 
 

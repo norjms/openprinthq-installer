@@ -111,6 +111,10 @@ class Installer:
         from manager.desktops import Desktops
 
         self.desktops = Desktops(self, idle_seconds=settings.desktop_idle_seconds)
+        # The farm's routes to ArtisanHub Link, kept every minute (B33).
+        from manager.link import Upkeep
+
+        self.link = Upkeep(self)
 
     # Plumbing
 
@@ -807,6 +811,34 @@ class Installer:
         cli = (self._apply_overrides.get("wp_cli") or store.wp_cli)(plan, self.driver())
         link = store.password_link(plan, cli, self.store.load_secrets())
         return {"link": link, "expires_in_minutes": store.LINK_MINUTES, "user": store.admin_user(plan)}
+
+    def link_pairing_code(self) -> dict[str, Any]:
+        """A one-time code for a printer site to pair with ArtisanHub Link (B33), with the hub's address and
+        the Docker command that uses both. Handed back only; Link Hub keeps its hash. The step's own result
+        is cleared, so it checks again for the new site."""
+        from manager import link
+
+        with self.lock:
+            state = self.load()
+            plan = state.plan
+            if (
+                state.stage is not iv.Stage.SUMMARY
+                or plan is None
+                or comp.link_mode(plan) is not Mode.MANAGED
+            ):
+                raise InstallerError("STEP_NOT_YET", "ArtisanHub Link has to be installed first")
+            ctx = self._ctx(state, "link.site")
+            code = link.pairing_code(ctx.http, ctx.secrets)
+            state.verifications.pop("link.site", None)
+            self.save(state)
+        hub = comp.link_public_url(plan)
+        return {
+            "key": code,
+            "key_label": "The pairing code, shown this once",
+            "hub": hub,
+            "command": link.docker_command(hub, code),
+            "expires_in_minutes": link.CODE_MINUTES,
+        }
 
     def addon_key(self, companion: str) -> dict[str, Any]:
         """A key in the hub for one of its companions, shown once with the hub's address (V2-ADD-01). Making

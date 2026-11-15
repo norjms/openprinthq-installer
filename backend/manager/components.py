@@ -59,6 +59,12 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
+# ArtisanHub Link (B33): Link Hub, which printer sites connect out to (norjms/artisanhub-link, built by
+# artisan-hub-deploy's build/release.sh link-hub).
+LINK_HUB_IMAGE = "ghcr.io/norjms/artisanhub-link-hub:sha-040ac08@sha256:6ef04238940af016f6c7c00b24865c4a037ea89988625bee52e4dfe90d246828"  # noqa: E501
+# The site connector people run at a printer site, pulled there by its latest tag.
+LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link-site:latest"
+LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:46785039992c4e72763e06a7ab56f34057dbe50973b7ff332807a102e35f4655"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
@@ -148,6 +154,17 @@ STORE_OIDC_CLIENT_ID = "artisanhub-store"
 # Where Authelia sends the store's administrator back (B36), a path WordPress's ArtisanHub sign-in answers.
 STORE_SSO_CALLBACK = "/artisanhub-sign-in/callback"
 MODELS_LIBRARY = "/library"
+# ArtisanHub Link (B33): Link Hub on the stack network. Sites reach its site port through the proxy at /link
+# of the hub's name; its API (status and pairing codes) is on the stack network only, for the manager. Every
+# printer a site reports gets an address in LINK_PREFIX, and the farm's services that talk to printers route
+# that range to Link Hub (manager.link).
+LINK_HOST = "link-hub"
+LINK_PORT = 8080
+LINK_API_PORT = 7001
+LINK_PATH = "/link"
+LINK_PREFIX = "198.18.0.0/15"
+# Its site port on the host when an existing proxy forwards to it.
+DEFAULT_LINK_HOST_PORT = 8090
 # Its port on the host when an existing proxy forwards to it.
 DEFAULT_MODELS_HOST_PORT = 8089
 OPHQ_CONTROL_DB = "ophq_control"
@@ -198,6 +215,8 @@ OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
 OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
 # The control-scope key the hub uses for OpenPrintHQ, minted by the manager (decision 121).
 OPHQ_API_KEY = "secret:openprinthq.api_key"
+# The manager's token for Link Hub's API (B33).
+LINK_ADMIN_TOKEN = "secret:link.admin_token"
 # The store (V2-STORE): its database, the administrator's first password (the owner chooses their own from a
 # one-time link), WooCommerce's REST key pair and webhook secret for the hub, and the hub key the connector
 # uses.
@@ -344,6 +363,8 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     ]  # fmt: skip
     if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
         wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
+    if link_mode(plan) is Mode.MANAGED:
+        wanted.append(LINK_ADMIN_TOKEN)
     shop = plan.components.get("store")
     if shop and shop.mode in (Mode.MANAGED, Mode.CONNECT):
         wanted.append(STORE_WEBHOOK_SECRET)
@@ -700,6 +721,37 @@ def ophq_mode(plan: Plan) -> Mode | None:
     return component.mode if component else None
 
 
+def link_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("link")
+    return component.mode if component else None
+
+
+def link_api_url() -> str:
+    """Link Hub's API on the stack network, where the manager makes pairing codes and reads its status."""
+    return f"http://{LINK_HOST}:{LINK_API_PORT}"
+
+
+def link_public_url(plan: Plan) -> str:
+    """The hub's address as a printer site is given it: the site connects to /link under it."""
+    return f"https://{plan.hostnames['hub']}"
+
+
+# The farm's services that open connections to printers themselves: the engine (MQTT, file transfer, the
+# printers' own APIs), go2rtc (cameras) and the control-plane (snapshots and checks). Each routes LINK_PREFIX
+# to Link Hub.
+LINK_CONSUMERS = (
+    ("openprinthq", OPHQ_ENGINE_HOST),
+    ("openprinthq", OPHQ_GO2RTC_HOST),
+    ("openprinthq", OPHQ_CONTROL_HOST),
+)
+
+
+def _link_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
+    if proxy_mode(plan) is Mode.CONNECT:
+        return ((int(proxy_option(plan, "link_port", str(DEFAULT_LINK_HOST_PORT))), LINK_PORT),)
+    return ()
+
+
 # Everything an installation serves is under the hub's one name (decision 133): the hub at its root, and
 # the stack's other apps under /apps/, a path the hub keeps free for them. The proxy in front sends each
 # app's path to it, whole.
@@ -740,6 +792,9 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
     if models_mode(plan) is Mode.MANAGED:
         # It takes its path whole, like the farm, and signs people in itself, through Authelia (round 34).
         paths.append((MODELS_PATH, MODELS_HOST, MODELS_PORT))
+    if link_mode(plan) is Mode.MANAGED:
+        # Printer sites connect here (B33). Link Hub checks each site's key itself, so nothing signs in first.
+        paths.append((LINK_PATH, LINK_HOST, LINK_PORT))
     return paths
 
 
@@ -1052,6 +1107,23 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 image_healthcheck=False,
             ),
         ),
+    ),
+    # ArtisanHub Link (B33): Link Hub, which printer sites on other networks connect out to. It needs
+    # NET_ADMIN, and nothing else, for the redirect of LINK_PREFIX in its own network namespace. Its key and
+    # the sites paired with it are in its data volume.
+    "link": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=LINK_HOST,
+                image=LINK_HUB_IMAGE,
+                env=lambda plan: {"LINK_PREFIX": LINK_PREFIX},
+                secret_env=lambda plan, store: {"LINK_ADMIN_TOKEN": store.get(LINK_ADMIN_TOKEN)},
+                volumes=(("data", "/data"),),
+                cap_drop=("ALL",),
+                cap_add=("NET_ADMIN",),
+                ports=_link_ports,
+            ),
+        )
     ),
     "tunnel": ComponentTemplate(
         services=(
