@@ -1598,3 +1598,34 @@ check = [
   "A printer that does not announce itself can be added by address: LINK_PRINTERS=bambu=192.0.2.20 for Docker.",
 ]
 telemetry = false
+
+[codes.PRINTER_NOT_ADDED]
+message = "ArtisanHub Farm did not add the printer."
+check = [
+  "Read the farm's reason in the detail.",
+  "Check the access code, password or API key: the farm connects to the printer with it before it adds it.",
+  "A Bambu Lab printer needs LAN mode on.",
+]
+telemetry = false
+
+[codes.PRINTER_ADDRESS_INVALID]
+message = "That is not a printer address the installer can use."
+check = [
+  "Give the printer's IPv4 address, such as 192.0.2.40, or the 198.18 address ArtisanHub Link lists for it.",
+]
+telemetry = false
+
+[codes.PRINTER_KIND_UNKNOWN]
+message = "The installer does not know that kind of printer."
+check = [
+  "Choose Bambu Lab, Prusa (PrusaLink), OctoPrint, Klipper (Moonraker) or Duet.",
+  "Other printers can be added in ArtisanHub Farm itself, at Add a printer.",
+]
+telemetry = false
+
+[codes.PRINTER_DETAIL_MISSING]
+message = "The printer needs one more detail before it can be added."
+check = [
+  "Read the detail for which one.",
+]
+telemetry = false

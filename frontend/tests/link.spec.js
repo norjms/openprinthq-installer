@@ -30,3 +30,22 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await expect(step.getByTestId('step-status')).toHaveText('Passed', { timeout: 25000 });
   await expect(step).toContainText('add it as 198.18.0.1');
 });
+
+test('a printer Link sees is added to the farm with its access code, which is not kept @V2-PRINT-01 @V2-PRINT-02', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const printers = page.getByTestId('printers');
+  await expect(printers.getByRole('heading', { name: 'Printers' })).toBeVisible();
+  const row = printers.locator('tr[data-printer="198.18.0.1"]');
+  await expect(row).toContainText('Home, 192.0.2.60');
+  await row.getByRole('button', { name: 'Add' }).click();
+  const form = printers.getByTestId('printer-form');
+  await expect(form.getByLabel('Its name in the farm')).toHaveValue('P1S');
+  await form.getByLabel('Access code').fill('ZQACCESS7Q9X');
+  await form.getByRole('button', { name: 'Add to ArtisanHub Farm' }).click();
+  await expect(printers.getByTestId('printer-added')).toHaveText('P1S is in ArtisanHub Farm.');
+  await expect(row).toContainText('In the farm as P1S');
+  await expect(printers.getByTestId('printers-count')).toHaveText('Every printer found is in the farm.');
+  await expect(page.locator('body')).not.toContainText('ZQACCESS7Q9X');
+});

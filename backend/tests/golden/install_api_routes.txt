@@ -5,6 +5,7 @@ GET /api/v1/install/backups/list
 GET /api/v1/install/ca.crt
 GET /api/v1/install/license
 GET /api/v1/install/orcaslicer/shares
+GET /api/v1/install/printers
 GET /api/v1/install/proxy-config/{kind}
 GET /api/v1/install/state
 GET /api/v1/install/store-connector
@@ -27,6 +28,7 @@ POST /api/v1/install/orcaslicer/desktops
 POST /api/v1/install/orcaslicer/shares/{slug}/remove
 POST /api/v1/install/preflight
 POST /api/v1/install/preflight/continue
+POST /api/v1/install/printers
 POST /api/v1/install/restore
 POST /api/v1/install/restore/check
 POST /api/v1/install/steps/{step_id}/defer
