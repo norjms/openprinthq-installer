@@ -161,6 +161,12 @@ class Cloudflare:
             json={"config": {"ingress": ingress}},
         )
 
+    def tunnel_healthy(self, account_id: str, tunnel_id: str) -> bool:
+        """Whether Cloudflare has the tunnel connected: its status is "healthy" (or "degraded", connected with
+        fewer connections than it may have)."""
+        found = self._call("GET", f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}") or {}
+        return str(found.get("status", "")) in ("healthy", "degraded")
+
     def tunnel_token(self, account_id: str, tunnel_id: str) -> str:
         """The token cloudflared runs the tunnel with."""
         return str(self._call("GET", f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"))
