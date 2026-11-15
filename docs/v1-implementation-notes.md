@@ -554,7 +554,7 @@ to end suite, and 2 of the last 5 runs needed a second attempt.
      - Test installs let Docker pick their host ports (`real_driver(any_host_port=True)`), so nothing in CI
        holds 80 or 443: a cancelled run's proxy on port 80 is what failed the next run's full install. The
        build suite's existing-proxy ports and the dev environment's are picked per run as well.
-     - ci01's Docker hands out /24 networks from 10.231.0.0/16 (256 of them) instead of its default /16s:
+     - ci01's Docker hands out 256 networks of /24 instead of its default /16s (REPO_RULES.md):
        the build stage had leaked 13 unlabelled networks, nearly exhausting the default pool. The build
        network is labelled now.
      - The unit suite runs on 4 xdist workers, by module; the trace plugin writes one file per worker.

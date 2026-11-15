@@ -211,7 +211,13 @@ def record_pool(plan: Plan, driver: Driver, secrets: SecretStore, host_address: 
             secrets.discard(comp.ORCASLICER_POOL)
             return True
         return False
-    others = [n.subnet for n in driver.list_networks({}) if DESKTOP_LABEL not in n.labels]
+    # Every other network on the machine, another installation's desktops included: only this one's own
+    # desktop networks come from the pool.
+    others = [
+        n.subnet
+        for n in driver.list_networks({})
+        if not (DESKTOP_LABEL in n.labels and n.labels.get(INSTALL_LABEL) == plan.install_id)
+    ]
     current = comp.orcaslicer_pool(secrets)
     if current:
         net = ipaddress.ip_network(current)
