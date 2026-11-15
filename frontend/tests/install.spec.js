@@ -476,7 +476,10 @@ test('ArtisanHub Farm can be installed too, at /apps/farm, and the review says s
   await expect(review.locator('[data-review="farm"]')).toContainText('Installed for you');
   await expect(review.locator('[data-review="farm-url"]')).toHaveText(/^https:\/\/[^/]+\/apps\/farm$/);
   await expect(review.locator('[data-review="openprinthq"]')).toHaveText('Installed for you');
-  await expect(page.getByText('Add your printers to ArtisanHub Farm')).toBeVisible();
+  // Printers are added from the Printers page after the install, not verified as a step (B41); printers on
+  // another network join through ArtisanHub Link first (B33).
+  await expect(page.getByText('Connect printers on another network')).toBeVisible();
+  await expect(page.getByText('Add your printers to ArtisanHub Farm')).toHaveCount(0);
 });
 
 test('the OrcaSlicer desktop is optional, not marked recommended, and says what happens without it @V2-ORCA-01', async ({

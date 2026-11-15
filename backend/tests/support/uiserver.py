@@ -44,9 +44,23 @@ DB_HOST, DB_PASSWORD = "db.test", "a-long-database-password"
 BACKUP_FOLDER, BACKUP_PASSPHRASE = "/srv/artisanhub-backups", "correct horse battery staple"
 
 
+FARM_PRINTERS: list[dict] = []
+
+
 def _http(request: httpx.Request) -> httpx.Response:
     if str(request.url) == f"{SPOOLMAN}/api/v1/info":
         return httpx.Response(200, json={"version": "0.27.1"})
+    if request.url.host == "openprinthq-router" and request.url.path.endswith("/api/engine/api/v1/printers/"):
+        # ArtisanHub Farm's printers (B41): what the scenario added, and the farm adding one.
+        if request.method == "POST":
+            import json as _json
+
+            body = _json.loads(request.content)
+            made = {"id": len(FARM_PRINTERS) + 1, "name": body["name"], "ip_address": body["ip_address"],
+                    "connection_type": body["connection_type"]}  # fmt: skip
+            FARM_PRINTERS.append(made)
+            return httpx.Response(200, json=made)
+        return httpx.Response(200, json=FARM_PRINTERS)
     if request.url.host == "link-server" and request.url.path == "/api/pairing-codes":
         return httpx.Response(200, json={"code": "KX7P-29QD-MV4A"})
     if request.url.host == "link-server" and request.url.path == "/api/status":
@@ -55,6 +69,7 @@ def _http(request: httpx.Request) -> httpx.Response:
             "ip": "192.0.2.60",
             "family": "bambu",
             "name": "P1S",
+            "serial": "01P00A1",
             "online": True,
         }
         return httpx.Response(
@@ -112,6 +127,7 @@ def scenario(app: FastAPI, name: str) -> dict:
         _to_summary(installer)
         app.state.hub = hub
     elif name == "link":
+        FARM_PRINTERS.clear()
         from tests.test_v1_ophq import FakeControlPlane
 
         installer, _, hub = _installer(root / "m")

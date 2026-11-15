@@ -1,0 +1,228 @@
+<script>
+  // Printers on the summary (B41, V2-PRINT-01, V2-PRINT-02): the installation is run from here after the
+  // install, so printers are added here, not verified. It lists what ArtisanHub Link sees and what is in
+  // ArtisanHub Farm, and adds a printer with only what its owner knows. That goes to the farm and is not kept.
+  import { onMount } from 'svelte';
+  import ErrorBox from './ErrorBox.svelte';
+  import { ApiError } from './api.js';
+
+  /**
+   * @type {{
+   *   busy: boolean,
+   *   call: (method: string, path: string, body?: unknown) => Promise<any>,
+   * }}
+   */
+  let { busy, call } = $props();
+
+  /** @type {any} */
+  let view = $state(null);
+  /** @type {any} */
+  let error = $state(null);
+  let working = $state(false);
+  let added = $state('');
+  /** The printer being added: one Link sees (by its address), or 'other' for one added by address. */
+  let open = $state('');
+  let form = $state({ family: 'bambu', name: '', address: '', serial: '', model: '', secret: '' });
+
+  const kinds = $derived(
+    Object.fromEntries((view?.kinds ?? []).map((/** @type {any} */ k) => [k.family, k])),
+  );
+  const kind = $derived(kinds[form.family]);
+  const toAdd = $derived((view?.seen ?? []).filter((/** @type {any} */ p) => !p.in_farm));
+
+  /** @param {any} e */
+  const asError = (e) => (e instanceof ApiError ? e.error : { code: 'INTERNAL_ERROR', message: String(e) });
+
+  async function load() {
+    try {
+      view = await call('GET', '/printers');
+      error = null;
+    } catch (e) {
+      error = asError(e);
+    }
+  }
+
+  /** @param {any} p */
+  function start(p) {
+    added = '';
+    error = null;
+    if (p) {
+      open = p.address;
+      form = {
+        family: p.family,
+        name: p.name,
+        address: p.address,
+        serial: p.serial,
+        model: p.model,
+        secret: '',
+      };
+    } else {
+      open = 'other';
+      form = { family: 'bambu', name: '', address: '', serial: '', model: '', secret: '' };
+    }
+  }
+
+  async function add(/** @type {SubmitEvent} */ e) {
+    e.preventDefault();
+    working = true;
+    try {
+      const got = await call('POST', '/printers', { ...form });
+      view = got.printers;
+      added = got.added?.name ?? form.name;
+      open = '';
+      error = null;
+    } catch (err) {
+      error = asError(err);
+    } finally {
+      form.secret = '';
+      working = false;
+    }
+  }
+
+  onMount(load);
+</script>
+
+<section class="panel stack-sm" aria-labelledby="printers-title" data-testid="printers">
+  <div class="section-head">
+    <h3 class="panel-title" id="printers-title">Printers</h3>
+    <p class="body-2">
+      Add printers to ArtisanHub Farm here, now or any time later. Each needs only what you see on the printer
+      or in its own settings, which goes to the farm and is not kept by the installer.
+    </p>
+  </div>
+  {#if error}<ErrorBox {error} />{/if}
+  {#if added}<p class="chip ok" data-testid="printer-added">{added} is in ArtisanHub Farm.</p>{/if}
+  {#if view}
+    <table class="printers" data-testid="printers-seen">
+      <thead>
+        <tr><th>Printer</th><th>Kind</th><th>Where</th><th>Address in the farm</th><th></th></tr>
+      </thead>
+      <tbody>
+        {#each view.seen as p (p.address)}
+          <tr data-printer={p.address}>
+            <th scope="row">{p.name || p.kind}{p.model && p.model !== p.name ? ` (${p.model})` : ''}</th>
+            <td>{p.kind}</td>
+            <td>{p.where}{p.online ? '' : ', not answering'}</td>
+            <td><code>{p.address}</code></td>
+            <td class="end">
+              {#if p.in_farm}
+                <span class="chip ok">In the farm as {p.in_farm}</span>
+              {:else if p.can_add}
+                <button type="button" class="secondary sm" disabled={busy || working} onclick={() => start(p)}
+                  >Add</button
+                >
+              {/if}
+            </td>
+          </tr>
+          {#if open === p.address}
+            <tr><td colspan="5">{@render addForm()}</td></tr>
+          {/if}
+        {/each}
+        {#each view.farm.filter((/** @type {any} */ f) => !view.seen.some((/** @type {any} */ p) => p.address === f.address)) as f (f.id)}
+          <tr data-printer={f.address}>
+            <th scope="row">{f.name}</th>
+            <td>{f.connection_type}</td>
+            <td>This machine's network</td>
+            <td><code>{f.address}</code></td>
+            <td class="end"><span class="chip ok">In the farm</span></td>
+          </tr>
+        {/each}
+        {#if !view.seen.length && !view.farm.length}
+          <tr
+            ><td colspan="5"
+              >No printers yet. Connect a printer site above, or add a printer by its address.</td
+            ></tr
+          >
+        {/if}
+      </tbody>
+    </table>
+    <p class="body-2" data-testid="printers-count">
+      {toAdd.length
+        ? `${toAdd.length} printer${toAdd.length === 1 ? '' : 's'} not in the farm yet.`
+        : 'Every printer found is in the farm.'}
+    </p>
+    <div class="actions">
+      <button type="button" class="ghost sm" disabled={busy || working} onclick={() => start(null)}
+        >Add a printer by its address</button
+      >
+      <button type="button" class="ghost sm" disabled={busy || working} onclick={load}>Look again</button>
+    </div>
+    {#if open === 'other'}{@render addForm()}{/if}
+  {:else if !error}
+    <p class="body-2">Looking for printers...</p>
+  {/if}
+</section>
+
+{#snippet addForm()}
+  <form class="stack-sm add" onsubmit={add} data-testid="printer-form">
+    {#if open === 'other'}
+      <div class="field">
+        <label for="printer-kind">Kind of printer</label>
+        <select id="printer-kind" bind:value={form.family}>
+          {#each view.kinds as k (k.family)}<option value={k.family}>{k.title}</option>{/each}
+        </select>
+      </div>
+      <div class="field">
+        <label for="printer-address">Its address</label>
+        <input id="printer-address" bind:value={form.address} placeholder="192.0.2.40" required />
+      </div>
+    {/if}
+    <div class="field">
+      <label for="printer-name">Its name in the farm</label>
+      <input id="printer-name" bind:value={form.name} placeholder={kind?.title ?? ''} />
+    </div>
+    {#if kind?.needs_serial && (open === 'other' || !form.serial)}
+      <div class="field">
+        <label for="printer-serial">Serial number</label>
+        <input id="printer-serial" bind:value={form.serial} required />
+      </div>
+    {/if}
+    {#if kind?.secret_label}
+      <div class="field">
+        <label for="printer-secret">{kind.secret_label}{kind.secret_required ? '' : ' (optional)'}</label>
+        <input
+          id="printer-secret"
+          type="password"
+          autocomplete="off"
+          bind:value={form.secret}
+          required={kind.secret_required}
+        />
+        <p class="help">{kind.secret_help}</p>
+      </div>
+    {/if}
+    <div class="actions">
+      <button type="submit" class="primary sm" disabled={working}>Add to ArtisanHub Farm</button>
+      <button type="button" class="ghost sm" disabled={working} onclick={() => (open = '')}>Cancel</button>
+    </div>
+  </form>
+{/snippet}
+
+<style>
+  .printers {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  .printers th,
+  .printers td {
+    text-align: left;
+    vertical-align: middle;
+    padding: 8px 10px 8px 0;
+    border-top: 1px solid var(--row-line);
+  }
+  .printers thead th {
+    border-top: none;
+    font-weight: 600;
+  }
+  .printers tbody th {
+    font-weight: 500;
+  }
+  .end {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .add {
+    max-width: 520px;
+    padding: 4px 0 8px;
+  }
+</style>

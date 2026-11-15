@@ -60,7 +60,7 @@ def test_link_comes_with_the_farm_and_its_step_comes_before_adding_printers(tmp_
     plan = iv.build_plan(installer.load())
     assert plan.components["link"].mode.value == "managed"
     ids = [s["id"] for s in view["steps"]]
-    assert ids.index("link.site") == ids.index("openprinthq.printers") - 1
+    assert "openprinthq.printers" not in ids  # printers are added from the Printers page (B41)
     step = next(s for s in view["steps"] if s["id"] == "link.site")
     assert step["optional"] is True and step["after_apply"] is True
 

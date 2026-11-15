@@ -36,7 +36,6 @@ STEP_MODULES: tuple[str, ...] = (
     "manager.steps.auth",
     "manager.steps.backup",
     "manager.steps.link",
-    "manager.steps.openprinthq",
     "manager.steps.store",
     "manager.steps.dns",
     "manager.steps.mail",

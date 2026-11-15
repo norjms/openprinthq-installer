@@ -337,10 +337,9 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     steps.append("auth.signin")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
-        # Printers on another network first join through ArtisanHub Link, optional (B33); then the printers
-        # are added in OpenPrintHQ, and counted (decision 121).
+        # Printers on another network join through ArtisanHub Link, optional (B33). Printers are added from
+        # the installer's Printers page, during the install and after it, not verified as a step (B41).
         steps.append("link.site")
-        steps.append("openprinthq.printers")
     store = answers.get("store")
     public_store = bool(store and store.choice == "need" and store.store_public is not False)
     if away_from_home or public_store:

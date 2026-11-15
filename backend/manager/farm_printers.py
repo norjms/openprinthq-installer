@@ -1,0 +1,200 @@
+"""Printers, during the install and any time after (B41).
+
+The manager keeps running once the hub is installed, and is where the installation is run from. So printers
+are added here rather than verified: the Printers page lists the printers ArtisanHub Link sites report (each
+with its 198.18 address) and those already in ArtisanHub Farm, and adds one to the farm with what only its
+owner knows (a Bambu Lab access code, a PrusaLink password, an OctoPrint or Moonraker API key). That goes
+straight to the farm's own API, through its router with the hub's key, and is never kept here, logged or shown
+again. A printer Link does not see (one on this machine's network) is added by its address the same way.
+"""
+
+import ipaddress
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from manager import components as comp
+from manager import link
+from manager.errors import InstallerError
+from manager.plan import Mode, Plan
+from manager.secrets import SecretStore
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One kind of printer as the farm connects to it."""
+
+    family: str  # as ArtisanHub Link names it
+    connection_type: str  # as the farm's engine names it
+    title: str
+    port: int | None  # the farm's port for it; None for Bambu Lab, which has its own
+    secret: str  # the field the owner fills in, or "" for none
+    secret_label: str
+    secret_required: bool
+    secret_help: str
+
+
+KINDS: dict[str, Kind] = {
+    k.family: k
+    for k in (
+        Kind("bambu", "bambu", "Bambu Lab", None, "access_code", "Access code", True,
+             "On the printer's screen, with LAN mode on: Settings, Network (WLAN on the H2 series)."),
+        Kind("prusalink", "prusalink", "Prusa (PrusaLink)", 80, "moonraker_api_key", "PrusaLink password",
+             True, "On the printer: Settings, Network, PrusaLink."),
+        Kind("octoprint", "octoprint", "OctoPrint", 80, "moonraker_api_key", "API key", True,
+             "In OctoPrint: Settings, Application Keys (or API)."),
+        Kind("moonraker", "klipper", "Klipper (Moonraker)", 7125, "moonraker_api_key", "API key", False,
+             "Only if your Moonraker asks for one."),
+        Kind("duet", "duet", "Duet (RepRapFirmware)", 80, "", "", False, ""),
+    )
+}  # fmt: skip
+
+# The secret fields the owner may send, and nothing else of theirs.
+_SECRET_FIELDS = {"access_code", "moonraker_api_key"}
+
+
+def available(plan: Plan | None) -> bool:
+    return plan is not None and comp.ophq_mode(plan) is Mode.MANAGED
+
+
+def _farm(
+    http: Callable[[], httpx.Client], secrets: SecretStore, method: str, body: dict | None = None
+) -> Any:
+    try:
+        with http() as client:
+            response = client.request(
+                method,
+                f"{comp.ophq_internal_url().rstrip('/')}/api/engine/api/v1/printers/",
+                headers={"Authorization": f"Bearer {secrets.get(comp.OPHQ_API_KEY)}"},
+                json=body,
+            )
+    except httpx.HTTPError as exc:
+        raise InstallerError("OPHQ_UNREACHABLE", f"printers: {type(exc).__name__}") from None
+    if method == "POST" and response.status_code in (400, 409, 422):
+        try:
+            detail = response.json().get("detail")
+        except ValueError:
+            detail = response.text[:300]
+        raise InstallerError("PRINTER_NOT_ADDED", _say(detail))
+    if response.status_code not in (200, 201):
+        raise InstallerError("OPHQ_API_REFUSED", f"printers answered {response.status_code}")
+    return response.json()
+
+
+def _say(detail: Any) -> str:
+    """The farm's own reason, in one line, without echoing anything the owner typed."""
+    if isinstance(detail, list):
+        detail = "; ".join(str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in detail)
+    return str(detail or "the farm refused it")[:300]
+
+
+def _in_farm(found: list[dict]) -> dict[str, dict]:
+    return {str(p.get("ip_address")): p for p in found if p.get("ip_address")}
+
+
+def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> dict[str, Any]:
+    """What the Printers page shows: the printers in the farm, the printers the Link sites see (each marked
+    when it is in the farm already), and the kinds a printer can be added as."""
+    farm = _farm(http, secrets, "GET")
+    farm = farm if isinstance(farm, list) else farm.get("printers", [])
+    by_address = _in_farm(farm)
+    seen: list[dict[str, Any]] = []
+    sites: list[dict[str, Any]] = []
+    if comp.link_mode(plan) is Mode.MANAGED and secrets.has(comp.LINK_ADMIN_TOKEN):
+        try:
+            status = link.status(http, secrets)
+        except InstallerError:
+            status = {"sites": []}
+        for site in status.get("sites", []):
+            sites.append(
+                {"id": site.get("id"), "name": site.get("name"), "connected": bool(site.get("connected"))}
+            )
+            for p in site.get("printers", []):
+                address = str(p.get("overlay") or "")
+                family = str(p.get("family") or "")
+                added = by_address.get(address)
+                seen.append(
+                    {
+                        "address": address,
+                        "family": family,
+                        "kind": KINDS[family].title if family in KINDS else family,
+                        "name": p.get("name") or p.get("model") or "",
+                        "model": p.get("model") or "",
+                        "serial": p.get("serial") or "",
+                        "where": f"{site.get('name')}, {p.get('ip')}",
+                        "online": bool(p.get("online")) and bool(site.get("connected")),
+                        "can_add": family in KINDS,
+                        "in_farm": added.get("name") if added else None,
+                    }
+                )
+    return {
+        "farm": [
+            {
+                "id": p.get("id"),
+                "name": p.get("name"),
+                "address": p.get("ip_address"),
+                "connection_type": p.get("connection_type"),
+            }
+            for p in farm
+        ],
+        "seen": seen,
+        "sites": sites,
+        "kinds": [
+            {
+                "family": k.family,
+                "title": k.title,
+                "secret_label": k.secret_label,
+                "secret_required": k.secret_required,
+                "secret_help": k.secret_help,
+                "needs_serial": k.family == "bambu",
+            }
+            for k in KINDS.values()
+        ],
+    }
+
+
+def _address(value: str) -> str:
+    value = value.strip()
+    try:
+        return str(ipaddress.IPv4Address(value))
+    except ValueError:
+        raise InstallerError("PRINTER_ADDRESS_INVALID", value[:60]) from None
+
+
+def body(
+    family: str, address: str, name: str = "", serial: str = "", model: str = "", secret: str = ""
+) -> dict:
+    """The farm's request for one printer."""
+    kind = KINDS.get(family)
+    if kind is None:
+        raise InstallerError("PRINTER_KIND_UNKNOWN", family[:40])
+    name = name.strip()[:100] or kind.title
+    out: dict[str, Any] = {
+        "connection_type": kind.connection_type,
+        "name": name,
+        "ip_address": _address(address),
+    }
+    if kind.port is not None:
+        out["moonraker_port"] = kind.port
+    if model.strip():
+        out["model"] = model.strip()[:100]
+    if family == "bambu":
+        if not serial.strip():
+            raise InstallerError("PRINTER_DETAIL_MISSING", "a Bambu Lab printer needs its serial number")
+        out["serial_number"] = serial.strip().upper()
+    secret = secret.strip()
+    if kind.secret and secret:
+        out[kind.secret] = secret
+    elif kind.secret_required:
+        raise InstallerError(
+            "PRINTER_DETAIL_MISSING", f"a {kind.title} printer needs its {kind.secret_label.lower()}"
+        )
+    return out
+
+
+def add(http: Callable[[], httpx.Client], secrets: SecretStore, request: dict) -> dict[str, Any]:
+    """Adds one printer to the farm. Returns the farm's id and name for it; the secret is not kept."""
+    made = _farm(http, secrets, "POST", body(**request))
+    return {"id": made.get("id"), "name": made.get("name"), "address": made.get("ip_address")}

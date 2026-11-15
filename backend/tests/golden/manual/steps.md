@@ -223,18 +223,6 @@ The hub and the store send through your mail server with STARTTLS, usually on po
 
 This step must pass before the installation can finish.
 
-## Add your printers to ArtisanHub Farm
-
-Step ID: `openprinthq.printers`
-
-ArtisanHub Farm is installed and is this installation's print farm. Add your printers to it: open the farm at /farm of the hub's name, sign in as akadmin, and add each printer by its address. A Bambu Lab printer also needs LAN mode on and its access code, both on the printer's screen; a Klipper printer needs only its address. A printer at a site connected through ArtisanHub Link is added by the address the step before lists for it, starting 198.18. Then verify.
-
-**How it is checked:** Asks ArtisanHub Farm, with the hub's key, how many printers it has.
-
-This is checked once the hub is running.
-
-You can leave this step for later; the installation finishes with it listed as pending.
-
 ## Your login
 
 Step ID: `owner.account`

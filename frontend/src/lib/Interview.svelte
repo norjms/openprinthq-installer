@@ -10,6 +10,7 @@
   import Backups from './Backups.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
   import OrcaShares from './OrcaShares.svelte';
+  import Printers from './Printers.svelte';
   import Icon from './Icon.svelte';
 
   /** @type {any} */
@@ -1089,6 +1090,10 @@
             <StepCard {step} onverify={verify} {busy} />
           {/each}
         </section>
+      {/if}
+      {#if st.printers_page}
+        <!-- B41: printers are added here, during the install and any time after. -->
+        <Printers {busy} {call} />
       {/if}
       {#if st.companions?.length}
         <!-- The hub's companions, each with its key shown once (V2-ADD-01, V2-ADD-02). -->
