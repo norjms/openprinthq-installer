@@ -1183,6 +1183,13 @@ class Installer:
                 if state.stage is iv.Stage.SUMMARY
                 else []
             ),
+            # Printers on another network, through ArtisanHub Link (B33): optional, so not among the steps
+            # still to do, and offered here once the hub runs.
+            "printer_sites": (
+                [self._step_view(state, "link.site")]
+                if state.stage is iv.Stage.SUMMARY and "link.site" in iv.required_steps(state)
+                else []
+            ),
             "pending": {"blocking": block, "later": later},
             # The outside accounts to create before the keys (V2-OWNER-02).
             "accounts": {"needed": iv.accounts_needed(state), "seen": state.accounts_seen},

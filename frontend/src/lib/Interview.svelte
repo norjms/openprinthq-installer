@@ -1078,6 +1078,18 @@
           </details>
         {/if}
       </section>
+      {#if st.printer_sites?.length}
+        <!-- B33: printers on another network join through ArtisanHub Link; optional. -->
+        <section class="stack-sm" aria-labelledby="printer-sites-title" data-testid="printer-sites">
+          <div class="section-head">
+            <h3 class="panel-title" id="printer-sites-title">Printers on another network</h3>
+            <p class="body-2">Optional. Only for printers this machine cannot reach on its own network.</p>
+          </div>
+          {#each st.printer_sites as step (step.id)}
+            <StepCard {step} onverify={verify} {busy} />
+          {/each}
+        </section>
+      {/if}
       {#if st.companions?.length}
         <!-- The hub's companions, each with its key shown once (V2-ADD-01, V2-ADD-02). -->
         <section class="stack-sm" aria-labelledby="companions-title" data-testid="companions">

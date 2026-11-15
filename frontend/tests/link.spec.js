@@ -15,7 +15,7 @@ test('the Link step makes a pairing code with the Docker command and passes on i
 }) => {
   test.setTimeout(60000);
   await page.goto('/');
-  const step = page.locator('section[data-step="link.site"]');
+  const step = page.getByTestId('printer-sites').locator('section[data-step="link.site"]');
   await expect(step.getByRole('heading', { name: 'Connect printers on another network' })).toBeVisible();
   await expect(step.getByRole('link', { name: 'Download ArtisanHub Link for Windows' })).toHaveAttribute(
     'href',

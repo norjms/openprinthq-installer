@@ -144,7 +144,10 @@ def test_a_pairing_code_comes_with_the_hubs_address_and_the_docker_command(tmp_p
     command = got["command"]
     assert "--network host" in command and f"LINK_HUB=https://{HUB}" in command
     assert "LINK_PAIR_CODE=KX7P-29QD-MV4A" in command and command.endswith(comp.LINK_SITE_IMAGE)
-    step = next(s for s in installer.view()["steps"] if s["id"] == "link.site")
+    view = installer.view()
+    assert [s["id"] for s in view["printer_sites"]] == ["link.site"]  # offered on the summary, optional
+    assert "link.site" not in view["pending"]["later"]
+    step = view["printer_sites"][0]
     assert step["action"]["path"] == "link/pairing-code"
     assert step["act"]["link"] == comp.LINK_RELEASES_URL
 
