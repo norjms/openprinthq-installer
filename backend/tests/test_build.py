@@ -22,7 +22,7 @@ ENTRY = {"source": ["python", "-m", "manager"], "compiled": ["/app/artisanhub-ma
 CONTAINER = {"source": "AHI_SOURCE_CONTAINER", "compiled": "AHI_COMPILED_CONTAINER"}
 URL = {"source": "AHI_SOURCE_URL", "compiled": "AHI_COMPILED_URL"}
 LINK = re.compile(
-    r"^Sign in to the installer: open http://<this machine>:18367/signin#([A-Za-z0-9_-]{40,}) ", re.M
+    r"^Sign in to the installer: open http://<this machine>:18367/manage/signin#([A-Za-z0-9_-]{40,}) ", re.M
 )
 
 
@@ -109,19 +109,22 @@ def test_the_compiled_image_holds_only_first_party_code_on_a_plain_base():
 @pytest.mark.parametrize("build", ["source", "compiled"])
 def test_both_images_serve_the_installer_screens_without_catching_the_api(build, source, compiled):
     client = {"source": source, "compiled": compiled}[build]
-    home = client.get("/")
+    # The screens are under /manage (B45), where the hub's proxy serves them; the root sends a browser there.
+    moved = client.get("/")
+    assert moved.status_code == 307 and moved.headers["location"] == "/manage/"
+    home = client.get("/manage/")
     assert home.status_code == 200
     assert home.headers["content-type"].startswith("text/html")
     assert home.headers["cache-control"] == "no-cache"
     assert "_app/immutable/" in home.text and "__sveltekit" in home.text  # the SvelteKit app shell
 
-    deep = client.get("/restore")
+    deep = client.get("/manage/restore")
     assert deep.status_code == 200 and "__sveltekit" in deep.text
 
     # Prerendered pages name their assets relative to themselves ("./_app/..."), the fallback absolutely.
     assets = sorted(set(re.findall(r'_app/immutable/[^"\'\s]+\.js', home.text)))
     assert assets, "the app shell names no immutable assets"
-    asset = client.get("/" + assets[0])
+    asset = client.get("/manage/" + assets[0])
     assert asset.status_code == 200
     assert asset.headers["content-type"].startswith("text/javascript")
     assert "immutable" in asset.headers["cache-control"]
@@ -145,7 +148,8 @@ def test_both_images_need_the_sign_in_and_their_host_commands_make_links_and_tok
             assert refused.json()["error"]["code"] == "AUTH_REQUIRED"
         assert anonymous.get("/health").status_code == 200
         assert anonymous.get("/api/v1/auth/status").json() == {"signed_in": False}
-        assert anonymous.get("/").status_code == 200  # the screens load, so the sign-in screen can show
+        # The screens load, so the sign-in screen can show.
+        assert anonymous.get("/manage/").status_code == 200
 
     # The start, with no browser signed in, wrote a link in the log.
     logs = docker.from_env().containers.get(os.environ[CONTAINER[build]]).logs().decode()

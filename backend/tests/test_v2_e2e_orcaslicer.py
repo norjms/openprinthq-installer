@@ -223,7 +223,9 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         members = client.networks.get(own).attrs.get("Containers") or {}
         caddy_name = container_name(plan, "proxy", comp.CADDY_HOST)
         router_name = desktops.router_container(plan)
-        assert sorted(m["Name"] for m in members.values()) == sorted([box.name, caddy_name, router_name])
+        # And the Link server, for its printers only (V2-ORCA-14).
+        expected = [box.name, caddy_name, router_name, container_name(plan, "link", comp.LINK_HOST)]
+        assert sorted(m["Name"] for m in members.values()) == sorted(expected)
         # By name: nothing on the stack network resolves or answers.
         for alias, port in CLOSED.items():
             assert not _connects(box, alias, port), f"{alias}:{port} answered the desktop"

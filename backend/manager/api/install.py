@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from manager.errors import InstallerError
 from manager.installer import Installer
-from manager.interview import ComponentChoice, Stage
+from manager.interview import ComponentChoice, ExpressAnswers, Stage
 
 PREFIX = "/api/v1/install"
 SAFE = {"GET", "HEAD", "OPTIONS"}
@@ -174,6 +174,13 @@ def go_back(body: BackIn, request: Request) -> dict[str, Any]:
 @router.post("/apply", status_code=202)
 def start_apply(request: Request) -> dict[str, Any]:
     return _installer(request).start_apply()
+
+
+@router.post("/express", status_code=202)
+def express(body: ExpressAnswers, request: Request) -> dict[str, Any]:
+    """The express install (B47): every component, and everything the install needs, from one page. Where it
+    stops, the step-by-step screens carry on."""
+    return _installer(request).express(body)
 
 
 @router.post("/orcaslicer/desktops", status_code=202)

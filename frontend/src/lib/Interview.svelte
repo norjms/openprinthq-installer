@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -11,6 +12,7 @@
   import OrcaDesktops from './OrcaDesktops.svelte';
   import OrcaShares from './OrcaShares.svelte';
   import Printers from './Printers.svelte';
+  import Express from './Express.svelte';
   import Icon from './Icon.svelte';
 
   /** @type {any} */
@@ -138,7 +140,25 @@
   // Preflight
   let printer = $state('');
 
-  // Access
+  // Access, or the express install on the same first page (B47)
+  let mode = $state('steps');
+  /** @type {string | null} */
+  let expressStopped = $state(null);
+  /** @param {Record<string, any>} body */
+  function express(body) {
+    expressStopped = null;
+    act(async () => {
+      try {
+        const out = await post('/express', body);
+        expressStopped = out.express?.stopped_at ?? null;
+        return out;
+      } catch (e) {
+        // It stopped part way: the screens carry on from where the state is now.
+        st = await getState();
+        throw e;
+      }
+    });
+  }
   let workspace = $state('');
   let away = $state('');
   let hostname = $state('');
@@ -393,7 +413,7 @@
       </p>
     {:else if st.stage === 'access'}
       <p class="lede" data-testid="access-lede">
-        {STAGE_LEDES.access} <a href="/restore">Restoring from a backup instead?</a>
+        {STAGE_LEDES.access} <a href={`${base}/restore`}>Restoring from a backup instead?</a>
       </p>
     {:else if showAccounts}
       <p class="lede" data-testid="accounts-lede">
@@ -435,6 +455,18 @@
   >
     {#if error}
       <ErrorBox {error} />
+    {/if}
+    {#if expressStopped && st.stage === 'steps'}
+      <div class="panel hint" data-testid="express-stopped">
+        <Icon name="alert" size={20} />
+        <p class="body-2">
+          The express install stopped at
+          <strong
+            >{st.steps.find((/** @type {any} */ s) => s.id === expressStopped)?.title ??
+              expressStopped}</strong
+          >. Fix it below, then choose Install. Everything before it is done.
+        </p>
+      </div>
     {/if}
 
     {#if st.stage === 'preflight'}
@@ -503,87 +535,112 @@
         {/if}
       {/if}
     {:else if st.stage === 'access'}
-      <form
-        id="access-form"
-        class="stack"
-        onsubmit={(e) => {
-          e.preventDefault();
-          act(() =>
-            post('/access', {
-              away_from_home: away === 'true',
-              hub_hostname: hostname,
-              shop_name: workspace,
-            }),
-          );
-        }}
-      >
-        <!-- The shop's name (B27, round 39): one installation is one team, so this is simply its name. -->
-        <div class="field">
-          <label for="shop-name">Your shop's name</label>
-          <input
-            id="shop-name"
-            bind:value={workspace}
-            required
-            maxlength="120"
-            autocomplete="organization"
-            aria-describedby="shop-name-help"
-          />
-          <p class="help" id="shop-name-help">{st.access.shop_name_help}</p>
-        </div>
-        <fieldset class="stack-sm">
-          <legend class="panel-title">Where will people use the hub?</legend>
-          <div class="choices">
-            <div class="choice">
-              <input type="radio" id="away-false" name="away" value="false" bind:group={away} required />
-              <div class="choice-head">
-                <label for="away-false">Only at home or in the workshop</label>
-                <span class="dot" aria-hidden="true"></span>
-              </div>
+      <fieldset class="stack-sm" data-testid="install-mode">
+        <legend class="panel-title">How do you want to install?</legend>
+        <div class="choices">
+          <div class="choice">
+            <input type="radio" id="mode-express" name="mode" value="express" bind:group={mode} />
+            <div class="choice-head">
+              <label for="mode-express">Express: everything, from one page</label>
+              <span class="dot" aria-hidden="true"></span>
             </div>
-            <div class="choice">
-              <input type="radio" id="away-true" name="away" value="true" bind:group={away} />
-              <div class="choice-head">
-                <label for="away-true">Away from home too, over the internet</label>
-                <span class="dot" aria-hidden="true"></span>
-              </div>
-            </div>
+            <p class="help">Every part installed. One form asks for the names, your login and the keys.</p>
           </div>
-        </fieldset>
-        <!-- B34: the domain's DNS on Cloudflare lets the installer make every record itself; said here, once. -->
-        <div class="panel hint" data-testid="dns-help">
-          <Icon name="check" size={20} />
-          <div class="stack-sm">
-            <p class="body-2"><strong>{st.access.dns_help.title}</strong></p>
-            {#each st.access.dns_help.paragraphs as para (para)}
-              <p class="body-2">{para}</p>
-            {/each}
+          <div class="choice">
+            <input type="radio" id="mode-steps" name="mode" value="steps" bind:group={mode} />
+            <div class="choice-head">
+              <label for="mode-steps">Step by step: choose each part</label>
+              <span class="dot" aria-hidden="true"></span>
+            </div>
+            <p class="help">For a hub that uses a database, proxy or store you already run.</p>
           </div>
         </div>
-        <div class="field">
-          <label for="hostname">The hub's name</label>
-          <input
-            id="hostname"
-            bind:value={hostname}
-            required
-            placeholder={away === 'false' ? 'hub.home.arpa' : 'hub.example.org'}
-            aria-describedby={away === 'false' ? 'hostname-help hostname-home' : 'hostname-help'}
-          />
-          <p class="help" id="hostname-help">
-            The name people type to open the hub. Away from home it must be a public name that points at this
-            machine.
-          </p>
-        </div>
-        {#if away === 'false'}
-          <div class="panel hint" data-testid="home-name-hint">
-            <Icon name="alert" size={20} />
-            <p class="body-2" id="hostname-home">
-              Use a private name, such as hub.home.arpa or a name under a domain you own. No public DNS knows
-              it, so each device that opens the hub must find this name at this machine. The summary shows
-              how: a DNS entry on your router, or a line in each device's hosts file.
+      </fieldset>
+      {#if mode === 'express'}
+        <Express {st} onsubmit={express} />
+      {:else}
+        <form
+          id="access-form"
+          class="stack"
+          onsubmit={(e) => {
+            e.preventDefault();
+            act(() =>
+              post('/access', {
+                away_from_home: away === 'true',
+                hub_hostname: hostname,
+                shop_name: workspace,
+              }),
+            );
+          }}
+        >
+          <!-- The shop's name (B27, round 39): one installation is one team, so this is simply its name. -->
+          <div class="field">
+            <label for="shop-name">Your shop's name</label>
+            <input
+              id="shop-name"
+              bind:value={workspace}
+              required
+              maxlength="120"
+              autocomplete="organization"
+              aria-describedby="shop-name-help"
+            />
+            <p class="help" id="shop-name-help">{st.access.shop_name_help}</p>
+          </div>
+          <fieldset class="stack-sm">
+            <legend class="panel-title">Where will people use the hub?</legend>
+            <div class="choices">
+              <div class="choice">
+                <input type="radio" id="away-false" name="away" value="false" bind:group={away} required />
+                <div class="choice-head">
+                  <label for="away-false">Only at home or in the workshop</label>
+                  <span class="dot" aria-hidden="true"></span>
+                </div>
+              </div>
+              <div class="choice">
+                <input type="radio" id="away-true" name="away" value="true" bind:group={away} />
+                <div class="choice-head">
+                  <label for="away-true">Away from home too, over the internet</label>
+                  <span class="dot" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          <!-- B34: the domain's DNS on Cloudflare lets the installer make every record itself; said here, once. -->
+          <div class="panel hint" data-testid="dns-help">
+            <Icon name="check" size={20} />
+            <div class="stack-sm">
+              <p class="body-2"><strong>{st.access.dns_help.title}</strong></p>
+              {#each st.access.dns_help.paragraphs as para (para)}
+                <p class="body-2">{para}</p>
+              {/each}
+            </div>
+          </div>
+          <div class="field">
+            <label for="hostname">The hub's name</label>
+            <input
+              id="hostname"
+              bind:value={hostname}
+              required
+              placeholder={away === 'false' ? 'hub.home.arpa' : 'hub.example.org'}
+              aria-describedby={away === 'false' ? 'hostname-help hostname-home' : 'hostname-help'}
+            />
+            <p class="help" id="hostname-help">
+              The name people type to open the hub. Away from home it must be a public name that points at
+              this machine.
             </p>
           </div>
-        {/if}
-      </form>
+          {#if away === 'false'}
+            <div class="panel hint" data-testid="home-name-hint">
+              <Icon name="alert" size={20} />
+              <p class="body-2" id="hostname-home">
+                Use a private name, such as hub.home.arpa or a name under a domain you own. No public DNS
+                knows it, so each device that opens the hub must find this name at this machine. The summary
+                shows how: a DNS entry on your router, or a line in each device's hosts file.
+              </p>
+            </div>
+          {/if}
+        </form>
+      {/if}
     {:else if st.stage === 'components'}
       <form
         id="components-form"
@@ -1044,7 +1101,7 @@
           <h3 class="panel-title" id="trust-title">Trust this installation on your devices</h3>
           <p class="body-2">
             The hub uses a certificate from this installation's own authority, limited to its own names.
-            Install it on each device once: <a href="/api/v1/install/ca.crt" download
+            Install it on each device once: <a href={`${base}/api/v1/install/ca.crt`} download
               >Download the certificate</a
             >.
           </p>
@@ -1055,6 +1112,16 @@
             </details>
           {/each}
         </section>
+      {/if}
+      {#if st.manage_url}
+        <!-- B45: from now on this installation is run from the hub, signed in as one of its admins. -->
+        <div class="panel hint" data-testid="manage-url">
+          <Icon name="check" size={20} />
+          <p class="body-2">
+            From now on, run this installation from <a href={st.manage_url}>{st.manage_url}</a>, signed in to
+            the hub as one of its admins. This page's own address stops answering other computers.
+          </p>
+        </div>
       {/if}
       <section class="stack-sm" aria-labelledby="pending-title">
         <div class="section-head">
@@ -1144,6 +1211,10 @@
               >Continue</button
             >
           {/if}
+        {:else if st.stage === 'access' && mode === 'express'}
+          <button type="submit" form="express-form" disabled={busy}
+            >{busy ? 'Installing...' : 'Install everything'}</button
+          >
         {:else if st.stage === 'access'}
           <button type="submit" form="access-form" disabled={busy}>Continue</button>
         {:else if st.stage === 'components'}
