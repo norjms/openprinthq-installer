@@ -381,6 +381,24 @@ def test_only_people_given_the_desktop_get_one(tmp_path):
 
 
 @pytest.mark.req("V2-ORCA-09")
+def test_a_desktop_that_listens_but_does_not_serve_its_page_yet_is_still_starting(tmp_path):
+    installer, driver, _ = _install(tmp_path)
+    installer.desktops.start("riley")
+    name = desktops.container_name(_plan(installer), "riley")
+    page = {"code": 22}  # curl -f: the web server answers 404 while the desktop sets up
+
+    def answer(command):
+        return (page["code"], "") if command == desktops.SERVING else (0, LISTENING)
+
+    driver.exec_answers[name] = answer
+    assert installer.desktops.status("riley")["state"] == "starting"
+    page["code"] = 0
+    assert installer.desktops.status("riley")["state"] == "ready"
+    page["code"] = 127  # an image without curl: listening is all there is to go on
+    assert installer.desktops.status("riley")["state"] == "ready"
+
+
+@pytest.mark.req("V2-ORCA-09")
 def test_ready_once_it_listens_and_a_full_machine_says_who_is_using_it(tmp_path):
     installer, driver, lldap = _install(tmp_path)
     plan = _plan(installer)

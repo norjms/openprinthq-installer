@@ -27,6 +27,9 @@ from tests.support.v1 import LOGIN
 pytestmark = pytest.mark.build
 
 DOCS = Path(__file__).resolve().parents[2] / "docs" / "running-the-manager.md"
+# The existing proxy's upstreams are host ports here: a pair picked per run, so two runs on one machine never
+# want the same ones.
+HUB_PORT = 20000 + 2 * (uuid.uuid4().int % 4999)
 AUTH: dict[str, str] = {}
 
 
@@ -204,7 +207,7 @@ def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restart
             "answers": {
                 "database": {"choice": "need"},
                 "spoolman": {"choice": "need"},
-                "proxy": {"choice": "have", "hub_port": 18082, "auth_port": 19082},
+                "proxy": {"choice": "have", "hub_port": HUB_PORT, "auth_port": HUB_PORT + 1},
                 "auth": {"choice": "need"},
             }
         },

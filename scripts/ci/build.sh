@@ -25,7 +25,7 @@ DOCKER_BUILDKIT=1 docker build -t "$cmp_image" --build-context ui="$ROOT/fronten
   -f "$ROOT/backend/Dockerfile.compiled" "$ROOT/backend"
 record "compiled image builds" V0-BUILD-01
 
-docker network create "$net" >/dev/null
+docker network create --label artisanhub.managed=true "$net" >/dev/null
 docker run -d --name "$src" --network "$net" "$src_image" >/dev/null
 docker run -d --name "$cmp" --network "$net" "$cmp_image" >/dev/null
 for name in "$src" "$cmp"; do

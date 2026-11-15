@@ -1,0 +1,19 @@
+{
+  "tests/test_driver_contract.py": 18,
+  "tests/test_e2e_docker.py": 4,
+  "tests/test_flagship.py": 7,
+  "tests/test_v1_e2e.py": 64,
+  "tests/test_v1_e2e_backup.py": 80,
+  "tests/test_v1_e2e_ophq.py": 40,
+  "tests/test_v1_e2e_owner.py": 33,
+  "tests/test_v1_e2e_proxy.py": 63,
+  "tests/test_v2_e2e_backup_targets.py": 31,
+  "tests/test_v2_e2e_cloudflare.py": 1,
+  "tests/test_v2_e2e_look.py": 3,
+  "tests/test_v2_e2e_mail.py": 1,
+  "tests/test_v2_e2e_orca_people.py": 133,
+  "tests/test_v2_e2e_orca_shares.py": 2,
+  "tests/test_v2_e2e_orcaslicer.py": 150,
+  "tests/test_v2_e2e_store.py": 70,
+  "tests/test_v2_e2e_store_updates.py": 83
+}

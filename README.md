@@ -46,6 +46,7 @@ scripts/ci/hub.sh            # the hub's side of the contract, inside the pinned
 scripts/ci/lint.sh           # ruff, svelte-check, prettier, em dash check
 scripts/ci/build.sh          # Nuitka compiled image, compared with the source build
 scripts/ci/trace.sh          # traceability report from reports/
+scripts/ci/precheck.sh       # before a push: lint, unit, and the e2e modules and screens a change touches
 pre-commit install           # secret scan, ruff and the em dash check before each commit
 ```
 
@@ -69,3 +70,11 @@ Every pull request and every push to `main` runs on the self-hosted homelab runn
 scan over the full history, unit tests, the dev environment with Playwright, e2e tests against real
 Docker, the hub contract checks inside the pinned hub image, the compiled build, and the traceability
 report, which fails if any requirement lacks a passing test.
+
+The jobs run side by side on ci01's four runners (decision 159): lint, secrets and unit; the UI; the e2e
+tests in three shards (`AHI_E2E_SHARD`, balanced by `backend/tests/e2e-weights.json`, which a unit test
+keeps to the e2e modules); the hub contract and build; then the report. Each job has its own tag
+(`AHI_JOB`) in its run ID, so its names and its clean-up never meet another job's, and test installs let
+Docker pick their host ports. `tools/ci_scope.py` skips the UI and e2e jobs for a change to documentation
+only, e2e for one to the frontend only, and both for a push to `main` whose code a pull request's passing
+run already proved; the report then requires only what ran, and a nightly run on `main` runs everything.
