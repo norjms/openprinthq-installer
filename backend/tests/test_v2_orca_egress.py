@@ -96,7 +96,10 @@ def test_a_desktop_already_set_up_is_left_alone_and_one_that_restarted_is_set_up
     router = driver.address(desktops.router_container(plan), own)
     proxy = driver.address(desktops.proxy_container(plan), own)
     subnet = driver.network_options[own][1]
-    mark = egress.fingerprint(subnet, router, plan.hostnames["hub"], proxy, (PUBLIC,))
+    from manager import link
+
+    server = driver.address(link.server_container(plan), own) if comp.link_mode(plan) else ""
+    mark = egress.fingerprint(subnet, router, plan.hostnames["hub"], proxy, (PUBLIC,), server, ())
     routes = f"Iface Destination Gateway\neth0 00000000 {egress.gateway_hex(router)} 0003\n"
     driver.exec_answers[box] = lambda command: (0, f"{routes}@@\nnameserver 1.1.1.1\n{egress.MARK} {mark}\n")
     driver.execs.clear()
@@ -172,3 +175,49 @@ def test_without_the_desktop_there_is_no_router_and_no_way_out(tmp_path):
 def test_a_route_line_is_read_as_proc_net_route_writes_it():
     assert egress.gateway_hex("198.51.100.14") == "0E6433C6"
     assert egress.is_public(PUBLIC) and not egress.is_public("100.64.1.1") and not egress.is_public("::1")
+
+
+@pytest.mark.req("V2-ORCA-14")
+def test_a_desktop_reaches_link_printers_by_name_through_the_link_server_and_nothing_else_of_it():
+    net, router, proxy, link = "198.51.100.0/28", "198.51.100.14", "198.51.100.3", "198.51.100.5"
+    printers = [("h2c.home.link", "198.18.0.2"), ("mk4s.home.link", "198.18.0.1")]
+    script = egress.desktop_script(net, router, "hub.example.com", proxy, [PUBLIC], link, printers)
+    output = next(line for line in script.splitlines() if "hook output" in line)
+    # The Link server's own ports are refused before the desktop's network is let through; its printers are
+    # let through before the private ranges (198.18.0.0/15 among them) are refused.
+    assert output.index(f"ip daddr {link} drop") < output.index(f"ip daddr {net} accept")
+    assert output.index("ip daddr 198.18.0.0/15 accept") < output.index("ip daddr @blocked drop")
+    assert f"ip route replace 198.18.0.0/15 via {link}" in script
+    assert "echo '198.18.0.2 h2c.home.link # ahi-egress'" in script
+    # A change of printers changes the marker, so the desktop is set up again.
+    assert egress.fingerprint(
+        net, router, "hub.example.com", proxy, [PUBLIC], link, printers
+    ) != egress.fingerprint(net, router, "hub.example.com", proxy, [PUBLIC], link, printers[:1])
+    # Without Link nothing of it is there.
+    plain = egress.desktop_script(net, router, "hub.example.com", proxy, [PUBLIC])
+    assert "198.18.0.0/15 accept" not in plain and "198.18.0.0/15 via" not in plain
+    for bad in (("h2c; rm -rf /", "198.18.0.2"), ("h2c.home.link", "192.0.2.9")):
+        with pytest.raises(ValueError):
+            egress.desktop_script(net, router, "hub.example.com", proxy, [], link, [bad])
+
+
+@pytest.mark.req("V2-ORCA-14")
+def test_link_printers_get_one_name_each_for_the_desktops():
+    from manager import link as link_mod
+
+    found = {
+        "sites": [
+            {"name": "Home", "printers": [
+                {"overlay": "198.18.0.2", "name": "H2C"}, {"overlay": "198.18.0.3", "name": "H2C"},
+                {"overlay": "198.18.0.1", "name": "PrusaLink", "family": "prusalink"},
+            ]},
+            {"name": "Second Shop", "printers": [{"overlay": "198.18.0.9", "family": "moonraker"}]},
+        ]
+    }  # fmt: skip
+    names = link_mod.printer_names(found)
+    assert names == {
+        "198.18.0.1": "prusalink.home.link",
+        "198.18.0.2": "h2c.home.link",
+        "198.18.0.3": "h2c-2.home.link",
+        "198.18.0.9": "moonraker.second-shop.link",
+    }

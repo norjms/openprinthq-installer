@@ -320,6 +320,15 @@ def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
     if not router_ready(plan, driver):
         log.warning("the OrcaSlicer desktops' router is not ready; %s stays without internet for now", box)
         return False
+    # ArtisanHub Link's printers (B46): through the Link server, which joins the desktop's network first.
+    link_server = ""
+    if comp.link_mode(plan) is Mode.MANAGED:
+        from manager import link
+
+        link_server = link.server_container(plan)
+        server = driver.inspect(link_server)
+        if server is not None and net not in server.networks:
+            driver.connect(net, server.name, ())
     router = driver.address(router_container(plan), net)
     proxy = driver.address(proxy_container(plan), net)
     subnet = next(
@@ -329,13 +338,19 @@ def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
         log.warning("%s: the router or the proxy is not on %s yet; no internet for now", box, net)
         return False
     hub, extra = plan.hostnames["hub"], hairpin(plan)
+    link_address = driver.address(link_server, net) if link_server else ""
+    printers: tuple[tuple[str, str], ...] = ()
+    if link_address:
+        from manager import link
+
+        printers = tuple(link.HOSTS)
     try:
         code, text = driver.exec(box, egress.CHECK)
     except InstallerError:
         return False
-    if code == 0 and egress.in_place(text, router, subnet, hub, proxy, extra):
+    if code == 0 and egress.in_place(text, router, subnet, hub, proxy, extra, link_address, printers):
         return True
-    script = egress.desktop_script(subnet, router, hub, proxy, extra)
+    script = egress.desktop_script(subnet, router, hub, proxy, extra, link_address, printers)
     try:
         code, out = driver.exec(box, ("sh", "-c", script), privileged=True, user="root")
     except InstallerError as exc:
@@ -698,6 +713,10 @@ class Desktops:
     def _drop_network(self, plan: Plan, driver: Driver, net: str) -> None:
         driver.disconnect(net, proxy_container(plan))
         driver.disconnect(net, router_container(plan))
+        if comp.link_mode(plan) is Mode.MANAGED:
+            from manager import link
+
+            driver.disconnect(net, link.server_container(plan))
         driver.remove_network(net)
 
     def _own_folder(self, plan: Plan, driver: Driver, volume: str, uid: str) -> None:

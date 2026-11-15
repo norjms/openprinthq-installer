@@ -33,7 +33,7 @@ from collections.abc import Iterable
 TABLE = "ahi_egress"
 MARK = "# ahi-egress"
 # Bumped when the desktop's script changes, so every desktop is set up again.
-SCRIPT_VERSION = "1"
+SCRIPT_VERSION = "2"
 # Public resolvers: the machine's own are on its network, which a desktop must not reach.
 RESOLVERS = ("1.1.1.1", "9.9.9.9")
 # Every address that is not the public internet: this-network, private, CGNAT, loopback, link-local, the
@@ -92,19 +92,55 @@ while :; do sleep 3600 & wait $!; done
 ROUTER_READY = ("nft", "list", "table", "inet", TABLE)
 
 
-def fingerprint(subnet: str, router: str, hub: str, proxy: str, extra: Iterable[str]) -> str:
-    body = "|".join([SCRIPT_VERSION, subnet, router, hub, proxy, *sorted(set(extra))])
+# ArtisanHub Link's printers (B46): the range the Link server gives them, reached from a desktop through the
+# Link server on the desktop's network, and their names there.
+LINK_PREFIX = "198.18.0.0/15"
+_NAME = __import__("re").compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+
+def fingerprint(
+    subnet: str,
+    router: str,
+    hub: str,
+    proxy: str,
+    extra: Iterable[str],
+    link: str = "",
+    printers: Iterable[tuple[str, str]] = (),
+) -> str:
+    named = [f"{n}={a}" for n, a in sorted(set(printers))]
+    body = "|".join([SCRIPT_VERSION, subnet, router, hub, proxy, *sorted(set(extra)), link, *named])
     return hashlib.sha256(body.encode()).hexdigest()[:12]
 
 
-def desktop_script(subnet: str, router: str, hub: str, proxy: str, extra: Iterable[str]) -> str:
-    """Run as root with privileges, in the desktop: its rules, then its route, its hosts, its resolvers."""
+def desktop_script(
+    subnet: str,
+    router: str,
+    hub: str,
+    proxy: str,
+    extra: Iterable[str],
+    link: str = "",
+    printers: Iterable[tuple[str, str]] = (),
+) -> str:
+    """Run as root with privileges, in the desktop: its rules, then its routes, its hosts, its resolvers. With
+    ArtisanHub Link (B46), the desktop reaches Link's printers through the Link server, which it may reach for
+    nothing else, and knows each printer by its name."""
     for value in (router, proxy):
         ipaddress.ip_address(value)
     ipaddress.ip_network(subnet)
     if not hub or any(c.isspace() or c in "'\"\\$`;" for c in hub):
         raise ValueError(f"unexpected host name {hub!r}")
-    mark = f"{MARK} {fingerprint(subnet, router, hub, proxy, extra)}"
+    printers = sorted(set(printers))
+    if link:
+        ipaddress.ip_address(link)
+    for name, address in printers:
+        if ipaddress.ip_address(address) not in ipaddress.ip_network(LINK_PREFIX) or not _NAME.match(name):
+            raise ValueError(f"unexpected printer {name!r} at {address!r}")
+    mark = f"{MARK} {fingerprint(subnet, router, hub, proxy, extra, link, printers)}"
+    # The Link server's own ports are not the desktop's business; Link's printers are, through it.
+    to_link = f"ip daddr {link} drop; " if link else ""
+    via_link = f"ip daddr {LINK_PREFIX} accept; " if link else ""
+    route = f"ip route replace {LINK_PREFIX} via {link}\n" if link else ""
+    named = "".join(f"echo '{address} {name} {MARK}'; " for name, address in printers)
     resolvers = "".join(f"nameserver {r}\\n" for r in RESOLVERS)
     return f"""set -eu
 nft -f - <<'NFT'
@@ -112,11 +148,11 @@ table inet {TABLE}
 delete table inet {TABLE}
 table inet {TABLE} {{
   set blocked {{ type ipv4_addr; flags interval; elements = {{ {_elements(extra)} }} }}
-  chain output {{ type filter hook output priority filter; policy accept; oifname "lo" accept; ip daddr {subnet} accept; meta nfproto ipv6 drop; ip daddr @blocked drop; }}
+  chain output {{ type filter hook output priority filter; policy accept; oifname "lo" accept; {to_link}ip daddr {subnet} accept; {via_link}meta nfproto ipv6 drop; ip daddr @blocked drop; }}
 }}
 NFT
 ip route replace default via {router}
-{{ grep -v '{MARK}' /etc/hosts || true; echo '{proxy} {hub} {MARK}'; }} > /tmp/.ahi-hosts
+{route}{{ grep -v '{MARK}' /etc/hosts || true; echo '{proxy} {hub} {MARK}'; {named}}} > /tmp/.ahi-hosts
 cat /tmp/.ahi-hosts > /etc/hosts
 rm -f /tmp/.ahi-hosts
 printf '{resolvers}options edns0\\n{mark}\\n' > /etc/resolv.conf
@@ -128,7 +164,16 @@ def gateway_hex(address: str) -> str:
     return f"{int.from_bytes(socket.inet_aton(address), 'little'):08X}"
 
 
-def in_place(text: str, router: str, subnet: str, hub: str, proxy: str, extra: Iterable[str]) -> bool:
+def in_place(
+    text: str,
+    router: str,
+    subnet: str,
+    hub: str,
+    proxy: str,
+    extra: Iterable[str],
+    link: str = "",
+    printers: Iterable[tuple[str, str]] = (),
+) -> bool:
     """Whether the desktop's route goes through the router and its resolver file has today's marker."""
     routes, _, resolv = text.partition("@@")
     want = gateway_hex(router)
@@ -137,5 +182,5 @@ def in_place(text: str, router: str, subnet: str, hub: str, proxy: str, extra: I
         fields = line.split()
         if len(fields) > 2 and fields[1] == "00000000" and fields[2].upper() == want:
             routed = True
-    mark = f"{MARK} {fingerprint(subnet, router, hub, proxy, extra)}"
+    mark = f"{MARK} {fingerprint(subnet, router, hub, proxy, extra, link, sorted(set(printers)))}"
     return routed and any(line.strip() == mark for line in resolv.splitlines())

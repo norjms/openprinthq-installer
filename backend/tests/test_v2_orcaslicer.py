@@ -335,7 +335,8 @@ def test_the_desktop_is_on_an_internal_network_of_its_own_which_only_the_proxy_j
     # Only the proxy joins it, where the hub's name is the proxy, and the router to the internet, under no
     # name (V2-ORCA-13).
     members = {c.spec.aliases[0] for c in driver.containers.values() if own in c.networks}
-    assert members == {"orcaslicer", "caddy", comp.ORCASLICER_EGRESS_HOST}
+    # And, with ArtisanHub Link, the Link server, for its printers only (V2-ORCA-14).
+    assert members - {comp.LINK_HOST} == {"orcaslicer", "caddy", comp.ORCASLICER_EGRESS_HOST}
     caddy = _container(driver, "caddy")
     assert caddy.spec.network == stack
     assert caddy.spec.extra_networks == ((own, (HUB,)),)
@@ -413,6 +414,9 @@ def test_an_existing_desktop_on_the_stack_network_is_moved_onto_its_own(tmp_path
         driver.start(spec.name)
     # Nor the desktops' router, which came later (V2-ORCA-13).
     driver.remove(_container(driver, comp.ORCASLICER_EGRESS_HOST).spec.name)
+    for c in list(driver.containers.values()):
+        if own in c.networks:
+            driver.disconnect(own, c.spec.name)  # the Link server, which joins it for its printers (B46)
     driver.remove_network(own)
     secrets.discard(comp.ORCASLICER_SUBNET)
     installer.store.save_secrets(secrets)
