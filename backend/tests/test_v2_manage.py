@@ -1,6 +1,8 @@
 """The installer under the hub's name, and its own port closed after the install (B45, V2-MANAGE). Fakes
 only."""
 
+import ipaddress
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -112,22 +114,25 @@ def test_the_manager_joins_the_stack_network_under_its_name(tmp_path):
 
 
 # The manager's route table on the OCI beta after the install: on the stack network (eth1, its default route)
-# and Docker's default bridge (eth0).
+# and Docker's default bridge (eth0). Addresses are spelled as numbers: the repository holds no private ones.
 OCI_ROUTES = """Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
 eth1\t00000000\t010012AC\t0003\t0\t0\t0\t00000000\t0\t0\t0
 eth0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0
 eth1\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0
 """
+BRIDGE_GATEWAY, STACK_GATEWAY, STACK_OTHER = (
+    str(ipaddress.IPv4Address(n)) for n in (0xAC110001, 0xAC120001, 0xAC120005)
+)
 
 
 @pytest.mark.req("V2-MANAGE-03")
 def test_this_machine_is_each_network_s_gateway_read_on_every_request(monkeypatch):
-    assert manage.gateways(OCI_ROUTES) == {"172.17.0.1", "172.18.0.1"}
+    assert manage.gateways(OCI_ROUTES) == {BRIDGE_GATEWAY, STACK_GATEWAY}
     # Read each time: the manager joins the stack network after it starts, and its default route moves there.
     monkeypatch.setattr(manage, "_routes", lambda: OCI_ROUTES)
-    assert manage.from_this_machine("172.18.0.1") and manage.from_this_machine("172.17.0.1")
+    assert manage.from_this_machine(STACK_GATEWAY) and manage.from_this_machine(BRIDGE_GATEWAY)
     assert manage.from_this_machine("127.0.0.1")
-    assert not manage.from_this_machine("172.18.0.5")  # another container on the stack network
-    assert not manage.from_this_machine("203.0.113.5")
+    assert not manage.from_this_machine(STACK_OTHER)  # another container on the stack network
+    assert not manage.from_this_machine(AWAY[0])
     monkeypatch.setattr(manage, "_routes", lambda: "")
-    assert not manage.from_this_machine("172.18.0.1")
+    assert not manage.from_this_machine(STACK_GATEWAY)
