@@ -107,6 +107,9 @@
             <td>
               {p.where}{p.online ? '' : ', not answering'}
               {#if p.found_at}<span class="help detail">{p.found_at} on that network</span>{/if}
+              {#if p.orcaslicer_name}<span class="help detail" data-testid="orcaslicer-name"
+                  >In OrcaSlicer: <code>{p.orcaslicer_name}</code></span
+                >{/if}
             </td>
             <td class="end">
               {#if p.in_farm}
