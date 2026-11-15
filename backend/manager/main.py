@@ -1,16 +1,19 @@
 """The manager's FastAPI application."""
 
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
-from manager import __version__
+from manager import __version__, caddy, manage
+from manager import components as comp
+from manager import interview as iv
 from manager.api import auth, health, install, meta, plans
 from manager.config import PRODUCT_NAME, Settings
 from manager.entitlement import check_entitlement
@@ -40,6 +43,7 @@ STATUS = {
     "LICENSE_NOT_ACCEPTED": 403,
     "LICENSE_VERSION_CHANGED": 409,
     "LICENSE_NOT_RECORDED": 503,
+    "INSTALLER_MOVED": 403,
 }
 
 
@@ -110,12 +114,62 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
     app.include_router(plans.router)
     app.include_router(install.router)
     ui = UiFiles.load(settings.ui_dir)
+    secret_cache: dict[str, str | None] = {"value": None}
+
+    def manage_secret(sent: bool) -> str | None:
+        """The proxy's secret (B45), read once and again when a request carries one not yet known."""
+        if secret_cache["value"] is None or sent:
+            try:
+                secrets = app.state.installer.store.load_secrets()
+                if secrets.has(comp.MANAGE_PROXY_SECRET):
+                    secret_cache["value"] = secrets.get(comp.MANAGE_PROXY_SECRET)
+            except Exception:  # noqa: BLE001 - no secret store yet: nothing comes through the proxy
+                pass
+        return secret_cache["value"]
+
+    def moved(request: Request) -> Response | None:
+        """After the install, the installer's own port answers this machine only (B45)."""
+        if not settings.lock_after_install or request.state.via_hub:
+            return None
+        if manage.from_this_machine(request.client.host if request.client else None):
+            return None
+        if manage.open_until(settings.data_dir) > time.time():
+            return None
+        state = app.state.installer.load()
+        if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+            return None
+        url = comp.manage_url(state.plan)
+        if request.scope["path"].startswith("/api/"):
+            error = InstallerError("INSTALLER_MOVED", url)
+            return JSONResponse(status_code=403, content={"error": error.to_dict()})
+        return HTMLResponse(
+            status_code=403,
+            content=(
+                "<!doctype html><meta charset=utf-8><title>The installer has moved</title>"
+                f'<p>This installation is run from <a href="{url}">{url}</a>, signed in to the hub.</p>'
+            ),
+        )
 
     @app.middleware("http")
     async def require_signin(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         method, path = request.method, request.scope["path"]
+        # The screens and the API are under /manage, on this port and through the hub's proxy alike (B45).
+        inner = manage.strip(path)
+        if inner is not None:
+            path = inner
+            request.scope["path"] = inner
+            request.scope["raw_path"] = inner.encode()
+        elif method in SAFE_METHODS and path != "/health" and is_ui_path(path):
+            return RedirectResponse(f"{manage.PREFIX}{path}" if path != "/" else f"{manage.PREFIX}/", 307)
+        headers = {k.decode().lower(): v.decode() for k, v in request.scope["headers"]}
+        sent = caddy.MANAGE_HEADER.lower() in headers
+        request.state.via_hub = sent and manage.via_hub(headers, manage_secret(sent))
+        if path != "/health":
+            refused = moved(request)
+            if refused is not None:
+                return refused
         # /health answers any method itself (405 for all but GET and HEAD), so it is never refused here.
         if is_ui_path(path) or path == "/health" or (method, path) in OPEN:
             if method not in SAFE_METHODS and path.startswith("/api/") and not auth.from_screens(request):
@@ -135,6 +189,8 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 checked = signin.check_session(session)
         except InstallerError as exc:
             return JSONResponse(status_code=500, content={"error": exc.to_dict()})
+        if checked is None and request.state.via_hub:
+            checked = "ok"  # a hub admin, as Authelia and the proxy say (B45)
         if checked is None:
             return _refuse("AUTH_REQUIRED", request)
         if not authorization and method not in SAFE_METHODS and not auth.from_screens(request):

@@ -1,4 +1,5 @@
 <script>
+  import { base } from '$app/paths';
   // What to do when this browser is not signed in to the installer (V1-MGR-06): open the newest sign-in link
   // from the manager's log, or make a new one on the host. A link that did not work says so first. The
   // command shown is the one for the build that is running (B5).
@@ -15,7 +16,7 @@
 
   onMount(async () => {
     try {
-      const response = await fetch('/health');
+      const response = await fetch(`${base}/health`);
       if (response.ok) build = (await response.json()).build;
     } catch {
       // Without an answer, the compiled image's command is shown: it is the one released.

@@ -1646,3 +1646,11 @@ check = [
   "Let's Encrypt issues at most 5 certificates a week for the same names. Restoring a full backup keeps the certificates, so moving or reinstalling an installation does not spend them.",
 ]
 telemetry = true
+
+[codes.INSTALLER_MOVED]
+message = "This installation is run from the hub now, not from the installer's own port."
+check = [
+  "Open the address in the detail and sign in to the hub as one of its admins.",
+  "If the hub cannot be reached, on this machine run: docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct. It opens this port for 30 minutes and prints a sign-in link.",
+]
+telemetry = false

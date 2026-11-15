@@ -68,11 +68,11 @@ def link_line(code: str, port: int, host: str | None = None) -> str:
     Without it, the line says to fill it in."""
     if host:
         return (
-            f"Sign in to the installer: open http://{host}:{port}/signin#{code} "
+            f"Sign in to the installer: open http://{host}:{port}/manage/signin#{code} "
             "(the link works once, within 24 hours)"
         )
     return (
-        f"Sign in to the installer: open http://<this machine>:{port}/signin#{code} "
+        f"Sign in to the installer: open http://<this machine>:{port}/manage/signin#{code} "
         "(replace <this machine> with this computer's name or address on your network; "
         "the link works once, within 24 hours)"
     )

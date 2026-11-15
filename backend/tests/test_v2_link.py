@@ -173,7 +173,7 @@ def test_the_step_passes_once_a_site_is_connected_and_lists_each_printers_addres
     ]
     result = evaluate_step("link.site", {}, ctx)
     assert result.ok
-    assert "P1S at Home (192.0.2.60)" in result.detail
+    assert "P1S at Home" in result.detail and "192.0.2.60" not in result.detail
     assert "198.18" not in result.detail  # never shown (B43)
 
 

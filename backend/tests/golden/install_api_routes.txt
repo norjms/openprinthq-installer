@@ -22,6 +22,7 @@ POST /api/v1/install/backups
 POST /api/v1/install/backups/folder
 POST /api/v1/install/backups/list
 POST /api/v1/install/components
+POST /api/v1/install/express
 POST /api/v1/install/license/accept
 POST /api/v1/install/link/pairing-code
 POST /api/v1/install/orcaslicer/desktops

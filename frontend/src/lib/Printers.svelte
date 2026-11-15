@@ -104,7 +104,13 @@
           <tr data-printer={p.address}>
             <th scope="row">{p.name || p.kind}{p.model && p.model !== p.name ? ` (${p.model})` : ''}</th>
             <td>{p.kind}</td>
-            <td>{p.where}{p.online ? '' : ', not answering'}</td>
+            <td>
+              {p.where}{p.online ? '' : ', not answering'}
+              {#if p.found_at}<span class="help detail">{p.found_at} on that network</span>{/if}
+              {#if p.orcaslicer_name}<span class="help detail" data-testid="orcaslicer-name"
+                  >In OrcaSlicer: <code>{p.orcaslicer_name}</code></span
+                >{/if}
+            </td>
             <td class="end">
               {#if p.in_farm}
                 <span class="chip ok">In the farm as {p.in_farm}</span>
@@ -123,7 +129,10 @@
           <tr data-printer={f.address}>
             <th scope="row">{f.name}</th>
             <td>{f.connection_type}</td>
-            <td>{linked(f.address) ? 'Through ArtisanHub Link' : `This machine's network, ${f.address}`}</td>
+            <td>
+              {linked(f.address) ? 'Through ArtisanHub Link' : "On this machine's network"}
+              {#if !linked(f.address)}<span class="help detail">{f.address}</span>{/if}
+            </td>
             <td class="end"><span class="chip ok">In the farm</span></td>
           </tr>
         {/each}
@@ -220,6 +229,10 @@
   .end {
     text-align: right;
     white-space: nowrap;
+  }
+  .detail {
+    display: block;
+    font-size: 12px;
   }
   .add {
     max-width: 520px;

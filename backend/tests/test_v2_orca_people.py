@@ -301,12 +301,17 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
     assert proxy.networks[net] == (proxy.spec.name, HUB)
     on_net = {n for n, c in driver.containers.items() if net in c.networks}
     # Beside the proxy, only the desktops' router, under no name (V2-ORCA-13).
-    assert on_net == {name, proxy.spec.name, desktops.router_container(plan)}
+    # And, with ArtisanHub Link, the Link server, for its printers only (V2-ORCA-14).
+    from manager import link
+
+    assert on_net - {link.server_container(plan)} == {name, proxy.spec.name, desktops.router_container(plan)}
     # The owner's desktop is another, on another network.
     installer.desktops.start(OWNER)
     other = desktops.network_name(plan, OWNER)
     assert other != net and driver.network_options[other][1] != subnet
-    assert {n for n, c in driver.containers.items() if other in c.networks} == {
+    assert {n for n, c in driver.containers.items() if other in c.networks} - {
+        link.server_container(plan)
+    } == {
         desktops.container_name(plan, OWNER),
         proxy.spec.name,
         desktops.router_container(plan),

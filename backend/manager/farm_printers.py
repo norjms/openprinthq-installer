@@ -120,6 +120,8 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
             status = link.status(http, secrets)
         except InstallerError:
             status = {"sites": []}
+        # What OrcaSlicer in the browser calls each printer, to print to it directly (B46).
+        desk = link.printer_names(status) if comp.orcaslicer_mode(plan) is Mode.MANAGED else {}
         for site in status.get("sites", []):
             sites.append(
                 {"id": site.get("id"), "name": site.get("name"), "connected": bool(site.get("connected"))}
@@ -143,7 +145,10 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
                         "name": p.get("name") or model,
                         "model": model,
                         "serial": p.get("serial") or "",
-                        "where": f"{site.get('name')}, {p.get('ip')}",
+                        # By its site (B45); its address there only for troubleshooting.
+                        "where": f"at {site.get('name')}",
+                        "found_at": str(p.get("ip") or ""),
+                        "orcaslicer_name": desk.get(address, ""),
                         "online": bool(p.get("online")) and bool(site.get("connected")),
                         "can_add": family in KINDS,
                         "in_farm": added.get("name") if added else None,

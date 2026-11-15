@@ -172,8 +172,11 @@ def test_each_person_has_a_desktop_of_their_own_behind_authelia_alone(
             attrs = client.networks.get(net).attrs
             assert attrs["Internal"] is True
             members = sorted(m["Name"] for m in (attrs.get("Containers") or {}).values())
-            # Beside the proxy, only the desktops' router (V2-ORCA-13).
-            assert members == sorted([box.name, caddy_name, desktops.router_container(plan)]), members
+            # Beside the proxy, only the desktops' router (V2-ORCA-13) and the Link server (V2-ORCA-14).
+            link_server = container_name(plan, "link", comp.LINK_HOST)
+            assert members == sorted([box.name, caddy_name, desktops.router_container(plan), link_server]), (
+                members
+            )
             assert box.attrs["HostConfig"]["RestartPolicy"]["Name"] == "no"
             assert box.attrs["HostConfig"]["Memory"] == desktops.DESKTOP_LIMIT
             assert not box.attrs["HostConfig"].get("PortBindings")
