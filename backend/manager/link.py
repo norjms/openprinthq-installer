@@ -1,16 +1,16 @@
 """ArtisanHub Link for printers on another network (B33).
 
-Link Hub (``ahi-<install>-link-link-hub``, norjms/artisanhub-link) runs on the stack network. A printer site
-runs the site connector on one machine there; it pairs once with a code the manager makes through Link Hub's
-API, then keeps one connection out to ``wss://<hub>/link``, through the proxy, encrypted end to end with keys
-pinned at pairing. Every printer the site reports gets a lasting address in ``LINK_PREFIX``
-(198.18.0.0/15, reserved for testing, so it meets no home network), and Link Hub carries any connection to
-that address to the site, which opens it to the printer.
+The Link server (``ahi-<install>-link-link-server``, norjms/artisanhub-link) runs on the stack network. A
+printer site runs the site connector on one machine there; it pairs once with a code the manager makes through
+the Link server's API, then keeps one connection out to ``wss://<hub>/link``, through the proxy, encrypted end
+to end with keys pinned at pairing. Every printer the site reports gets a lasting address in ``LINK_PREFIX``
+(198.18.0.0/15, reserved for testing, so it meets no home network), and the Link server carries any connection
+to that address to the site, which opens it to the printer.
 
-The farm's services that connect to printers reach those addresses through Link Hub: each gets a route for
-the range via Link Hub's address on the stack network. Docker cannot give a container a route, so the
-manager adds it with a privileged ``docker exec`` of ``ip route``, the one thing it does inside them, as it
-does for the OrcaSlicer desktops' way out (manager.egress). A route is lost when its container restarts, so
+The farm's services that connect to printers reach those addresses through the Link server: each gets a route
+for the range via the Link server's address on the stack network. Docker cannot give a container a route, so
+the manager adds it with a privileged ``docker exec`` of ``ip route``, the one thing it does inside them, as
+it does for the OrcaSlicer desktops' way out (manager.egress). A route is lost when its container restarts, so
 the manager checks every minute and puts back any that is missing (``keep_routes``). The services keep their
 own capabilities; only that command is privileged.
 """
@@ -32,11 +32,11 @@ from manager.secrets import SecretStore
 log = logging.getLogger("manager.link")
 
 TICK_SECONDS = 60
-# Minutes a pairing code works, as Link Hub makes them.
+# Minutes a pairing code works, as the Link server makes them.
 CODE_MINUTES = 30
 
 
-def hub_container(plan: Plan) -> str:
+def server_container(plan: Plan) -> str:
     return container_name(plan, "link", comp.LINK_HOST)
 
 
@@ -58,13 +58,14 @@ def route_script(via: str) -> str:
 
 
 def keep_routes(plan: Plan, driver: Driver) -> list[str]:
-    """Puts the route to Link Hub in every farm service that is running without it. Returns the containers
-    it set up; a container not running, or Link Hub without an address yet, is left for the next check."""
+    """Puts the route to the Link server in every farm service that is running without it. Returns the
+    containers it set up; a container not running, or the Link server without an address yet, is left for the
+    next check."""
     if comp.link_mode(plan) is not Mode.MANAGED:
         return []
     from manager.apply.engine import network_name
 
-    via = driver.address(hub_container(plan), network_name(plan))
+    via = driver.address(server_container(plan), network_name(plan))
     if not via:
         return []
     done = []
@@ -83,7 +84,7 @@ def keep_routes(plan: Plan, driver: Driver) -> list[str]:
         if code != 0:
             log.warning("could not route printer sites for %s: %s", name, out[-300:])
             continue
-        log.info("%s reaches printer sites through Link Hub at %s", name, via)
+        log.info("%s reaches printer sites through the Link server at %s", name, via)
         done.append(name)
     return done
 
@@ -107,12 +108,12 @@ def _call(
 
 
 def status(http: Callable[[], httpx.Client], secrets: SecretStore) -> dict[str, Any]:
-    """Link Hub's own account of the sites paired with it and their printers."""
+    """The Link server's own account of the sites paired with it and their printers."""
     return dict(_call(http, secrets, "GET", "/api/status", None))
 
 
 def pairing_code(http: Callable[[], httpx.Client], secrets: SecretStore, name: str = "") -> str:
-    """A new one-time code for a site to pair with. Link Hub keeps only its hash."""
+    """A new one-time code for a site to pair with. The Link server keeps only its hash."""
     made = _call(http, secrets, "POST", "/api/pairing-codes", {"name": name})
     return str(made["code"])
 
@@ -141,7 +142,7 @@ def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
 
 
 class Upkeep:
-    """Every minute, the farm's routes to Link Hub (``keep_routes``)."""
+    """Every minute, the farm's routes to the Link server (``keep_routes``)."""
 
     def __init__(self, installer: Any) -> None:
         self.installer = installer

@@ -59,11 +59,11 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
-# ArtisanHub Link (B33): Link Hub, which printer sites connect out to (norjms/artisanhub-link, built by
-# artisan-hub-deploy's build/release.sh link-hub).
-LINK_HUB_IMAGE = "ghcr.io/norjms/artisanhub-link-hub:sha-040ac08@sha256:6ef04238940af016f6c7c00b24865c4a037ea89988625bee52e4dfe90d246828"  # noqa: E501
+# ArtisanHub Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
+# artisan-hub-deploy's build/release.sh link-server).
+LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-71e6f1d@sha256:6193ddb614ccde20b0801e1be2de9d819ec5cf78df4c88c9c27d641d9280898f"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
-LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link-site:latest"
+LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:46785039992c4e72763e06a7ab56f34057dbe50973b7ff332807a102e35f4655"  # noqa: E501
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
@@ -154,11 +154,11 @@ STORE_OIDC_CLIENT_ID = "artisanhub-store"
 # Where Authelia sends the store's administrator back (B36), a path WordPress's ArtisanHub sign-in answers.
 STORE_SSO_CALLBACK = "/artisanhub-sign-in/callback"
 MODELS_LIBRARY = "/library"
-# ArtisanHub Link (B33): Link Hub on the stack network. Sites reach its site port through the proxy at /link
-# of the hub's name; its API (status and pairing codes) is on the stack network only, for the manager. Every
-# printer a site reports gets an address in LINK_PREFIX, and the farm's services that talk to printers route
-# that range to Link Hub (manager.link).
-LINK_HOST = "link-hub"
+# ArtisanHub Link (B33): the Link server on the stack network. Sites reach its site port through the proxy at
+# /link of the hub's name; its API (status and pairing codes) is on the stack network only, for the manager.
+# Every printer a site reports gets an address in LINK_PREFIX, and the farm's services that talk to printers
+# route that range to the Link server (manager.link).
+LINK_HOST = "link-server"
 LINK_PORT = 8080
 LINK_API_PORT = 7001
 LINK_PATH = "/link"
@@ -215,7 +215,7 @@ OPHQ_SESSION_SECRET = "secret:openprinthq.session_secret"
 OPHQ_GATEWAY_SECRET = "secret:openprinthq.gateway_secret"
 # The control-scope key the hub uses for OpenPrintHQ, minted by the manager (decision 121).
 OPHQ_API_KEY = "secret:openprinthq.api_key"
-# The manager's token for Link Hub's API (B33).
+# The manager's token for the Link server's API (B33).
 LINK_ADMIN_TOKEN = "secret:link.admin_token"
 # The store (V2-STORE): its database, the administrator's first password (the owner chooses their own from a
 # one-time link), WooCommerce's REST key pair and webhook secret for the hub, and the hub key the connector
@@ -727,7 +727,8 @@ def link_mode(plan: Plan) -> Mode | None:
 
 
 def link_api_url() -> str:
-    """Link Hub's API on the stack network, where the manager makes pairing codes and reads its status."""
+    """The Link server's API on the stack network, where the manager makes pairing codes and reads its
+    status."""
     return f"http://{LINK_HOST}:{LINK_API_PORT}"
 
 
@@ -738,7 +739,7 @@ def link_public_url(plan: Plan) -> str:
 
 # The farm's services that open connections to printers themselves: the engine (MQTT, file transfer, the
 # printers' own APIs), go2rtc (cameras) and the control-plane (snapshots and checks). Each routes LINK_PREFIX
-# to Link Hub.
+# to the Link server.
 LINK_CONSUMERS = (
     ("openprinthq", OPHQ_ENGINE_HOST),
     ("openprinthq", OPHQ_GO2RTC_HOST),
@@ -793,7 +794,8 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
         # It takes its path whole, like the farm, and signs people in itself, through Authelia (round 34).
         paths.append((MODELS_PATH, MODELS_HOST, MODELS_PORT))
     if link_mode(plan) is Mode.MANAGED:
-        # Printer sites connect here (B33). Link Hub checks each site's key itself, so nothing signs in first.
+        # Printer sites connect here (B33). The Link server checks each site's key itself, so nothing signs in
+        # first.
         paths.append((LINK_PATH, LINK_HOST, LINK_PORT))
     return paths
 
@@ -1108,14 +1110,14 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ),
         ),
     ),
-    # ArtisanHub Link (B33): Link Hub, which printer sites on other networks connect out to. It needs
+    # ArtisanHub Link (B33): the Link server, which printer sites on other networks connect out to. It needs
     # NET_ADMIN, and nothing else, for the redirect of LINK_PREFIX in its own network namespace. Its key and
     # the sites paired with it are in its data volume.
     "link": ComponentTemplate(
         services=(
             ServiceTemplate(
                 name=LINK_HOST,
-                image=LINK_HUB_IMAGE,
+                image=LINK_SERVER_IMAGE,
                 env=lambda plan: {"LINK_PREFIX": LINK_PREFIX},
                 secret_env=lambda plan, store: {"LINK_ADMIN_TOKEN": store.get(LINK_ADMIN_TOKEN)},
                 volumes=(("data", "/data"),),

@@ -52,7 +52,8 @@ def models_upstream(plan: Plan) -> str | None:
 
 
 def link_upstream(plan: Plan) -> str | None:
-    """Where the proxy reaches Link Hub's site port (B33). Link Hub checks each site's key itself."""
+    """Where the proxy reaches the Link server's site port (B33). The Link server checks each site's key
+    itself."""
     if comp.link_mode(plan) is not Mode.MANAGED:
         return None
     port = comp.proxy_option(plan, "link_port", str(comp.DEFAULT_LINK_HOST_PORT))

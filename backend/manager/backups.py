@@ -111,7 +111,8 @@ def items(
         if "openprinthq" in managed:
             out.append(Item("data/openprinthq-engine-data.tar", "volume", "openprinthq", "engine-data"))
         if "link" in managed:
-            # Link Hub's key and the printer sites paired with it, with their printers' addresses (B33).
+            # The Link server's key and the printer sites paired with it, with their printers' addresses
+            # (B33).
             out.append(Item("data/link-data.tar", "volume", "link", "data"))
         if "models" in managed:
             # The model library's index, thumbnails and settings (round 34); the models are the hub's library.

@@ -16,7 +16,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 | `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/artisan-hub-farm-control-plane:sha-7eaf54b@sha256:98a0c6bb8110f55de7d23ba35647f921f1ddbbc7cd70276d948fa64153f2ea09` | none | none |
 | `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/artisan-hub-farm-web:sha-7eaf54b@sha256:126136cd2e0ae5ce780cd33fc3f0986dba475596188f09334057c9e5dc01d1b6` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
-| `artisanhub-link-link-hub` | `link-hub` | `ghcr.io/norjms/artisanhub-link-hub:sha-040ac08@sha256:6ef04238940af016f6c7c00b24865c4a037ea89988625bee52e4dfe90d246828` | `artisanhub-link-data` at `/data` | none |
+| `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/artisanhub-link-server:sha-71e6f1d@sha256:6193ddb614ccde20b0801e1be2de9d819ec5cf78df4c88c9c27d641d9280898f` | `artisanhub-link-data` at `/data` | none |
 | `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/artisan-hub:sha-73dde2d@sha256:f0d64ba86c384115b28f0a5772b9b866d963ff8f7cf6dcc7714f554eb5472e3b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/artisan-hub:sha-73dde2d@sha256:f0d64ba86c384115b28f0a5772b9b866d963ff8f7cf6dcc7714f554eb5472e3b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
@@ -31,7 +31,7 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with ArtisanHub Farm).
 7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "Forgot your password?" opens the hub's own reset page, /account/password, which emails a one-time link when the hub's mail is set up; Authelia's own reset stays off.
 8. **Start ArtisanHub Farm and set up its owner.** Only when ArtisanHub Farm is the farm and you want it installed too, at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer lists its models. Load it again after each update of the farm.
-9. **Start ArtisanHub Link for printers on other networks.** With ArtisanHub Farm, start Link Hub, `ghcr.io/norjms/artisanhub-link-hub`, with a volume at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. Send /link of the hub's name to its port 8080, whole. Then, in each of the farm's engine, go2rtc and control-plane containers, as root: `ip route replace 198.18.0.0/15 via <Link Hub's address>`, again whenever one restarts. Wait until its API answers /healthz on port 7001.
+9. **Start ArtisanHub Link for printers on other networks.** With ArtisanHub Farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. Send /link of the hub's name to its port 8080, whole. Then, in each of the farm's engine, go2rtc and control-plane containers, as root: `ip route replace 198.18.0.0/15 via <the Link server's address>`, again whenever one restarts. Wait until its API answers /healthz on port 7001.
 10. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser, on an amd64 machine: start `ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, `HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub `HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` (no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and `SELKIES_ENABLE_DUAL_MODE=false` (the picture then needs only the websocket your proxy forwards). Join only your proxy to that network as well, with the hub's name as its alias there. Have the proxy refuse requests from that network's subnet (`docker network inspect`) on the hub's name, all but /apps/farm/printhost/, and serve /apps/farm/printhost/ to that subnet alone over plain HTTP on a port of its own that you never publish (the installer uses 8480); give the farm's control-plane that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as `http://<hub name>:8480/apps/farm/printhost`.
 11. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
 12. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated and the shop's name, and records ArtisanHub Farm as its print farm. The hub's setup API, POST /api/setup/v1/initialize, does the same.
@@ -129,7 +129,7 @@ No settings.
 | `OPHQ_ROUTER_CONF` | `260f7178be3ffce7` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
-### `artisanhub-link-link-hub`
+### `artisanhub-link-link-server`
 
 | Setting | Value |
 |---|---|
@@ -189,7 +189,7 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | 8e8dd908a8afce0f |
+| `AHI_CADDY_CONF` | b6c2af6c52d4e5c7 |
 
 ## ArtisanHub Farm's router configuration
 
@@ -507,7 +507,7 @@ https://hub.example.org {
 	}
 	@link path /link /link/*
 	handle @link {
-		reverse_proxy link-hub:8080 {
+		reverse_proxy link-server:8080 {
 			flush_interval -1
 		}
 	}

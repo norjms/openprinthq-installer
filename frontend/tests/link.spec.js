@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { FAKE, signIn } from './signin-helper.js';
 
 // ArtisanHub Link for printers on another network (B33), against the real install API over fakes
-// (backend/tests/support/uiserver.py, scenario link: Link Hub reports a connected site with one printer).
+// (backend/tests/support/uiserver.py, scenario link: the Link server reports a connected site with one printer).
 
 test.beforeEach(async ({ page, request }) => {
   const response = await request.post(`${FAKE}/__test/scenario/link`);

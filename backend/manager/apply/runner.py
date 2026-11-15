@@ -644,8 +644,8 @@ def _models(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _link(plan: Plan, env: ApplyEnv) -> None:
-    """ArtisanHub Link (B33): Link Hub, then the farm's routes to it, which the manager keeps from then on
-    (manager.link). Sites pair after the install, from the step that makes their code."""
+    """ArtisanHub Link (B33): the Link server, then the farm's routes to it, which the manager keeps from then
+    on (manager.link). Sites pair after the install, from the step that makes their code."""
     if comp.link_mode(plan) is not Mode.MANAGED:
         return
     from manager import link
@@ -663,8 +663,10 @@ def _link(plan: Plan, env: ApplyEnv) -> None:
 
     def routed() -> None:
         link.keep_routes(plan, env.driver)
-        if not env.driver.address(link.hub_container(plan), network_name(plan)):
-            raise InstallerError("LINK_UNREACHABLE", "Link Hub has no address on the stack network yet")
+        if not env.driver.address(link.server_container(plan), network_name(plan)):
+            raise InstallerError(
+                "LINK_UNREACHABLE", "the Link server has no address on the stack network yet"
+            )
 
     _wait(env, "the routes to ArtisanHub Link", routed)
 

@@ -1,5 +1,6 @@
-"""ArtisanHub Link for printers on another network (B33): Link Hub with the farm, its path under the hub's
-name, the farm's routes to it, the pairing code and the step that checks a site (V2-LINK). Fakes only."""
+"""ArtisanHub Link for printers on another network (B33): the Link server with the farm, its path under the
+hub's name, the farm's routes to it, the pairing code and the step that checks a site (V2-LINK). Fakes
+only."""
 
 import json
 
@@ -71,10 +72,10 @@ def test_link_comes_with_the_farm_and_its_step_comes_before_adding_printers(tmp_
 
 
 @pytest.mark.req("V2-LINK-02")
-def test_link_hub_runs_pinned_with_net_admin_alone_and_is_reached_at_link(tmp_path):
+def test_the_link_server_runs_pinned_with_net_admin_alone_and_is_reached_at_link(tmp_path):
     installer, driver, _ = _install(tmp_path)
     spec = _spec(driver, "link")
-    assert spec.image == comp.LINK_HUB_IMAGE and "@sha256:" in spec.image
+    assert spec.image == comp.LINK_SERVER_IMAGE and "@sha256:" in spec.image
     assert spec.cap_drop == ("ALL",) and spec.cap_add == ("NET_ADMIN",)
     assert spec.ports == () and spec.aliases[0] == comp.LINK_HOST
     assert {m.target for m in spec.mounts} == {"/data"}
@@ -85,7 +86,7 @@ def test_link_hub_runs_pinned_with_net_admin_alone_and_is_reached_at_link(tmp_pa
     text = caddy.caddyfile(plan, installer.store.load_secrets())
     assert "@link path /link /link/*" in text
     assert f"reverse_proxy {comp.LINK_HOST}:{comp.LINK_PORT}" in text
-    assert comp.LINK_PATH not in comp.guarded_paths(plan)  # Link Hub checks each site's key itself
+    assert comp.LINK_PATH not in comp.guarded_paths(plan)  # The Link server checks each site's key itself
 
 
 @pytest.mark.req("V2-LINK-02")
@@ -98,17 +99,17 @@ def test_an_existing_proxy_gets_link_on_a_host_port(tmp_path):
 
 
 @pytest.mark.req("V2-LINK-03")
-def test_the_farms_printer_services_route_the_link_range_to_link_hub_and_keep_it(tmp_path):
+def test_the_farms_printer_services_route_the_link_range_to_the_link_server_and_keep_it(tmp_path):
     installer, driver, _ = _install(tmp_path)
     plan = installer.load().plan
-    via = driver.address(link.hub_container(plan), network_name(plan))
+    via = driver.address(link.server_container(plan), network_name(plan))
     assert via
     routed = {
         name for name, cmd, privileged, _ in driver.execs if privileged and "ip route replace" in cmd[-1]
     }
     assert routed == set(link.consumers(plan))
-    # Link Hub's address can move when containers come and go: the check puts each route through where it is
-    # now, as root, with a privileged exec of its own.
+    # The Link server's address can move when containers come and go: the check puts each route through where
+    # it is now, as root, with a privileged exec of its own.
     driver.execs.clear()
     assert sorted(link.keep_routes(plan, driver)) == sorted(routed)
     for _name, cmd, privileged, user in driver.execs:

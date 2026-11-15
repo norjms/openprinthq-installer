@@ -9,7 +9,7 @@ of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, no
 ``store-updates`` (installed with a store whose updates wait), ``orca-desktops`` (installed with one
 OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``link`` (installed with
-ArtisanHub Farm, whose Link Hub reports a connected site with one printer, B33), ``restore`` (a fresh
+ArtisanHub Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
 manager on a machine holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an
 install waiting on the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first
 as an apply just done). It is never part of the manager itself.
@@ -47,9 +47,9 @@ BACKUP_FOLDER, BACKUP_PASSPHRASE = "/srv/artisanhub-backups", "correct horse bat
 def _http(request: httpx.Request) -> httpx.Response:
     if str(request.url) == f"{SPOOLMAN}/api/v1/info":
         return httpx.Response(200, json={"version": "0.27.1"})
-    if request.url.host == "link-hub" and request.url.path == "/api/pairing-codes":
+    if request.url.host == "link-server" and request.url.path == "/api/pairing-codes":
         return httpx.Response(200, json={"code": "KX7P-29QD-MV4A"})
-    if request.url.host == "link-hub" and request.url.path == "/api/status":
+    if request.url.host == "link-server" and request.url.path == "/api/status":
         printer = {
             "overlay": "198.18.0.1",
             "ip": "192.0.2.60",

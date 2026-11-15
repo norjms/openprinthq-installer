@@ -1577,7 +1577,7 @@ telemetry = true
 [codes.LINK_UNREACHABLE]
 message = "The manager could not reach ArtisanHub Link's hub service."
 check = [
-  "Check Link Hub's container log on this machine (its name ends in -link-link-hub).",
+  "Check the Link server's container log on this machine (its name ends in -link-link-server).",
   "It needs the NET_ADMIN capability for its address range; check nothing on this machine removed it.",
 ]
 telemetry = true

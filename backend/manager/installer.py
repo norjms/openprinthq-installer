@@ -814,8 +814,8 @@ class Installer:
 
     def link_pairing_code(self) -> dict[str, Any]:
         """A one-time code for a printer site to pair with ArtisanHub Link (B33), with the hub's address and
-        the Docker command that uses both. Handed back only; Link Hub keeps its hash. The step's own result
-        is cleared, so it checks again for the new site."""
+        the Docker command that uses both. Handed back only; the Link server keeps its hash. The step's own
+        result is cleared, so it checks again for the new site."""
         from manager import link
 
         with self.lock:
