@@ -46,7 +46,7 @@ SPOOLMAN_IMAGE = (
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ee8e1c7@sha256:e00b2f9708e073b824b9c87b241ef537dc7b28d80f7cb2cfb448c728579b1bf5"  # noqa: E501
 OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-7d8a7ef@sha256:b9e4baa2819c5f487e6ae30ba1f7f152fadb83030f0c4fcff684bbfef78d9074"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-61bcfe6@sha256:1ee1dee20dab8d2d0378657c588ea213348c399fbd01cb0ace4058ff83123b1c"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-bf9c773@sha256:74f64f1c8c75112f8ebe3dae01e5e88e95a23b29de54f44d8587ad66d5ef5e9b"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
