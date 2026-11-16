@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-3ddc66b@sha256:afed2f30674762342334b4052bd41eae9da213416937cbdf7cf180a21138f6db"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-090c977@sha256:ac510c2428a280f388611fe82c6a441d7fc10800acd13fcaf4cae3b98f395d72"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -43,10 +43,10 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-4fb2109@sha256:9665ee73e3347e2f018604b7c067cec9be4bfff26115de547fd23b43278e046b"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ee8e1c7@sha256:e00b2f9708e073b824b9c87b241ef537dc7b28d80f7cb2cfb448c728579b1bf5"  # noqa: E501
 OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-7d8a7ef@sha256:b9e4baa2819c5f487e6ae30ba1f7f152fadb83030f0c4fcff684bbfef78d9074"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-876127f@sha256:f61834ff06a64ff24f5c46d11fea008d26d893f1ac68e202146f6441181aa609"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-38cb2e6@sha256:d31663ad4e603161bb48935e28cca8dfa602449af4c38d2ddac5861c19c67462"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
