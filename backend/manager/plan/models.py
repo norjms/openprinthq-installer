@@ -91,6 +91,41 @@ class Verification(_Model):
     detail: str = ""
 
 
+# A newer OrcaSlicer than this build pins, accepted on the summary (V2-ORCA-17): the desktop and the farm's
+# slicing service at one version, each by digest, from norjms/artisanhub-orcaslicer's release record.
+ORCA_VERSION_RE = r"[0-9]+\.[0-9]+\.[0-9]+"
+ORCA_DESKTOP_IMAGE_RE = (
+    r"^ghcr\.io/norjms/artisanhub-orcaslicer:[0-9]+\.[0-9]+\.[0-9]+-ls[0-9]+@sha256:[0-9a-f]{64}$"
+)
+ORCA_SLICER_IMAGE_RE = r"^ghcr\.io/norjms/artisan-hub-farm-slicer:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$"
+
+
+class OrcaSlicerPins(_Model):
+    version: str = Field(pattern=f"^{ORCA_VERSION_RE}$")
+    desktop_tag: str = Field(pattern=f"^{ORCA_VERSION_RE}-ls[0-9]+$")
+    desktop_image: str = Field(pattern=ORCA_DESKTOP_IMAGE_RE)
+    slicer_image: str = Field(pattern=ORCA_SLICER_IMAGE_RE)
+
+    @model_validator(mode="after")
+    def _one_version(self) -> "OrcaSlicerPins":
+        if not self.desktop_tag.startswith(self.version + "-ls"):
+            raise ValueError("the desktop is not at this version")
+        if self.desktop_image.split("@", 1)[0].rsplit(":", 1)[1] != self.desktop_tag:
+            raise ValueError("the desktop image is not the desktop tag")
+        if self.slicer_image.split("@", 1)[0].rsplit(":", 1)[1] != self.version:
+            raise ValueError("the slicing service is not at this version")
+        return self
+
+    def key(self) -> tuple[int, ...]:
+        """For ordering: the OrcaSlicer version, then linuxserver.io's build of it."""
+        return desktop_key(self.desktop_tag)
+
+
+def desktop_key(tag: str) -> tuple[int, ...]:
+    version, build = tag.split("-ls", 1)
+    return (*(int(n) for n in version.split(".")), int(build))
+
+
 class Plan(_Model):
     schema_version: Literal[2] = SCHEMA_VERSION
     install_id: str = Field(pattern=INSTALL_ID_PATTERN)
@@ -101,6 +136,8 @@ class Plan(_Model):
     components: dict[str, Component] = Field(default_factory=dict)
     features: dict[str, bool] = Field(default_factory=dict)
     verifications: dict[str, Verification] = Field(default_factory=dict)
+    # OrcaSlicer newer than this build pins, accepted by the owner (V2-ORCA-17). None: this build's own.
+    orcaslicer: OrcaSlicerPins | None = None
 
     @field_validator("hostnames")
     @classmethod

@@ -32,7 +32,8 @@ from manager.secrets import SecretStore
 @dataclass(frozen=True)
 class ServiceTemplate:
     name: str  # also the service's DNS alias on the stack network
-    image: str
+    # The image, or how the plan chooses it (the OrcaSlicer images, V2-ORCA-17).
+    image: str | Callable[[Plan], str]
     command: tuple[str, ...] = ()
     env: Callable[[Plan], dict[str, str]] = lambda plan: {}
     # Environment built from the secret store, such as a database password. Kept apart from ``env`` so a
@@ -188,7 +189,7 @@ def desired_stack(
                 mounts.append(Mount(volume=volume, target=m.target, read_only=m.read_only))
             spec = ContainerSpec(
                 name=f"{base}-{comp_name}-{service.name}",
-                image=service.image,
+                image=service.image(plan) if callable(service.image) else service.image,
                 command=service.command,
                 env=tuple(
                     sorted(

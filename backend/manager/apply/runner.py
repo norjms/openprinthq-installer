@@ -188,7 +188,7 @@ def _images(plan: Plan, env: ApplyEnv) -> None:
     if comp.per_person(plan):
         # People's desktops are started later, by the manager, on their first visit: their image is here by
         # then, so nobody waits for a download (V2-ORCA-09).
-        wanted.add(comp.ORCASLICER_DESKTOP_IMAGE)
+        wanted.add(comp.orcaslicer_desktop_image(plan))
     wanted = sorted(wanted)
     missing = [image for image in wanted if not env.driver.image_present(image)]
     count = len(missing)

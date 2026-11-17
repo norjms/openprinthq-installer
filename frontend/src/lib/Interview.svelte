@@ -8,6 +8,7 @@
   import ErrorBox from './ErrorBox.svelte';
   import StepCard from './StepCard.svelte';
   import StoreUpdates from './StoreUpdates.svelte';
+  import OrcaSlicerUpdate from './OrcaSlicerUpdate.svelte';
   import Backups from './Backups.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
   import OrcaShares from './OrcaShares.svelte';
@@ -1196,6 +1197,9 @@
             >
           </div>
         </section>
+      {/if}
+      {#if st.orcaslicer_update}
+        <OrcaSlicerUpdate update={st.orcaslicer_update} {busy} {act} {call} />
       {/if}
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />

@@ -121,6 +121,8 @@ class FakeHub:
     connection_secrets: dict[str, dict[str, str]] = field(default_factory=dict)
     fail_status_once: bool = False
     key: str = "ahk_fake_installer_key_0123456789"
+    # Update notices the installer sent (V2-ORCA-17): (part, version, ready).
+    notices: list[tuple[str, str, bool]] = field(default_factory=list)
 
     def health(self) -> dict:
         self.health_calls += 1
@@ -215,6 +217,13 @@ class FakeHub:
             raise InstallerError(self.shares_error, "DELETE /api/platform/shares: ConnectError")
         self.forgotten.append(slug)
         self.share_list = [s for s in self.share_list if s.get("slug") != slug]
+
+    def update_notice(
+        self, api_key: str, part: str, version: str, title: str, message: str, ready: bool
+    ) -> None:
+        assert api_key == self.key
+        assert title and message
+        self.notices.append((part, version, ready))
 
     def password_link(self, api_key: str, email: str) -> dict:
         assert api_key == self.key

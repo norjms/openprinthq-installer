@@ -225,9 +225,10 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
             f"`artisanhub-{name}-{suffix}` at `{target}`" for suffix, target in service.volumes
         )
         ports = service.ports(plan) if callable(service.ports) else service.ports
+        image = service.image(plan) if callable(service.image) else service.image
         published = ", ".join(str(host) for host, _ in ports) or "none"
         lines.append(
-            f"| `artisanhub-{name}-{service.name}` | `{service.name}` | `{service.image}` | "
+            f"| `artisanhub-{name}-{service.name}` | `{service.name}` | `{image}` | "
             f"{volumes or 'none'} | {published} |"
         )
     lines += ["", "## In this order", ""]

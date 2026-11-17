@@ -162,6 +162,21 @@ class HubClient:
             )
         return body
 
+    def update_notice(
+        self, api_key: str, part: str, version: str, title: str, message: str, ready: bool
+    ) -> None:
+        """Tell the hub a new version of a part waits on the installer's update page, or that it is installed
+        (V2-ORCA-17): an alert in its inbox while it waits. Only the key setup minted may."""
+        path = "/api/setup/v1/updates"
+        response = self._request(
+            "POST",
+            path,
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"part": part, "version": version, "title": title, "message": message, "ready": ready},
+        )
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
+
     def keys(self, api_key: str) -> list[dict[str, Any]]:
         """The team's keys, with their scopes, whether revoked, and when first and last used."""
         response = self._request("GET", "/api/mobile/v1/keys", headers={"Authorization": f"Bearer {api_key}"})

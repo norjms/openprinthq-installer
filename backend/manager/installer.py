@@ -13,7 +13,7 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from manager import backups, pages, proxyconf, reach, tls
@@ -319,6 +319,7 @@ class Installer:
                 self._finish_restore()
         if journal.get("state") == "done":
             self._after_install()
+            self._orcaslicer_installed()
             try:
                 self.desktops.reconcile()
             except InstallerError as exc:
@@ -635,6 +636,7 @@ class Installer:
                 try:
                     self.run_schedule_once()
                     self.run_store_updates_once()
+                    self.check_orcaslicer()
                 except Exception:  # noqa: BLE001 - the schedule must outlive any one failure
                     log.exception("scheduled backup check failed")
 
@@ -962,6 +964,129 @@ class Installer:
             state.verifications.pop(step_id, None)
             self.save(state)
         return {"key": made["key"], "hub": f"https://{state.hub_hostname}", "name": found.key_name}
+
+    # New OrcaSlicer releases (V2-ORCA-17)
+
+    def _orca_file(self) -> Any:
+        return self.settings.data_dir / "orcaslicer-updates.json"
+
+    def _orca_journal(self) -> dict[str, Any]:
+        try:
+            journal = json.loads(self._orca_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return journal if isinstance(journal, dict) else {}
+
+    def _save_orca_journal(self, journal: dict[str, Any]) -> None:
+        write_atomic(self._orca_file(), json.dumps(journal, indent=2))
+
+    def orcaslicer_update_view(self, state: iv.InterviewState | None = None) -> dict[str, Any] | None:
+        """What OrcaSlicer the installation runs, and a newer release waiting for the owner. None before the
+        install has finished, or without the OrcaSlicer desktop."""
+        from manager.plan.models import desktop_key
+
+        state = state or self.load()
+        plan = state.plan
+        if state.stage is not iv.Stage.SUMMARY or plan is None:
+            return None
+        if comp.orcaslicer_mode(plan) is not Mode.MANAGED:
+            return None
+        running = comp.orcaslicer_desktop_image(plan).split("@", 1)[0].rsplit(":", 1)[1]
+        journal = self._orca_journal()
+        offer = journal.get("offer")
+        try:
+            newer = bool(offer) and desktop_key(offer["desktop_tag"]) > desktop_key(running)
+        except (KeyError, TypeError, ValueError):
+            newer = False
+        return {
+            "running": running,
+            "version": running.split("-ls", 1)[0],
+            "offer": offer if newer else None,
+            "checked_at": journal.get("checked_at"),
+            "error": journal.get("error"),
+        }
+
+    def check_orcaslicer(self, force: bool = False, now: datetime | None = None) -> dict[str, Any] | None:
+        """Read OrcaSlicer's latest release (every 12 hours, or now when forced) and tell the hub once about a
+        newer one."""
+
+        from manager import orcaslicer_updates as ou
+
+        if self.orcaslicer_update_view() is None:
+            return None
+        journal = self._orca_journal()
+        now = now or datetime.now(UTC)
+        if force or ou.due(journal, now):
+            fetch = self._apply_overrides.get("orca_fetch") or ou.fetch
+            try:
+                journal.update(checked_at=now.isoformat(), error=None, offer=fetch().model_dump(mode="json"))
+            except InstallerError as exc:
+                journal.update(checked_at=now.isoformat(), error=exc.to_dict())
+            self._save_orca_journal(journal)
+        view = self.orcaslicer_update_view()
+        offer = view["offer"] if view else None
+        if offer and journal.get("notified") != offer["desktop_tag"]:
+            from manager.plan.models import OrcaSlicerPins
+
+            if self._orca_notice(OrcaSlicerPins(**offer), ready=True):
+                journal["notified"] = offer["desktop_tag"]
+                self._save_orca_journal(journal)
+        return view
+
+    def _orca_notice(self, pins: Any, ready: bool) -> bool:
+        from manager import orcaslicer_updates as ou
+
+        secrets = self.store.load_secrets()
+        if not secrets.has(comp.HUB_API_KEY):
+            return False
+        hub = self._hub or HubClient(comp.hub_url())
+        try:
+            hub.update_notice(
+                secrets.get(comp.HUB_API_KEY),
+                ou.PART,
+                pins.desktop_tag,
+                ou.title(pins),
+                ou.message(pins),
+                ready,
+            )
+        except InstallerError as exc:
+            log.warning("could not tell the hub about OrcaSlicer %s: %s", pins.desktop_tag, exc.code)
+            return False
+        return True
+
+    def accept_orcaslicer(self, background: bool = True) -> dict[str, Any]:
+        """The owner takes the newer OrcaSlicer: its pins go into the plan and the update is applied,
+        replacing the desktop (and each person's, as they next start), its router and the farm's slicing
+        service. Everything in their volumes stays."""
+        from manager.plan.models import OrcaSlicerPins
+
+        with self.lock:
+            self._busy()
+            state = self.load()
+            view = self.orcaslicer_update_view(state)
+            if not view or not view["offer"]:
+                raise InstallerError("ORCA_UPDATE_NONE")
+            state.plan = state.plan.model_copy(update={"orcaslicer": OrcaSlicerPins(**view["offer"])})
+            self.save(state)
+        log.info("installing OrcaSlicer %s", view["offer"]["desktop_tag"])
+        return self.apply_update(background=background)
+
+    def _orcaslicer_installed(self) -> None:
+        """After an apply: the hub's alert about the release now running is closed."""
+        state = self.load()
+        pins = state.plan.orcaslicer if state.plan else None
+        journal = self._orca_journal()
+        if (
+            pins is None
+            or journal.get("notified") != pins.desktop_tag
+            or journal.get("installed") == pins.desktop_tag
+        ):
+            return
+        if comp.orcaslicer_desktop_image(state.plan) != pins.desktop_image:
+            return
+        if self._orca_notice(pins, ready=False):
+            journal["installed"] = pins.desktop_tag
+            self._save_orca_journal(journal)
 
     # The store's updates (V2-UPD-01 to V2-UPD-03)
 
@@ -1306,6 +1431,8 @@ class Installer:
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).
             "update": self.update_view(state),
+            # A newer OrcaSlicer for the desktop and the farm's slicer, waiting for the owner (V2-ORCA-17).
+            "orcaslicer_update": self.orcaslicer_update_view(state),
             # Whether each secret is set. Never a value (V1-MGR-03).
             "secrets": {ref: True for ref in secrets.refs()},
         }

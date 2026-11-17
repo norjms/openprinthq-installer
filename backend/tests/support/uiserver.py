@@ -177,6 +177,33 @@ def scenario(app: FastAPI, name: str) -> dict:
             }  # fmt: skip
         )
         installer.start_apply(background=False)
+    elif name == "orca-update":
+        # Installed with the shared OrcaSlicer desktop; OrcaSlicer's latest release is newer (V2-ORCA-17).
+        from manager import components as comp
+        from manager.plan.models import OrcaSlicerPins
+
+        installer, driver, hub = _installer(root / "m")
+        driver.images.add(comp.ORCASLICER_DESKTOP_IMAGE)
+        installer._apply_overrides["orca_fetch"] = lambda: OrcaSlicerPins(  # noqa: SLF001
+            version="2.6.0",
+            desktop_tag="2.6.0-ls60",
+            desktop_image="ghcr.io/norjms/artisanhub-orcaslicer:2.6.0-ls60@sha256:" + "a" * 64,
+            slicer_image="ghcr.io/norjms/artisan-hub-farm-slicer:2.6.0@sha256:" + "b" * 64,
+        )
+        installer.preflight(None)
+        installer.answer_access(False, "hub.workshop.lan", "Test workshop")
+        installer.continue_preflight()
+        need = ComponentChoice(choice="need")
+        installer.answer_components(
+            {
+                "database": need,
+                "spoolman": need,
+                "proxy": need,
+                "orcaslicer": ComponentChoice(choice="need", orcaslicer_desktops="shared"),
+            }
+        )
+        installer.start_apply(background=False)
+        app.state.hub = hub
     elif name == "orca-desktops":
         # Installed with one OrcaSlicer desktop everyone shares, on a machine that can give each person one
         # (V2-ORCA-09).

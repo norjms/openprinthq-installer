@@ -38,6 +38,7 @@ def test_the_plan_is_one_document_that_round_trips():
         "components",
         "features",
         "verifications",
+        "orcaslicer",
     }
 
 
