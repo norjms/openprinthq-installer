@@ -11,6 +11,7 @@ production components (they arrive in v1), so the tests supply a small demo cata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from manager import gpu
 from manager.desktop_mounts import DesktopMount, volume_name
 from manager.driver.base import (
     COMPONENT_LABEL,
@@ -68,6 +69,8 @@ class ServiceTemplate:
     cap_drop: tuple[str, ...] = ()
     cap_add: tuple[str, ...] = ()
     sysctls: tuple[tuple[str, str], ...] = ()
+    # It may use the host's graphics card when the manager is told to give it (V2-ORCA-16, manager.gpu).
+    gpu: bool = False
 
 
 @dataclass(frozen=True)
@@ -187,7 +190,15 @@ def desired_stack(
                 name=f"{base}-{comp_name}-{service.name}",
                 image=service.image,
                 command=service.command,
-                env=tuple(sorted({**service.env(plan), **service.secret_env(plan, secrets)}.items())),
+                env=tuple(
+                    sorted(
+                        {
+                            **service.env(plan),
+                            **service.secret_env(plan, secrets),
+                            **(gpu.env(gpu.desktop_gpu()) if service.gpu else {}),
+                        }.items()
+                    )
+                ),
                 network=joined(service.network) if service.network else network,
                 aliases=(service.name, *service.extra_aliases(plan)),
                 extra_networks=tuple(
@@ -203,6 +214,7 @@ def desired_stack(
                 cap_drop=service.cap_drop,
                 cap_add=service.cap_add,
                 sysctls=service.sysctls,
+                gpus=gpu.desktop_gpu() if service.gpu else None,
             )
             containers.append(spec.with_spec_label())
     if scope is not None:

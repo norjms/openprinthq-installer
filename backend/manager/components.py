@@ -1129,6 +1129,8 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # Shared by everyone only when people share it; otherwise each person has their own, which
                 # the manager starts (manager.desktops, V2-ORCA-09).
                 when=lambda plan: not per_person(plan),
+                # The host's graphics card, when the manager is told to give it (V2-ORCA-16).
+                gpu=True,
             ),
             # The desktops' router (V2-ORCA-13, manager.egress): the desktop's own image, which has nftables,
             # running only the router's script, with NET_ADMIN and no other capability, forwarding in its own

@@ -10,7 +10,7 @@ from typing import BinaryIO
 
 import docker
 from docker import errors as docker_errors
-from docker.types import IPAMConfig, IPAMPool, LogConfig
+from docker.types import DeviceRequest, IPAMConfig, IPAMPool, LogConfig
 from docker.types import Mount as DockerMount
 from requests import exceptions as requests_errors
 
@@ -60,6 +60,22 @@ def _ipv4_subnet(network: dict) -> str:
         if subnet and ":" not in subnet:
             return subnet
     return ""
+
+
+def _gpu_host_config(kind: str | None) -> dict:
+    """Docker's settings for the host's graphics card (V2-ORCA-16): NVIDIA's runtime, every card with the
+    capabilities a web desktop uses, and the modeset device Vulkan needs."""
+    if kind != "nvidia":
+        return {}
+    return {
+        "runtime": "nvidia",
+        "device_requests": [
+            DeviceRequest(
+                driver="nvidia", count=-1, capabilities=[["gpu", "compute", "video", "graphics", "utility"]]
+            )
+        ],
+        "devices": ["/dev/nvidia-modeset:/dev/nvidia-modeset:rwm"],
+    }
 
 
 class DockerDriver(Driver):
@@ -190,6 +206,7 @@ class DockerDriver(Driver):
                 cap_drop=list(spec.cap_drop) or None,
                 cap_add=list(spec.cap_add) or None,
                 sysctls=dict(spec.sysctls) or None,
+                **_gpu_host_config(spec.gpus),
             )
             networking_config = None
             if spec.network is not None:
