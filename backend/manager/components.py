@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-cc92533@sha256:4c756039c3f2856c3fa82d9198b7011720dfdcdbff3d9b56d8c9f37b1eebb282"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-7a428bb@sha256:23fa0caf6b07c611fb8f34bf60cae09eb083fde0680176630d72a655df5f7795"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -44,9 +44,9 @@ SPOOLMAN_IMAGE = (
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ee8e1c7@sha256:e00b2f9708e073b824b9c87b241ef537dc7b28d80f7cb2cfb448c728579b1bf5"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-463f1d2@sha256:1e1923b3f4d05574dc9eb755da2b46050575c5b4ff5153aedb006c57d34f5be5"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-d03a158@sha256:dcca95959da92bb58e566f45bdc47e62221da5506d9087947ccf71144e468d5f"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-b889e34@sha256:92bd3050b7dc79598dd54f5724256254774523204d53a87df0ce637016276b5d"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-9761863@sha256:a70a9be8ad2aef6e17238a1197c4f435b7783d5f91475585c6f00b29fbbb5bf6"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
@@ -1252,6 +1252,8 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                     "PORT": "8000",
                     "TZ": "Etc/UTC",
                     "SLICER_API_URL": f"http://{OPHQ_SLICER_HOST}:3000",
+                    # Bambu Lab snapshots from go2rtc's one camera connection, not one of their own each.
+                    "GO2RTC_URL": f"http://{OPHQ_GO2RTC_HOST}:1984",
                 },
                 secret_env=_ophq_engine_secret_env,
                 volumes=(("engine-data", "/app/data"), ("engine-logs", "/app/logs")),
