@@ -37,18 +37,25 @@ for (const size of SIZES) {
       await signIn(page);
       await page.goto('/');
       const panel = page.getByTestId('orcaslicer-update');
-      await expect(panel.getByTestId('orcaslicer-update-running')).toContainText('Not checked for a newer release yet.');
+      await expect(panel.getByTestId('orcaslicer-update-running')).toContainText(
+        'Not checked for a newer release yet.',
+      );
       await panel.getByRole('button', { name: 'Check now' }).click();
       await expect(panel.getByRole('heading', { name: 'OrcaSlicer 2.6.0 is ready' })).toBeVisible();
-      await expect(panel.getByTestId('orcaslicer-update-offer')).toContainText('Installing 2.6.0-ls60 replaces both.');
+      await expect(panel.getByTestId('orcaslicer-update-offer')).toContainText(
+        'Installing 2.6.0-ls60 replaces both.',
+      );
       await panel.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
       await accessible(page, `offer at ${size.width}`);
       await shot(page, 'installer-orcaslicer-update-offer', size);
       await panel.getByRole('button', { name: 'Install OrcaSlicer 2.6.0' }).click();
-      await expect(panel.getByTestId('orcaslicer-update-running')).toContainText('OrcaSlicer 2.6.0 (2.6.0-ls60)', {
-        timeout: 30000,
-      });
+      await expect(panel.getByTestId('orcaslicer-update-running')).toContainText(
+        'OrcaSlicer 2.6.0 (2.6.0-ls60)',
+        {
+          timeout: 30000,
+        },
+      );
       await expect(panel.getByRole('button', { name: /Install OrcaSlicer/ })).toHaveCount(0);
       await panel.scrollIntoViewIfNeeded();
       await shot(page, 'installer-orcaslicer-update-installed', size);
