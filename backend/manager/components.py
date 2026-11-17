@@ -15,7 +15,7 @@ from urllib.parse import quote, urlsplit
 from manager import desktop_mounts, egress
 from manager.apply.engine import ComponentTemplate, NetworkTemplate, ServiceTemplate
 from manager.errors import InstallerError
-from manager.plan.models import Mode, Plan
+from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
 HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-9e0ddea@sha256:d824045dd4b633280995c9a6679ac76b10702fe56dfb45c385faa95b288ced85"  # noqa: E501
@@ -66,6 +66,28 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e9
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:0d9adbaba69ccce19edabe8a79f1393d2c42a557150283bfd29044cd13f8d247"  # noqa: E501
+
+
+def orcaslicer_images(plan: Plan | None) -> tuple[str, str]:
+    """The OrcaSlicer desktop's image and the farm's slicing service's, at one version: this build's pins, or
+    a newer release the owner accepted on the summary (V2-ORCA-17). A build that pins the same or newer wins,
+    so an accepted release never holds an installation back."""
+    pins = plan.orcaslicer if plan is not None else None
+    if pins is not None and pins.key() > desktop_key(
+        ORCASLICER_DESKTOP_IMAGE.split("@", 1)[0].rsplit(":", 1)[1]
+    ):
+        return pins.desktop_image, pins.slicer_image
+    return ORCASLICER_DESKTOP_IMAGE, OPHQ_SLICER_IMAGE
+
+
+def orcaslicer_desktop_image(plan: Plan | None) -> str:
+    return orcaslicer_images(plan)[0]
+
+
+def orcaslicer_slicer_image(plan: Plan | None) -> str:
+    return orcaslicer_images(plan)[1]
+
+
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
 STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
 WORDPRESS_IMAGE = (
@@ -1118,7 +1140,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
         services=(
             ServiceTemplate(
                 name=ORCASLICER_HOST,
-                image=ORCASLICER_DESKTOP_IMAGE,
+                image=orcaslicer_desktop_image,
                 env=_orcaslicer_env,
                 # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
                 # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
@@ -1138,7 +1160,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             # person's. Nothing is published and nothing reaches it.
             ServiceTemplate(
                 name=ORCASLICER_EGRESS_HOST,
-                image=ORCASLICER_DESKTOP_IMAGE,
+                image=orcaslicer_desktop_image,
                 entrypoint=("sh", "-c", egress.ROUTER_SCRIPT),
                 cap_drop=("ALL",),
                 cap_add=("NET_ADMIN",),
@@ -1219,7 +1241,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
         services=(
             ServiceTemplate(
                 name=OPHQ_SLICER_HOST,
-                image=OPHQ_SLICER_IMAGE,
+                image=orcaslicer_slicer_image,
                 env=lambda plan: {"PORT": "3000"},
                 volumes=(("slicer", "/app/data"),),
             ),

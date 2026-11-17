@@ -1110,6 +1110,28 @@ check = [
 telemetry = true
 retired = true
 
+[codes.ORCA_CHANNEL_UNREACHABLE]
+message = "The installer could not read OrcaSlicer's latest release on GitHub."
+check = [
+  "This machine needs to reach api.github.com and github.com over HTTPS.",
+  "The installer tries again on its own every 12 hours; Check now tries at once.",
+]
+telemetry = true
+
+[codes.ORCA_CHANNEL_BAD]
+message = "OrcaSlicer's latest release does not say which images to use."
+check = [
+  "Nothing on this installation changes. The installer offers the next release that does.",
+]
+telemetry = true
+
+[codes.ORCA_UPDATE_NONE]
+message = "There is no newer OrcaSlicer to install."
+check = [
+  "Check now looks for one; the summary shows it when there is.",
+]
+telemetry = true
+
 [codes.STORE_LINK_NOT_YET]
 message = "The store is not set up yet."
 check = [

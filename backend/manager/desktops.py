@@ -610,7 +610,7 @@ class Desktops:
             )  # fmt: skip
             for m in wanted
         )
-        image = comp.ORCASLICER_DESKTOP_IMAGE
+        image = comp.orcaslicer_desktop_image(plan)
         if not driver.image_present(image):
             driver.pull(image)
         card = gpu.desktop_gpu()
@@ -900,7 +900,7 @@ class Desktops:
 
             driver.create_volume(owner, install_labels(plan.install_id))
             mounts = (Mount(shared, "/from", read_only=True), Mount(owner, "/to"))
-            image = comp.ORCASLICER_DESKTOP_IMAGE
+            image = comp.orcaslicer_desktop_image(plan)
             copy = ("-c", "cp -a /from/. /to/")
             with helper(
                 driver, plan.install_id, "orcaslicer-desk-copy", image=image, command=copy,

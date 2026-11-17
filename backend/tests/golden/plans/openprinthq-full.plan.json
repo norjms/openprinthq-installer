@@ -29,6 +29,7 @@
     "store": "shop.example.test"
   },
   "install_id": "golden-ophq",
+  "orcaslicer": null,
   "schema_version": 2,
   "verifications": {},
   "workspace_name": null
