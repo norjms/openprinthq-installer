@@ -38,7 +38,7 @@ from collections.abc import Callable
 from io import BytesIO
 from typing import Any
 
-from manager import authelia, egress
+from manager import authelia, egress, gpu
 from manager import components as comp
 from manager import desktop_mounts as dm
 from manager.apply.engine import container_name as stack_container
@@ -613,10 +613,11 @@ class Desktops:
         image = comp.ORCASLICER_DESKTOP_IMAGE
         if not driver.image_present(image):
             driver.pull(image)
+        card = gpu.desktop_gpu()
         spec = ContainerSpec(
             name=name,
             image=image,
-            env=tuple(sorted(comp._orcaslicer_env(plan).items())),
+            env=tuple(sorted({**comp._orcaslicer_env(plan), **gpu.env(card)}.items())),
             network=net,
             aliases=(alias(uid),),
             mounts=mounts,
@@ -625,6 +626,7 @@ class Desktops:
             restart="no",
             shm_size=SHM_SIZE,
             memory=DESKTOP_LIMIT,
+            gpus=card,
         )
         driver.create_container(spec.with_spec_label())
         driver.start(name)

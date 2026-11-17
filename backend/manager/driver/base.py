@@ -78,6 +78,9 @@ class ContainerSpec:
     cap_drop: tuple[str, ...] = ()
     cap_add: tuple[str, ...] = ()
     sysctls: tuple[tuple[str, str], ...] = ()
+    # The host's graphics card, by kind ("nvidia"), when the container uses it: the OrcaSlicer desktops with
+    # AHI_DESKTOP_GPU set (V2-ORCA-16, manager.gpu).
+    gpus: str | None = None
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -111,6 +114,9 @@ class ContainerSpec:
             if not getattr(self, name):
                 # Containers with Docker's defaults keep the hash they had before these existed.
                 del body[name]
+        if self.gpus is None:
+            # Containers without the graphics card keep the hash they had before this existed.
+            del body["gpus"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":
