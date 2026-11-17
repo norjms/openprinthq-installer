@@ -43,8 +43,8 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ee8e1c7@sha256:e00b2f9708e073b824b9c87b241ef537dc7b28d80f7cb2cfb448c728579b1bf5"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-d03a158@sha256:dcca95959da92bb58e566f45bdc47e62221da5506d9087947ccf71144e468d5f"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ecd5e56@sha256:68c4dbdd9e1dfa025d4fe40fa8b853f676481fc513367467e98ebc1f6381cbf3"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-ecd5e56@sha256:4306d56b0eb9552219cddc68baf9f51055de1328f0e38578f017ce2e17e9b8f4"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-9761863@sha256:a70a9be8ad2aef6e17238a1197c4f435b7783d5f91475585c6f00b29fbbb5bf6"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
