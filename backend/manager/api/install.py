@@ -195,6 +195,18 @@ def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     return _installer(request).change_desktops(body.desktops)
 
 
+@router.post("/orcaslicer/update/check")
+def check_orcaslicer(request: Request) -> dict[str, Any]:
+    """Look for a newer OrcaSlicer now (V2-ORCA-17); the manager also looks every 12 hours."""
+    return {"orcaslicer_update": _installer(request).check_orcaslicer(force=True)}
+
+
+@router.post("/orcaslicer/update", status_code=202)
+def accept_orcaslicer(request: Request) -> dict[str, Any]:
+    """Install the newer OrcaSlicer on offer, for the desktop and the farm's slicing service (V2-ORCA-17)."""
+    return _installer(request).accept_orcaslicer()
+
+
 @router.get("/orcaslicer/shares")
 def orcaslicer_shares(request: Request) -> dict[str, Any]:
     """The hub's shared folders and those with files here, for removing the files of one (V2-ORCA-12)."""
