@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-9e0ddea@sha256:d824045dd4b633280995c9a6679ac76b10702fe56dfb45c385faa95b288ced85"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/artisan-hub:sha-cc92533@sha256:4c756039c3f2856c3fa82d9198b7011720dfdcdbff3d9b56d8c9f37b1eebb282"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -52,8 +52,8 @@ OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-b889e34@sha256:92bd30
 # (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
 # release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
 # together, and a test refuses two versions.
-ORCASLICER_VERSION = "2.5.0"
-OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:88a65455d2f9d32f59d950b65051ee7a2f86cae4e8625b5befc7c4530055151b"  # noqa: E501
+ORCASLICER_VERSION = "2.5.1"
+OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:fb5a16f5c6ab3c154cab21a0446b4a8068843630ed750b79cf0012ae987593aa"  # noqa: E501
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for ArtisanHub by a script
 # (norjms/gyroidhub), built from its release tag by artisan-hub-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
@@ -65,7 +65,7 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e9
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls49@sha256:0d9adbaba69ccce19edabe8a79f1393d2c42a557150283bfd29044cd13f8d247"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls51@sha256:2c0abebab12dfa6eda72459033e90071d5cbc5fb2b0c8e23dfd1e1b51ce10771"  # noqa: E501
 
 
 def orcaslicer_images(plan: Plan | None) -> tuple[str, str]:
