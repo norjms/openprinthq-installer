@@ -95,7 +95,7 @@
       <h4>Change the backup folder</h4>
       <div class="field">
         <label for="new-folder">New folder on this machine</label>
-        <input id="new-folder" bind:value={folder} required placeholder="/mnt/nas/artisanhub-backups" />
+        <input id="new-folder" bind:value={folder} required placeholder="/mnt/nas/openprinthq-backups" />
       </div>
       <fieldset>
         <legend class="label">The backups already made</legend>

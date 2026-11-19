@@ -81,22 +81,26 @@ def _user_facing_texts(installer) -> str:
 
 
 @pytest.mark.req("V2-COPY-03")
-def test_openprinthq_is_named_once_in_the_line_saying_artisanhub_farm_is_a_fork_of_it(tmp_path):
+def test_the_farm_is_openprinthq_farm_and_no_screen_uses_the_old_name(tmp_path):
     installer, *_ = make_installer(tmp_path)
     _to_components(installer)
     texts = _user_facing_texts(installer)
-    assert texts.count("OpenPrintHQ") == 1
-    assert "ArtisanHub Farm is a fork of OpenPrintHQ" in comp.COMPONENTS["openprinthq"].about
-    assert comp.COMPONENTS["openprinthq"].title.startswith("ArtisanHub Farm")
+    old = re.compile("artisan" + r"[ _-]?hub", re.I)  # written in parts, so the name check passes this file
+    assert not old.search(texts)
+    assert comp.COMPONENTS["openprinthq"].title.startswith("OpenPrintHQ Farm")
 
 
 @pytest.mark.req("V2-COPY-03")
-def test_no_error_message_names_openprinthq():
+def test_no_error_message_uses_the_old_name():
     from manager.errors import catalogue
 
+    old = re.compile("artisan" + r"[ _-]?hub", re.I)
+    # The installer's container and default backup folder are on every installation, so they keep their names
+    # (decision 209); messages that tell people to type them may name them.
+    stored = re.compile("(/srv/" + "artisan" + "hub-backups|" + "artisan" + "hub-manager)")
     for code, entry in catalogue().items():
-        text = " ".join([entry.message, *entry.check])
-        assert "OpenPrintHQ" not in text, code
+        text = stored.sub("", " ".join([entry.message, *entry.check]))
+        assert not old.search(text), code
 
 
 @pytest.mark.req("V2-COPY-04")

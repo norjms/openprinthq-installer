@@ -22,7 +22,7 @@ test('the store is asked with its own name and settings, and shows on the review
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  // ArtisanHub Farm is always asked about: here, the one you run.
+  // OpenPrintHQ Farm is always asked about: here, the one you run.
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
 
   await expect(heading).toHaveText('Components');
@@ -71,7 +71,7 @@ test('a public store goes through a Cloudflare Tunnel unless the owner forwards 
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  // ArtisanHub Farm is always asked about: here, the one you run.
+  // OpenPrintHQ Farm is always asked about: here, the one you run.
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
 
   await expect(heading).toHaveText('Components');

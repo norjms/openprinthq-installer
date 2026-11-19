@@ -12,7 +12,7 @@ from manager.secrets import SecretStore
 @pytest.mark.parametrize(
     "target, expected",
     [
-        ("s3://my-bucket/artisanhub", remote.Remote("s3", "my-bucket/artisanhub")),
+        ("s3://my-bucket/openprinthq", remote.Remote("s3", "my-bucket/openprinthq")),
         ("s3://my-bucket", remote.Remote("s3", "my-bucket")),
         (
             "s3://shop-backups/hub?endpoint=https://s3.eu-central-003.backblazeb2.com&region=eu-central-003",
@@ -24,8 +24,8 @@ from manager.secrets import SecretStore
             ),
         ),
         (
-            "sftp://u123@u123.your-storagebox.de:23/home/artisanhub",
-            remote.Remote("sftp", "/home/artisanhub", host="u123.your-storagebox.de", port=23, user="u123"),
+            "sftp://u123@u123.your-storagebox.de:23/home/openprinthq",
+            remote.Remote("sftp", "/home/openprinthq", host="u123.your-storagebox.de", port=23, user="u123"),
         ),
         (
             "sftp://backup@192.0.2.10/backups",

@@ -1,6 +1,6 @@
 # Manual setup guide
 
-Generated from the ArtisanHub installer's step definitions. Each section is one step the installer performs or checks for you; this guide is how to do the same by hand.
+Generated from the OpenPrintHQ installer's step definitions. Each section is one step the installer performs or checks for you; this guide is how to do the same by hand.
 
 ## Connect the browser add-on
 
@@ -18,7 +18,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `addon.orca`
 
-The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to your slicer. Make its key here, then in the add-on's Artisan Hub settings enter the hub's address and the key. This step passes on its own once the add-on has used the key.
+The OpenPrintHQ add-on for OrcaSlicer shows the hub's plate checks and farm next to your slicer. Make its key here, then in the add-on's OpenPrintHQ settings enter the hub's address and the key. This step passes on its own once the add-on has used the key.
 
 **How it is checked:** Asks the hub whether the add-on's key has been used.
 
@@ -30,7 +30,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `addon.phone`
 
-The ArtisanHub phone app runs the farm, the queue and orders from your phone. Make its key here, then in the app enter the hub's address and the key. The key binds to the first phone that uses it. This step passes on its own once the app has signed in.
+The OpenPrintHQ phone app runs the farm, the queue and orders from your phone. Make its key here, then in the app enter the hub's address and the key. The key binds to the first phone that uses it. This step passes on its own once the app has signed in.
 
 **How it is checked:** Asks the hub whether the app's key has been used.
 
@@ -58,7 +58,7 @@ Every night the installer backs up the hub's database, Spoolman, the logins and 
 
 **You will need:**
 
-- Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/artisanhub, adding ?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/artisanhub.
+- Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/openprinthq, adding ?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/openprinthq.
 - S3 access key (secret, kept encrypted, optional). Only for a bucket: a key that may read, write and delete in it.
 - S3 secret key (secret, kept encrypted, optional). Only for a bucket.
 - SFTP password (secret, kept encrypted, optional). Only for an SFTP server.
@@ -167,9 +167,9 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `link.site`
 
-Printers on another network from this hub, such as at home while the hub runs in the cloud, connect through ArtisanHub Link. Run it on one always-on machine at the printer site: with Docker, make a pairing code here and run the command it shows; on Windows, download the installer and give it the hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. This step passes when the site is connected and has found a printer; add them to ArtisanHub Farm from Printers. Skip it if your printers are on this machine's network.
+Printers on another network from this hub, such as at home while the hub runs in the cloud, connect through OpenPrintHQ Link. Run it on one always-on machine at the printer site: with Docker, make a pairing code here and run the command it shows; on Windows, download the installer and give it the hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. This step passes when the site is connected and has found a printer; add them to OpenPrintHQ Farm from Printers. Skip it if your printers are on this machine's network.
 
-**How it is checked:** Asks ArtisanHub Link which printer sites are connected and what printers they found.
+**How it is checked:** Asks Link which printer sites are connected and what printers they found.
 
 This is checked once the hub is running.
 
@@ -307,7 +307,7 @@ This step must pass before the installation can finish.
 
 Step ID: `store.connect`
 
-The hub publishes products to your store and takes its orders into the print queue. In your store's admin, open WooCommerce, Settings, Advanced, REST API, and add a key for ArtisanHub with Read/Write permission. Paste its consumer key and consumer secret here. The installer then adds the order webhook to the hub, and offers the hub's connector to put in your store's mu-plugins folder.
+The hub publishes products to your store and takes its orders into the print queue. In your store's admin, open WooCommerce, Settings, Advanced, REST API, and add a key for the hub with Read/Write permission. Paste its consumer key and consumer secret here. The installer then adds the order webhook to the hub, and offers the hub's connector to put in your store's mu-plugins folder.
 
 **Where:** [WooCommerce's guide to REST API keys](https://woocommerce.com/document/woocommerce-rest-api/)
 
@@ -327,7 +327,7 @@ This step must pass before the installation can finish.
 
 Step ID: `store.owner`
 
-Sign in to the store's admin with your ArtisanHub login.
+Sign in to the store's admin with your OpenPrintHQ login.
 
 **How it is checked:** Asks the hub to test its connection to the store.
 

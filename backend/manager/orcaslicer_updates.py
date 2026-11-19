@@ -1,7 +1,7 @@
 """New OrcaSlicer releases for an installation (V2-ORCA-17).
 
 norjms/artisanhub-orcaslicer publishes the OrcaSlicer desktop on its own when linuxserver.io releases a new
-build, with ArtisanHub Farm's slicing service at the same OrcaSlicer version, and makes a GitHub release whose
+build, with the farm's slicing service at the same OrcaSlicer version, and makes a GitHub release whose
 ``orcaslicer.json`` names both images by digest. The manager reads the latest release twice a day. A release
 newer than what the installation runs is offered on the summary, and the hub is told once per version (an
 ``update_ready`` alert, POST /api/setup/v1/updates); nothing changes until the owner accepts it, which records

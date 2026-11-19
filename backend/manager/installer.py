@@ -111,7 +111,7 @@ class Installer:
         from manager.desktops import Desktops
 
         self.desktops = Desktops(self, idle_seconds=settings.desktop_idle_seconds)
-        # The farm's routes to ArtisanHub Link, kept every minute (B33).
+        # The farm's routes to OpenPrintHQ Link, kept every minute (B33).
         from manager.link import Upkeep
 
         self.link = Upkeep(self)
@@ -887,29 +887,29 @@ class Installer:
 
         state = self.load()
         if state.stage is not iv.Stage.SUMMARY or not farm_printers.available(state.plan):
-            raise InstallerError("STEP_NOT_YET", "ArtisanHub Farm has to be installed first")
+            raise InstallerError("STEP_NOT_YET", "OpenPrintHQ Farm has to be installed first")
         return state.plan, self._ctx(state)
 
     def printers_view(self) -> dict[str, Any]:
-        """The printers in ArtisanHub Farm and those ArtisanHub Link sees, for the Printers page."""
+        """The printers in OpenPrintHQ Farm and those OpenPrintHQ Link sees, for the Printers page."""
         from manager import farm_printers
 
         plan, ctx = self._printers_ctx()
         return farm_printers.view(plan, ctx.http, ctx.secrets)
 
     def add_printer(self, request: dict[str, str]) -> dict[str, Any]:
-        """Adds a printer to ArtisanHub Farm with what its owner typed. The access code, password or key goes
+        """Adds a printer to OpenPrintHQ Farm with what its owner typed. The access code, password or key goes
         to the farm only: it is not stored, logged or returned."""
         from manager import farm_printers
 
         with self.lock:
             plan, ctx = self._printers_ctx()
             added = farm_printers.add(ctx.http, ctx.secrets, request)
-        log.info("printer %s added to ArtisanHub Farm at %s", added.get("name"), added.get("address"))
+        log.info("printer %s added to OpenPrintHQ Farm at %s", added.get("name"), added.get("address"))
         return {"added": added, "printers": farm_printers.view(plan, ctx.http, ctx.secrets)}
 
     def link_pairing_code(self) -> dict[str, Any]:
-        """A one-time code for a printer site to pair with ArtisanHub Link (B33), with the hub's address and
+        """A one-time code for a printer site to pair with OpenPrintHQ Link (B33), with the hub's address and
         the Docker command that uses both. Handed back only; the Link server keeps its hash. The step's own
         result is cleared, so it checks again for the new site."""
         from manager import link
@@ -922,7 +922,7 @@ class Installer:
                 or plan is None
                 or comp.link_mode(plan) is not Mode.MANAGED
             ):
-                raise InstallerError("STEP_NOT_YET", "ArtisanHub Link has to be installed first")
+                raise InstallerError("STEP_NOT_YET", "OpenPrintHQ Link has to be installed first")
             ctx = self._ctx(state, "link.site")
             code = link.pairing_code(ctx.http, ctx.secrets)
             state.verifications.pop("link.site", None)
@@ -1406,11 +1406,11 @@ class Installer:
             "manage_url": comp.manage_url(state.plan)
             if state.stage is iv.Stage.SUMMARY and state.plan is not None
             else None,
-            # The Printers page (B41): with ArtisanHub Farm installed, from the summary on.
+            # The Printers page (B41): with OpenPrintHQ Farm installed, from the summary on.
             "printers_page": state.stage is iv.Stage.SUMMARY
             and state.plan is not None
             and comp.ophq_mode(state.plan) is Mode.MANAGED,
-            # Printers on another network, through ArtisanHub Link (B33): optional, so not among the steps
+            # Printers on another network, through OpenPrintHQ Link (B33): optional, so not among the steps
             # still to do, and offered here once the hub runs.
             "printer_sites": (
                 [self._step_view(state, "link.site")]

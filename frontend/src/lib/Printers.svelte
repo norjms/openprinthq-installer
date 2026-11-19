@@ -1,7 +1,7 @@
 <script>
   // Printers on the summary (B41, V2-PRINT-01, V2-PRINT-02): the installation is run from here after the
-  // install, so printers are added here, not verified. It lists what ArtisanHub Link sees and what is in
-  // ArtisanHub Farm, and adds a printer with only what its owner knows. That goes to the farm and is not kept.
+  // install, so printers are added here, not verified. It lists what OpenPrintHQ Link sees and what is in
+  // OpenPrintHQ Farm, and adds a printer with only what its owner knows. That goes to the farm and is not kept.
   import { onMount } from 'svelte';
   import ErrorBox from './ErrorBox.svelte';
   import { ApiError } from './api.js';
@@ -88,12 +88,12 @@
   <div class="section-head">
     <h3 class="panel-title" id="printers-title">Printers</h3>
     <p class="body-2">
-      Add printers to ArtisanHub Farm here, now or any time later. Each needs only what you see on the printer
+      Add printers to OpenPrintHQ Farm here, now or any time later. Each needs only what you see on the printer
       or in its own settings, which goes to the farm and is not kept by the installer.
     </p>
   </div>
   {#if error}<ErrorBox {error} />{/if}
-  {#if added}<p class="chip ok" data-testid="printer-added">{added} is in ArtisanHub Farm.</p>{/if}
+  {#if added}<p class="chip ok" data-testid="printer-added">{added} is in OpenPrintHQ Farm.</p>{/if}
   {#if view}
     <table class="printers" data-testid="printers-seen">
       <thead>
@@ -130,7 +130,7 @@
             <th scope="row">{f.name}</th>
             <td>{f.connection_type}</td>
             <td>
-              {linked(f.address) ? 'Through ArtisanHub Link' : "On this machine's network"}
+              {linked(f.address) ? 'Through OpenPrintHQ Link' : "On this machine's network"}
               {#if !linked(f.address)}<span class="help detail">{f.address}</span>{/if}
             </td>
             <td class="end"><span class="chip ok">In the farm</span></td>
@@ -200,7 +200,7 @@
       </div>
     {/if}
     <div class="actions">
-      <button type="submit" class="primary sm" disabled={working}>Add to ArtisanHub Farm</button>
+      <button type="submit" class="primary sm" disabled={working}>Add to OpenPrintHQ Farm</button>
       <button type="button" class="ghost sm" disabled={working} onclick={() => (open = '')}>Cancel</button>
     </div>
   </form>

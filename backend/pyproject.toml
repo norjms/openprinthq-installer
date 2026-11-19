@@ -1,7 +1,7 @@
 [project]
 name = "artisanhub-manager"
 version = "0.0.1"
-description = "ArtisanHub installer and control plane"
+description = "OpenPrintHQ installer and control plane"
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]

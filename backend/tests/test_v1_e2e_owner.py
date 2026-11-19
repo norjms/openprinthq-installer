@@ -110,11 +110,11 @@ def test_the_person_signs_in_with_the_login_they_chose_before_the_install_and_ca
         with httpx.Client(verify=trusting, timeout=30) as http:
             assert http.get(link).status_code == 410
 
-        # The sign-in page people are sent to is ArtisanHub's (V2-SIGN-01), and it names the installation
+        # The sign-in page people are sent to is OpenPrintHQ's (V2-SIGN-01), and it names the installation
         # (V2-SIGN-02).
         with httpx.Client(verify=trusting, timeout=30) as http:
             page = http.get(f"{hub}/authelia/")
-            assert page.status_code == 200 and 'content="ArtisanHub sign-in"' in page.text, page.text[:300]
+            assert page.status_code == 200 and 'content="OpenPrintHQ sign-in"' in page.text, page.text[:300]
             named = http.get(f"{hub}/authelia/locales/en/install.json")
             assert named.status_code == 200 and named.json() == {"name": "Owner workshop"}, named.text[:200]
             # "Forgot your password?" opens the hub's reset page (V2-SIGN-04); Authelia has none of its own.

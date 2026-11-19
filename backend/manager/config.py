@@ -11,7 +11,7 @@ DEFAULT_PORT = 18367
 
 # TBD: product naming for the installer and manager UI is an open item in the decision log.
 # Everything that shows the name reads it from here, so the decision lands in one place.
-PRODUCT_NAME = "ArtisanHub installer"
+PRODUCT_NAME = "OpenPrintHQ installer"
 
 
 # A host name or an IPv4 or IPv6 address, as `hostname -I` or `hostname` prints it. Anything else is ignored,

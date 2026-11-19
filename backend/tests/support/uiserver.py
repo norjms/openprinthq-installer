@@ -10,7 +10,7 @@ of reach until ``POST /__test/record-service/up``, B19), ``fresh`` (accepted, no
 ``update`` (installed by an older build, B50), ``orca-desktops`` (installed with one
 OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``link`` (installed with
-ArtisanHub Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
+OpenPrintHQ Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
 manager on a machine holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an
 install waiting on the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first
 as an apply just done). It is never part of the manager itself.
@@ -52,7 +52,7 @@ def _http(request: httpx.Request) -> httpx.Response:
     if str(request.url) == f"{SPOOLMAN}/api/v1/info":
         return httpx.Response(200, json={"version": "0.27.1"})
     if request.url.host == "openprinthq-router" and request.url.path.endswith("/api/engine/api/v1/printers/"):
-        # ArtisanHub Farm's printers (B41): what the scenario added, and the farm adding one.
+        # OpenPrintHQ Farm's printers (B41): what the scenario added, and the farm adding one.
         if request.method == "POST":
             import json as _json
 

@@ -82,14 +82,14 @@ def _hub(plan: Plan) -> str:
     id="addon.orca",
     title="Connect the OrcaSlicer add-on",
     explain=(
-        "The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to "
-        "your slicer. Make its key here, then in the add-on's Artisan Hub settings enter the hub's address "
+        "The OpenPrintHQ add-on for OrcaSlicer shows the hub's plate checks and farm next to "
+        "your slicer. Make its key here, then in the add-on's OpenPrintHQ settings enter the hub's address "
         "and the key. This step passes on its own once the add-on has used the key."
     ),
     variant=lambda plan: Variant(
         explain=(
-            "The ArtisanHub add-on for OrcaSlicer shows the hub's plate checks and farm next to "
-            f"your slicer. Make its key here, then in the add-on's Artisan Hub settings enter {_hub(plan)} "
+            "The OpenPrintHQ add-on for OrcaSlicer shows the hub's plate checks and farm next to "
+            f"your slicer. Make its key here, then in the add-on's OpenPrintHQ settings enter {_hub(plan)} "
             "and the key. This step passes on its own once the add-on has used the key."
         ),
         action=_key_action("orca"),
@@ -106,13 +106,13 @@ def orca(ctx: StepContext, values: dict[str, str]) -> StepResult:
     id="addon.phone",
     title="Connect the phone app",
     explain=(
-        "The ArtisanHub phone app runs the farm, the queue and orders from your phone. Make its key here, "
+        "The OpenPrintHQ phone app runs the farm, the queue and orders from your phone. Make its key here, "
         "then in the app enter the hub's address and the key. The key binds to the first phone that uses it. "
         "This step passes on its own once the app has signed in."
     ),
     variant=lambda plan: Variant(
         explain=(
-            "The ArtisanHub phone app runs the farm, the queue and orders from your phone. Make its key "
+            "The OpenPrintHQ phone app runs the farm, the queue and orders from your phone. Make its key "
             f"here, then in the app enter {_hub(plan)} and the key. The key binds to the first phone that "
             "uses it. This step passes on its own once the app has signed in."
         ),

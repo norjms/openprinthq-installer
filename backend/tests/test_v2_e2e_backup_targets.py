@@ -53,7 +53,7 @@ def servers(docker_driver, e2e_install_id):
         _, s3 = _server(
             docker_driver, e2e_install_id, "s3",
             # rclone serves S3 from folders, a bucket being one: the bucket is made as an owner makes theirs.
-            "mkdir -p /data/artisanhub-e2e && "
+            "mkdir -p /data/openprinthq-e2e && "
             f"exec rclone serve s3 /data --addr :8080 --auth-key {ACCESS},{SECRET}",
         )  # fmt: skip
         _, sftp = _server(
@@ -103,7 +103,7 @@ def test_backups_go_to_an_s3_compatible_bucket_and_come_back_whole(
     docker_driver, e2e_install_id, servers, tmp_path
 ):
     s3, _ = servers
-    target = f"s3://artisanhub-e2e/{e2e_install_id}?endpoint=http://{s3}:8080&region=us-east-1"
+    target = f"s3://openprinthq-e2e/{e2e_install_id}?endpoint=http://{s3}:8080&region=us-east-1"
     secrets = _secrets(**{remote.S3_ACCESS_KEY: ACCESS, remote.S3_SECRET_KEY: SECRET})
     _round_trip(docker_driver, e2e_install_id, target, secrets, tmp_path)
     wrong = _secrets(**{remote.S3_ACCESS_KEY: ACCESS, remote.S3_SECRET_KEY: "not-the-secret"})
@@ -116,7 +116,7 @@ def test_backups_go_to_an_s3_compatible_bucket_and_come_back_whole(
 @pytest.mark.req("V1-BACK-03")
 def test_backups_go_to_an_sftp_server_and_come_back_whole(docker_driver, e2e_install_id, servers, tmp_path):
     _, sftp = servers
-    target = f"sftp://{SFTP_USER}@{sftp}:2022/artisanhub/{e2e_install_id}"
+    target = f"sftp://{SFTP_USER}@{sftp}:2022/openprinthq/{e2e_install_id}"
     secrets = _secrets(**{remote.SFTP_PASSWORD: SFTP_PASSWORD})
     _round_trip(docker_driver, e2e_install_id, target, secrets, tmp_path)
     with pytest.raises(InstallerError) as refused:

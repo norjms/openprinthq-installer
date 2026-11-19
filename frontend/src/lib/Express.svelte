@@ -65,7 +65,7 @@
   <div class="panel hint">
     <Icon name="check" size={20} />
     <p class="body-2">
-      Everything is installed: the hub, the farm, ArtisanHub Link, the store, Spoolman, the OrcaSlicer
+      Everything is installed: the hub, the farm, OpenPrintHQ Link, the store, Spoolman, the OrcaSlicer
       desktop, email, the sign-in and the proxy. Fill in what they need and the installer checks each answer,
       then installs. Anything left blank that can wait is asked again on the step-by-step screens.
     </p>
@@ -189,7 +189,7 @@
     <div class="field-row">
       <div class="field">
         <label for="x-sender">Sender</label>
-        <input id="x-sender" bind:value={f.mail_sender} placeholder="ArtisanHub <hub@example.org>" />
+        <input id="x-sender" bind:value={f.mail_sender} placeholder="OpenPrintHQ <hub@example.org>" />
       </div>
       <div class="field">
         <label for="x-test">Send a test to</label>

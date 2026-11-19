@@ -3,12 +3,12 @@
  * use is a token here, and the shared classes (cards, buttons, chips, fields, segmented controls, choice
  * cards, banners) live here too, so the components only lay things out.
  *
- * The values follow the shared ArtisanHub UI package (artisanhub-ui 0.1.0), so the installer looks like the
+ * The values follow the shared OpenPrintHQ UI package (openprinthq-ui 0.1.0), so the installer looks like the
  * apps it installs. Fonts are named, never downloaded: the manager may run on a LAN with no internet. Manrope
  * (text), Sora (titles) and JetBrains Mono (code) are used when the machine has them, the system font
  * otherwise.
  *
- * Contrast (artisanhub-ui 0.1.0): secondary and muted text under 18px is 0.85 white, which keeps 4.5:1 over
+ * Contrast (openprinthq-ui 0.1.0): secondary and muted text under 18px is 0.85 white, which keeps 4.5:1 over
  * the lightest part of the page; chips, badges and banners lay their tint over a dark underlay, so their text
  * keeps 4.5:1 there too.
  */
@@ -43,7 +43,7 @@
   --row-line: rgba(255, 255, 255, 0.08);
   --field: rgba(20, 30, 38, 0.5);
   --field-line: rgba(255, 255, 255, 0.2);
-  /* Under every tinted chip, badge and banner (artisanhub-ui --ah-chip-underlay). */
+  /* Under every tinted chip, badge and banner (openprinthq-ui --ah-chip-underlay). */
   --chip-underlay: rgba(12, 20, 26, 0.3);
 
   --radius-card: 22px;

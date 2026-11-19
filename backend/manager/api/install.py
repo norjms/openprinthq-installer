@@ -269,19 +269,19 @@ class PrinterIn(_Body):
 
 @router.get("/printers")
 def printers(request: Request) -> dict[str, Any]:
-    """The printers in ArtisanHub Farm and those ArtisanHub Link sees (B41)."""
+    """The printers in OpenPrintHQ Farm and those OpenPrintHQ Link sees (B41)."""
     return _installer(request).printers_view()
 
 
 @router.post("/printers")
 def add_printer(body: PrinterIn, request: Request) -> dict[str, Any]:
-    """Adds a printer to ArtisanHub Farm (B41): ``{"added": {...}, "printers": {...}}``."""
+    """Adds a printer to OpenPrintHQ Farm (B41): ``{"added": {...}, "printers": {...}}``."""
     return _installer(request).add_printer(body.model_dump())
 
 
 @router.post("/link/pairing-code")
 def link_pairing_code(request: Request) -> dict[str, Any]:
-    """A one-time code for a printer site to pair with ArtisanHub Link (B33): ``{"key": ..., "hub": ...,
+    """A one-time code for a printer site to pair with OpenPrintHQ Link (B33): ``{"key": ..., "hub": ...,
     "command": ..., "expires_in_minutes": 30}``. Handed back only, never stored or logged."""
     return _installer(request).link_pairing_code()
 

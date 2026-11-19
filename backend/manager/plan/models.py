@@ -24,7 +24,7 @@ INSTALL_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{2,62}$"
 
 
 class Farm(StrEnum):
-    """The installation's one farm (invariant 1, decision 8): ArtisanHub Farm, the only one the hub runs."""
+    """The installation's one farm (invariant 1, decision 8): OpenPrintHQ Farm, the only one the hub runs."""
 
     OPENPRINTHQ = "openprinthq"
 

@@ -32,8 +32,8 @@ def _data(name: str) -> str:
 
 
 ADMIN_USER = "store-admin"
-KEY_DESCRIPTION = "ArtisanHub hub"
-WEBHOOK_PREFIX = "ArtisanHub"
+KEY_DESCRIPTION = "OpenPrintHQ hub"
+WEBHOOK_PREFIX = "OpenPrintHQ"
 WEBHOOK_TOPICS = ("order.created", "order.updated")
 LINK_MINUTES = 60 * 24  # WordPress's own lifetime for a password reset key
 CONNECTOR_FILE = "artisanhub-connector.php"
@@ -122,7 +122,7 @@ SETUP_SCRIPT = (
 # Sends the store's email through the installation's mail service, from the container's environment.
 MAIL_PLUGIN = _data("mail.php")
 
-# The administrator signs in with their ArtisanHub login (B36), from the container's environment.
+# The administrator signs in with their OpenPrintHQ login (B36), from the container's environment.
 SSO_PLUGIN = _data("sso.php")
 
 READY_SCRIPT = _data("ready.sh")

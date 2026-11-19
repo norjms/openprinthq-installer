@@ -240,7 +240,7 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
 
 
 @pytest.mark.req("V2-STORE-07")
-def test_the_store_administrator_signs_in_with_their_artisanhub_login(tmp_path):
+def test_the_store_administrator_signs_in_with_their_openprinthq_login(tmp_path):
     # B36: one identity. WordPress gets the sign-in plugin, the account that uses it, and Authelia a client
     # for it.
     import yaml
@@ -254,7 +254,7 @@ def test_the_store_administrator_signs_in_with_their_artisanhub_login(tmp_path):
     plan = installer.load().plan
     secrets = installer.store.load_secrets()
     env = cli.setups()[0]
-    assert "Plugin Name: ArtisanHub sign-in" in env["AHI_SSO_PLUGIN"]
+    assert "Plugin Name: OpenPrintHQ sign-in" in env["AHI_SSO_PLUGIN"]
     assert f"wp-content/mu-plugins/{store.SSO_FILE}" in store.SETUP_SCRIPT
     assert 'wp option update artisanhub_sso_admin "$AHI_ADMIN_USER"' in store.SETUP_SCRIPT
     wp = next(c.spec for c in driver.containers.values() if c.spec.name.endswith("store-store-wordpress"))
@@ -269,8 +269,8 @@ def test_the_store_administrator_signs_in_with_their_artisanhub_login(tmp_path):
     # Authelia keeps only a digest of the secret.
     assert secrets.get(comp.STORE_CLIENT_SECRET) not in authelia.configuration(plan, secrets)
     # The plugin refuses the administrator's WordPress password and offers the button.
-    assert "This account signs in with ArtisanHub" in store.SSO_PLUGIN
-    assert "Sign in with ArtisanHub" in store.SSO_PLUGIN
+    assert "This account signs in with OpenPrintHQ" in store.SSO_PLUGIN
+    assert "Sign in with OpenPrintHQ" in store.SSO_PLUGIN
 
 
 @pytest.mark.req("V2-STORE-06")
@@ -337,9 +337,9 @@ def test_the_owner_gets_a_one_time_link_to_choose_the_store_administrators_passw
     assert answer["user"] == "ada"
     assert "abc123" not in client.get("/api/v1/install/state").text
     step = next(s for s in installer.view()["steps"] if s["id"] == "store.owner")
-    # B36: the administrator signs in with ArtisanHub, so the step offers no WordPress password.
+    # B36: the administrator signs in with OpenPrintHQ, so the step offers no WordPress password.
     assert not step.get("action")
-    assert "Sign in with ArtisanHub" in step["explain"] and "same password as the hub" in step["explain"]
+    assert "Sign in with OpenPrintHQ" in step["explain"] and "same password as the hub" in step["explain"]
     assert step["act"]["link"] == f"https://{SHOP}/wp-admin/"
     assert installer.verify_step("store.owner", {})["steps"]  # verified against the hub's connection
     result = next(s for s in installer.view()["steps"] if s["id"] == "store.owner")["result"]

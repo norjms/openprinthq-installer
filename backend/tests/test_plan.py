@@ -66,7 +66,7 @@ def test_a_plan_has_exactly_one_known_farm(farm):
 
 
 @pytest.mark.req("V0-PLAN-02")
-def test_artisanhub_farm_is_the_only_farm():
+def test_openprinthq_farm_is_the_only_farm():
     assert [f.value for f in Farm] == ["openprinthq"]
     raw = _raw()
     raw["farm"] = "openprinthq"
