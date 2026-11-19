@@ -91,7 +91,7 @@ def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_p
     env = desktop.env_dict()
     assert env["SUBFOLDER"] == "/apps/orcaslicer/"
     assert (env["PUID"], env["PGID"]) == ("1000", "1000")
-    # In the ArtisanHub look, and hardened: it is reachable from the web.
+    # In the OpenPrintHQ look, and hardened: it is reachable from the web.
     assert desktop.image.startswith("ghcr.io/norjms/artisanhub-orcaslicer:")
     assert env["DASHBOARD"] == "artisanhub-dashboard"
     assert env["HARDEN_DESKTOP"] == "true"
@@ -335,7 +335,7 @@ def test_the_desktop_is_on_an_internal_network_of_its_own_which_only_the_proxy_j
     # Only the proxy joins it, where the hub's name is the proxy, and the router to the internet, under no
     # name (V2-ORCA-13).
     members = {c.spec.aliases[0] for c in driver.containers.values() if own in c.networks}
-    # And, with ArtisanHub Link, the Link server, for its printers only (V2-ORCA-14).
+    # And, with OpenPrintHQ Link, the Link server, for its printers only (V2-ORCA-14).
     assert members - {comp.LINK_HOST} == {"orcaslicer", "caddy", comp.ORCASLICER_EGRESS_HOST}
     caddy = _container(driver, "caddy")
     assert caddy.spec.network == stack

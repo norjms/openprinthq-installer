@@ -82,7 +82,7 @@ class HubClient:
             "POST",
             "/api/setup/v1/initialize",
             headers={"Authorization": f"Bearer {token}"},
-            json={"farm": farm, "team_name": team_name, "key_name": "ArtisanHub installer"},
+            json={"farm": farm, "team_name": team_name, "key_name": "OpenPrintHQ installer"},
         )
         if response.status_code == 401:
             raise InstallerError("HUB_SETUP_TOKEN_REFUSED")

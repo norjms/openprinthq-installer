@@ -73,7 +73,7 @@ def _install(tmp_path, **kw):
 
 
 @pytest.mark.req("V1-OPHQ-01")
-def test_artisanhub_farm_is_always_a_question_and_never_skipped(tmp_path):
+def test_openprinthq_farm_is_always_a_question_and_never_skipped(tmp_path):
     installer, *_ = make_installer(tmp_path)
     installer.preflight(None)
     installer.answer_access(False, "hub.example.test", "Test workshop")
@@ -281,7 +281,7 @@ def test_an_existing_proxy_gets_openprinthq_in_its_configuration(tmp_path):
     ]
     assert proxyconf.farm_upstream(plan) == "http://127.0.0.1:9088"
     npm = proxyconf.render("npm", plan)
-    assert "ArtisanHub Farm, the print farm: Location `/apps/farm`" in npm
+    assert "OpenPrintHQ Farm, the print farm: Location `/apps/farm`" in npm
     assert "Location `/authelia`" in npm and "outpost" not in npm
     caddy = proxyconf.render("caddy", plan)
     assert "\treverse_proxy /apps/farm* http://127.0.0.1:9088\n" in caddy

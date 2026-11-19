@@ -1,4 +1,4 @@
-"""ArtisanHub installer and control plane, the "manager".
+"""OpenPrintHQ installer and control plane, the "manager".
 
 The manager is the only part of an installation that holds the Docker socket. It applies the declarative
 plan, verifies each step with a real check, and backs up and restores the stack.

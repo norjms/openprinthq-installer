@@ -1,6 +1,6 @@
 """v2 end to end: OrcaSlicer in the browser, a desktop for each person (V2-ORCA-09, V2-ORCA-10).
 
-A managed install with ArtisanHub Farm and a desktop per person, on real Docker, with this test's container as
+A managed install with the farm and a desktop per person, on real Docker, with this test's container as
 the manager (its gate bound on the gate network). From outside, through the proxy: the owner signs in and gets
 the "Starting your desktop" page, which starts their own desktop; a login the browser sends is not believed;
 a change without the page's header is refused; Riley, given the desktop on People's group, gets a desktop of

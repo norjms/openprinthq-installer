@@ -1,4 +1,4 @@
-"""The shared look (retheme, artisanhub-ui 0.1.0): the installer's own styles, the proxy's error and
+"""The shared look (retheme, openprinthq-ui 0.1.0): the installer's own styles, the proxy's error and
 "starting up" pages, and the manual install guide as a web page (V2-LOOK). Fakes only."""
 
 import re
@@ -161,7 +161,7 @@ def test_the_pages_load_nothing_and_follow_the_copy_rules(page):
     )
     assert chr(0x2014) not in text
     assert not re.search(r"<link|<script|src=|url\(|@import|https?://", text)
-    assert "ArtisanHub" in text and "Artisan Hub" not in text
+    assert "OpenPrintHQ" in text and "Open PrintHQ" not in text
     assert 'stroke-width="1.7"' in text  # stroke icons, no emoji
     assert not re.search(r"[\U0001F300-\U0001FAFF☀-➿]", text)
 

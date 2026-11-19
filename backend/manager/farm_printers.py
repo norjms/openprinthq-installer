@@ -1,9 +1,9 @@
 """Printers, during the install and any time after (B41).
 
 The manager keeps running once the hub is installed, and is where the installation is run from. So printers
-are added here rather than verified: the Printers page lists the printers ArtisanHub Link sites report (each
+are added here rather than verified: the Printers page lists the printers OpenPrintHQ Link sites report (each
 by its site and its address there; the 198.18 address the farm reaches it at stays out of sight, B43) and
-those already in ArtisanHub Farm, and adds one to the farm with what only its
+those already in OpenPrintHQ Farm, and adds one to the farm with what only its
 owner knows (a Bambu Lab access code, a PrusaLink password, an OctoPrint or Moonraker API key). That goes
 straight to the farm's own API, through its router with the hub's key, and is never kept here, logged or shown
 again. A printer Link does not see (one on this machine's network) is added by its address the same way.
@@ -27,7 +27,7 @@ from manager.secrets import SecretStore
 class Kind:
     """One kind of printer as the farm connects to it."""
 
-    family: str  # as ArtisanHub Link names it
+    family: str  # as OpenPrintHQ Link names it
     connection_type: str  # as the farm's engine names it
     title: str
     port: int | None  # the farm's port for it; None for Bambu Lab, which has its own

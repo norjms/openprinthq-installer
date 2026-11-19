@@ -44,7 +44,7 @@ PHASE_MANUAL: dict[str, str] = {
     "database": (
         f"Start PostgreSQL {comp.POSTGRES_VERSION} with its volume and wait until it accepts connections. As "
         "its superuser, create a role with a password and a database it owns for each of: the hub (hub), "
-        "Authelia (authelia), LLDAP (lldap), and with ArtisanHub Farm, ophq owning both ophq_control and "
+        "Authelia (authelia), LLDAP (lldap), and with OpenPrintHQ Farm, ophq owning both ophq_control and "
         "ophq_engine. If you bring your own PostgreSQL for the hub, it must be version "
         f"{comp.POSTGRES_MIN_MAJOR} or newer: create the hub's role and database there instead; the others "
         "stay here."
@@ -58,7 +58,7 @@ PHASE_MANUAL: dict[str, str] = {
         "lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; "
         f"and the owner's user, owner, with the address admin@{EXAMPLE_HUB}, in hub-admins and hub-users "
         "(and "
-        "openprinthq-owners with ArtisanHub Farm)."
+        "openprinthq-owners with OpenPrintHQ Farm)."
     ),
     "auth_config": (
         "Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place "
@@ -69,7 +69,7 @@ PHASE_MANUAL: dict[str, str] = {
         "one-time link when the hub's mail is set up; Authelia's own reset stays off."
     ),
     "openprinthq": (
-        "Only when ArtisanHub Farm is the farm and you want it installed too, at "
+        "Only when OpenPrintHQ Farm is the farm and you want it installed too, at "
         f"`https://{EXAMPLE_FARM}`. Put the router configuration below in the router's template volume, then "
         "start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the "
         "control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and "
@@ -79,7 +79,7 @@ PHASE_MANUAL: dict[str, str] = {
         "lists its models. Load it again after each update of the farm."
     ),
     "link": (
-        "With ArtisanHub Farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume "
+        "With the farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume "
         "at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. "
         f"Send /link of the hub's name to its port {comp.LINK_PORT}, whole. Then, in each of the farm's "
         f"engine, go2rtc and control-plane containers, as root: `ip route replace {comp.LINK_PREFIX} via "
@@ -88,7 +88,7 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "orcaslicer": (
         "Only if you want OrcaSlicer in your browser, on an amd64 machine: start "
-        "`ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), "
+        "`ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the OpenPrintHQ look), "
         "at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, "
         "`HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at "
         "/config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
@@ -115,12 +115,12 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "hub_setup": (
         "Open the hub. With no one set up yet it asks for the setup token you generated and the shop's "
-        "name, and records ArtisanHub Farm as its print farm. The hub's setup API, "
+        "name, and records OpenPrintHQ Farm as its print farm. The hub's setup API, "
         "POST /api/setup/v1/initialize, does the same."
     ),
     "connections": (
         "In the hub's settings, connect Spoolman at its address on the stack network and test it. With "
-        "ArtisanHub Farm installed, connect it too as ArtisanHub Farm: address "
+        "OpenPrintHQ Farm installed, connect it too as OpenPrintHQ Farm: address "
         f"`{comp.ophq_internal_url()}`, "
         f"public address `https://{EXAMPLE_FARM}`, use as farm on, and the API key; then test it."
     ),
@@ -129,7 +129,7 @@ PHASE_MANUAL: dict[str, str] = {
         "used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the "
         "hub, "
         f"the path {comp.AUTH_PATH} to Authelia, {comp.MODELS_PATH} to the model library and, with "
-        f"ArtisanHub Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any "
+        f"OpenPrintHQ Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any "
         f"size. It also sends {comp.MANAGE_PATH} to the installer on the stack network, port "
         f"{comp.MANAGER_PORT}, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set "
         "to a secret you generated and gave the installer."
@@ -208,7 +208,7 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
     plan = plan or example_plan()
     secrets = _Placeholders()
     lines = [
-        "# Installing ArtisanHub by hand",
+        "# Installing OpenPrintHQ by hand",
         "",
         f"Generated from the {PRODUCT_NAME}'s own definitions: the same components, settings, order and "
         "checks it uses. Follow it to install the open hub without the installer. The example uses "
@@ -270,12 +270,12 @@ def render_install_guide(steps: Iterable[Step], plan: Plan | None = None) -> str
         from manager import ophq
 
         lines += [
-            "## ArtisanHub Farm's router configuration",
+            "## OpenPrintHQ Farm's router configuration",
             "",
             f"Put this in the router's template volume as `{ophq.ROUTER_TEMPLATE}`. nginx fills in the "
             "gateway secret from the router's settings when it starts. It sends everyone through "
             "Authelia's forward-auth, except requests that carry a farm API key and print-host "
-            "uploads, which ArtisanHub Farm checks itself.",
+            "uploads, which OpenPrintHQ Farm checks itself.",
             "",
             "```nginx",
             ophq.router_template(plan).rstrip("\n"),

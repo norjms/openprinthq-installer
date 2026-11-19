@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name: ArtisanHub sign-in
- * Description: The store's administrator signs in with their ArtisanHub login (B36): the same login and password as
+ * Plugin Name: OpenPrintHQ sign-in
+ * Description: The store's administrator signs in with their OpenPrintHQ login (B36): the same login and password as
  * the hub, through the installation's own sign-in (Authelia, OpenID Connect with PKCE). Their WordPress password
  * is not used. Shoppers keep their own store accounts and sign in as before. The settings come from the container's
  * environment, so nothing secret is stored in WordPress.
@@ -25,7 +25,7 @@ function ahi_sso_conf()
     return ['issuer' => rtrim($issuer, '/'), 'id' => $id, 'secret' => $secret];
 }
 
-/* The administrator WordPress made at install, whose login is the owner's ArtisanHub login. */
+/* The administrator WordPress made at install, whose login is the owner's OpenPrintHQ login. */
 function ahi_sso_admin()
 {
     return (string) get_option('artisanhub_sso_admin', '');
@@ -78,7 +78,7 @@ function ahi_sso_start($conf)
 {
     $e = ahi_sso_endpoints($conf);
     if (!$e) {
-        ahi_sso_fail('The ArtisanHub sign-in is not answering. Try again in a moment.');
+        ahi_sso_fail('The OpenPrintHQ sign-in is not answering. Try again in a moment.');
     }
     $state = ahi_sso_b64url(random_bytes(32));
     $verifier = ahi_sso_b64url(random_bytes(48));
@@ -113,7 +113,7 @@ function ahi_sso_callback($conf)
     }
     $e = ahi_sso_endpoints($conf);
     if (!$e) {
-        ahi_sso_fail('The ArtisanHub sign-in is not answering. Try again in a moment.');
+        ahi_sso_fail('The OpenPrintHQ sign-in is not answering. Try again in a moment.');
     }
     $token = wp_remote_post($e['token'], [
         'timeout' => 15,
@@ -127,7 +127,7 @@ function ahi_sso_callback($conf)
     ]);
     $t = is_wp_error($token) ? null : json_decode(wp_remote_retrieve_body($token), true);
     if (!is_array($t) || empty($t['access_token'])) {
-        ahi_sso_fail('The ArtisanHub sign-in did not accept this store. Ask whoever set it up to run the installer again.');
+        ahi_sso_fail('The OpenPrintHQ sign-in did not accept this store. Ask whoever set it up to run the installer again.');
     }
     $info = wp_remote_get($e['userinfo'], [
         'timeout' => 15,
@@ -136,10 +136,10 @@ function ahi_sso_callback($conf)
     $who = is_wp_error($info) ? null : json_decode(wp_remote_retrieve_body($info), true);
     $login = is_array($who) ? (string) ($who['preferred_username'] ?? '') : '';
     if ($login === '') {
-        ahi_sso_fail('The ArtisanHub sign-in did not say who you are.');
+        ahi_sso_fail('The OpenPrintHQ sign-in did not say who you are.');
     }
     // Only a store account made for this login signs in: the store's administrator. Nobody gets an account here
-    // just by having an ArtisanHub login.
+    // just by having an OpenPrintHQ login.
     $user = get_user_by('login', $login);
     if (!$user) {
         ahi_sso_fail('There is no store account for ' . $login . '. Ask the store\'s owner.');
@@ -171,8 +171,8 @@ add_action('login_message', function ($message) {
     }
     $back = isset($_GET['redirect_to']) ? '?redirect_to=' . rawurlencode(wp_unslash($_GET['redirect_to'])) : '';
     $html = '<p style="margin:0 0 16px"><a class="button button-primary button-large" style="width:100%;text-align:center"'
-        . ' href="' . esc_url(home_url(AHI_SSO_PATH) . $back) . '">Sign in with ArtisanHub</a></p>'
-        . '<p class="description" style="margin:0 0 16px">The store\'s staff use their ArtisanHub login. Customers sign in below.</p>';
+        . ' href="' . esc_url(home_url(AHI_SSO_PATH) . $back) . '">Sign in with OpenPrintHQ</a></p>'
+        . '<p class="description" style="margin:0 0 16px">The store\'s staff use their OpenPrintHQ login. Customers sign in below.</p>';
     if (isset($_GET['artisanhub_sign_in'])) {
         $html .= '<div id="login_error" class="notice notice-error"><p>'
             . esc_html(wp_unslash($_GET['artisanhub_sign_in'])) . '</p></div>';
@@ -180,8 +180,8 @@ add_action('login_message', function ($message) {
     return $html . $message;
 });
 
-/* The administrator signs in only with ArtisanHub: a WordPress password for that account is refused, so the one
- * password is the ArtisanHub one, changed in the hub. */
+/* The administrator signs in only with OpenPrintHQ: a WordPress password for that account is refused, so the one
+ * password is the OpenPrintHQ one, changed in the hub. */
 add_filter('authenticate', function ($user, $username) {
     $admin = ahi_sso_admin();
     if (!ahi_sso_conf() || $admin === '' || !is_string($username) || $username === '') {
@@ -189,7 +189,7 @@ add_filter('authenticate', function ($user, $username) {
     }
     $who = is_email($username) ? get_user_by('email', $username) : get_user_by('login', $username);
     if ($who && $who->user_login === $admin) {
-        return new WP_Error('artisanhub_sign_in', 'This account signs in with ArtisanHub. Use the button above.');
+        return new WP_Error('artisanhub_sign_in', 'This account signs in with OpenPrintHQ. Use the button above.');
     }
     return $user;
 }, 30, 2);

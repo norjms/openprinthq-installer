@@ -8,7 +8,7 @@ set to, stay in its data volume across those restarts.
 
 Each name the installation serves is a site:
 
-- the hub's name: Authelia at /authelia, ArtisanHub Farm at /apps/farm when installed, the OrcaSlicer
+- the hub's name: Authelia at /authelia, OpenPrintHQ Farm at /apps/farm when installed, the OrcaSlicer
   desktop at /apps/orcaslicer when installed (round 30), the hub everywhere else (decision 133);
 - the store's name, when the installer runs the store: WordPress.
 
@@ -203,7 +203,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         # Only the installation's own certificate: Caddy asks no authority for anything.
         globals_.append("\tauto_https disable_certs")
     out = [
-        f"# Caddy for {plan.install_id}, written by the ArtisanHub installer. Changes here are replaced.\n",
+        f"# Caddy for {plan.install_id}, written by the OpenPrintHQ installer. Changes here are replaced.\n",
         "{\n" + "\n".join(globals_) + "\n}\n",
     ]
     body = _desktop_refusals(plan, secrets)

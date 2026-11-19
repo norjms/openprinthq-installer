@@ -1,6 +1,6 @@
-# Installing ArtisanHub by hand
+# Installing OpenPrintHQ by hand
 
-Generated from the ArtisanHub installer's own definitions: the same components, settings, order and checks it uses. Follow it to install the open hub without the installer. The example uses `hub.example.org` for the hub, with Authelia at `hub.example.org/authelia`, a hub used at home, and every component run alongside the hub; leave out any component you already run.
+Generated from the OpenPrintHQ installer's own definitions: the same components, settings, order and checks it uses. Follow it to install the open hub without the installer. The example uses `hub.example.org` for the hub, with Authelia at `hub.example.org/authelia`, a hub used at home, and every component run alongside the hub; leave out any component you already run.
 
 ## What you are building
 
@@ -26,19 +26,19 @@ Generated from the ArtisanHub installer's own definitions: the same components, 
 1. **Generate passwords and keys.** Generate a long random value for every setting below shown as a secret, for example with `openssl rand -base64 36`, and keep them somewhere safe. For a hub used only at home, also make a certificate authority limited to your own domain and a certificate for the hub's name from it, for the proxy. Authelia also needs an RSA key to sign with: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
 2. **Download the components.** Pull each image by the exact digest in the table, so you run what the installer was tested with.
 3. **Create the private network.** Create one private bridge network for the stack, for example `docker network create artisanhub`. Every container joins it under the alias in the table; nothing but the proxy publishes a port.
-4. **Start the database.** Start PostgreSQL 16.15 with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with ArtisanHub Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, it must be version 16 or newer: create the hub's role and database there instead; the others stay here.
+4. **Start the database.** Start PostgreSQL 16.15 with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with OpenPrintHQ Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, it must be version 16 or newer: create the hub's role and database there instead; the others stay here.
 5. **Start Spoolman.** Start Spoolman with its volume and wait until /api/v1/info answers.
-6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with ArtisanHub Farm).
+6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with OpenPrintHQ Farm).
 7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "Forgot your password?" opens the hub's own reset page, /account/password, which emails a one-time link when the hub's mail is set up; Authelia's own reset stays off.
-8. **Start ArtisanHub Farm and set up its owner.** Only when ArtisanHub Farm is the farm and you want it installed too, at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer lists its models. Load it again after each update of the farm.
-9. **Start ArtisanHub Link for printers on other networks.** With ArtisanHub Farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. Send /link of the hub's name to its port 8080, whole. Then, in each of the farm's engine, go2rtc and control-plane containers, as root: `ip route replace 198.18.0.0/15 via <the Link server's address>`, again whenever one restarts. Wait until its API answers /healthz on port 7001.
-10. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser, on an amd64 machine: start `ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the ArtisanHub look), at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, `HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub `HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` (no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and `SELKIES_ENABLE_DUAL_MODE=false` (the picture then needs only the websocket your proxy forwards). Join only your proxy to that network as well, with the hub's name as its alias there. Have the proxy refuse requests from that network's subnet (`docker network inspect`) on the hub's name, all but /apps/farm/printhost/, and serve /apps/farm/printhost/ to that subnet alone over plain HTTP on a port of its own that you never publish (the installer uses 8480); give the farm's control-plane that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as `http://<hub name>:8480/apps/farm/printhost`.
+8. **Start OpenPrintHQ Farm and set up its owner.** Only when OpenPrintHQ Farm is the farm and you want it installed too, at `https://hub.example.org/apps/farm`. Put the router configuration below in the router's template volume, then start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and `X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer lists its models. Load it again after each update of the farm.
+9. **Start OpenPrintHQ Link for printers on other networks.** With the farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. Send /link of the hub's name to its port 8080, whole. Then, in each of the farm's engine, go2rtc and control-plane containers, as root: `ip route replace 198.18.0.0/15 via <the Link server's address>`, again whenever one restarts. Wait until its API answers /healthz on port 7001.
+10. **Start OrcaSlicer in the browser.** Only if you want OrcaSlicer in your browser, on an amd64 machine: start `ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the OpenPrintHQ look), at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, `HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at /config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub `HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` (no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and `SELKIES_ENABLE_DUAL_MODE=false` (the picture then needs only the websocket your proxy forwards). Join only your proxy to that network as well, with the hub's name as its alias there. Have the proxy refuse requests from that network's subnet (`docker network inspect`) on the hub's name, all but /apps/farm/printhost/, and serve /apps/farm/printhost/ to that subnet alone over plain HTTP on a port of its own that you never publish (the installer uses 8480); give the farm's control-plane that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as `http://<hub name>:8480/apps/farm/printhost`.
 11. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
-12. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated and the shop's name, and records ArtisanHub Farm as its print farm. The hub's setup API, POST /api/setup/v1/initialize, does the same.
+12. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated and the shop's name, and records OpenPrintHQ Farm as its print farm. The hub's setup API, POST /api/setup/v1/initialize, does the same.
 13. **Start the model library and wait for it to be ready.** Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the `AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until /apps/models/healthz answers.
-14. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With ArtisanHub Farm installed, connect it too as ArtisanHub Farm: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
+14. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With OpenPrintHQ Farm installed, connect it too as OpenPrintHQ Farm: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
 15. **Create the DNS records at Cloudflare.** For names reached from the internet, add an A record for each pointing at your home's public address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.
-16. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia, /apps/models to the model library and, with ArtisanHub Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size. It also sends /manage to the installer on the stack network, port 18367, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set to a secret you generated and gave the installer.
+16. **Start the reverse proxy (Caddy) with the installation's names.** Put the Caddyfile below in Caddy's config volume, with the certificate files beside it for a hub used at home, and start Caddy, publishing ports 80 and 443 only. It sends the hub's name to the hub, the path /authelia to Authelia, /apps/models to the model library and, with OpenPrintHQ Farm, /apps/farm to the farm's router, each whole, and allows uploads of any size. It also sends /manage to the installer on the stack network, port 18367, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set to a secret you generated and gave the installer.
 17. **Check each name through the proxy, with its certificate.** Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check each name's certificate: from Let's Encrypt for a name used away from home, or from your own authority for one used at home.
 18. **Set up the store and connect it to the hub.** For a store of your own: run MariaDB and WordPress on the same network, route the store's own name to WordPress on port 80 with its certificate, then with WP-CLI install WordPress at that name, install WooCommerce 11.2.2, set the store's country, currency, units and taxes, turn on pretty permalinks, and put the hub's connector in wp-content/mu-plugins. In WooCommerce make a Read/Write REST key and order.created and order.updated webhooks to the hub's /hooks/woo with a secret, then give the hub the store's address, the key, the secret and the webhook secret in its settings. For a store you already run, do only the last two.
 19. **Connect the store through Cloudflare Tunnel.** For a store behind a router that cannot forward ports: make a Cloudflare Tunnel, give it a public hostname for the store's name with the service http://store-wordpress:80, and run cloudflared with the tunnel's token on the same network.
@@ -77,7 +77,7 @@ No settings.
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | 4fab3d03dfcc7939 |
+| `AHI_AUTHELIA_CONF` | eca7faadcabd3ecd |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -129,7 +129,7 @@ No settings.
 
 | Setting | Value |
 |---|---|
-| `OPHQ_ROUTER_CONF` | `260f7178be3ffce7` |
+| `OPHQ_ROUTER_CONF` | `d97f38d77c5f8538` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
 ### `artisanhub-link-link-server`
@@ -193,15 +193,15 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | 96b0088328678c37 |
+| `AHI_CADDY_CONF` | f6f624331e8b56da |
 | `AHI_MANAGE_SECRET` | <secret: manage.proxy_secret> |
 
-## ArtisanHub Farm's router configuration
+## OpenPrintHQ Farm's router configuration
 
-Put this in the router's template volume as `default.conf.template`. nginx fills in the gateway secret from the router's settings when it starts. It sends everyone through Authelia's forward-auth, except requests that carry a farm API key and print-host uploads, which ArtisanHub Farm checks itself.
+Put this in the router's template volume as `default.conf.template`. nginx fills in the gateway secret from the router's settings when it starts. It sends everyone through Authelia's forward-auth, except requests that carry a farm API key and print-host uploads, which OpenPrintHQ Farm checks itself.
 
 ```nginx
-# ArtisanHub Farm at https://hub.example.org/apps/farm, generated by the ArtisanHub installer for example.
+# OpenPrintHQ Farm at https://hub.example.org/apps/farm, generated by the OpenPrintHQ installer for example.
 # People sign in through Authelia's forward-auth here; the proxy in front only forwards.
 
 map $http_upgrade $connection_upgrade {
@@ -371,7 +371,7 @@ server {
 Put this in Authelia's volume as `configuration.yml`, with your secrets in place of the placeholders.
 
 ```yaml
-# Authelia for example, written by the ArtisanHub installer. Changes here are replaced.
+# Authelia for example, written by the installer. Changes here are replaced.
 theme: auto
 server:
   address: "tcp://:9091/authelia"
@@ -451,7 +451,7 @@ identity_providers:
         id_token: [email, email_verified, name, preferred_username, groups]
     clients:
       - client_id: "artisanhub"
-        client_name: ArtisanHub
+        client_name: OpenPrintHQ
         client_secret: "$pbkdf2-sha512$310000$qrHGT3mqZGDZgRK5og33HQ$sNA4QYLyCcEog.COr5lKo3CySU.VOGs2brwHyQFhW0WyLuZy8GV8qN/HjlsGSxT/Vs7WAEyuD77qcShSLI7sEQ"
         public: false
         authorization_policy: one_factor
@@ -465,7 +465,7 @@ identity_providers:
         response_types: [code]
         token_endpoint_auth_method: client_secret_basic
       - client_id: "artisanhub-models"
-        client_name: ArtisanHub Models
+        client_name: OpenPrintHQ Models
         client_secret: "$pbkdf2-sha512$310000$9EHV2I.h.3n9ReAKMpxvKA$EyJCfeJC9Owaldc3ID3DcbDLZxM4u6H62Akkgewbrx0bppf/4qkjc1/xQDYnRTtPoAAl/v8hVPy3tQ.afBlmgA"
         public: false
         authorization_policy: one_factor
@@ -489,7 +489,7 @@ Beside it, `assets/locales/en/install.json` gives the sign-in page the installat
 Put this in Caddy's config volume as `Caddyfile`, with `lan.crt` (the hub's certificate followed by your authority's) and `lan.key` beside it for a hub used at home. The `handle_errors` block shows a page of your own when the hub does not answer: put it beside the Caddyfile as `error.html`, or leave the block out.
 
 ```
-# Caddy for example, written by the ArtisanHub installer. Changes here are replaced.
+# Caddy for example, written by the OpenPrintHQ installer. Changes here are replaced.
 
 {
 	admin off
@@ -588,7 +588,7 @@ Every night the installer backs up the hub's database, Spoolman, the logins and 
 
 **You will need:**
 
-- Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/artisanhub, adding ?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/artisanhub.
+- Where backups go (text, required). A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an S3-compatible bucket, such as s3://my-bucket/openprinthq, adding ?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such as sftp://user@backup.example.com:22/openprinthq.
 - S3 access key (secret, kept encrypted, optional). Only for a bucket: a key that may read, write and delete in it.
 - S3 secret key (secret, kept encrypted, optional). Only for a bucket.
 - SFTP password (secret, kept encrypted, optional). Only for an SFTP server.

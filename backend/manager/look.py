@@ -2,7 +2,7 @@
 pages, and the manual install guide as a web page (retheme, V2-LOOK-02 to V2-LOOK-04).
 
 Those pages are single files with nothing to load, so the styles are written into each one. The values are
-the installer's own (`frontend/src/lib/theme.css`, which follows artisanhub-ui 0.1.0); a test checks that
+the installer's own (`frontend/src/lib/theme.css`, which follows openprinthq-ui 0.1.0); a test checks that
 every token here matches the one there. Fonts are named, never downloaded.
 """
 
@@ -97,7 +97,7 @@ pre code { padding: 0; border: 0; background: none; }
 """
 )
 
-# The ArtisanHub mark: a box, in strokes.
+# The OpenPrintHQ mark: a box, in strokes.
 MARK = (
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
@@ -111,7 +111,7 @@ WARNING = (
     '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>'
 )
 
-BRAND = f'<div class="brand"><span class="tile">{MARK}</span><span>ArtisanHub</span></div>'
+BRAND = f'<div class="brand"><span class="tile">{MARK}</span><span>OpenPrintHQ</span></div>'
 
 
 def document(title: str, body: str, css: str = "", head: str = "") -> str:

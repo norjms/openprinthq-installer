@@ -86,7 +86,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             log.warning("OrcaSlicer desktops not set up at start: %s", exc.code)
         if settings.desktop_tick_seconds > 0:
             app.state.installer.desktops.start_ticker(settings.desktop_tick_seconds)
-            # The farm's routes to ArtisanHub Link, on the same beat (B33).
+            # The farm's routes to OpenPrintHQ Link, on the same beat (B33).
             app.state.installer.link.start_ticker(settings.desktop_tick_seconds)
         yield
         app.state.installer.stop_scheduler()

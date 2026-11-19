@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { FAKE, signIn } from './signin-helper.js';
 
-// ArtisanHub Link for printers on another network (B33), against the real install API over fakes
+// OpenPrintHQ Link for printers on another network (B33), against the real install API over fakes
 // (backend/tests/support/uiserver.py, scenario link: the Link server reports a connected site with one printer).
 
 test.beforeEach(async ({ page, request }) => {
@@ -17,7 +17,7 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await page.goto('/');
   const step = page.getByTestId('printer-sites').locator('section[data-step="link.site"]');
   await expect(step.getByRole('heading', { name: 'Connect printers on another network' })).toBeVisible();
-  await expect(step.getByRole('link', { name: 'Download ArtisanHub Link for Windows' })).toHaveAttribute(
+  await expect(step.getByRole('link', { name: 'Download OpenPrintHQ Link for Windows' })).toHaveAttribute(
     'href',
     'https://github.com/norjms/artisanhub-link/releases/latest',
   );
@@ -49,8 +49,8 @@ test('a printer Link sees is added to the farm with its access code, which is no
   const form = printers.getByTestId('printer-form');
   await expect(form.getByLabel('Its name in the farm')).toHaveValue('P1S');
   await form.getByLabel('Access code').fill('ZQACCESS7Q9X');
-  await form.getByRole('button', { name: 'Add to ArtisanHub Farm' }).click();
-  await expect(printers.getByTestId('printer-added')).toHaveText('P1S is in ArtisanHub Farm.');
+  await form.getByRole('button', { name: 'Add to OpenPrintHQ Farm' }).click();
+  await expect(printers.getByTestId('printer-added')).toHaveText('P1S is in OpenPrintHQ Farm.');
   await expect(row).toContainText('In the farm as P1S');
   await expect(printers.getByTestId('printers-count')).toHaveText('Every printer found is in the farm.');
   await expect(page.locator('body')).not.toContainText('ZQACCESS7Q9X');

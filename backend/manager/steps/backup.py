@@ -24,9 +24,9 @@ from manager.steps.base import Field, StepContext, StepResult, step
             label="Where backups go",
             help=(
                 "A folder on this machine, such as /srv/artisanhub-backups (made if it does not exist); an "
-                "S3-compatible bucket, such as s3://my-bucket/artisanhub, adding "
+                "S3-compatible bucket, such as s3://my-bucket/openprinthq, adding "
                 "?endpoint=https://...&region=... for a provider other than Amazon; or an SFTP server, such "
-                "as sftp://user@backup.example.com:22/artisanhub."
+                "as sftp://user@backup.example.com:22/openprinthq."
             ),
         ),
         Field(

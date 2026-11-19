@@ -178,7 +178,7 @@ def _restart(container, base: str) -> None:
 @pytest.mark.req("V1-MGR-01", "V1-MGR-02", "V1-MGR-05")
 def test_the_manager_installs_resumes_its_interview_and_its_apply_across_restarts(manager):
     client, container, base = manager
-    # B34: the hub is named first; ArtisanHub Farm is the only farm, so there is no farm question.
+    # B34: the hub is named first; OpenPrintHQ Farm is the only farm, so there is no farm question.
     first = _post(
         base,
         "access",

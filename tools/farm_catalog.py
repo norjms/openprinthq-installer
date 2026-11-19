@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy ArtisanHub Farm's printer catalog into the installer (B23).
+"""Copy OpenPrintHQ Farm's printer catalog into the installer (B23).
 
     python tools/farm_catalog.py <artisan-hub-farm checkout>
 

@@ -362,7 +362,7 @@
 
   const ophqHelp = $derived(
     st?.access.farm_url
-      ? `Installed as ArtisanHub Farm, part of ArtisanHub, at ${st.access.farm_url}.` +
+      ? `Installed as OpenPrintHQ Farm, part of OpenPrintHQ, at ${st.access.farm_url}.` +
           ' People sign in to it as they do to the hub.'
       : '',
   );
@@ -515,13 +515,13 @@
           {/each}
         </ul>
         {#if st.preflight.checks.some((/** @type {any} */ c) => c.id === 'preflight.printer' && c.warning?.code === 'PRE_PRINTER_UNREACHABLE')}
-          <!-- B33: printers on another network join through ArtisanHub Link, set up once the hub runs. -->
+          <!-- B33: printers on another network join through OpenPrintHQ Link, set up once the hub runs. -->
           <div class="panel hint" data-testid="link-offer">
             <Icon name="check" size={20} />
             <div class="stack-sm">
               <p class="body-2"><strong>Printers on another network?</strong></p>
               <p class="body-2">
-                ArtisanHub Link connects printers on another network to this hub, such as printers at home
+                OpenPrintHQ Link connects printers on another network to this hub, such as printers at home
                 while the hub runs in the cloud. You run it on one always-on machine near the printers, with
                 Docker or on Windows; it connects out over HTTPS, so nothing changes on that network's router.
               </p>
@@ -719,7 +719,7 @@
                 {#if q.name === 'openprinthq' && answers.openprinthq.choice === 'have'}
                   <p class="help sub">
                     Connect the hub to it in the hub's settings once the hub is installed: Connections,
-                    ArtisanHub Farm.
+                    OpenPrintHQ Farm.
                   </p>
                 {/if}
                 {#if q.name === 'store' && answers.store.choice === 'need'}
@@ -877,7 +877,7 @@
                   {#if answers.openprinthq?.choice === 'need'}
                     <div class="field sub">
                       <label for="ophq-port"
-                        >Port on this machine your proxy reaches ArtisanHub Farm at (optional)</label
+                        >Port on this machine your proxy reaches OpenPrintHQ Farm at (optional)</label
                       >
                       <input
                         id="ophq-port"
@@ -936,7 +936,7 @@
           <div>
             <dt>Print farm</dt>
             <dd data-review="farm">
-              ArtisanHub Farm, for {st.access.shop_name}.
+              OpenPrintHQ Farm, for {st.access.shop_name}.
               {st.components.answers.openprinthq?.choice === 'need'
                 ? 'Installed for you, and the hub connected to it.'
                 : 'The hub connects to the farm you run.'}
@@ -968,7 +968,7 @@
           {/if}
           {#if st.access.farm_url && st.components.answers.openprinthq?.choice === 'need'}
             <div>
-              <dt>ArtisanHub Farm</dt>
+              <dt>OpenPrintHQ Farm</dt>
               <dd data-review="farm-url">{st.access.farm_url}</dd>
             </div>
           {/if}
@@ -1148,7 +1148,7 @@
         {/if}
       </section>
       {#if st.printer_sites?.length}
-        <!-- B33: printers on another network join through ArtisanHub Link; optional. -->
+        <!-- B33: printers on another network join through OpenPrintHQ Link; optional. -->
         <section class="stack-sm" aria-labelledby="printer-sites-title" data-testid="printer-sites">
           <div class="section-head">
             <h3 class="panel-title" id="printer-sites-title">Printers on another network</h3>

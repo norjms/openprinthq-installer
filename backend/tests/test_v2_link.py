@@ -1,4 +1,4 @@
-"""ArtisanHub Link for printers on another network (B33): the Link server with the farm, its path under the
+"""OpenPrintHQ Link for printers on another network (B33): the Link server with the farm, its path under the
 hub's name, the farm's routes to it, the pairing code and the step that checks a site (V2-LINK). Fakes
 only."""
 

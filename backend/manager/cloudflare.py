@@ -125,7 +125,7 @@ class Cloudflare:
         record = self._call(
             "POST",
             f"/zones/{zone_id}/dns_records",
-            json={"type": "TXT", "name": probe, "content": '"ArtisanHub installer check"', "ttl": 60},
+            json={"type": "TXT", "name": probe, "content": '"OpenPrintHQ installer check"', "ttl": 60},
         )
         self.delete(zone_id, record["id"])
 

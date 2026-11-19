@@ -1,6 +1,6 @@
 # Keep the installer's two OrcaSlicer images at one version (round 30).
 #
-# Every Monday, and on demand: tools/orcaslicer_bump.py reads the version ArtisanHub Farm's slicer runs, and
+# Every Monday, and on demand: tools/orcaslicer_bump.py reads the version OpenPrintHQ Farm's slicer runs, and
 # when both the farm's slicer image and norjms/artisanhub-orcaslicer are published at it, pins both together. A
 # change is opened as a pull request, whose CI runs the full suite before anything merges.
 name: orcaslicer-bump
@@ -55,7 +55,7 @@ jobs:
           git add -A backend
           git commit -m "OrcaSlicer $VERSION for the farm's slicer and the desktop"
           git push origin "$branch"
-          body="Pins ArtisanHub Farm's slicing service and norjms/artisanhub-orcaslicer at OrcaSlicer $VERSION, together, by tools/orcaslicer_bump.py. The golden files are written again for the new pins; review their diff."
+          body="Pins OpenPrintHQ Farm's slicing service and norjms/artisanhub-orcaslicer at OrcaSlicer $VERSION, together, by tools/orcaslicer_bump.py. The golden files are written again for the new pins; review their diff."
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls" \
             -d "$(jq -n --arg h "$branch" --arg t "OrcaSlicer $VERSION" --arg b "$body" \

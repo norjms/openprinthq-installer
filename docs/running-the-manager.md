@@ -1,7 +1,7 @@
 # Running the manager
 
 The manager is the installer and control plane. It runs as one container on the machine that will host
-ArtisanHub, and pulls everything else it needs (V1-MGR-01, invariant 8).
+OpenPrintHQ, and pulls everything else it needs (V1-MGR-01, invariant 8).
 
 ## Start it
 

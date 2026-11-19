@@ -24,7 +24,7 @@ from manager.printers import Printer, identify
 DOCKER_FLOOR = (24, 0)
 COMPOSE_FLOOR = (2, 20)
 SUPPORTED_ARCH = {"x86_64", "amd64", "aarch64", "arm64"}
-# 64-bit ARM runs everything, ArtisanHub Farm included since its slicer is built for ARM too (round 30),
+# 64-bit ARM runs everything, OpenPrintHQ Farm included since its slicer is built for ARM too (round 30),
 # except the OrcaSlicer desktop, which linuxserver.io publishes for amd64 only (the retheme).
 ARM_ARCH = {"aarch64", "arm64"}
 GB = 1000**3

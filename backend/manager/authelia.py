@@ -1,7 +1,7 @@
 """Signing in: Authelia, with LLDAP behind it holding the people and groups (round 29).
 
 Authelia is the OpenID Connect provider the hub signs people in through, served under the hub's name at
-/authelia (decision 133, round 29), and the forward-auth that ArtisanHub Farm's router asks. LLDAP is the
+/authelia (decision 133, round 29), and the forward-auth that OpenPrintHQ Farm's router asks. LLDAP is the
 directory: people, their groups, and their passwords. Neither is published; people reach Authelia through the
 proxy, and nobody reaches LLDAP from outside the stack.
 
@@ -82,7 +82,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
     redirect = f"https://{hub}/auth/callback"
     rules = []
     if farm:
-        # ArtisanHub Farm's router asks for every page of the farm; only its owners and users get in.
+        # OpenPrintHQ Farm's router asks for every page of the farm; only its owners and users get in.
         rules.append(
             "    - domain: " + _q(hub) + "\n"
             "      resources:\n"
@@ -132,7 +132,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
     else:
         notifier = "notifier:\n  filesystem:\n    filename: /config/notifications.txt\n"
     return (
-        f"# Authelia for {plan.install_id}, written by the ArtisanHub installer. Changes here are replaced.\n"
+        f"# Authelia for {plan.install_id}, written by the installer. Changes here are replaced.\n"
         "theme: auto\n"
         "server:\n"
         f"  address: {_q('tcp://:' + str(comp.AUTHELIA_PORT) + comp.AUTH_PATH)}\n"
@@ -185,7 +185,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "        id_token: [email, email_verified, name, preferred_username, groups]\n"
         "    clients:\n"
         f"      - client_id: {_q(comp.OIDC_CLIENT_ID)}\n"
-        "        client_name: ArtisanHub\n"
+        "        client_name: OpenPrintHQ\n"
         f"        client_secret: {_q(client_secret_digest(secrets.get(comp.AUTH_CLIENT_SECRET)))}\n"
         "        public: false\n"
         "        authorization_policy: one_factor\n"
@@ -204,14 +204,14 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
 
 
 def _store_client(plan: Plan, secrets: SecretStore) -> str:
-    """The store's client (B36): the store's administrator signs in to WordPress with their ArtisanHub
+    """The store's client (B36): the store's administrator signs in to WordPress with their OpenPrintHQ
     login. The authorization code with PKCE, the client secret in the Basic header, and who signed in from
     the userinfo endpoint."""
     if comp.store_mode(plan) is not Mode.MANAGED or not secrets.has(comp.STORE_CLIENT_SECRET):
         return ""
     return (
         f"      - client_id: {_q(comp.STORE_OIDC_CLIENT_ID)}\n"
-        "        client_name: ArtisanHub store\n"
+        "        client_name: OpenPrintHQ store\n"
         f"        client_secret: {_q(client_secret_digest(secrets.get(comp.STORE_CLIENT_SECRET)))}\n"
         "        public: false\n"
         "        authorization_policy: one_factor\n"
@@ -233,7 +233,7 @@ def _models_client(plan: Plan, secrets: SecretStore) -> str:
         return ""
     return (
         f"      - client_id: {_q(comp.MODELS_OIDC_CLIENT_ID)}\n"
-        "        client_name: ArtisanHub Models\n"
+        "        client_name: OpenPrintHQ Models\n"
         f"        client_secret: {_q(client_secret_digest(secrets.get(comp.MODELS_CLIENT_SECRET)))}\n"
         "        public: false\n"
         "        authorization_policy: one_factor\n"

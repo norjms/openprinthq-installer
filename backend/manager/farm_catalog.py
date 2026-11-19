@@ -1,4 +1,4 @@
-"""ArtisanHub Farm's printer catalog (B23): every OrcaSlicer printer model, its manufacturer, command dialect
+"""OpenPrintHQ Farm's printer catalog (B23): every OrcaSlicer printer model, its manufacturer, command dialect
 and connection, which the farm's Add a printer lists.
 
 The catalog is generated in norjms/artisan-hub-farm (``db/control-framework/ctl_framework.sql``) and copied

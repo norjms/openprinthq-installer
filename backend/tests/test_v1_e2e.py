@@ -180,7 +180,7 @@ def test_the_managed_spoolman_runs_and_the_hubs_own_connection_test_passes(insta
 
 
 @pytest.mark.req("V1-FARM-03")
-def test_after_setup_the_hub_runs_artisanhub_farm_and_knows_no_other(installed):
+def test_after_setup_the_hub_runs_openprinthq_farm_and_knows_no_other(installed):
     installer, _ = installed
     assert HubClient(comp.hub_url()).setup_status().farm == "openprinthq"
     # The hub knows no other farm: a connection to one is not a service it has.

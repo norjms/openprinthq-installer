@@ -301,7 +301,7 @@ def test_a_persons_desktop_is_theirs_alone_on_a_network_of_its_own(tmp_path):
     assert proxy.networks[net] == (proxy.spec.name, HUB)
     on_net = {n for n, c in driver.containers.items() if net in c.networks}
     # Beside the proxy, only the desktops' router, under no name (V2-ORCA-13).
-    # And, with ArtisanHub Link, the Link server, for its printers only (V2-ORCA-14).
+    # And, with OpenPrintHQ Link, the Link server, for its printers only (V2-ORCA-14).
     from manager import link
 
     assert on_net - {link.server_container(plan)} == {name, proxy.spec.name, desktops.router_container(plan)}

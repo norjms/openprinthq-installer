@@ -73,14 +73,14 @@ class Component:
 # software the installer pulls is listed; none of it is redistributed (decision 51).
 COMPONENTS: tuple[Component, ...] = (
     Component(
-        "ArtisanHub",
+        "OpenPrintHQ",
         "The hub, its API and its worker",
         "GNU AGPL-3.0",
         "https://github.com/norjms/artisan-hub",
     ),
     Component(
-        "ArtisanHub Farm",
-        "The print farm, when the installer installs it; a fork of OpenPrintHQ",
+        "OpenPrintHQ Farm",
+        "The print farm, when the installer installs it",
         "GNU AGPL-3.0",
         "https://github.com/norjms/artisan-hub-farm",
     ),
@@ -110,7 +110,7 @@ COMPONENTS: tuple[Component, ...] = (
     ),
     Component(
         "artisanhub-orcaslicer",
-        "linuxserver.io's OrcaSlicer image in the ArtisanHub look, when you install it",
+        "linuxserver.io's OrcaSlicer image in the OpenPrintHQ look, when you install it",
         "GNU GPL-3.0",
         "https://github.com/norjms/artisanhub-orcaslicer",
     ),

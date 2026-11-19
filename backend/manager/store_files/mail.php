@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name: ArtisanHub mail
- * Description: Sends this store's email through the service chosen in the ArtisanHub installer (V2-MAIL-04).
+ * Plugin Name: OpenPrintHQ mail
+ * Description: Sends this store's email through the service chosen in the OpenPrintHQ installer (V2-MAIL-04).
  * The settings come from the container's environment, so nothing is stored in WordPress and no SMTP plugin
  * is needed. Without them, WordPress sends the way it always has.
  */

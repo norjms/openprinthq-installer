@@ -138,8 +138,8 @@ def test_a_fresh_hub_given_only_a_database_its_secrets_and_its_public_url_starts
 
 
 # V1-HUB-02: the farm is an installation setting, set explicitly and never inferred. Since hub sha-8737ff4
-# the only farm is ArtisanHub Farm (OpenPrintHQ): setup refuses any other, an installation set up with
-# another one refuses to start without changing anything, and an upgrade records ArtisanHub Farm only when
+# the only farm is OpenPrintHQ Farm (OpenPrintHQ): setup refuses any other, an installation set up with
+# another one refuses to start without changing anything, and an upgrade records OpenPrintHQ Farm only when
 # it was already connected.
 
 
@@ -171,7 +171,7 @@ def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_p
 
 
 @pytest.mark.req("V1-HUB-02")
-def test_setup_sets_artisanhub_farm_explicitly_and_refuses_any_other_farm(tmp_path):
+def test_setup_sets_openprinthq_farm_explicitly_and_refuses_any_other_farm(tmp_path):
     out = hub(
         tmp_path,
         """
@@ -243,7 +243,7 @@ def test_an_installation_on_another_farm_refuses_to_start_and_changes_nothing(tm
 
 
 # An installation from before the explicit setting: the hub's tables exist and are in use, but there is no
-# installation row. ArtisanHub Farm is recorded only when it is already connected; nothing else is guessed.
+# installation row. OpenPrintHQ Farm is recorded only when it is already connected; nothing else is guessed.
 UPGRADE_SCENARIOS = [
     (
         {1: ["openprinthq"], 2: ["openprinthq"]},
@@ -261,7 +261,7 @@ UPGRADE_SCENARIOS = [
 
 @pytest.mark.req("V1-HUB-02")
 @pytest.mark.parametrize(("teams", "expected", "per_team"), UPGRADE_SCENARIOS)
-def test_on_upgrade_a_connected_artisanhub_farm_becomes_the_explicit_setting(
+def test_on_upgrade_a_connected_openprinthq_farm_becomes_the_explicit_setting(
     tmp_path, teams, expected, per_team
 ):
     hub(tmp_path, "from app.db import init_db\ninit_db()\nprint('{}')")

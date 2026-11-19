@@ -34,7 +34,7 @@ DMARC = "v=DMARC1; p=none;"
 THROTTLED = ("gmail.com", "googlemail.com", "office365.com", "outlook.com", "hotmail.com", "live.com")
 # Selectors tried when checking an SMTP sender's DKIM; the owner's provider may use another.
 DKIM_SELECTORS = ("default", "google", "selector1", "selector2", "k1", "s1", "s2", "mail", "dkim", "resend")
-SUBJECT = "ArtisanHub test message"
+SUBJECT = "OpenPrintHQ test message"
 
 
 def _default_http() -> httpx.Client:
@@ -212,7 +212,7 @@ def smtp_send(
 
 
 def test_text(code: str = "") -> str:
-    lines = ["This message is from the ArtisanHub installer, checking that the hub can send email."]
+    lines = ["This message is from the OpenPrintHQ installer, checking that the hub can send email."]
     if code:
         lines += ["", f"The code to enter in the installer: {code}"]
     return "\n".join(lines) + "\n"

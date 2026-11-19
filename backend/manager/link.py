@@ -1,4 +1,4 @@
-"""ArtisanHub Link for printers on another network (B33).
+"""OpenPrintHQ Link for printers on another network (B33).
 
 The Link server (``ahi-<install>-link-link-server``, norjms/artisanhub-link) runs on the stack network. A
 printer site runs the site connector on one machine there; it pairs once with a code the manager makes through
