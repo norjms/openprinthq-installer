@@ -1,6 +1,6 @@
 # artisan-hub-installer
 
-The ArtisanHub installer and control plane. **Private, closed source, paid.**
+The OpenPrintHQ installer and control plane. **Private, closed source, paid.**
 
 A mastercontainer that interviews the user, pulls and configures the stack, then stays running to
 handle updates, backups and restores. It is the only part of an installation that holds the Docker
