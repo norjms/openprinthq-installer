@@ -374,6 +374,11 @@ def test_the_proxy_refuses_the_desktops_network_all_but_the_farms_print_host(tmp
     assert f"remote_ip {subnet}" in site and "path /apps/farm/printhost/*" in site
     assert "reverse_proxy openprinthq-router:80" in site
     assert site.rstrip().endswith("handle {\n\t\trespond 404\n\t}")
+    # Q9: the farm's API for the OrcaSlicer add-on, from the desktop's network and only with a farm key.
+    api = site.split("@farm_api {\n")[1].split("\t}\n")[0]
+    assert f"remote_ip {subnet}" in api and "path /apps/farm/api/*" in api
+    assert 'header Authorization "Bearer ophqk_*"' in api
+    assert "handle @farm_api {\n\t\treverse_proxy openprinthq-router:80" in site
     # Never published on the host.
     assert _container(driver, "caddy").spec.ports == ((80, 80), (443, 443))
 

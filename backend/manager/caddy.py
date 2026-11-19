@@ -259,9 +259,14 @@ def _desktop_refusals(plan: Plan, secrets: SecretStore, printhost: bool = True) 
     )
 
 
+def _farm_api_path() -> str:
+    return f"{comp.OPHQ_PATH}/api/*"
+
+
 def _desktop_printhost(plan: Plan, secrets: SecretStore) -> list[str]:
     """The farm's print host for the OrcaSlicer desktop: plain HTTP at the hub's name on a port that is never
-    published, the print host only, and only to the desktop's network (V2-ORCA-06)."""
+    published, the print host only, and only to the desktop's network (V2-ORCA-06). And the farm's API for the
+    OrcaSlicer add-on (Q9), only with a farm key (Bearer ophqk_), which the farm checks."""
     subnet = _desktop_ranges(plan, secrets)
     if comp.orcaslicer_mode(plan) is not Mode.MANAGED or comp.ophq_mode(plan) is not Mode.MANAGED:
         return []
@@ -271,6 +276,9 @@ def _desktop_printhost(plan: Plan, secrets: SecretStore) -> list[str]:
         body = (
             f"\t@printhost {{\n\t\tremote_ip {subnet}\n\t\tpath {_printhost_path()}\n\t}}\n"
             f"\thandle @printhost {{\n\t\t{_proxy(comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT)}\n\t}}\n"
+            f"\t@farm_api {{\n\t\tremote_ip {subnet}\n\t\tpath {_farm_api_path()}\n"
+            f'\t\theader Authorization "Bearer ophqk_*"\n\t}}\n'
+            f"\thandle @farm_api {{\n\t\t{_proxy(comp.OPHQ_ROUTER_HOST, comp.OPHQ_ROUTER_PORT)}\n\t}}\n"
         )
     body += "\thandle {\n\t\trespond 404\n\t}\n"
     return [f"{site} {{\n{body}}}\n"]
