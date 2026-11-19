@@ -88,8 +88,8 @@
   <div class="section-head">
     <h3 class="panel-title" id="printers-title">Printers</h3>
     <p class="body-2">
-      Add printers to OpenPrintHQ Farm here, now or any time later. Each needs only what you see on the printer
-      or in its own settings, which goes to the farm and is not kept by the installer.
+      Add printers to OpenPrintHQ Farm here, now or any time later. Each needs only what you see on the
+      printer or in its own settings, which goes to the farm and is not kept by the installer.
     </p>
   </div>
   {#if error}<ErrorBox {error} />{/if}
