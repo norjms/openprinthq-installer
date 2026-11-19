@@ -28,14 +28,11 @@ test('step 4 names PostgreSQL, says why Resend, and the tunnel and desktop choic
     /^The installer runs PostgreSQL \d+\.\d+\. A PostgreSQL you already run must be version \d+ or newer\.$/,
   );
   await expect(page.locator('fieldset[data-component="openprinthq"] legend')).toHaveText(
-    'ArtisanHub Farm, the print farm: install it, or connect the one you run',
+    'OpenPrintHQ Farm, the print farm: install it, or connect the one you run',
   );
-  // B29: OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (since the farm screen
-  // went with Legacy farm, that line is ArtisanHub Farm's question here).
-  await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(1);
-  await expect(page.getByTestId('about-openprinthq')).toContainText(
-    'ArtisanHub Farm is a fork of OpenPrintHQ',
-  );
+  // The product is OpenPrintHQ (decision 204); the old name is on no screen (V2-COPY-03).
+  await expect(page.getByText(new RegExp('artisan' + '[ _-]?hub', 'i'))).toHaveCount(0);
+  await expect(page.getByTestId('about-openprinthq')).toContainText('the standalone OpenPrintHQ project');
   await expect(page.getByTestId('about-mail')).toContainText('no mail server to run');
   await expect(page.getByTestId('about-mail')).toContainText('3,000 emails a month and up to 100 a day');
 

@@ -10,7 +10,7 @@ const backend = process.env.AHI_BACKEND_URL ?? 'http://localhost:18367';
  * @returns {import('vite').Plugin}
  */
 const toManage = () => ({
-  name: 'artisanhub-manage-redirect',
+  name: 'openprinthq-manage-redirect',
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       const url = req.url ?? '/';

@@ -28,7 +28,7 @@ wp rewrite flush >/dev/null
 mkdir -p wp-content/mu-plugins
 printf '%s' "$AHI_CONNECTOR" > wp-content/mu-plugins/__CONNECTOR__
 printf '%s' "$AHI_MAIL_PLUGIN" > wp-content/mu-plugins/__MAIL__
-# B36: the administrator signs in with their ArtisanHub login; this is the account that does.
+# B36: the administrator signs in with their OpenPrintHQ login; this is the account that does.
 printf '%s' "$AHI_SSO_PLUGIN" > wp-content/mu-plugins/__SSO__
 wp option update artisanhub_sso_admin "$AHI_ADMIN_USER" >/dev/null
 if [ -n "${AHI_CA:-}" ]; then

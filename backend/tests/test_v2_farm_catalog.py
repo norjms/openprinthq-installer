@@ -1,4 +1,4 @@
-"""ArtisanHub Farm's printer catalog, loaded on every apply of the farm (B23, V2-FARM-01). Fakes only."""
+"""OpenPrintHQ Farm's printer catalog, loaded on every apply of the farm (B23, V2-FARM-01). Fakes only."""
 
 import pytest
 

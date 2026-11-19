@@ -105,8 +105,8 @@
         <label for="restore-folder">Where the backup is</label>
         <input id="restore-folder" bind:value={folder} required placeholder="/srv/artisanhub-backups" />
         <p class="help">
-          A folder on this machine, an S3-compatible bucket such as s3://my-bucket/artisanhub, or an SFTP
-          server such as sftp://user@backup.example.com:22/artisanhub.
+          A folder on this machine, an S3-compatible bucket such as s3://my-bucket/openprinthq, or an SFTP
+          server such as sftp://user@backup.example.com:22/openprinthq.
         </p>
       </div>
       <button type="button" class="secondary" disabled={busy || !folder} onclick={list}

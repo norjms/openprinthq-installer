@@ -10,7 +10,7 @@ recorded in the decision log in `artisan-hub-master`; the numbers are given.
 V1-FARM-03 refuses a farm change "once the hub holds files, jobs or spools". The hub's setup API records
 the farm once and has no way to change it, so in practice the farm is fixed from the moment the hub is set
 up, which is stricter than the requirement and never weaker. Before apply the farm can be changed freely.
-Since hub sha-8737ff4 ArtisanHub Farm is the only farm and the installer no longer asks; moving a hub from another farm is the hub's own farm move (its docs/farm.md).
+Since hub sha-8737ff4 OpenPrintHQ Farm is the only farm and the installer no longer asks; moving a hub from another farm is the hub's own farm move (its docs/farm.md).
 
 ### Preflight reads what a container can see
 
@@ -525,12 +525,12 @@ At James's "make all the changes build and publish the fixes" (2026-11-12 22:16)
      must be the same major or newer: the hub is built and tested on that one, and nothing older was ever
      checked, so no older version is promised. The check is a `SHOW server_version_num` before the read and
      write test; a server that does not answer it is left to that test.
-202. **OpenPrintHQ named once.** The farm's card says ArtisanHub Farm is a fork of OpenPrintHQ, so an
+202. **OpenPrintHQ named once.** The farm's card says OpenPrintHQ Farm is a fork of OpenPrintHQ, so an
      OpenPrintHQ someone runs still connects; nowhere else on the screens or in messages. The license list
      keeps naming it, as the license requires. Identifiers (`openprinthq` as a component name and farm
      value, the `openprinthq-*` containers and groups, `OPHQ_*`) stay: renaming them would change existing
      installations' containers, groups and backups for no one's benefit, and messages that name a container
-     say it is ArtisanHub Farm's.
+     say it is OpenPrintHQ Farm's.
 203. **Resend's free plan, as published.** The numbers are the ones resend.com's pricing page gave on
      2026-11-12 (3,000 emails a month, 100 a day); they are in one string in `components.py` with that date
      beside it, to be checked when Resend changes its plans.

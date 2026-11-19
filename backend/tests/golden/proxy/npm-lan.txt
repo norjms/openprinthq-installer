@@ -1,4 +1,4 @@
-# Nginx Proxy Manager or NPMplus: ArtisanHub at hub.example.lan
+# Nginx Proxy Manager or NPMplus: OpenPrintHQ at hub.example.lan
 
 1. Open your proxy manager and go to Hosts, then Proxy Hosts, then Add Proxy Host.
 2. Domain Names: `hub.example.lan`.

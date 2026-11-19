@@ -36,7 +36,7 @@ pytestmark = pytest.mark.e2e_docker
 
 ME = socket.gethostname()
 PASS = "restore-me correct horse battery"
-PARENT = "/tmp/artisanhub-e2e-backups"
+PARENT = "/tmp/openprinthq-e2e-backups"
 PERSON, PERSON_PW = "maker", "Maker-password-1!"
 
 

@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: ArtisanHub connector
- * Description: Glue between WooCommerce and ArtisanHub at __HUB_PUBLIC__: lets the store fetch product photos
+ * Plugin Name: OpenPrintHQ connector
+ * Description: Glue between WooCommerce and OpenPrintHQ at __HUB_PUBLIC__: lets the store fetch product photos
  * from the hub and deliver order webhooks to it, shows the hub's link on products, and re-checks supply at
- * checkout. Placed by the ArtisanHub installer; it is replaced when the installer sets the store up again.
+ * checkout. Placed by the OpenPrintHQ installer; it is replaced when the installer sets the store up again.
  */
 
 if (!defined('ABSPATH')) {
@@ -34,15 +34,15 @@ add_filter('http_request_args', function ($args, $url) {
 
 /* The hub's link on the product screen */
 add_action('add_meta_boxes', function () {
-    add_meta_box('artisan-hub', 'ArtisanHub', function ($post) {
+    add_meta_box('artisan-hub', 'OpenPrintHQ', function ($post) {
         $url = get_post_meta($post->ID, '_artisan_hub_url', true);
         $code = get_post_meta($post->ID, '_artisan_hub_model_code', true);
         if ($url) {
-            echo '<p>Managed by ArtisanHub' . ($code ? ' (' . esc_html($code) . ')' : '') . '.</p>';
+            echo '<p>Managed by OpenPrintHQ' . ($code ? ' (' . esc_html($code) . ')' : '') . '.</p>';
             echo '<p>Price, photos, colors and stock come from the hub; edit them there so they stay in sync.</p>';
-            echo '<p><a class="button button-primary" target="_blank" href="' . esc_url($url) . '">Open in ArtisanHub</a></p>';
+            echo '<p><a class="button button-primary" target="_blank" href="' . esc_url($url) . '">Open in OpenPrintHQ</a></p>';
         } else {
-            echo '<p>Not linked to ArtisanHub.</p>';
+            echo '<p>Not linked to OpenPrintHQ.</p>';
         }
     }, 'product', 'side', 'high');
 });

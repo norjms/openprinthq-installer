@@ -313,17 +313,17 @@ telemetry = true
 [codes.PRE_ARCH_ARM_NO_ORCASLICER]
 message = "This is an ARM machine: everything installs here except OrcaSlicer in your browser, which is built for amd64 only."
 check = [
-  "The hub, ArtisanHub Farm and its slicer, the store, Spoolman and signing in all run on ARM.",
+  "The hub, OpenPrintHQ Farm and its slicer, the store, Spoolman and signing in all run on ARM.",
   "To have OrcaSlicer in your browser, install on an amd64 machine.",
 ]
 telemetry = true
 retired = true
 
 [codes.PRE_ARCH_ARM_NO_FARM]
-message = "This is an ARM machine: everything installs here except ArtisanHub Farm, whose slicer needs amd64."
+message = "This is an ARM machine: everything installs here except OpenPrintHQ Farm, whose slicer needs amd64."
 check = [
   "The hub, the store, Spoolman and signing in all run on ARM.",
-  "To install ArtisanHub Farm, use an amd64 machine, or run it on one and connect it to the hub.",
+  "To install OpenPrintHQ Farm, use an amd64 machine, or run it on one and connect it to the hub.",
 ]
 telemetry = true
 retired = true
@@ -339,7 +339,7 @@ telemetry = true
 message = "This machine has less than 2 GB of memory: enough for the hub, tight with the store or the farm."
 check = [
   "The hub alone runs in 1 GB.",
-  "With the store or ArtisanHub Farm, give it 2 GB, or add swap.",
+  "With the store or OpenPrintHQ Farm, give it 2 GB, or add swap.",
 ]
 telemetry = true
 
@@ -390,7 +390,7 @@ message = "This machine could not reach the printer address you gave."
 check = [
   "Check the printer is on and on the same network as this machine.",
   "Check the address and port, and that no firewall blocks it.",
-  "If the printers are on another network, such as at home while this machine is in the cloud, carry on: after the install, the step Connect printers on another network sets up ArtisanHub Link for them.",
+  "If the printers are on another network, such as at home while this machine is in the cloud, carry on: after the install, the step Connect printers on another network sets up OpenPrintHQ Link for them.",
 ]
 telemetry = false
 
@@ -562,8 +562,8 @@ telemetry = true
 [codes.FARM_LOCKED]
 message = "This hub was set up with a print farm it no longer supports."
 check = [
-  "ArtisanHub runs only on ArtisanHub Farm. A hub set up with another farm keeps it until it is moved.",
-  "Move the hub to ArtisanHub Farm (the hub's docs/farm.md, Moving from another farm), or start a new installation.",
+  "OpenPrintHQ runs only on OpenPrintHQ Farm. A hub set up with another farm keeps it until it is moved.",
+  "Move the hub to OpenPrintHQ Farm (the hub's docs/farm.md, Moving from another farm), or start a new installation.",
 ]
 telemetry = true
 
@@ -734,7 +734,7 @@ retired = true
 message = "Authentik refused a change the installer asked for."
 check = [
   "Read the detail for Authentik's own message.",
-  "Check no other provider or application uses the name ArtisanHub or the slug artisanhub.",
+  "Check no other provider or application uses the name or the slug the installer gives it.",
 ]
 telemetry = true
 retired = true
@@ -960,40 +960,40 @@ check = [
 telemetry = true
 
 [codes.OPHQ_NEEDS_MANAGED_AUTH]
-message = "The installer can install ArtisanHub Farm only with the Authentik it runs itself."
+message = "The installer can install OpenPrintHQ Farm only with the Authentik it runs itself."
 check = [
-  "Choose \"Install it for me\" for Authentik, or connect an ArtisanHub Farm you already run.",
-  "ArtisanHub Farm's sign-in goes through the Authentik the installer runs, on its private network.",
+  "Choose \"Install it for me\" for Authentik, or connect an OpenPrintHQ Farm you already run.",
+  "OpenPrintHQ Farm's sign-in goes through the Authentik the installer runs, on its private network.",
 ]
 telemetry = true
 retired = true
 
 [codes.OPHQ_UNREACHABLE]
-message = "The installer could not reach ArtisanHub Farm."
+message = "The installer could not reach OpenPrintHQ Farm."
 check = [
-  "Check ArtisanHub Farm's containers (their names start with openprinthq-) are running in Docker.",
+  "Check OpenPrintHQ Farm's containers (their names start with openprinthq-) are running in Docker.",
   "Read the detail for which call failed.",
 ]
 telemetry = true
 
 [codes.OPHQ_NOT_READY]
-message = "ArtisanHub Farm is not ready yet."
+message = "OpenPrintHQ Farm is not ready yet."
 check = [
   "Wait a minute and try again: its first start sets up its databases.",
-  "Check the logs of ArtisanHub Farm's containers, openprinthq-control-plane and openprinthq-engine.",
+  "Check the logs of OpenPrintHQ Farm's containers, openprinthq-control-plane and openprinthq-engine.",
 ]
 telemetry = true
 
 [codes.OPHQ_API_REFUSED]
-message = "ArtisanHub Farm refused a request from the installer."
+message = "OpenPrintHQ Farm refused a request from the installer."
 check = [
   "Read the detail for the call and its answer.",
-  "Check the log of ArtisanHub Farm's openprinthq-control-plane container.",
+  "Check the log of OpenPrintHQ Farm's openprinthq-control-plane container.",
 ]
 telemetry = true
 
 [codes.OPHQ_OWNER_TAKEN]
-message = "ArtisanHub Farm already has an owner, so the installer did not make one."
+message = "OpenPrintHQ Farm already has an owner, so the installer did not make one."
 check = [
   "Someone signed in to the farm before the installer set it up. Sign in as that person.",
   "To start again, remove the farm's data and install it again.",
@@ -1001,7 +1001,7 @@ check = [
 telemetry = true
 
 [codes.OPHQ_NO_PRINTERS]
-message = "ArtisanHub Farm has no printers yet."
+message = "OpenPrintHQ Farm has no printers yet."
 check = [
   "Open the farm at /farm of the hub's name and add your printers, then verify again.",
   "A Bambu Lab printer needs LAN mode on and its access code, both on the printer's screen.",
@@ -1025,9 +1025,9 @@ check = [
 telemetry = true
 
 [codes.LICENSE_NOT_RECORDED]
-message = "The license agreement could not be accepted: the installer could not record your acceptance with ArtisanHub."
+message = "The license agreement could not be accepted: the installer could not record your acceptance with OpenPrintHQ."
 check = [
-  "The installer must reach ArtisanHub's record service to accept the agreement; check this machine can reach the internet.",
+  "The installer must reach OpenPrintHQ's record service to accept the agreement; check this machine can reach the internet.",
   "If it goes through a proxy or a firewall, allow the address in the detail.",
   "Try again in a few minutes: until the acceptance is recorded, the installer cannot go on.",
 ]
@@ -1102,7 +1102,7 @@ check = [
 telemetry = true
 
 [codes.OPHQ_NOT_ON_ARM]
-message = "ArtisanHub Farm cannot be installed on an ARM machine: its slicer is built for amd64 only."
+message = "OpenPrintHQ Farm cannot be installed on an ARM machine: its slicer is built for amd64 only."
 check = [
   "Choose I already run it, and run the farm on an amd64 machine.",
   "Or install everything on an amd64 machine.",
@@ -1597,7 +1597,7 @@ check = [
 telemetry = true
 
 [codes.LINK_UNREACHABLE]
-message = "The manager could not reach ArtisanHub Link's hub service."
+message = "The manager could not reach OpenPrintHQ Link's hub service."
 check = [
   "Check the Link server's container log on this machine (its name ends in -link-link-server).",
   "It needs the NET_ADMIN capability for its address range; check nothing on this machine removed it.",
@@ -1605,9 +1605,9 @@ check = [
 telemetry = true
 
 [codes.LINK_NO_SITE]
-message = "No printer site is connected to ArtisanHub Link yet."
+message = "No printer site is connected to OpenPrintHQ Link yet."
 check = [
-  "Make a pairing code here, then start ArtisanHub Link at the printer site with the hub's address and the code.",
+  "Make a pairing code here, then start OpenPrintHQ Link at the printer site with the hub's address and the code.",
   "Check the site's log: it says when it paired and when it connected, or why the hub refused it.",
   "If all your printers are on this machine's network, skip this step.",
 ]
@@ -1616,13 +1616,13 @@ telemetry = false
 [codes.LINK_NO_PRINTERS]
 message = "A printer site is connected, but it has not found any printers yet."
 check = [
-  "Check the printers are on and on the same network as the machine running ArtisanHub Link.",
+  "Check the printers are on and on the same network as the machine running OpenPrintHQ Link.",
   "A printer that does not announce itself can be added by address: LINK_PRINTERS=bambu=192.0.2.20 for Docker.",
 ]
 telemetry = false
 
 [codes.PRINTER_NOT_ADDED]
-message = "ArtisanHub Farm did not add the printer."
+message = "OpenPrintHQ Farm did not add the printer."
 check = [
   "Read the farm's reason in the detail.",
   "Check the access code, password or API key: the farm connects to the printer with it before it adds it.",
@@ -1633,7 +1633,7 @@ telemetry = false
 [codes.PRINTER_ADDRESS_INVALID]
 message = "That is not a printer address the installer can use."
 check = [
-  "Give the printer's IPv4 address, such as 192.0.2.40, or the 198.18 address ArtisanHub Link lists for it.",
+  "Give the printer's IPv4 address, such as 192.0.2.40, or the 198.18 address OpenPrintHQ Link lists for it.",
 ]
 telemetry = false
 
@@ -1641,7 +1641,7 @@ telemetry = false
 message = "The installer does not know that kind of printer."
 check = [
   "Choose Bambu Lab, Prusa (PrusaLink), OctoPrint, Klipper (Moonraker) or Duet.",
-  "Other printers can be added in ArtisanHub Farm itself, at Add a printer.",
+  "Other printers can be added in OpenPrintHQ Farm itself, at Add a printer.",
 ]
 telemetry = false
 

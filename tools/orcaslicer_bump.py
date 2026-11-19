@@ -1,7 +1,7 @@
 """Keep the installer's two OrcaSlicer images at one version (round 30).
 
-ArtisanHub Farm's slicing service and the optional OrcaSlicer desktop (norjms/artisanhub-orcaslicer,
-linuxserver.io's image in the ArtisanHub look) must run the same OrcaSlicer. The farm records its version in
+OpenPrintHQ Farm's slicing service and the optional OrcaSlicer desktop (norjms/artisanhub-orcaslicer,
+linuxserver.io's image in the OpenPrintHQ look) must run the same OrcaSlicer. The farm records its version in
 slicer/orcaslicer.env and moves to a new release only once the desktop is published at that release too: the
 desktop is tagged <version>-ls<build>, after the linuxserver.io release it is built from. This tool reads the
 farm's version, looks up the digest of both images at that version (the desktop's newest build of it), and
@@ -49,7 +49,7 @@ def _get(url: str, headers: dict[str, str] | None = None, method: str = "GET") -
 
 
 def farm_version() -> str:
-    """The OrcaSlicer version ArtisanHub Farm runs, from its main branch."""
+    """The OrcaSlicer version OpenPrintHQ Farm runs, from its main branch."""
     text = _get(FARM_ENV).read().decode()
     match = re.search(r"^ORCASLICER_VERSION=([0-9][0-9.]*)\s*$", text, re.M)
     if not match:
@@ -112,7 +112,7 @@ def rewrite(text: str, version: str, farm: str, desktop: str, build: str) -> str
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--version", help="the OrcaSlicer version; default: the one ArtisanHub Farm runs")
+    parser.add_argument("--version", help="the OrcaSlicer version; default: the one OpenPrintHQ Farm runs")
     parser.add_argument("--write", action="store_true", help="rewrite components.py")
     args = parser.parse_args(argv)
     version = args.version or farm_version()

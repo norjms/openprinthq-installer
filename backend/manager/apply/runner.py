@@ -36,8 +36,8 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("spoolman", "Start Spoolman"),
     ("auth", "Start the directory of logins (LLDAP) and set up the owner's"),
     ("auth_config", "Start Authelia, the hub's sign-in"),
-    ("openprinthq", "Start ArtisanHub Farm and set up its owner"),
-    ("link", "Start ArtisanHub Link for printers on other networks"),
+    ("openprinthq", "Start OpenPrintHQ Farm and set up its owner"),
+    ("link", "Start OpenPrintHQ Link for printers on other networks"),
     ("orcaslicer", "Start OrcaSlicer in the browser"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
@@ -561,7 +561,7 @@ def _auth(plan: Plan, env: ApplyEnv) -> None:
         ]
         for group in groups:
             client.ensure_group(group)
-        client.ensure_user(authelia.HUB_ACCOUNT, f"hub-service@{hub}", "ArtisanHub hub")
+        client.ensure_user(authelia.HUB_ACCOUNT, f"hub-service@{hub}", "OpenPrintHQ hub")
         client.ensure_member(authelia.HUB_ACCOUNT, "lldap_admin")
         client.ensure_password(authelia.HUB_ACCOUNT, env.secrets.get(comp.HUB_LLDAP_PASSWORD))
         client.ensure_user(authelia.AUTHELIA_ACCOUNT, f"authelia-service@{hub}", "Authelia")
@@ -621,10 +621,10 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
     control = factory(
         comp.ophq_control_url(), env.secrets.get(comp.OPHQ_GATEWAY_SECRET), comp.ophq_owner_email(plan)
     )
-    _wait(env, "ArtisanHub Farm", control.ready)
+    _wait(env, "OpenPrintHQ Farm", control.ready)
     # The owner's account first, so that is the account OpenPrintHQ makes its owner.
     control.claim_owner()
-    _wait(env, "ArtisanHub Farm's engine", lambda: _engine_running(control))
+    _wait(env, "OpenPrintHQ Farm's engine", lambda: _engine_running(control))
     if not env.secrets.has(comp.OPHQ_API_KEY):
         env.secrets.put(comp.OPHQ_API_KEY, control.mint_key())
         env.save_secrets(env.secrets)
@@ -655,7 +655,7 @@ def _models(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _link(plan: Plan, env: ApplyEnv) -> None:
-    """ArtisanHub Link (B33): the Link server, then the farm's routes to it, which the manager keeps from then
+    """Link (B33): the Link server, then the farm's routes to it, which the manager keeps from then
     on (manager.link). Sites pair after the install, from the step that makes their code."""
     if comp.link_mode(plan) is not Mode.MANAGED:
         return
@@ -670,7 +670,7 @@ def _link(plan: Plan, env: ApplyEnv) -> None:
         if status != 200:
             raise InstallerError("LINK_UNREACHABLE", f"{url} answered {status}")
 
-    _wait(env, "ArtisanHub Link", ready)
+    _wait(env, "OpenPrintHQ Link", ready)
 
     def routed() -> None:
         link.keep_routes(plan, env.driver)
@@ -679,7 +679,7 @@ def _link(plan: Plan, env: ApplyEnv) -> None:
                 "LINK_UNREACHABLE", "the Link server has no address on the stack network yet"
             )
 
-    _wait(env, "the routes to ArtisanHub Link", routed)
+    _wait(env, "the routes to OpenPrintHQ Link", routed)
 
 
 def _store(plan: Plan, env: ApplyEnv) -> None:

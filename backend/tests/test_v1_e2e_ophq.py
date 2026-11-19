@@ -1,4 +1,4 @@
-"""v1 end to end: ArtisanHub Farm installed as the farm at /farm of the hub's name (decisions 121 to 124 and
+"""v1 end to end: OpenPrintHQ Farm installed as the farm at /farm of the hub's name (decisions 121 to 124 and
 128 to 131, V1-OPHQ-02 to 04).
 
 A managed install with OpenPrintHQ, Authelia and LLDAP, the proxy, Postgres and Spoolman, on real Docker.

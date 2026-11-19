@@ -186,4 +186,4 @@ def test_both_images_carry_the_license_agreement(build, source, compiled):
     body = client.get("/api/v1/install/license").json()
     assert body["text"].startswith("# ArtisanHub Installer License Agreement"), body
     assert body["sha256"] == source.get("/api/v1/install/license").json()["sha256"]
-    assert {c["name"] for c in body["components"]} >= {"ArtisanHub", "ArtisanHub Farm"}
+    assert {c["name"] for c in body["components"]} >= {"OpenPrintHQ", "OpenPrintHQ Farm"}

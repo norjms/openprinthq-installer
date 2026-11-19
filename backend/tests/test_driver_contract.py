@@ -24,7 +24,7 @@ from manager.driver.fake import FakeDriver
 from manager.errors import InstallerError
 
 IMAGE = "alpine:3.20"
-MISSING_IMAGE = "artisanhub-test/does-not-exist:never"
+MISSING_IMAGE = "openprinthq-test/does-not-exist:never"
 
 
 def emulate_alpine(spec: ContainerSpec, driver: FakeDriver) -> tuple[int, str] | None:

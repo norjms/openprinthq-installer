@@ -46,7 +46,7 @@ def error_page() -> str:
 <section class="card" aria-labelledby="title">
 <span class="tile attention">{WARNING}</span>
 <h1 class="title" id="title" style="font-size:28px">The hub is not answering</h1>
-<p class="sec">The proxy reached this machine, but ArtisanHub did not reply. It may be restarting. If it keeps
+<p class="sec">The proxy reached this machine, but the hub did not reply. It may be restarting. If it keeps
 happening, open the installer on this machine and check the install.</p>
 <div class="actions"><a class="btn" href="">Try again</a>{{{{with placeholder "http.vars.ahi_installer"}}}}<a
 class="btn secondary" href="{{{{.}}}}">Open the installer</a>{{{{end}}}}</div>
@@ -108,7 +108,7 @@ def starting_page(plan: Plan, journal: dict[str, Any]) -> str:
 {BRAND}
 <section class="card" aria-labelledby="title">
 <h1 class="title" id="title" style="font-size:28px">Starting up</h1>
-<p class="sec">ArtisanHub is starting after an update or a change. This page refreshes on its own.</p>
+<p class="sec">OpenPrintHQ is starting after an update or a change. This page refreshes on its own.</p>
 <div class="bar" role="progressbar" aria-label="Starting up" aria-valuemin="0" aria-valuemax="100"
 aria-valuenow="{percent}"><span style="width:{percent}%"></span></div>
 <div class="rows">

@@ -66,8 +66,8 @@ def create_ca(install_id: str, hostnames: list[str]) -> tuple[str, str]:
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name(
         [
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "ArtisanHub"),
-            x509.NameAttribute(NameOID.COMMON_NAME, f"ArtisanHub local authority {install_id}"),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "OpenPrintHQ"),
+            x509.NameAttribute(NameOID.COMMON_NAME, f"OpenPrintHQ local authority {install_id}"),
         ]
     )
     permitted = sorted({_domain_root(h) for h in hostnames})

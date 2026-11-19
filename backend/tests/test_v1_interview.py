@@ -159,7 +159,7 @@ def test_the_install_api_is_versioned_and_its_routes_are_pinned(tmp_path):
 def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(tmp_path):
     client, _ = _client(tmp_path)
     assert client.get("/api/v1/install/state").json()["stage"] == "access"
-    # There is no farm question: ArtisanHub Farm is the only farm.
+    # There is no farm question: OpenPrintHQ Farm is the only farm.
     assert client.post("/api/v1/install/farm", json={"farm": "openprinthq"}).status_code == 404
     r = client.post(
         "/api/v1/install/access",
@@ -190,7 +190,7 @@ def test_the_api_drives_the_whole_interview_and_errors_come_from_the_catalogue(t
 
 
 @pytest.mark.req("V1-FARM-01")
-def test_there_is_no_farm_question_and_artisanhub_farm_is_always_asked_about(tmp_path):
+def test_there_is_no_farm_question_and_openprinthq_farm_is_always_asked_about(tmp_path):
     installer, *_ = make_installer(tmp_path)
     view = installer.view()
     assert "farm" not in view and "farm" not in view["stages"]
@@ -209,7 +209,7 @@ def test_there_is_no_farm_question_and_artisanhub_farm_is_always_asked_about(tmp
 
 
 @pytest.mark.req("V1-FARM-03")
-def test_an_interview_saved_at_the_old_farm_question_goes_on_with_artisanhub_farm(tmp_path):
+def test_an_interview_saved_at_the_old_farm_question_goes_on_with_openprinthq_farm(tmp_path):
     installer, *_ = make_installer(tmp_path)
     raw = installer.load().model_dump(mode="json")
     raw.update(stage="farm", farm="legacy_farm")

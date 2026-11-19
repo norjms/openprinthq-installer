@@ -32,8 +32,8 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     assert "fingerprint of this installation" in body["notice"]
     names = {c["name"] for c in body["components"]}
     assert {
-        "ArtisanHub",
-        "ArtisanHub Farm",
+        "OpenPrintHQ",
+        "OpenPrintHQ Farm",
         "Authelia",
         "LLDAP",
         "Spoolman",

@@ -5,7 +5,7 @@
 #
 # Only the manager mounts the Docker socket (invariant 5). Ports are bound to localhost here because this
 # is a development box; nothing in this repository routes the manager through a public proxy.
-name: artisanhub-installer-dev
+name: openprinthq-installer-dev
 
 services:
   manager:

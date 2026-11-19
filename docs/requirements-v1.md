@@ -1,4 +1,4 @@
-# ArtisanHub installer: v1 requirements
+# OpenPrintHQ installer: v1 requirements
 
 Status: **Confirmed 2026-11-09** by merging pull request #3. IDs are stable: a requirement may be reworded
 or withdrawn, never renumbered, and a withdrawn ID is never reused.
@@ -78,14 +78,14 @@ Read from the hub's code before writing this list. Each point below drives requi
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-PRE-01 | Preflight runs before any question and checks: Docker Engine version, compose v2 version, CPU architecture, free disk where Docker keeps its data, whether ports 80 and 443 are free, and whether a printer address the user gives is reachable from the host. | unit, e2e-docker |
-| V1-PRE-02 | Thresholds (decision 83, round 29): Docker 24.0 or newer, compose 2.20 or newer, amd64 or arm64 (everything installs on arm64, ArtisanHub Farm included since round 30), at least 20 GB free to install and 50 GB recommended, and at least 1 GB of memory with 2 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
+| V1-PRE-02 | Thresholds (decision 83, round 29): Docker 24.0 or newer, compose 2.20 or newer, amd64 or arm64 (everything installs on arm64, OpenPrintHQ Farm included since round 30), at least 20 GB free to install and 50 GB recommended, and at least 1 GB of memory with 2 GB recommended. Below a floor blocks with a catalogue error; below a recommendation warns. | unit |
 | V1-PRE-03 | Each check's result and catalogue code is recorded in the plan, shown with what to check, and can be run again. | unit |
 
 ## FARM: farm choice (decisions 8 to 10, invariant 1)
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-FARM-01 | ArtisanHub Farm is the only farm (hub sha-8737ff4 on): there is no farm screen, ArtisanHub Farm is always a component question (install it, or connect the one you run, never skipped), and no screen names another farm. An interview saved at the old farm question goes on at the hub's questions with ArtisanHub Farm. | unit, ui |
+| V1-FARM-01 | OpenPrintHQ Farm is the only farm (hub sha-8737ff4 on): there is no farm screen, OpenPrintHQ Farm is always a component question (install it, or connect the one you run, never skipped), and no screen names another farm. An interview saved at the old farm question goes on at the hub's questions with OpenPrintHQ Farm. | unit, ui |
 | V1-FARM-02 | The installer sets the farm in the hub through the hub's setup API (V1-HUB-03). The hub never infers it (V1-HUB-02). | e2e-docker |
 | V1-FARM-03 | A hub already set up with another farm is refused at apply with a catalogue error (`FARM_LOCKED`) that points at the hub's farm move; the installer never changes a hub's farm. | unit, e2e-docker |
 
@@ -123,8 +123,8 @@ e2e suite then tests the same behaviour from outside, against the published imag
 
 | ID | Requirement | Verified by |
 |---|---|---|
-| V1-OPHQ-01 | With OpenPrintHQ as the farm, the interview asks "I already run it" or "Install it for me" for it, and only then. Installed, it is ArtisanHub Farm, the public AGPL fork of OpenPrintHQ, served at `/apps/farm` of the hub's name with no name of its own (decisions 128, 129 and 133); the interview shows that address. It cannot be installed on arm64 (round 29). | unit, ui |
-| V1-OPHQ-02 | Installed: ArtisanHub Farm's router, web app (built for `/apps/farm`), control-plane in single-tenant mode, one engine, the slicing service and go2rtc, each pinned, with their own volumes, and their databases in the stack's Postgres (round 29). No container gets the Docker socket, and only the router is ever published. The engine uses the installation's Spoolman. | unit, e2e-docker |
+| V1-OPHQ-01 | With OpenPrintHQ as the farm, the interview asks "I already run it" or "Install it for me" for it, and only then. Installed, it is OpenPrintHQ Farm, the public AGPL fork of OpenPrintHQ, served at `/apps/farm` of the hub's name with no name of its own (decisions 128, 129 and 133); the interview shows that address. It cannot be installed on arm64 (round 29). | unit, ui |
+| V1-OPHQ-02 | Installed: OpenPrintHQ Farm's router, web app (built for `/apps/farm`), control-plane in single-tenant mode, one engine, the slicing service and go2rtc, each pinned, with their own volumes, and their databases in the stack's Postgres (round 29). No container gets the Docker socket, and only the router is ever published. The engine uses the installation's Spoolman. | unit, e2e-docker |
 | V1-OPHQ-03 | Sign-in (round 29): the router sends people through Authelia's forward-auth, which lets in the farm's owners' and users' groups, the owner's login in the owners' group; the router hands OpenPrintHQ the person from Authelia's answer under the header names it reads, always set so nothing a client sends gets through. Requests carrying an OpenPrintHQ API key skip it and carry no identity. The control-plane gets requests without `/apps/farm`; the rest of the hub's name is the hub's. | unit, e2e-docker |
 | V1-OPHQ-04 | The installer makes OpenPrintHQ's owner (the owner's login's address), mints a control-scope key for the hub, and connects the hub to OpenPrintHQ as its farm; the hub's own connection test passes. | unit, e2e-docker |
 | V1-OPHQ-05 | No step asks to add printers and verify them (B41): printers are added from the installer's Printers page (V2-PRINT-01 to V2-PRINT-03). | unit |

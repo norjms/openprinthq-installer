@@ -336,7 +336,7 @@ def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
     if not router_ready(plan, driver):
         log.warning("the OrcaSlicer desktops' router is not ready; %s stays without internet for now", box)
         return False
-    # ArtisanHub Link's printers (B46): through the Link server, which joins the desktop's network first.
+    # OpenPrintHQ Link's printers (B46): through the Link server, which joins the desktop's network first.
     link_server = ""
     if comp.link_mode(plan) is Mode.MANAGED:
         from manager import link

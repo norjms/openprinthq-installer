@@ -71,7 +71,7 @@ def scan(root: Path, domain_hashes: set[str] = DEPLOYMENT_DOMAIN_HASHES) -> list
                 if ip.is_private and not ip.is_loopback and str(ip) not in ALLOWED_IPS:
                     # 192.0.2.0/24 and the other documentation ranges count as private to Python;
                     # they are what examples should use, so they pass. So does 198.18.0.0/15, the
-                    # benchmarking range ArtisanHub Link gives printers at other sites (B33): no home or
+                    # benchmarking range OpenPrintHQ Link gives printers at other sites (B33): no home or
                     # deployment network uses it.
                     if any(
                         ip in ipaddress.ip_network(n)
@@ -111,7 +111,7 @@ def test_the_scan_catches_a_planted_address_and_domain(tmp_path):
 
 CI_FILES = [REPO / ".github" / "workflows" / "ci.yml", *sorted((REPO / "scripts" / "ci").glob("*.sh"))]
 FORBIDDEN = {
-    "ArtisanHub/src": "the shared hub working tree",
+    "OpenPrintHQ/src": "the shared hub working tree",
     "hub-sync": "the hub's deploy command",
     "/opt/artisan-hub": "the production hub's install folder",
     "ssh ": "a remote shell to another host",

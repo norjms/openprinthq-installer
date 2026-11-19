@@ -28,8 +28,8 @@ POSTGRES_IMAGE = (
 POSTGRES_VERSION = POSTGRES_IMAGE.split(":", 1)[1].split("-", 1)[0]
 POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
-# The image is ArtisanHub's sign-in (norjms/artisanhub-auth-portal): the Authelia release its tag names, with
-# its web portal converted to the ArtisanHub look by a script and nothing else changed (V2-SIGN-01).
+# The image is OpenPrintHQ's sign-in (norjms/artisanhub-auth-portal): the Authelia release its tag names, with
+# its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
 AUTHELIA_IMAGE = "ghcr.io/norjms/artisanhub-auth-portal:4.39.28@sha256:68cdda4171d5d63467e546332d33d741b67abf86b5dda6e3e2f88e1681115c24"  # noqa: E501
 LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
@@ -40,7 +40,7 @@ RCLONE_IMAGE = "rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d34433
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
-# ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
+# OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-4f1ef7c@sha256:078c797aac540cb1dc4b4c301aba902eb1328eb26c7562b1a2fd2d022df3b26d"  # noqa: E501
@@ -48,18 +48,18 @@ OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-4f1ef7c@sha256:6153457
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-9761863@sha256:a70a9be8ad2aef6e17238a1197c4f435b7783d5f91475585c6f00b29fbbb5bf6"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
-# built by ArtisanHub Farm from the official release, unmodified) and the optional desktop in the browser
-# (linuxserver.io's image in the ArtisanHub look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
+# built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
+# (linuxserver.io's image in OpenPrintHQ's look, norjms/artisanhub-orcaslicer, tagged with the linuxserver.io
 # release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
 # together, and a test refuses two versions.
 ORCASLICER_VERSION = "2.5.1"
 OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/artisan-hub-farm-slicer:{ORCASLICER_VERSION}@sha256:fb5a16f5c6ab3c154cab21a0446b4a8068843630ed750b79cf0012ae987593aa"  # noqa: E501
-# The model library (round 34): gyroidhub, GyroidVault's latest release converted for ArtisanHub by a script
+# The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by artisan-hub-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:5c0a4322f208e4c1880a8def79d030804b08c2b12b8bedde5869d1304e22a676"  # noqa: E501
 )
-# ArtisanHub Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
+# Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
 # artisan-hub-deploy's build/release.sh link-server).
 LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e968bfef44f0c7e586530fb761a917db43017337de4afc23e59b51f8b2a8ff30"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
@@ -145,7 +145,7 @@ ORCASLICER_SUBNET = "secret:proxy.orcaslicer_subnet"
 # the desktop does not trust the installation's own certificate authority (V2-ORCA-06).
 ORCASLICER_PRINTHOST_PORT = 8480
 ORCASLICER_UID = "1000"
-# The web desktop's page in the ArtisanHub look: the image's own copy of Selkies' dashboard (the retheme).
+# The web desktop's page in the OpenPrintHQ look: the image's own copy of Selkies' dashboard (the retheme).
 ORCASLICER_DASHBOARD = "artisanhub-dashboard"
 # A desktop per person (V2-ORCA-09): the plan's option says whether everyone shares one desktop or each
 # person gets their own, which the manager starts on their first visit and stops when it is idle.
@@ -173,10 +173,10 @@ MODELS_HOST = "models"
 MODELS_PORT = 3000
 MODELS_OIDC_CLIENT_ID = "artisanhub-models"
 STORE_OIDC_CLIENT_ID = "artisanhub-store"
-# Where Authelia sends the store's administrator back (B36), a path WordPress's ArtisanHub sign-in answers.
+# Where Authelia sends the store's administrator back (B36), a path WordPress's OpenPrintHQ sign-in answers.
 STORE_SSO_CALLBACK = "/artisanhub-sign-in/callback"
 MODELS_LIBRARY = "/library"
-# ArtisanHub Link (B33): the Link server on the stack network. Sites reach its site port through the proxy at
+# OpenPrintHQ Link (B33): the Link server on the stack network. Sites reach its site port through the proxy at
 # /link of the hub's name; its API (status and pairing codes) is on the stack network only, for the manager.
 # Every printer a site reports gets an address in LINK_PREFIX, and the farm's services that talk to printers
 # route that range to the Link server (manager.link).
@@ -297,14 +297,13 @@ COMPONENTS: dict[str, ComponentInfo] = {
     ),
     "openprinthq": ComponentInfo(
         name="openprinthq",
-        title="ArtisanHub Farm, the print farm: install it, or connect the one you run",
+        title="OpenPrintHQ Farm, the print farm: install it, or connect the one you run",
         # The farm itself is never skipped (invariant 1).
         choices=("have", "need"),
-        # B29: OpenPrintHQ is named once, here, in the line saying ArtisanHub Farm is a fork of it.
         about=(
-            "ArtisanHub Farm runs your printers and their print queue. The installer can install it "
-            "as part of ArtisanHub, at /apps/farm of the hub's name, or the hub connects to one you "
-            "already run. ArtisanHub Farm is a fork of OpenPrintHQ; the hub connects to either."
+            "OpenPrintHQ Farm runs your printers and their print queue. The installer can install it "
+            "as part of OpenPrintHQ, at /apps/farm of the hub's name, or the hub connects to one you "
+            "already run. It grew from the standalone OpenPrintHQ project; the hub connects to either."
         ),
     ),
     "spoolman": ComponentInfo(
@@ -652,7 +651,7 @@ def store_sso_redirect_uri(plan: Plan) -> str:
 
 
 def _store_sso_env(plan: Plan) -> dict[str, str]:
-    """The store's ArtisanHub sign-in (B36): Authelia, and the store's client there."""
+    """The store's OpenPrintHQ sign-in (B36): Authelia, and the store's client there."""
     return {"AHI_SSO_ISSUER": auth_public_url(plan), "AHI_SSO_CLIENT_ID": STORE_OIDC_CLIENT_ID}
 
 
@@ -987,7 +986,7 @@ def _ophq_control_env(plan: Plan) -> dict[str, str]:
         env["OPHQ_ORCASLICER_INBOX"] = desktop_mounts.FARM_INBOX
         if per_person(plan):
             env["OPHQ_ORCASLICER_DESKTOPS"] = DESKTOPS_PER_PERSON
-    # ArtisanHub Link's printers for Add a printer, read with the Link server's read-only key (B48).
+    # OpenPrintHQ Link's printers for Add a printer, read with the Link server's read-only key (B48).
     if link_mode(plan) is Mode.MANAGED:
         env["OPHQ_LINK_URL"] = link_api_url()
     return env
@@ -1040,7 +1039,7 @@ def _orcaslicer_env(plan: Plan) -> dict[str, str]:
         # The proxy forwards the path whole, so the web desktop's page and its websocket match it.
         "SUBFOLDER": f"{ORCASLICER_PATH}/",
         "TITLE": "OrcaSlicer",
-        # The page in the ArtisanHub look (the image's default too; named so a change of default is seen).
+        # The page in the OpenPrintHQ look (the image's default too; named so a change of default is seen).
         "DASHBOARD": ORCASLICER_DASHBOARD,
         # The desktop is reachable from the web: no terminal, no sudo, nothing opened outside OrcaSlicer.
         "HARDEN_DESKTOP": "true",
@@ -1073,7 +1072,7 @@ def _models_env(plan: Plan) -> dict[str, str]:
         "AHI_SETTING_OIDC_CLIENT_ID": MODELS_OIDC_CLIENT_ID,
         "AHI_SETTING_OIDC_SCOPES": "openid profile email groups",
         "AHI_SETTING_OIDC_REDIRECT_URI": models_redirect_uri(plan),
-        "AHI_SETTING_OIDC_BUTTON_LABEL": "Sign in with ArtisanHub",
+        "AHI_SETTING_OIDC_BUTTON_LABEL": "Sign in with OpenPrintHQ",
         "AHI_SETTING_OIDC_AUTO_CREATE_USER": "true",
         # The hub's admins run the library; everyone else who may use the hub can browse it.
         "AHI_SETTING_OIDC_ADMIN_GROUP": authelia.ADMIN_GROUP,
@@ -1171,7 +1170,7 @@ CATALOGUE: dict[str, ComponentTemplate] = {
             ),
         ),
     ),
-    # ArtisanHub Link (B33): the Link server, which printer sites on other networks connect out to. It needs
+    # OpenPrintHQ Link (B33): the Link server, which printer sites on other networks connect out to. It needs
     # NET_ADMIN, and nothing else, for the redirect of LINK_PREFIX in its own network namespace. Its key and
     # the sites paired with it are in its data volume.
     "link": ComponentTemplate(

@@ -104,7 +104,7 @@ test('a step shows its guide, fields and check, and a failure shows the catalogu
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  // ArtisanHub Farm is always asked about: here, the one you run.
+  // OpenPrintHQ Farm is always asked about: here, the one you run.
   await page.locator('fieldset[data-component="openprinthq"]').getByLabel('I already run it').check();
   for (const name of ['database', 'spoolman', 'proxy']) {
     await page
@@ -305,18 +305,18 @@ test('checks are listed in a fixed order with what each found and needs @V1-PRE-
   // documentation address, so the printer check warns.
   await expect(rows.nth(7).getByTestId('check-status')).toHaveText('Warning');
   await expect(rows.nth(0).getByTestId('check-status')).toHaveText('Passed');
-  // B33: a printer this machine cannot reach may be on another network; ArtisanHub Link is offered for it.
+  // B33: a printer this machine cannot reach may be on another network; OpenPrintHQ Link is offered for it.
   const offer = page.getByTestId('link-offer');
   await expect(offer).toContainText('Printers on another network?');
   await expect(offer).toContainText('Connect printers on another network');
   await accessible(page, 'preflight with details');
 });
 
-test('there is no farm question, ArtisanHub Farm is explained, and the shop name too @V1-FARM-01 @V2-COPY-01 @V2-COPY-03', async ({
+test('there is no farm question, OpenPrintHQ Farm is explained, and the shop name too @V1-FARM-01 @V2-COPY-01 @V2-COPY-03', async ({
   page,
 }) => {
   await page.goto('/');
-  // ArtisanHub Farm is the only farm: the hub's questions come first (B34).
+  // OpenPrintHQ Farm is the only farm: the hub's questions come first (B34).
   await expect(heading(page)).toHaveText('Your hub');
   await expect(page.getByRole('navigation').getByRole('button', { name: 'Print farm' })).toHaveCount(0);
   await expect(page.getByText(/Legacy farm/)).toHaveCount(0);
@@ -332,11 +332,9 @@ test('there is no farm question, ArtisanHub Farm is explained, and the shop name
   await page.getByRole('button', { name: 'Run the checks' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(heading(page)).toHaveText('Components');
-  // OpenPrintHQ is named once, in the line saying ArtisanHub Farm is a fork of it (B29).
-  await expect(page.getByTestId('about-openprinthq')).toContainText(
-    'ArtisanHub Farm is a fork of OpenPrintHQ',
-  );
-  await expect(page.getByText(/OpenPrintHQ/)).toHaveCount(1);
+  // The product is OpenPrintHQ (decision 204); the old name is on no screen (V2-COPY-03).
+  await expect(page.getByTestId('about-openprinthq')).toContainText('the standalone OpenPrintHQ project');
+  await expect(page.getByText(new RegExp('artisan' + '[ _-]?hub', 'i'))).toHaveCount(0);
   await expect(page.getByText(/Legacy farm/)).toHaveCount(0);
 });
 
@@ -398,7 +396,7 @@ test('the last screen before installing reviews what will be installed @V1-UI-01
   await passAccounts(page);
   await fillLogin(page);
   const review = page.getByRole('region', { name: 'What will be installed' });
-  await expect(review.locator('[data-review="farm"]')).toContainText('ArtisanHub Farm, for Copy workshop');
+  await expect(review.locator('[data-review="farm"]')).toContainText('OpenPrintHQ Farm, for Copy workshop');
   await expect(review.locator('[data-review="access"]')).toHaveText('Only at home or in the workshop');
   await expect(review.locator('[data-review="hub-name"]')).toHaveText('hub.workshop.lan');
   await expect(review.locator('[data-review="auth-url"]')).toHaveText('https://hub.workshop.lan/authelia');
@@ -453,7 +451,7 @@ test('the install screen moves on to the summary when it reads a finished instal
   await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
 });
 
-test('ArtisanHub Farm can be installed too, at /apps/farm, and the review says so @V1-OPHQ-01', async ({
+test('OpenPrintHQ Farm can be installed too, at /apps/farm, and the review says so @V1-OPHQ-01', async ({
   page,
 }) => {
   await toComponents(page);
@@ -468,7 +466,7 @@ test('ArtisanHub Farm can be installed too, at /apps/farm, and the review says s
     .getByRole('radio', { name: /Install it for me/ })
     .check();
   const help = page.getByTestId('ophq-default');
-  await expect(help).toContainText('Installed as ArtisanHub Farm, part of ArtisanHub, at https://');
+  await expect(help).toContainText('Installed as OpenPrintHQ Farm, part of OpenPrintHQ, at https://');
   await expect(help).toContainText('/apps/farm.');
   await page.getByRole('button', { name: 'Continue' }).click();
   await passAccounts(page);
@@ -477,9 +475,9 @@ test('ArtisanHub Farm can be installed too, at /apps/farm, and the review says s
   await expect(review.locator('[data-review="farm-url"]')).toHaveText(/^https:\/\/[^/]+\/apps\/farm$/);
   await expect(review.locator('[data-review="openprinthq"]')).toHaveText('Installed for you');
   // Printers are added from the Printers page after the install, not verified as a step (B41); printers on
-  // another network join through ArtisanHub Link first (B33).
+  // another network join through OpenPrintHQ Link first (B33).
   await expect(page.getByText('Connect printers on another network')).toBeVisible();
-  await expect(page.getByText('Add your printers to ArtisanHub Farm')).toHaveCount(0);
+  await expect(page.getByText('Add your printers to OpenPrintHQ Farm')).toHaveCount(0);
 });
 
 test('the OrcaSlicer desktop is optional, not marked recommended, and says what happens without it @V2-ORCA-01', async ({

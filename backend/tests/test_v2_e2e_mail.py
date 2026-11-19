@@ -82,7 +82,7 @@ def test_resend_sends_the_test_from_a_verified_domain_and_its_relay_takes_the_hu
 ):
     installer = _installer(docker_driver, e2e_install_id, tmp_path)
     _answer(installer, e2e_install_id, NEED)
-    sender = f"ArtisanHub installer test <installer-test@{DOMAIN}>"
+    sender = f"OpenPrintHQ installer test <installer-test@{DOMAIN}>"
     installer.verify_step("mail.resend", {"api_key": KEY, "sender": sender, "test_to": INBOX})
     step = _result(installer, "mail.resend")
     assert step["result"]["status"] == "passed", step["result"]
@@ -198,7 +198,7 @@ def test_the_store_and_the_hub_send_through_resend(docker_driver, e2e_install_id
         }
         result = store.wp_cli(plan, docker_driver)(
             "cd /var/www/html && wp eval '"
-            'echo wp_mail("delivered@resend.dev", "ArtisanHub store test", "From the store.")'
+            'echo wp_mail("delivered@resend.dev", "OpenPrintHQ store test", "From the store.")'
             ' ? "SENT" : "NOT";'
             "'",
             env,

@@ -1,6 +1,6 @@
 """v2 end to end: the OrcaSlicer desktop and the farm's slicer, at one OrcaSlicer version (V2-ORCA).
 
-A managed install with ArtisanHub Farm and the OrcaSlicer desktop, on real Docker. Then, from outside, through
+A managed install with the farm and the OrcaSlicer desktop, on real Docker. Then, from outside, through
 the proxy: a person who has not signed in is sent to Authelia before the desktop; the owner signs in and the
 desktop answers at /apps/orcaslicer; someone who may use the hub but was not given the desktop is sent to
 the "no access" page, gets in once the hub's owner turns it on for them on People (the hub's API), and is
@@ -153,7 +153,7 @@ def test_the_desktop_is_behind_authelia_and_the_farm_slices_with_the_same_orcasl
         session = sign_in_forward(desktop, LOGIN["username"], PASSWORD, trusting)
         page = session.get(desktop + "/")
         assert page.status_code == 200 and "<title>" in page.text, page.text[:300]
-        # The ArtisanHub page around OrcaSlicer, served under the path it was given (the retheme).
+        # The OpenPrintHQ page around OrcaSlicer, served under the path it was given (the retheme).
         assert "ahi/ahi-dashboard.css" in page.text, page.text[:600]
         style = session.get(desktop + "/ahi/ahi-dashboard.css")
         assert style.status_code == 200 and "#8fd3ff" in style.text.lower(), style.text[:300]

@@ -1,6 +1,6 @@
 <?php
 /*
- * ArtisanHub: answers the installer's one-time check that customers can reach the store from the internet
+ * OpenPrintHQ: answers the installer's one-time check that customers can reach the store from the internet
  * (V2-STORE-12). Only the code the installer keeps, before it expires, is answered; anything else is a 404.
  */
 add_action('init', function () {
@@ -18,6 +18,6 @@ add_action('init', function () {
     update_option('ahi_reach_seen', $token . ' ' . $via, false);
     nocache_headers();
     header('Content-Type: text/plain; charset=utf-8');
-    echo "ArtisanHub: the store received this check from outside your network.\n";
+    echo "OpenPrintHQ: the store received this check from outside your network.\n";
     exit;
 }, 0);

@@ -445,7 +445,7 @@ def test_the_hub_certificate_is_reissued_only_when_its_names_change(tmp_path):
 @pytest.mark.req("V1-PROXY-05")
 @pytest.mark.parametrize(
     "host, root",
-    [("hub.lan", "lan"), ("hub.workshop.lan", "workshop.lan"), ("artisanhub.com", "artisanhub.com")],
+    [("hub.lan", "lan"), ("hub.workshop.lan", "workshop.lan"), ("openprinthq.com", "openprinthq.com")],
 )
 def test_the_authority_covers_only_this_installs_names(host, root):
     assert tls._domain_root(host) == root

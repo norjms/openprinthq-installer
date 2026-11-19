@@ -3,7 +3,7 @@
 ``store.connect`` connects a WooCommerce the user already runs: its address and a REST key made in it,
 verified
 with a real call. ``store.owner`` follows the store the installer runs: the owner chooses the administrator's
-account is the owner's ArtisanHub login, signed in through ArtisanHub (B36), and the step passes once the
+account is the owner's OpenPrintHQ login, signed in through OpenPrintHQ (B36), and the step passes once the
 hub's connection to the store tests.
 ``reach.store`` checks that customers reach that store from the internet, with a one-time code in its address.
 """
@@ -25,7 +25,7 @@ KEYS_PAGE = "/wp-admin/admin.php?page=wc-settings&tab=advanced&section=keys&crea
     title="Connect your WooCommerce store",
     explain=(
         "The hub publishes products to your store and takes its orders into the print queue. In your store's "
-        "admin, open WooCommerce, Settings, Advanced, REST API, and add a key for ArtisanHub with Read/Write "
+        "admin, open WooCommerce, Settings, Advanced, REST API, and add a key for the hub with Read/Write "
         "permission. Paste its consumer key and consumer secret here. The installer then adds the order "
         "webhook to the hub, and offers the hub's connector to put in your store's mu-plugins folder."
     ),
@@ -65,11 +65,11 @@ def _owner_variant(plan: Plan) -> Variant | None:
     if comp.store_mode(plan) is not Mode.MANAGED:
         return None
     url = store.public_url(plan)
-    # B36: the administrator is the owner's ArtisanHub login and signs in through ArtisanHub, so the one
+    # B36: the administrator is the owner's OpenPrintHQ login and signs in through OpenPrintHQ, so the one
     # password is the hub's, changed there. No WordPress password to choose or reset.
     return Variant(
         explain=(
-            f"Your store is at {url}. Open {url}/wp-admin and choose Sign in with ArtisanHub: you are "
+            f"Your store is at {url}. Open {url}/wp-admin and choose Sign in with OpenPrintHQ: you are "
             f"{store.admin_user(plan)}, with the same password as the hub. Choose a theme and payments "
             "there; "
             "the hub already publishes products to it."
@@ -81,7 +81,7 @@ def _owner_variant(plan: Plan) -> Variant | None:
 @step(
     id="store.owner",
     title="Open your store",
-    explain="Sign in to the store's admin with your ArtisanHub login.",
+    explain="Sign in to the store's admin with your OpenPrintHQ login.",
     variant=_owner_variant,
     verify_description="Asks the hub to test its connection to the store.",
     after_apply=True,

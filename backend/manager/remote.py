@@ -96,7 +96,7 @@ def parse(target: str) -> Remote:
                 "BACKUP_FOLDER_INVALID", f"{text}: sftp://user@host:port/folder, no password"
             )
         if not path.startswith("/") or ".." in path.split("/") or not _SAFE_PATH.match(path) or parts.query:
-            raise InstallerError("BACKUP_FOLDER_INVALID", f"{text}: a folder such as /backups/artisanhub")
+            raise InstallerError("BACKUP_FOLDER_INVALID", f"{text}: a folder such as /backups/openprinthq")
         return Remote("sftp", path, host=host, port=port, user=user)
     raise InstallerError("BACKUP_FOLDER_INVALID", text)
 

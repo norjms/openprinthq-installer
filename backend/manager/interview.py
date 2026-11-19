@@ -75,7 +75,7 @@ class ComponentChoice(_Model):
     # The same for Authelia, the sign-in the installer runs, when an existing proxy serves it too.
     auth_port: int | None = Field(default=None, ge=1, le=65535)
     auth_upstream: str | None = Field(default=None, max_length=255, pattern=r"^https?://[^\s/]+$")
-    # And for ArtisanHub Farm, when the installer runs it (decision 121): its router, which the proxy sends
+    # And for OpenPrintHQ Farm, when the installer runs it (decision 121): its router, which the proxy sends
     # the farm's paths of the hub's name (decision 129).
     ophq_port: int | None = Field(default=None, ge=1, le=65535)
     # For the store the installer runs (V2-STORE-02): its own public name goes in ``hostname``; these are the
@@ -185,7 +185,7 @@ class InterviewState(_Model):
     install_id: str
     stage: Stage = Stage.ACCESS
     printer_address: str | None = None
-    # ArtisanHub Farm is the only farm, so it is no longer a question.
+    # OpenPrintHQ Farm is the only farm, so it is no longer a question.
     farm: Farm = Farm.OPENPRINTHQ
     workspace_name: str | None = None
     away_from_home: bool | None = None
@@ -225,8 +225,8 @@ class InterviewState(_Model):
 
     @field_validator("farm", mode="before")
     @classmethod
-    def _only_artisanhub_farm(cls, value: object) -> object:
-        # An interview saved with another farm installs ArtisanHub Farm: the hub runs no other. A hub already
+    def _only_openprinthq_farm(cls, value: object) -> object:
+        # An interview saved with another farm installs OpenPrintHQ Farm: the hub runs no other. A hub already
         # set up with another farm is refused at apply (FARM_LOCKED).
         del value
         return Farm.OPENPRINTHQ.value
@@ -423,7 +423,7 @@ def steps_for(answers: dict[str, ComponentChoice], away_from_home: bool | None =
     steps.append("auth.signin")
     ophq = answers.get("openprinthq")
     if ophq and ophq.choice == "need":
-        # Printers on another network join through ArtisanHub Link, optional (B33). Printers are added from
+        # Printers on another network join through OpenPrintHQ Link, optional (B33). Printers are added from
         # the installer's Printers page, during the install and after it, not verified as a step (B41).
         steps.append("link.site")
     store = answers.get("store")
@@ -682,7 +682,7 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
                 if found is not None and found.status is StepStatus.PASSED and found.detail:
                     options["printer"] = found.detail
                 components[name] = Component(mode=Mode.MANAGED, options=options)
-                # ArtisanHub Link comes with the farm, so printers on another network can join it (B33).
+                # OpenPrintHQ Link comes with the farm, so printers on another network can join it (B33).
                 components["link"] = Component(mode=Mode.MANAGED)
             continue
         if name == "store":

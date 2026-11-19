@@ -92,7 +92,7 @@ while :; do sleep 3600 & wait $!; done
 ROUTER_READY = ("nft", "list", "table", "inet", TABLE)
 
 
-# ArtisanHub Link's printers (B46): the range the Link server gives them, reached from a desktop through the
+# OpenPrintHQ Link's printers (B46): the range the Link server gives them, reached from a desktop through the
 # Link server on the desktop's network, and their names there.
 LINK_PREFIX = "198.18.0.0/15"
 _NAME = __import__("re").compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
@@ -122,7 +122,7 @@ def desktop_script(
     printers: Iterable[tuple[str, str]] = (),
 ) -> str:
     """Run as root with privileges, in the desktop: its rules, then its routes, its hosts, its resolvers. With
-    ArtisanHub Link (B46), the desktop reaches Link's printers through the Link server, which it may reach for
+    Link (B46), the desktop reaches Link's printers through the Link server, which it may reach for
     nothing else, and knows each printer by its name."""
     for value in (router, proxy):
         ipaddress.ip_address(value)
