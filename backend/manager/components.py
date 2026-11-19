@@ -43,8 +43,8 @@ SPOOLMAN_IMAGE = (
 # ArtisanHub Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from the public artisan-hub-farm fork, whose web image is built to be served at /farm. The engine
 # is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-ecd5e56@sha256:68c4dbdd9e1dfa025d4fe40fa8b853f676481fc513367467e98ebc1f6381cbf3"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-ecd5e56@sha256:4306d56b0eb9552219cddc68baf9f51055de1328f0e38578f017ce2e17e9b8f4"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/artisan-hub-farm-control-plane:sha-4f1ef7c@sha256:078c797aac540cb1dc4b4c301aba902eb1328eb26c7562b1a2fd2d022df3b26d"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/artisan-hub-farm-web:sha-4f1ef7c@sha256:6153457dc86b7c3b22f5fd1e550c1553bf2b6ec40a8515e80a40bdc07ffa570e"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/artisan-hub-farm-router:sha-7eaf54b@sha256:52df774d7422b47f383f9bb8b8fe62a4f71e9b37385017aabfde50a48e0541fe"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-9761863@sha256:a70a9be8ad2aef6e17238a1197c4f435b7783d5f91475585c6f00b29fbbb5bf6"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
@@ -65,7 +65,7 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e9
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
 LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls51@sha256:2c0abebab12dfa6eda72459033e90071d5cbc5fb2b0c8e23dfd1e1b51ce10771"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls52@sha256:954b22df45062e90c03098a59b1184f0ab3d975330906a40d2a054cd28078764"  # noqa: E501
 
 
 def orcaslicer_images(plan: Plan | None) -> tuple[str, str]:
