@@ -187,8 +187,8 @@ def scenario(app: FastAPI, name: str) -> dict:
         installer._apply_overrides["orca_fetch"] = lambda: OrcaSlicerPins(  # noqa: SLF001
             version="2.6.0",
             desktop_tag="2.6.0-ls60",
-            desktop_image="ghcr.io/norjms/artisanhub-orcaslicer:2.6.0-ls60@sha256:" + "a" * 64,
-            slicer_image="ghcr.io/norjms/artisan-hub-farm-slicer:2.6.0@sha256:" + "b" * 64,
+            desktop_image="ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls60@sha256:" + "a" * 64,
+            slicer_image="ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:" + "b" * 64,
         )
         installer.preflight(None)
         installer.answer_access(False, "hub.workshop.lan", "Test workshop")

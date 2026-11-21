@@ -12,7 +12,7 @@ docker run -d --name artisanhub-manager --restart unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -e AHI_HOST_COMPOSE_VERSION="$(docker compose version --short)" \
   -e AHI_HOST_ADDRESS="$(hostname -I | cut -d" " -f1)" \
-  ghcr.io/norjms/artisan-hub-installer:latest
+  ghcr.io/norjms/openprinthq-installer:latest
 ```
 
 The manager serves the installer's screens itself, on the same port as its API (V1-UI-05). There is
