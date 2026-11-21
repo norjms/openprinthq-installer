@@ -24,8 +24,8 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     assert answer.status_code == 200
     body = answer.json()
     assert body["version"] == lic.LICENSE_VERSION
-    assert body["title"] == "ArtisanHub Installer License Agreement"
-    assert body["text"].startswith("# ArtisanHub Installer License Agreement")
+    assert body["title"] == "OpenPrintHQ Installer License Agreement"
+    assert body["text"].startswith("# OpenPrintHQ Installer License Agreement")
     assert "GNU Affero General Public License" in body["text"]
     assert body["sha256"] == lic.fingerprint()
     assert body["accepted"] is None and body["updated"] is False

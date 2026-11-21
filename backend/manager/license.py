@@ -35,7 +35,10 @@ import httpx
 
 from manager.errors import InstallerError
 
-LICENSE_TITLE = "ArtisanHub Installer License Agreement"
+LICENSE_TITLE = "OpenPrintHQ Installer License Agreement"
+# The title before the rename (version 3 and earlier). A text under it is still the agreement, so a cached or
+# published earlier version keeps working; the shipped text and anything published now use LICENSE_TITLE.
+EARLIER_TITLES = ("ArtisanHub Installer License Agreement",)
 # Where the current text is published (B15). The repository is public, so no credential is needed.
 DEFAULT_LICENSE_URL = "https://raw.githubusercontent.com/norjms/openprinthq-legal/main/installer-license.md"
 CACHE_FILE = "license-text.md"
@@ -154,7 +157,8 @@ def version_of(body: str) -> str:
 
 def valid(body: str) -> bool:
     """Whether a text is the agreement, and not an error page or something else served at its address."""
-    return 0 < len(body) <= MAX_TEXT and body.startswith(f"# {LICENSE_TITLE}\n") and bool(version_of(body))
+    titled = any(body.startswith(f"# {title}\n") for title in (LICENSE_TITLE, *EARLIER_TITLES))
+    return 0 < len(body) <= MAX_TEXT and titled and bool(version_of(body))
 
 
 # The version of the shipped text, which tests and callers that accept by version use.

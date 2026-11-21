@@ -26,7 +26,7 @@ Every repository's name check (`tools/name_check.py`, `.name-check.json`) fails 
 | Cloudflare tunnel `artisanhub-<install ID>` and the `_artisanhub-check` record | The store owner's Cloudflare account | The installer would make a second tunnel. |
 | The store's sign-in and reach files (`artisanhub-sign-in.php`, `artisanhub-reach.php`, `artisanhub-mail.php`) and options (`artisanhub_sso_admin`) | Each store's WordPress | The store's sign-in through the hub. |
 | `artisanhub-dashboard` | The OrcaSlicer desktop's environment | The desktop's saved layout. |
-| The licence agreement's title and text, and the acceptance record's signed strings (`artisanhub-acceptance-v1`, `artisanhub-install:`) | The published agreement and every recorded acceptance | Every acceptance already recorded. They change with the next licence version, which James publishes. |
+| The acceptance record's signed strings (`artisanhub-acceptance-v1`, `artisanhub-install:`) and the earlier agreement title (version 3 and before, still read as the agreement) | Every recorded acceptance, the record service and installers released before version 4 | Receipts from the record service, which installers of every version check. The agreement itself is "OpenPrintHQ Installer License Agreement" from version 4 (21 November 2026). |
 | Published image names and tags (`ghcr.io/norjms/artisan-hub*`, `artisanhub-*`) | ghcr.io | Installations pinned by digest keep pulling them. They stay published; new builds use the new names. |
 
 Records of what happened keep the old name too: changelogs, release notes and the decision log's history.
