@@ -42,7 +42,7 @@ CACHE_FILE = "license-text.md"
 REFRESH_SECONDS = 3600
 # The public half of the key the record service (B18, B19) signs receipts with. Its address is not in the
 # source: the published image sets AHI_LICENSE_RECORD_URL when it is built (build/release.sh in
-# artisan-hub-deploy), and without one nothing can be accepted.
+# openprinthq-deploy), and without one nothing can be accepted.
 RECORD_PUBLIC_KEY = "IqW7GdVCni8V0kEhqN9f0rJE0xCLAnHTXUo5EhtQC34="
 
 
@@ -76,19 +76,19 @@ COMPONENTS: tuple[Component, ...] = (
         "OpenPrintHQ",
         "The hub, its API and its worker",
         "GNU AGPL-3.0",
-        "https://github.com/norjms/artisan-hub",
+        "https://github.com/norjms/openprinthq",
     ),
     Component(
         "OpenPrintHQ Farm",
         "The print farm, when the installer installs it",
         "GNU AGPL-3.0",
-        "https://github.com/norjms/artisan-hub-farm",
+        "https://github.com/norjms/openprinthq-farm",
     ),
     Component(
         "OpenPrintHQ engine",
         "The farm's printer engine, built on Bambuddy",
         "GNU AGPL-3.0",
-        "https://github.com/norjms/openprinthq",
+        "https://github.com/norjms/openprinthq-engine",
     ),
     Component(
         "OrcaSlicer",
@@ -109,10 +109,10 @@ COMPONENTS: tuple[Component, ...] = (
         "https://github.com/linuxserver/docker-orcaslicer",
     ),
     Component(
-        "artisanhub-orcaslicer",
+        "openprinthq-orcaslicer",
         "linuxserver.io's OrcaSlicer image in the OpenPrintHQ look, when you install it",
         "GNU GPL-3.0",
-        "https://github.com/norjms/artisanhub-orcaslicer",
+        "https://github.com/norjms/openprinthq-orcaslicer",
     ),
     Component("go2rtc", "Printer cameras for the farm", "MIT", "https://github.com/AlexxIT/go2rtc"),
     Component(

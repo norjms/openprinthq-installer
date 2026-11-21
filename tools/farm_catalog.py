@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Copy OpenPrintHQ Farm's printer catalog into the installer (B23).
 
-    python tools/farm_catalog.py <artisan-hub-farm checkout>
+    python tools/farm_catalog.py <openprinthq-farm checkout>
 
-The catalog (``db/control-framework/ctl_framework.sql`` in norjms/artisan-hub-farm: every OrcaSlicer printer
+The catalog (``db/control-framework/ctl_framework.sql`` in norjms/openprinthq-farm: every OrcaSlicer printer
 model, its manufacturer, command dialect and connection) is generated in the farm repository from OrcaSlicer's
 model list, and changes when OrcaSlicer moves (round 30). The installer loads its copy into the farm engine's
 database on every apply (``manager/farm_catalog.py``), so run this whenever the farm's catalog changes, with
@@ -20,7 +20,7 @@ from pathlib import Path
 SOURCE = Path("db/control-framework/ctl_framework.sql")
 TARGET = Path(__file__).resolve().parent.parent / "backend/manager/farm/ctl_framework.sql"
 HEADER = (
-    "-- Copied by tools/farm_catalog.py from norjms/artisan-hub-farm {commit}, {source}. Do not edit here.\n"
+    "-- Copied by tools/farm_catalog.py from norjms/openprinthq-farm {commit}, {source}. Do not edit here.\n"
 )
 
 
@@ -44,7 +44,7 @@ def main(argv: list[str]) -> None:
     if len(argv) != 2:
         raise SystemExit(__doc__.splitlines()[2].strip())
     commit = copy(Path(argv[1]))
-    print(f"copied the printer catalog from artisan-hub-farm {commit[:7]}")
+    print(f"copied the printer catalog from openprinthq-farm {commit[:7]}")
 
 
 if __name__ == "__main__":

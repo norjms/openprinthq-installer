@@ -1,6 +1,6 @@
 """Keep the installer's two OrcaSlicer images at one version (round 30).
 
-OpenPrintHQ Farm's slicing service and the optional OrcaSlicer desktop (norjms/artisanhub-orcaslicer,
+OpenPrintHQ Farm's slicing service and the optional OrcaSlicer desktop (norjms/openprinthq-orcaslicer,
 linuxserver.io's image in the OpenPrintHQ look) must run the same OrcaSlicer. The farm records its version in
 slicer/orcaslicer.env and moves to a new release only once the desktop is published at that release too: the
 desktop is tagged <version>-ls<build>, after the linuxserver.io release it is built from. This tool reads the
@@ -24,10 +24,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "backend" / "manager" / "components.py"
-FARM_ENV = "https://raw.githubusercontent.com/norjms/artisan-hub-farm/main/slicer/orcaslicer.env"
+FARM_ENV = "https://raw.githubusercontent.com/norjms/openprinthq-farm/main/slicer/orcaslicer.env"
 # Both images are on GitHub's registry.
-FARM_REPO = "norjms/artisan-hub-farm-slicer"
-DESKTOP_REPO = "norjms/artisanhub-orcaslicer"
+FARM_REPO = "norjms/openprinthq-farm-slicer"
+DESKTOP_REPO = "norjms/openprinthq-orcaslicer"
 INDEX_TYPES = ", ".join(
     (
         "application/vnd.oci.image.index.v1+json",
@@ -37,9 +37,9 @@ INDEX_TYPES = ", ".join(
     )
 )
 VERSION_RE = re.compile(r'^ORCASLICER_VERSION = "([0-9][0-9.]*)"$', re.M)
-FARM_PIN_RE = re.compile(r"(artisan-hub-farm-slicer:\{ORCASLICER_VERSION\}@sha256:)([0-9a-fA-Z_]+)")
+FARM_PIN_RE = re.compile(r"(openprinthq-farm-slicer:\{ORCASLICER_VERSION\}@sha256:)([0-9a-fA-Z_]+)")
 DESKTOP_PIN_RE = re.compile(
-    r"(artisanhub-orcaslicer:\{ORCASLICER_VERSION\}-ls)([0-9]+)(@sha256:)([0-9a-fA-Z_]+)"
+    r"(openprinthq-orcaslicer:\{ORCASLICER_VERSION\}-ls)([0-9]+)(@sha256:)([0-9a-fA-Z_]+)"
 )
 
 

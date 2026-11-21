@@ -1,6 +1,6 @@
 """New OrcaSlicer releases for an installation (V2-ORCA-17).
 
-norjms/artisanhub-orcaslicer publishes the OrcaSlicer desktop on its own when linuxserver.io releases a new
+norjms/openprinthq-orcaslicer publishes the OrcaSlicer desktop on its own when linuxserver.io releases a new
 build, with the farm's slicing service at the same OrcaSlicer version, and makes a GitHub release whose
 ``orcaslicer.json`` names both images by digest. The manager reads the latest release twice a day. A release
 newer than what the installation runs is offered on the summary, and the hub is told once per version (an
@@ -21,10 +21,10 @@ from pydantic import ValidationError
 from manager.errors import InstallerError
 from manager.plan.models import OrcaSlicerPins
 
-RELEASE_URL = "https://api.github.com/repos/norjms/artisanhub-orcaslicer/releases/latest"
+RELEASE_URL = "https://api.github.com/repos/norjms/openprinthq-orcaslicer/releases/latest"
 ASSET = "orcaslicer.json"
 # Where the record may be downloaded from: GitHub's release download addresses.
-ASSET_PREFIX = "https://github.com/norjms/artisanhub-orcaslicer/releases/download/"
+ASSET_PREFIX = "https://github.com/norjms/openprinthq-orcaslicer/releases/download/"
 CHECK_EVERY = timedelta(hours=12)
 PART = "orcaslicer"
 

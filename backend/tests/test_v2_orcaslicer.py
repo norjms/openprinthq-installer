@@ -92,7 +92,7 @@ def test_the_desktop_runs_pinned_under_the_hubs_name_and_publishes_nothing(tmp_p
     assert env["SUBFOLDER"] == "/apps/orcaslicer/"
     assert (env["PUID"], env["PGID"]) == ("1000", "1000")
     # In the OpenPrintHQ look, and hardened: it is reachable from the web.
-    assert desktop.image.startswith("ghcr.io/norjms/artisanhub-orcaslicer:")
+    assert desktop.image.startswith("ghcr.io/norjms/openprinthq-orcaslicer:")
     assert env["DASHBOARD"] == "artisanhub-dashboard"
     assert env["HARDEN_DESKTOP"] == "true"
     assert "NO_DECOR" not in env, "OrcaSlicer keeps the web desktop's title bar, as upstream shows it"
@@ -213,8 +213,8 @@ def _version(image: str) -> str:
 def test_both_orcaslicer_images_are_one_version():
     assert _version(comp.OPHQ_SLICER_IMAGE) == comp.ORCASLICER_VERSION
     assert _version(comp.ORCASLICER_DESKTOP_IMAGE) == comp.ORCASLICER_VERSION
-    assert comp.OPHQ_SLICER_IMAGE.startswith("ghcr.io/norjms/artisan-hub-farm-slicer:")
-    assert comp.ORCASLICER_DESKTOP_IMAGE.startswith("ghcr.io/norjms/artisanhub-orcaslicer:")
+    assert comp.OPHQ_SLICER_IMAGE.startswith("ghcr.io/norjms/openprinthq-farm-slicer:")
+    assert comp.ORCASLICER_DESKTOP_IMAGE.startswith("ghcr.io/norjms/openprinthq-orcaslicer:")
 
 
 def _arm_installer(tmp_path):
@@ -273,8 +273,8 @@ def test_the_bump_tool_moves_the_version_and_both_digests_together(monkeypatch, 
     farm, desktop = "a" * 64, "b" * 64
     after = bump.rewrite(text, "2.6.0", farm, desktop, "3")
     assert 'ORCASLICER_VERSION = "2.6.0"' in after
-    assert f"artisan-hub-farm-slicer:{{ORCASLICER_VERSION}}@sha256:{farm}" in after
-    assert f"artisanhub-orcaslicer:{{ORCASLICER_VERSION}}-ls3@sha256:{desktop}" in after
+    assert f"openprinthq-farm-slicer:{{ORCASLICER_VERSION}}@sha256:{farm}" in after
+    assert f"openprinthq-orcaslicer:{{ORCASLICER_VERSION}}-ls3@sha256:{desktop}" in after
     assert comp_source.count("\n") == after.count("\n"), "only the pins change"
 
     # A version only one of the two images has is refused, and nothing is written.
@@ -295,7 +295,7 @@ def test_the_bump_tool_moves_the_version_and_both_digests_together(monkeypatch, 
     )
     assert bump.main(["--version", "2.6.0", "--write"]) == 0
     assert 'ORCASLICER_VERSION = "2.6.0"' in target.read_text(encoding="utf-8")
-    assert "artisanhub-orcaslicer:{ORCASLICER_VERSION}-ls3@" in target.read_text(encoding="utf-8")
+    assert "openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls3@" in target.read_text(encoding="utf-8")
     assert (bump.DESKTOP_REPO, "2.6.0-ls3") in asked
 
 

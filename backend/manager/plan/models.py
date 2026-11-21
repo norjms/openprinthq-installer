@@ -92,12 +92,12 @@ class Verification(_Model):
 
 
 # A newer OrcaSlicer than this build pins, accepted on the summary (V2-ORCA-17): the desktop and the farm's
-# slicing service at one version, each by digest, from norjms/artisanhub-orcaslicer's release record.
+# slicing service at one version, each by digest, from norjms/openprinthq-orcaslicer's release record.
 ORCA_VERSION_RE = r"[0-9]+\.[0-9]+\.[0-9]+"
 ORCA_DESKTOP_IMAGE_RE = (
-    r"^ghcr\.io/norjms/artisanhub-orcaslicer:[0-9]+\.[0-9]+\.[0-9]+-ls[0-9]+@sha256:[0-9a-f]{64}$"
+    r"^ghcr\.io/norjms/openprinthq-orcaslicer:[0-9]+\.[0-9]+\.[0-9]+-ls[0-9]+@sha256:[0-9a-f]{64}$"
 )
-ORCA_SLICER_IMAGE_RE = r"^ghcr\.io/norjms/artisan-hub-farm-slicer:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$"
+ORCA_SLICER_IMAGE_RE = r"^ghcr\.io/norjms/openprinthq-farm-slicer:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$"
 
 
 class OrcaSlicerPins(_Model):
