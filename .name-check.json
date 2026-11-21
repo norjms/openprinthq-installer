@@ -67,7 +67,6 @@
     "*/CHANGELOG*",
     "docs/installer-decision-log.md",
     "docs/change-log.md",
-    "docs/legacy-names.md",
-    "backend/manager/legal/installer-license.md"
+    "docs/legacy-names.md"
   ]
 }
