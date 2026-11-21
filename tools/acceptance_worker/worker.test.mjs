@@ -45,7 +45,7 @@ test('an acceptance is committed to the private repository, then a signed receip
   const body = await answer.json();
   assert.match(body.receipt, /^[0-9a-f]{32}$/);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /^https:\/\/api\.github\.com\/repos\/norjms\/artisan-hub-acceptances\/contents\/acceptances\/\d{4}\/\d{2}\/\d{2}\//);
+  assert.match(calls[0].url, /^https:\/\/api\.github\.com\/repos\/norjms\/openprinthq-acceptances\/contents\/acceptances\/\d{4}\/\d{2}\/\d{2}\//);
   assert.equal(calls[0].init.headers.authorization, 'Bearer token-for-tests');
   const stored = JSON.parse(Buffer.from(JSON.parse(calls[0].init.body).content, 'base64').toString());
   assert.deepEqual(stored, { ...GOOD, receipt: body.receipt, received_at: body.received_at });
