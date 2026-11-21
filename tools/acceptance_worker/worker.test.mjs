@@ -8,7 +8,7 @@ const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const env = {
   SIGNING_KEY: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
   GITHUB_TOKEN: 'token-for-tests',
-  ACCEPTANCES_REPO: 'norjms/artisan-hub-acceptances',
+  ACCEPTANCES_REPO: 'norjms/openprinthq-acceptances',
 };
 const GOOD = {
   install: 'a'.repeat(64),
