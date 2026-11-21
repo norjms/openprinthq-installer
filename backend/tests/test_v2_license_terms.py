@@ -33,9 +33,9 @@ class Clock:
 @pytest.mark.req("V2-LIC-01")
 def test_the_agreement_says_who_owns_what_how_it_changes_and_the_new_cap():
     body = lic.bundled()
-    assert lic.LICENSE_VERSION == "3"
-    # The agreement keeps its text until a new version is published (decision 209): it says the old name.
-    owner = "James Norman develops and owns the Installer, the ArtisanHub hub and ArtisanHub Farm"
+    assert lic.LICENSE_VERSION == "4"
+    # Version 4 (decision 210) is version 3 under the product's name.
+    owner = "James Norman develops and owns the Installer, the OpenPrintHQ hub and OpenPrintHQ Farm"
     assert owner in body
     assert "owning them does not limit what that license lets you do" in body
     assert "A new version binds you only once you accept it" in body
