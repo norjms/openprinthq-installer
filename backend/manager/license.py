@@ -4,7 +4,7 @@ The first thing a signed-in person sees is the agreement and the open-source sof
 up, each with its own license. Until someone accepts the agreement's current text, the screens show only it
 and the install API changes nothing.
 
-The text is published on GitHub (``AHI_LICENSE_URL``, the public ``artisan-hub-legal`` repository), so the
+The text is published on GitHub (``AHI_LICENSE_URL``, the public ``openprinthq-legal`` repository), so the
 terms can change without a new installer build. The manager reads it from there at most once an hour, keeps
 the last good copy in its data volume, and falls back to the copy shipped with the build
 (``legal/installer-license.md``) when it has never reached GitHub. A text is only taken when it is the
@@ -37,7 +37,7 @@ from manager.errors import InstallerError
 
 LICENSE_TITLE = "ArtisanHub Installer License Agreement"
 # Where the current text is published (B15). The repository is public, so no credential is needed.
-DEFAULT_LICENSE_URL = "https://raw.githubusercontent.com/norjms/artisan-hub-legal/main/installer-license.md"
+DEFAULT_LICENSE_URL = "https://raw.githubusercontent.com/norjms/openprinthq-legal/main/installer-license.md"
 CACHE_FILE = "license-text.md"
 REFRESH_SECONDS = 3600
 # The public half of the key the record service (B18, B19) signs receipts with. Its address is not in the

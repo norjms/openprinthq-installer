@@ -19,7 +19,7 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await expect(step.getByRole('heading', { name: 'Connect printers on another network' })).toBeVisible();
   await expect(step.getByRole('link', { name: 'Download OpenPrintHQ Link for Windows' })).toHaveAttribute(
     'href',
-    'https://github.com/norjms/artisanhub-link/releases/latest',
+    'https://github.com/norjms/openprinthq-link/releases/latest',
   );
   await step.getByRole('button', { name: 'Make a pairing code' }).click();
   await expect(step.getByLabel('The pairing code, shown this once')).toHaveValue('KX7P-29QD-MV4A');
