@@ -184,6 +184,6 @@ def test_both_images_need_the_sign_in_and_their_host_commands_make_links_and_tok
 def test_both_images_carry_the_license_agreement(build, source, compiled):
     client = {"source": source, "compiled": compiled}[build]
     body = client.get("/api/v1/install/license").json()
-    assert body["text"].startswith("# ArtisanHub Installer License Agreement"), body
+    assert body["text"].startswith("# OpenPrintHQ Installer License Agreement"), body
     assert body["sha256"] == source.get("/api/v1/install/license").json()["sha256"]
     assert {c["name"] for c in body["components"]} >= {"OpenPrintHQ", "OpenPrintHQ Farm"}

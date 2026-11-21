@@ -36,7 +36,7 @@ test('the license agreement comes first, its accept bar in view, and is asked on
   // Accepting needs the box ticked.
   await expect(accept).toBeDisabled();
   await page
-    .getByLabel(/I have read the ArtisanHub Installer License Agreement, version \d+, and accept it/)
+    .getByLabel(/I have read the OpenPrintHQ Installer License Agreement, version \d+, and accept it/)
     .check();
   await accept.click();
   await expect(heading).toHaveText('Your hub');
@@ -61,7 +61,7 @@ test('the agreement cannot be accepted while the installer cannot record it @V2-
   const heading = page.getByTestId('stage-heading');
   await expect(page.getByTestId('license-notice')).toContainText('must reach our service to accept');
   const box = page.getByLabel(
-    /I have read the ArtisanHub Installer License Agreement, version \d+, and accept it/,
+    /I have read the OpenPrintHQ Installer License Agreement, version \d+, and accept it/,
   );
   const accept = page.getByRole('button', { name: 'Accept and continue' });
   await box.check();

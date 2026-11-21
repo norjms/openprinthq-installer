@@ -68,7 +68,7 @@ def test_the_published_text_is_used_cached_and_checked(tmp_path):
     assert lic.Terms(tmp_path, URL, fetch=lambda u: "", clock=clock).current() == newer()
 
     # Something that is not the agreement, or no answer at all, changes nothing.
-    for answer in ("<html>Not Found</html>", "# ArtisanHub Installer License Agreement\nno version line\n"):
+    for answer in ("<html>Not Found</html>", "# OpenPrintHQ Installer License Agreement\nno version line\n"):
         bad = lic.Terms(tmp_path / answer[:3].strip("<#"), URL, fetch=lambda u, a=answer: a, clock=clock)
         assert bad.current(refresh=True) == lic.bundled()
 
@@ -190,3 +190,12 @@ def test_the_shipped_key_is_the_record_services_and_its_address_comes_from_the_b
     assert Settings.from_env({"AHI_LICENSE_RECORD_URL": " https://record.test/v1 "}).license_record_url == (
         "https://record.test/v1"
     )
+
+
+@pytest.mark.req("V1-LIC-01")
+def test_a_text_under_the_title_before_the_rename_is_still_the_agreement():
+    """Version 3 and earlier had the earlier title; a copy cached or published under it still counts."""
+    earlier = lic.bundled().replace(f"# {lic.LICENSE_TITLE}\n", f"# {lic.EARLIER_TITLES[0]}\n", 1)
+    assert earlier != lic.bundled()
+    assert lic.valid(earlier) and lic.valid(lic.bundled())
+    assert not lic.valid("# Some Other Agreement\nVersion 9, 1 January 2027.\n")
