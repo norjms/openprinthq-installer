@@ -1,6 +1,6 @@
 """OpenPrintHQ Link for printers on another network (B33).
 
-The Link server (``ahi-<install>-link-link-server``, norjms/artisanhub-link) runs on the stack network. A
+The Link server (``ahi-<install>-link-link-server``, norjms/openprinthq-link) runs on the stack network. A
 printer site runs the site connector on one machine there; it pairs once with a code the manager makes through
 the Link server's API, then keeps one connection out to ``wss://<hub>/link``, through the proxy, encrypted end
 to end with keys pinned at pairing. Every printer the site reports gets a lasting address in ``LINK_PREFIX``

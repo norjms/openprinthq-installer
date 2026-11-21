@@ -79,7 +79,7 @@ PHASE_MANUAL: dict[str, str] = {
         "lists its models. Load it again after each update of the farm."
     ),
     "link": (
-        "With the farm, start the Link server, `ghcr.io/norjms/artisanhub-link-server`, with a volume "
+        "With the farm, start the Link server, `ghcr.io/norjms/openprinthq-link-server`, with a volume "
         "at /data, `LINK_ADMIN_TOKEN` set to a token you generated, and NET_ADMIN as its only capability. "
         f"Send /link of the hub's name to its port {comp.LINK_PORT}, whole. Then, in each of the farm's "
         f"engine, go2rtc and control-plane containers, as root: `ip route replace {comp.LINK_PREFIX} via "

@@ -59,12 +59,12 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION
 GYROIDHUB_IMAGE = (
     "ghcr.io/norjms/gyroidhub:2.3.1@sha256:cee740c1462ea1447b78153dcf3ce7603126f07f11459072ea5e3e7884ba37bb"  # noqa: E501
 )
-# Link (B33): the Link server, which printer sites connect out to (norjms/artisanhub-link, built by
+# Link (B33): the Link server, which printer sites connect out to (norjms/openprinthq-link, built by
 # openprinthq-deploy's build/release.sh link-server).
-LINK_SERVER_IMAGE = "ghcr.io/norjms/artisanhub-link-server:sha-098ce23@sha256:e968bfef44f0c7e586530fb761a917db43017337de4afc23e59b51f8b2a8ff30"  # noqa: E501
+LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-b37a7f9@sha256:fab4fbfe482e974c6738c3deb6d24c31c03621d24fd19a074451379a2ab95d5a"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
-LINK_SITE_IMAGE = "ghcr.io/norjms/artisanhub-link:latest"
-LINK_RELEASES_URL = "https://github.com/norjms/artisanhub-link/releases/latest"
+LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
+LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls52@sha256:af63514387e4f07c149e5b36d1d8a1bc9b953527f01c33fad47ee9f6fcb74f66"  # noqa: E501
 
 

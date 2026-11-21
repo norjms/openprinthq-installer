@@ -14,7 +14,7 @@ from tests.support.api import signed_in
 from tests.support.records import FakeRecordService, attach
 from tests.support.v1 import make_installer
 
-URL = "https://raw.githubusercontent.com/norjms/artisan-hub-legal/main/installer-license.md"
+URL = "https://raw.githubusercontent.com/norjms/openprinthq-legal/main/installer-license.md"
 
 
 def newer(version: str = "4") -> str:
