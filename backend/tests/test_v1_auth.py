@@ -221,7 +221,7 @@ def test_the_owner_chooses_the_password_on_the_hubs_page_from_a_link_the_install
 @pytest.mark.req("V2-SIGN-01")
 def test_authelia_runs_from_openprinthqs_sign_in_image_of_the_same_release():
     assert re.fullmatch(
-        r"ghcr\.io/norjms/artisanhub-auth-portal:4\.39\.28@sha256:[0-9a-f]{64}", comp.AUTHELIA_IMAGE
+        r"ghcr\.io/norjms/openprinthq-auth-portal:4\.39\.28@sha256:[0-9a-f]{64}", comp.AUTHELIA_IMAGE
     ), comp.AUTHELIA_IMAGE
 
 

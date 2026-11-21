@@ -1,4 +1,4 @@
-# artisan-hub-installer
+# openprinthq-installer
 
 The OpenPrintHQ installer and control plane. **Private, closed source, paid.**
 

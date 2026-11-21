@@ -19,8 +19,8 @@ S = "b" * 64
 NEXT = {
     "version": "9.9.9",
     "desktop_tag": "9.9.9-ls99",
-    "desktop_image": f"ghcr.io/norjms/artisanhub-orcaslicer:9.9.9-ls99@sha256:{D}",
-    "slicer_image": f"ghcr.io/norjms/artisan-hub-farm-slicer:9.9.9@sha256:{S}",
+    "desktop_image": f"ghcr.io/norjms/openprinthq-orcaslicer:9.9.9-ls99@sha256:{D}",
+    "slicer_image": f"ghcr.io/norjms/openprinthq-farm-slicer:9.9.9@sha256:{S}",
 }
 RECORD = {
     "schema": 1,
@@ -72,8 +72,8 @@ def test_a_release_record_names_only_the_two_images_by_digest_at_one_version():
     assert ou.fetch(_channel({"assets": [ASSET]}, RECORD)) == OrcaSlicerPins(**NEXT)
     for bad in (
         {**RECORD, "desktop_image": f"ghcr.io/someone/else:9.9.9-ls99@sha256:{D}"},
-        {**RECORD, "slicer_image": "ghcr.io/norjms/artisan-hub-farm-slicer:9.9.9"},
-        {**RECORD, "slicer_image": f"ghcr.io/norjms/artisan-hub-farm-slicer:9.9.8@sha256:{S}"},
+        {**RECORD, "slicer_image": "ghcr.io/norjms/openprinthq-farm-slicer:9.9.9"},
+        {**RECORD, "slicer_image": f"ghcr.io/norjms/openprinthq-farm-slicer:9.9.8@sha256:{S}"},
         {**RECORD, "desktop_tag": "9.9.8-ls99"},
         {**RECORD, "schema": 2},
     ):
@@ -115,8 +115,8 @@ def test_a_newer_release_is_offered_and_the_hub_told_once(tmp_path):
             **NEXT,
             "version": "0.0.1",
             "desktop_tag": "0.0.1-ls1",
-            "desktop_image": f"ghcr.io/norjms/artisanhub-orcaslicer:0.0.1-ls1@sha256:{D}",
-            "slicer_image": f"ghcr.io/norjms/artisan-hub-farm-slicer:0.0.1@sha256:{S}",
+            "desktop_image": f"ghcr.io/norjms/openprinthq-orcaslicer:0.0.1-ls1@sha256:{D}",
+            "slicer_image": f"ghcr.io/norjms/openprinthq-farm-slicer:0.0.1@sha256:{S}",
         },
     )
     assert installer.check_orcaslicer(force=True)["offer"] is None
@@ -167,8 +167,8 @@ def test_a_build_that_pins_the_same_or_newer_takes_over_from_the_recorded_pins(t
     version = built.split("-ls")[0]
     older = OrcaSlicerPins(
         version=version, desktop_tag=built,
-        desktop_image=f"ghcr.io/norjms/artisanhub-orcaslicer:{built}@sha256:{D}",
-        slicer_image=f"ghcr.io/norjms/artisan-hub-farm-slicer:{version}@sha256:{S}",
+        desktop_image=f"ghcr.io/norjms/openprinthq-orcaslicer:{built}@sha256:{D}",
+        slicer_image=f"ghcr.io/norjms/openprinthq-farm-slicer:{version}@sha256:{S}",
     )  # fmt: skip
     assert comp.orcaslicer_images(plan.model_copy(update={"orcaslicer": older})) == (
         comp.ORCASLICER_DESKTOP_IMAGE,

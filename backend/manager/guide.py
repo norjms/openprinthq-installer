@@ -75,7 +75,7 @@ PHASE_MANUAL: dict[str, str] = {
         "control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and "
         "`X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and "
         "the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from "
-        "artisan-hub-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer "
+        "openprinthq-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer "
         "lists its models. Load it again after each update of the farm."
     ),
     "link": (
@@ -88,7 +88,7 @@ PHASE_MANUAL: dict[str, str] = {
     ),
     "orcaslicer": (
         "Only if you want OrcaSlicer in your browser, on an amd64 machine: start "
-        "`ghcr.io/norjms/artisanhub-orcaslicer` (linuxserver.io's OrcaSlicer image in the OpenPrintHQ look), "
+        "`ghcr.io/norjms/openprinthq-orcaslicer` (linuxserver.io's OrcaSlicer image in OpenPrintHQ's look), "
         "at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, "
         "`HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at "
         "/config. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "

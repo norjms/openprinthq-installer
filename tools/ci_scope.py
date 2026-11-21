@@ -9,7 +9,7 @@ The lint, secret scan, unit, hub contract and build jobs always run. The UI and 
   frontend, does not run;
 - it is a push to ``main`` whose code is exactly that of a pull request head on which CI passed: that run
   proved it, so neither runs again (V0-SCAF-05). A pull request is merged only when it is up to date with
-  ``main`` (tools/merge_when_green.py in artisan-hub-deploy), so a squash merge's tree is its head's.
+  ``main`` (tools/merge_when_green.py in openprinthq-deploy), so a squash merge's tree is its head's.
 
 A scheduled or manual run runs everything. The traceability report requires full coverage only when both
 ran (scripts/ci/trace.sh).

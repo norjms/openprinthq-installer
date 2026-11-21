@@ -1,7 +1,7 @@
 """OpenPrintHQ Farm's printer catalog (B23): every OrcaSlicer printer model, its manufacturer, command dialect
 and connection, which the farm's Add a printer lists.
 
-The catalog is generated in norjms/artisan-hub-farm (``db/control-framework/ctl_framework.sql``) and copied
+The catalog is generated in norjms/openprinthq-farm (``db/control-framework/ctl_framework.sql``) and copied
 here by ``tools/farm_catalog.py``. It creates its own ``ctl_`` tables when missing and refills their rows in
 one transaction, so loading it again is safe. Apply loads it into the farm engine's database, as the farm's
 own role so the engine can read what it makes, every time the farm is applied: a new installation has it,
@@ -24,8 +24,8 @@ def text() -> str:
 
 
 def source_commit() -> str:
-    """The artisan-hub-farm commit this copy came from, from its first line."""
-    m = re.match(r"-- Copied by tools/farm_catalog\.py from norjms/artisan-hub-farm ([0-9a-f]{40}),", text())
+    """The openprinthq-farm commit this copy came from, from its first line."""
+    m = re.match(r"-- Copied by tools/farm_catalog\.py from norjms/openprinthq-farm ([0-9a-f]{40}),", text())
     return m.group(1) if m else ""
 
 
