@@ -17,7 +17,7 @@ from tests.support.v1 import make_installer
 URL = "https://raw.githubusercontent.com/norjms/openprinthq-legal/main/installer-license.md"
 
 
-def newer(version: str = "5") -> str:
+def newer(version: str = "6") -> str:
     body = lic.bundled().replace(f"Version {lic.LICENSE_VERSION},", f"Version {version},", 1)
     return body + "\n## 11. New terms\n\nSomething new.\n"
 
@@ -33,8 +33,8 @@ class Clock:
 @pytest.mark.req("V2-LIC-01")
 def test_the_agreement_says_who_owns_what_how_it_changes_and_the_new_cap():
     body = lic.bundled()
-    assert lic.LICENSE_VERSION == "4"
-    # Version 4 (decision 210) is version 3 under the product's name.
+    assert lic.LICENSE_VERSION == "5"
+    # Version 5 (decision 210) is version 3 under the product's name, no longer marked as a draft.
     owner = "James Norman develops and owns the Installer, the OpenPrintHQ hub and OpenPrintHQ Farm"
     assert owner in body
     assert "owning them does not limit what that license lets you do" in body
@@ -89,19 +89,19 @@ def test_a_new_version_is_asked_again_and_nothing_goes_on_until_it_is_accepted(t
 
     installer.terms = lic.Terms(installer.settings.data_dir, URL, fetch=lambda u: newer(), clock=Clock())
     view = client.get("/api/v1/install/license").json()
-    assert view["version"] == "5" and view["accepted"] is None and view["updated"] is True
+    assert view["version"] == "6" and view["accepted"] is None and view["updated"] is True
     assert view["source"] == "published"
     refused = client.post("/api/v1/install/preflight", json={})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "LICENSE_NOT_ACCEPTED"
-    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "5"}
+    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "6"}
 
     # Accepting the old version is refused; the new one is taken, and both acceptances are kept.
     stale = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION})
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "LICENSE_VERSION_CHANGED"
-    accepted = client.post("/api/v1/install/license/accept", json={"version": "5"}).json()
+    accepted = client.post("/api/v1/install/license/accept", json={"version": "6"}).json()
     assert accepted["accepted"]["sha256"] == lic.fingerprint(newer())
     kept = json.loads((installer.settings.data_dir / "license.json").read_text())["acceptances"]
-    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "5"]
+    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "6"]
     assert client.post("/api/v1/install/preflight", json={}).status_code == 200
 
 
