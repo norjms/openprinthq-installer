@@ -37,14 +37,14 @@ test('a printer Link sees is added to the farm with its access code, which is no
   page,
 }) => {
   await page.goto('/');
-  await openSection(page, 'Printers');
-  const printers = page.getByTestId('printers');
-  await expect(printers.getByRole('heading', { name: 'Printers' })).toBeVisible();
-  // B45: from now on the installation is run from the hub.
+  // B45: from now on the installation is run from the hub (said on the settings' Overview).
   await expect(page.getByTestId('manage-url').getByRole('link')).toHaveAttribute(
     'href',
     'https://hub.workshop.lan/manage/',
   );
+  await openSection(page, 'Printers');
+  const printers = page.getByTestId('printers');
+  await expect(printers.getByRole('heading', { name: 'Printers' })).toBeVisible();
   const row = printers.locator('tr[data-printer="198.18.0.1"]');
   await expect(row).toContainText('at Home');
   await row.getByRole('button', { name: 'Add' }).click();

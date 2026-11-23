@@ -473,7 +473,7 @@
               class="stage"
               aria-current={x.id === section ? 'page' : undefined}
               onclick={() => openSection(x.id)}
-              >{x.title}{#if x.count}<span class="chip warn count">{x.count}</span>{/if}</button
+              >{x.title}{#if x.count}<span class="chip warn count" aria-hidden="true">{x.count}</span>{/if}</button
             >
           </li>
         {/each}
