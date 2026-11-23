@@ -2,7 +2,8 @@
 installer drives it from outside).
 
 - ``/healthz`` (V1-HUB-05): database and migrations, so apply can wait for a ready hub.
-- ``/api/setup/v1`` (V1-HUB-03): first team, farm and an API key, once.
+- ``/api/setup/v1`` (V1-HUB-03): first team, farm, crafts and an API key, once.
+- ``/api/crafts/v1`` (V2-CRAFT-02): the crafts the hub shows tools for, turned on when the plan adds one.
 - ``/api/connections/{kind}``: registering connected services, such as Spoolman (V1-SPOOL-04).
 - ``/api/platform/shares``: the shared folders the hub keeps, read when a person's desktop starts
   (OrcaSlicer storage, step 3).
@@ -77,12 +78,17 @@ class HubClient:
             raise InstallerError("HUB_BAD_RESPONSE", f"setup status answered {response.status_code}")
         return SetupStatus(complete=bool(body.get("setup_complete")), farm=body.get("farm"))
 
-    def initialize(self, token: str, farm: str, team_name: str) -> SetupResult:
+    def initialize(
+        self, token: str, farm: str, team_name: str, crafts: list[str] | None = None
+    ) -> SetupResult:
+        body: dict[str, Any] = {"farm": farm, "team_name": team_name, "key_name": "OpenPrintHQ installer"}
+        if crafts:
+            body["crafts"] = list(crafts)  # the optional crafts (V2-CRAFT-02); 3D printing always is
         response = self._request(
             "POST",
             "/api/setup/v1/initialize",
             headers={"Authorization": f"Bearer {token}"},
-            json={"farm": farm, "team_name": team_name, "key_name": "OpenPrintHQ installer"},
+            json=body,
         )
         if response.status_code == 401:
             raise InstallerError("HUB_SETUP_TOKEN_REFUSED")
@@ -116,6 +122,29 @@ class HubClient:
             raise InstallerError("HUB_CONNECTION_REFUSED", f"{kind}: {detail}")
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"connection {kind} answered {response.status_code}")
+
+    def crafts(self, api_key: str) -> list[str]:
+        """The crafts the hub has on, 3d_printing among them (V2-CRAFT-02)."""
+        response = self._request("GET", "/api/crafts/v1", headers={"Authorization": f"Bearer {api_key}"})
+        body = self._json(response, "/api/crafts/v1")
+        if response.status_code != 200 or not isinstance(body.get("enabled"), list):
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/crafts/v1 answered {response.status_code}")
+        return [str(c) for c in body["enabled"]]
+
+    def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
+        """Turns the optional crafts listed on and the others off; answers the crafts now on (V2-CRAFT-02)."""
+        response = self._request(
+            "PUT",
+            "/api/crafts/v1",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"enabled": list(crafts)},
+        )
+        body = self._json(response, "/api/crafts/v1")
+        if response.status_code != 200 or not isinstance(body.get("enabled"), list):
+            raise InstallerError(
+                "HUB_BAD_RESPONSE", f"crafts answered {response.status_code}: {body.get('detail')}"
+            )
+        return [str(c) for c in body["enabled"]]
 
     def make_key(self, api_key: str, name: str, scopes: list[str]) -> str:
         """A new hub API key, for a companion such as the store's connector. Shown by the hub once."""

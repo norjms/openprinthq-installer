@@ -165,6 +165,20 @@ the installer's styles.
 | V2-COPY-05 | The store's tunnel option says it also works when the internet provider blocks incoming connections (CGNAT, blocked ports 80 and 443, no public address), and the direct option that it needs a public address the provider does not block (B31). | ui |
 | V2-COPY-06 | The OrcaSlicer desktop choice no longer promises "their own printers": a person's desktop has their own settings and files and the printers the owner allows them; the shared desktop has the same printers for all. An installed OpenPrintHQ Farm runs in team mode (`OPHQ_TEAM_MODE=1`): one set of printers for the installation's one team, limited per person by the hub's owner (B32, with the hub's and the farm's changes). | unit |
 
+## CRAFT: crafts (decision 212)
+
+What the shop makes decides which tools the hub shows, so a shop without a laser never sees laser tools. 3D
+printing is always on. Laser Crafting, Sublimation and Graphic Art are optional; Laser Crafting's tools are
+OpenPrintHQ Laser (`norjms/openprinthq-laser`), served at `/apps/laser`. Sublimation and Graphic Art have no tools
+yet: choosing them shows their pages in the hub. The hub's side is its `docs/crafts.md`.
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-CRAFT-01 | The components screen asks "What does your shop make?": 3D Printing, always, and Laser Crafting, Sublimation and Graphic Art, none chosen until picked. `POST /components` takes `crafts` (left out, the crafts chosen before stay), the state lists them under `components.crafts`, the review names them, and the express install takes `crafts` too. An unknown craft is refused (`INTERVIEW_ANSWER_INVALID`). The plan keeps each chosen craft as the feature `craft_<name>`. | unit, ui |
+| V2-CRAFT-02 | The hub's first setup is given the chosen crafts (`crafts` in `POST /api/setup/v1/initialize`). On a hub set up before, apply turns on, through `PUT /api/crafts/v1`, each craft the plan has that the hub has not, and turns none off: one the owner turned on or off in the hub's Settings, Crafts stays as they left it. | unit |
+| V2-CRAFT-03 | With Laser Crafting chosen, the installer runs OpenPrintHQ Laser (`LASER_IMAGE`, pinned by digest), with no host port and no volume, at `/apps/laser` of the hub's name, the path passed whole. It has no sign-in of its own: the proxy asks Authelia first, and Authelia lets in anyone who signs in to the hub. It needs the proxy the installer runs (`LASER_NEEDS_MANAGED_PROXY`). Without it, nothing of it is installed, routed or allowed. | unit |
+| V2-CRAFT-04 | The summary shows the crafts and changes them (`POST /crafts`, 202): the plan changes and is applied again, which installs OpenPrintHQ Laser when Laser Crafting is added and removes it when it is taken out. Refused before the install has finished (`INTERVIEW_WRONG_STAGE`). | unit, ui |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.
