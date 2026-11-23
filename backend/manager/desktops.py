@@ -43,6 +43,8 @@ from manager import components as comp
 from manager import desktop_mounts as dm
 from manager.apply.engine import container_name as stack_container
 from manager.apply.engine import own_network_name, prefix
+from manager.desktop_apps import CATALOG as APP_CATALOG
+from manager.desktop_apps import DesktopApp
 from manager.driver.base import (
     COMPONENT_LABEL,
     DESKTOP_LABEL,
@@ -83,18 +85,34 @@ OWNER_GROUPS = frozenset({authelia.ADMIN_GROUP})
 # Who may open the desktop at all: the same groups Authelia lets through (V2-ORCA-05).
 ALLOWED_GROUPS = frozenset({authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP, authelia.ORCASLICER_GROUP})
 STATE_FILE = "desktops.json"
+# OrcaSlicer, the first app: every name and default below is its own unless an app is given
+# (manager.desktop_apps).
+ORCA = APP_CATALOG["orcaslicer"]
+
+
+def allowed_groups(app: DesktopApp) -> frozenset[str]:
+    """Who may open an app's desktop: the owners and the app's own group, as Authelia lets through."""
+    return frozenset({authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP, app.group})
+
+
 # What the desktop knows about its own connections: its TCP tables.
 TCP_TABLES = ("sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true")
+
+
 # The desktop's web server listens before its page is in place and answers 404 until then, so a desktop is
 # ready only once its page and its health check answer, under its path (SUBFOLDER). Exit 127 means no curl
 # in the image: listening has to do.
-SERVING = (
-    "sh",
-    "-c",
-    f"curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/"
-    f" && curl -fsS -o /dev/null --max-time 3"
-    f" http://127.0.0.1:{comp.ORCASLICER_PORT}{comp.ORCASLICER_PATH}/api/health",
-)
+def serving(app: DesktopApp) -> tuple[str, ...]:
+    return (
+        "sh",
+        "-c",
+        f"curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:{comp.ORCASLICER_PORT}{app.path}/"
+        f" && curl -fsS -o /dev/null --max-time 3"
+        f" http://127.0.0.1:{comp.ORCASLICER_PORT}{app.path}/api/health",
+    )
+
+
+SERVING = serving(ORCA)
 
 
 # Names
@@ -104,36 +122,51 @@ def checked(uid: str) -> str:
     return dm.checked_name("person", uid)
 
 
-def container_name(plan: Plan, uid: str) -> str:
-    return f"{prefix(plan)}-orcaslicer-desk-{checked(uid)}"
+def desk_prefix(plan: Plan, app: DesktopApp = ORCA) -> str:
+    """What every person's desktop container and network of an app starts with."""
+    return f"{prefix(plan)}-{app.id}-desk-"
 
 
-def network_name(plan: Plan, uid: str) -> str:
-    return f"{prefix(plan)}-orcaslicer-desk-{checked(uid)}-net"
+def container_name(plan: Plan, uid: str, app: DesktopApp = ORCA) -> str:
+    return f"{desk_prefix(plan, app)}{checked(uid)}"
 
 
-def alias(uid: str) -> str:
-    return f"{comp.ORCASLICER_DESK_ALIAS}{checked(uid)}"
+def network_name(plan: Plan, uid: str, app: DesktopApp = ORCA) -> str:
+    return f"{desk_prefix(plan, app)}{checked(uid)}-net"
 
 
-def home_volume(plan: Plan, uid: str) -> str:
-    return dm.volume_name(plan, f"person:{checked(uid)}")
+def alias(uid: str, app: DesktopApp = ORCA) -> str:
+    return f"{app.desk_alias}{checked(uid)}"
 
 
-def home_prefix(plan: Plan) -> str:
-    return dm.volume_name(plan, "person:x")[:-1]
+def _home_source(uid: str, app: DesktopApp) -> str:
+    return f"person:{uid}" if app.id == "orcaslicer" else f"home:{app.id}/{uid}"
 
 
-def gate_network(plan: Plan) -> str:
-    return own_network_name(plan, comp.ORCASLICER_GATE_NETWORK)
+def home_volume(plan: Plan, uid: str, app: DesktopApp = ORCA) -> str:
+    return dm.volume_name(plan, _home_source(checked(uid), app))
+
+
+def home_prefix(plan: Plan, app: DesktopApp = ORCA) -> str:
+    return dm.volume_name(plan, _home_source("x", app))[:-1]
+
+
+def gate_network(plan: Plan, app: DesktopApp = ORCA) -> str:
+    return own_network_name(plan, app.gate_network)
+
+
+def gate_alias(app: DesktopApp = ORCA) -> str:
+    """The manager's name on an app's gate network. Each app's has its own, since the proxy is on all of
+    them: OrcaSlicer's keeps the name it had."""
+    return comp.DESKTOP_GATE_HOST if app.id == "orcaslicer" else f"{comp.DESKTOP_GATE_HOST}-{app.id}"
 
 
 def proxy_container(plan: Plan) -> str:
     return f"{prefix(plan)}-proxy-{comp.CADDY_HOST}"
 
 
-def shared_config_volume(plan: Plan) -> str:
-    return dm.volume_name(plan, dm.SRC_CONFIG)
+def shared_config_volume(plan: Plan, app: DesktopApp = ORCA) -> str:
+    return dm.volume_name(plan, dm.SRC_CONFIG if app.id == "orcaslicer" else f"{app.id}:config")
 
 
 # What the machine allows
@@ -202,13 +235,15 @@ def person_subnet(pool: str, index: int) -> str:
     return f"{ipaddress.ip_address(first)}/{PERSON_PREFIX}"
 
 
-def record_pool(plan: Plan, driver: Driver, secrets: SecretStore, host_address: str = "") -> bool:
+def record_pool(
+    plan: Plan, driver: Driver, secrets: SecretStore, host_address: str = "", app: DesktopApp = ORCA
+) -> bool:
     """Keep, or choose, the range people's desktop networks come from (V2-ORCA-09), recorded beside the
     secrets for the proxy's configuration. Kept while nothing else on the machine overlaps it. Returns
     whether the store changed."""
-    if not comp.per_person(plan):
-        if secrets.has(comp.ORCASLICER_POOL):
-            secrets.discard(comp.ORCASLICER_POOL)
+    if not comp.app_per_person(plan, app.id):
+        if secrets.has(app.pool_ref):
+            secrets.discard(app.pool_ref)
             return True
         return False
     # Every other network on the machine, another installation's desktops included: only this one's own
@@ -218,12 +253,14 @@ def record_pool(plan: Plan, driver: Driver, secrets: SecretStore, host_address: 
         for n in driver.list_networks({})
         if not (DESKTOP_LABEL in n.labels and n.labels.get(INSTALL_LABEL) == plan.install_id)
     ]
-    current = comp.orcaslicer_pool(secrets)
+    # Every other app's people's range too: each app's desktops come out of a range of their own.
+    others += [comp.app_pool(secrets, a) for a in APP_CATALOG.values() if a.id != app.id]
+    current = comp.app_pool(secrets, app)
     if current:
         net = ipaddress.ip_network(current)
         if not any(net.overlaps(ipaddress.ip_network(s, strict=False)) for s in others if s and ":" not in s):
             return False
-    secrets.put(comp.ORCASLICER_POOL, choose_pool(others, host_address))
+    secrets.put(app.pool_ref, choose_pool(others, host_address))
     return True
 
 
@@ -268,24 +305,24 @@ HAIRPIN_TIMEOUT = 3.0
 _hairpin: dict[tuple[str, ...], tuple[float, tuple[str, ...]]] = {}
 
 
-def router_container(plan: Plan) -> str:
-    return stack_container(plan, "orcaslicer", comp.ORCASLICER_EGRESS_HOST)
+def router_container(plan: Plan, app: DesktopApp = ORCA) -> str:
+    return stack_container(plan, app.id, app.egress_host)
 
 
-def shared_container(plan: Plan) -> str:
-    return stack_container(plan, "orcaslicer", comp.ORCASLICER_HOST)
+def shared_container(plan: Plan, app: DesktopApp = ORCA) -> str:
+    return stack_container(plan, app.id, app.host)
 
 
-def join_router(plan: Plan, driver: Driver, net: str) -> None:
+def join_router(plan: Plan, driver: Driver, net: str, app: DesktopApp = ORCA) -> None:
     """The router on a person's desktop network, under no name: the desktop only routes through it."""
-    router = driver.inspect(router_container(plan))
+    router = driver.inspect(router_container(plan, app))
     if router is not None and net not in router.networks:
         driver.connect(net, router.name, ())
 
 
-def router_ready(plan: Plan, driver: Driver) -> bool:
+def router_ready(plan: Plan, driver: Driver, app: DesktopApp = ORCA) -> bool:
     """The router is running and its rules are loaded: nothing is routed through it before."""
-    name = router_container(plan)
+    name = router_container(plan, app)
     state = driver.inspect(name)
     if state is None or not state.running:
         return False
@@ -326,15 +363,15 @@ def hairpin(plan: Plan, clock: Callable[[], float] = time.monotonic) -> tuple[st
     return result
 
 
-def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
+def ensure_egress(plan: Plan, driver: Driver, box: str, net: str, app: DesktopApp = ORCA) -> bool:
     """A running desktop routed through the router, its own rules first; done again when its route or its
     marker is missing, as after it or Docker restarted. Nothing is done before the router's own rules are
     there, so a desktop that cannot be set up has no way out at all. Returns whether it is set up."""
     state = driver.inspect(box)
     if state is None or not state.running:
         return False
-    if not router_ready(plan, driver):
-        log.warning("the OrcaSlicer desktops' router is not ready; %s stays without internet for now", box)
+    if not router_ready(plan, driver, app):
+        log.warning("the %s desktops' router is not ready; %s stays without internet for now", app.title, box)
         return False
     # OpenPrintHQ Link's printers (B46): through the Link server, which joins the desktop's network first.
     link_server = ""
@@ -345,7 +382,7 @@ def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
         server = driver.inspect(link_server)
         if server is not None and net not in server.networks:
             driver.connect(net, server.name, ())
-    router = driver.address(router_container(plan), net)
+    router = driver.address(router_container(plan, app), net)
     proxy = driver.address(proxy_container(plan), net)
     subnet = next(
         (n.subnet for n in driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == net), ""
@@ -379,12 +416,12 @@ def ensure_egress(plan: Plan, driver: Driver, box: str, net: str) -> bool:
     return True
 
 
-def keep_shared(plan: Plan, driver: Driver) -> bool:
+def keep_shared(plan: Plan, driver: Driver, app: DesktopApp = ORCA) -> bool:
     """The shared desktop's way out, when people share one."""
-    if comp.orcaslicer_mode(plan) is not Mode.MANAGED or comp.per_person(plan):
+    if comp.app_mode(plan, app.id) is not Mode.MANAGED or comp.app_per_person(plan, app.id):
         return False
-    net = own_network_name(plan, comp.ORCASLICER_NETWORK)
-    return ensure_egress(plan, driver, shared_container(plan), net)
+    net = own_network_name(plan, app.network)
+    return ensure_egress(plan, driver, shared_container(plan, app), net, app)
 
 
 def share_volumes(plan: Plan, driver: Driver) -> list[str]:
@@ -397,9 +434,9 @@ def share_volumes(plan: Plan, driver: Driver) -> list[str]:
     )
 
 
-def homes(plan: Plan, driver: Driver) -> list[str]:
+def homes(plan: Plan, driver: Driver, app: DesktopApp = ORCA) -> list[str]:
     """The logins with a desktop volume here, whether or not their desktop is running."""
-    start = home_prefix(plan)
+    start = home_prefix(plan, app)
     found = []
     for volume in driver.list_volumes({INSTALL_LABEL: plan.install_id}):
         if volume.name.startswith(start):
@@ -416,8 +453,11 @@ class Desktops:
         clock: Callable[[], float] = time.time,
         idle_seconds: float = IDLE_SECONDS,
         directory: Callable[[SecretStore], Any] | None = None,
+        app: DesktopApp = ORCA,
     ) -> None:
         self.installer = installer
+        # The app these are desktops of (manager.desktop_apps): one Desktops for each.
+        self.app = app
         self.clock = clock
         self.idle_seconds = idle_seconds
         self._directory = directory
@@ -439,12 +479,13 @@ class Desktops:
 
     def _per_person(self) -> tuple[Plan, SecretStore, Driver]:
         ctx = self._context()
-        if ctx is None or not comp.per_person(ctx[0]):
+        if ctx is None or not comp.app_per_person(ctx[0], self.app.id):
             raise InstallerError("ORCASLICER_DESKTOP_NOT_PER_PERSON")
         return ctx
 
     def _state_file(self) -> Any:
-        return self.installer.settings.data_dir / STATE_FILE
+        name = STATE_FILE if self.app.id == "orcaslicer" else f"desktops-{self.app.id}.json"
+        return self.installer.settings.data_dir / name
 
     def _load(self) -> dict[str, Any]:
         try:
@@ -493,7 +534,7 @@ class Desktops:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,62}", uid or ""):
             raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", "no usable login")
         found = self.person(ctx[1], uid)
-        if found is None or not (found["groups"] & ALLOWED_GROUPS):
+        if found is None or not (found["groups"] & allowed_groups(self.app)):
             raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", uid)
         return ctx, found
 
@@ -503,14 +544,27 @@ class Desktops:
 
     # Running desktops
 
+    def _mine(self, container: Any) -> bool:
+        """A person's desktop of this app (OrcaSlicer's from before the catalog carry its component too)."""
+        return container.labels.get(COMPONENT_LABEL, "orcaslicer") == self.app.id
+
     def running(self, plan: Plan, driver: Driver) -> dict[str, Any]:
-        """Running desktops, by login."""
+        """Running desktops of this app, by login."""
         out = {}
         for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
             uid = c.labels.get(DESKTOP_LABEL)
-            if uid and c.running:
+            if uid and c.running and self._mine(c):
                 out[uid] = c
         return out
+
+    @staticmethod
+    def running_count(plan: Plan, driver: Driver) -> int:
+        """Every app's running desktops: the machine's memory is shared by all of them."""
+        return sum(
+            1
+            for c in driver.list_containers({INSTALL_LABEL: plan.install_id})
+            if c.labels.get(DESKTOP_LABEL) and c.running
+        )
 
     def _ready(self, driver: Driver, name: str) -> bool:
         try:
@@ -520,21 +574,21 @@ class Desktops:
         if code != 0 or not parse_tcp(text, comp.ORCASLICER_PORT)[0]:
             return False
         try:
-            code, _ = driver.exec(name, SERVING)
+            code, _ = driver.exec(name, serving(self.app))
         except InstallerError:
             return False
         return code in (0, 127)
 
     def status(self, uid: str) -> dict[str, Any]:
         (plan, secrets, driver), person = self.caller(uid)
-        name = container_name(plan, uid)
+        name = container_name(plan, uid, self.app)
         current = driver.inspect(name)
         out: dict[str, Any] = {"person": uid, "owner": self.is_owner(person)}
         if current is not None and current.running:
             out["state"] = "ready" if self._ready(driver, name) else "starting"
             return out
         running = self.running(plan, driver)
-        if len(running) >= capacity(driver.host_info()):
+        if self.running_count(plan, driver) >= capacity(driver.host_info()):
             out.update(state="busy", **self._busy(plan, secrets, running))
             return out
         out["state"] = "stopped"
@@ -560,11 +614,11 @@ class Desktops:
     def start(self, uid: str) -> dict[str, Any]:
         (plan, secrets, driver), person = self.caller(uid)
         with self.lock:
-            name = container_name(plan, uid)
+            name = container_name(plan, uid, self.app)
             current = driver.inspect(name)
             if current is None or not current.running:
                 running = self.running(plan, driver)
-                if len(running) >= capacity(driver.host_info()):
+                if self.running_count(plan, driver) >= capacity(driver.host_info()):
                     return {"person": uid, "owner": self.is_owner(person), "state": "busy",
                             **self._busy(plan, secrets, running)}  # fmt: skip
                 self._launch(plan, secrets, driver, uid, person["groups"])
@@ -574,26 +628,30 @@ class Desktops:
     def _launch(
         self, plan: Plan, secrets: SecretStore, driver: Driver, uid: str, groups: frozenset[str]
     ) -> None:
-        pool = comp.orcaslicer_pool(secrets)
+        app = self.app
+        orca = app.id == "orcaslicer"
+        pool = comp.app_pool(secrets, app)
         if not pool:
             raise InstallerError("ORCASLICER_DESKTOP_POOL_UNAVAILABLE", "not recorded yet")
         labels = install_labels(plan.install_id)
-        name = container_name(plan, uid)
+        name = container_name(plan, uid, app)
         if driver.inspect(name) is not None:
             driver.remove(name)  # stopped: made again, with today's mounts and groups
         net = self._network(plan, driver, uid, person_subnet(pool, self._index(uid)))
         self._join_proxy(plan, driver, net)
-        join_router(plan, driver, net)
-        driver.create_volume(home_volume(plan, uid), labels)
+        join_router(plan, driver, net, app)
+        driver.create_volume(home_volume(plan, uid, app), labels)
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
         self._own_folder(plan, driver, outbox, uid)
-        # Their own folder of the inbox the farm sends files to (B49), made before it is mounted.
-        inbox = dm.volume_name(plan, dm.SRC_INBOX_PEOPLE)
-        driver.create_volume(inbox, labels)
-        self._own_folder(plan, driver, inbox, uid)
+        if orca:
+            # Their own folder of the inbox the farm sends files to (B49), made before it is mounted.
+            inbox = dm.volume_name(plan, dm.SRC_INBOX_PEOPLE)
+            driver.create_volume(inbox, labels)
+            self._own_folder(plan, driver, inbox, uid)
         shares = self._shares(secrets)
-        wanted = dm.desktop_mounts(plan, secrets, uid, groups, shares=shares)
+        extra = {} if orca else {"app_id": app.id}
+        wanted = dm.desktop_mounts(plan, secrets, uid, groups, shares=shares, **extra)
         for m in wanted:
             if m.source.startswith("share:"):
                 # A shared folder this person may use (V2-ORCA-11): its volume, made the first time anyone
@@ -610,18 +668,18 @@ class Desktops:
             )  # fmt: skip
             for m in wanted
         )
-        image = comp.orcaslicer_desktop_image(plan)
+        image = comp.app_image(plan, app.id)
         if not driver.image_present(image):
             driver.pull(image)
         card = gpu.desktop_gpu()
         spec = ContainerSpec(
             name=name,
             image=image,
-            env=tuple(sorted({**comp._orcaslicer_env(plan), **gpu.env(card)}.items())),
+            env=tuple(sorted({**comp._desktop_env(app), **gpu.env(card)}.items())),
             network=net,
-            aliases=(alias(uid),),
+            aliases=(alias(uid, app),),
             mounts=mounts,
-            labels=tuple(sorted({**labels, COMPONENT_LABEL: "orcaslicer", DESKTOP_LABEL: uid}.items())),
+            labels=tuple(sorted({**labels, COMPONENT_LABEL: app.id, DESKTOP_LABEL: uid}.items())),
             # Started by the manager when its person opens it, never by Docker on its own.
             restart="no",
             shm_size=SHM_SIZE,
@@ -630,9 +688,9 @@ class Desktops:
         )
         driver.create_container(spec.with_spec_label())
         driver.start(name)
-        log.info("started the OrcaSlicer desktop of %s", uid)
+        log.info("started the %s desktop of %s", app.title, uid)
         # Its way to the internet (V2-ORCA-13); the ticker tries again if the router is not ready yet.
-        ensure_egress(plan, driver, name, net)
+        ensure_egress(plan, driver, name, net, app)
 
     def _shares(self, secrets: SecretStore) -> list[dict[str, Any]]:
         """The hub's shared folders, read with the hub key the manager already holds (step 3). The hub never
@@ -720,7 +778,7 @@ class Desktops:
         return self.shares_view()
 
     def _network(self, plan: Plan, driver: Driver, uid: str, subnet: str) -> str:
-        net = network_name(plan, uid)
+        net = network_name(plan, uid, self.app)
         found = next(
             (n for n in driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == net), None
         )
@@ -740,7 +798,7 @@ class Desktops:
 
     def _drop_network(self, plan: Plan, driver: Driver, net: str) -> None:
         driver.disconnect(net, proxy_container(plan))
-        driver.disconnect(net, router_container(plan))
+        driver.disconnect(net, router_container(plan, self.app))
         if comp.link_mode(plan) is Mode.MANAGED:
             from manager import link
 
@@ -777,11 +835,11 @@ class Desktops:
         return {"person": uid, "state": "stopped"}
 
     def _remove(self, plan: Plan, driver: Driver, uid: str) -> None:
-        name = container_name(plan, uid)
+        name = container_name(plan, uid, self.app)
         if driver.inspect(name) is not None:
             driver.remove(name)
-            log.info("stopped the OrcaSlicer desktop of %s", uid)
-        net = network_name(plan, uid)
+            log.info("stopped the %s desktop of %s", self.app.title, uid)
+        net = network_name(plan, uid, self.app)
         if any(n.name == net for n in driver.list_networks({INSTALL_LABEL: plan.install_id})):
             self._drop_network(plan, driver, net)
         self.last_active.pop(uid, None)
@@ -801,7 +859,7 @@ class Desktops:
                 "current": uid in people,
                 "running": uid in running,
             }
-            for uid in homes(plan, driver)
+            for uid in homes(plan, driver, self.app)
         ]
 
     def remove_home(self, uid: str, by: str) -> list[dict[str, Any]]:
@@ -810,15 +868,15 @@ class Desktops:
         if not self.is_owner(person):
             raise InstallerError("ORCASLICER_DESKTOP_NOT_ALLOWED", f"{by} removing {uid}")
         uid = checked(uid)
-        if uid not in homes(plan, driver):
+        if uid not in homes(plan, driver, self.app):
             raise InstallerError("ORCASLICER_DESKTOP_NOT_FOUND", uid)
         with self.lock:
             self._remove(plan, driver, uid)
-            driver.remove_volume(home_volume(plan, uid))
+            driver.remove_volume(home_volume(plan, uid, self.app))
             data = self._load()
             if data["people"].pop(uid, None) is not None:
                 self._save(data)
-        log.info("%s removed the OrcaSlicer desktop files of %s", by, uid)
+        log.info("%s removed the %s desktop files of %s", by, self.app.title, uid)
         return self.list_homes(by)
 
     # Keeping up
@@ -830,15 +888,15 @@ class Desktops:
         if ctx is None:
             return
         plan, _, driver = ctx
-        if not comp.per_person(plan):
+        if not comp.app_per_person(plan, self.app.id):
             self._remove_all(plan, driver)
-            keep_shared(plan, driver)
+            keep_shared(plan, driver, self.app)
             return
         now = self.clock()
         with self.lock:
             for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
                 uid = c.labels.get(DESKTOP_LABEL)
-                if not uid:
+                if not uid or not self._mine(c):
                     continue
                 if not c.running:
                     self._remove(plan, driver, uid)
@@ -851,21 +909,23 @@ class Desktops:
                 if connected:
                     self.last_active[uid] = now
                 elif now - self.last_active.setdefault(uid, now) >= self.idle_seconds:
-                    log.info("the OrcaSlicer desktop of %s has been idle; stopping it", uid)
+                    log.info("the %s desktop of %s has been idle; stopping it", self.app.title, uid)
                     self._remove(plan, driver, uid)
                     continue
-                self._join_proxy(plan, driver, network_name(plan, uid))
-                join_router(plan, driver, network_name(plan, uid))
-                ensure_egress(plan, driver, c.name, network_name(plan, uid))
+                net = network_name(plan, uid, self.app)
+                self._join_proxy(plan, driver, net)
+                join_router(plan, driver, net, self.app)
+                ensure_egress(plan, driver, c.name, net, self.app)
 
     def _remove_all(self, plan: Plan, driver: Driver) -> None:
         with self.lock:
             for c in driver.list_containers({INSTALL_LABEL: plan.install_id}):
                 uid = c.labels.get(DESKTOP_LABEL)
-                if uid:
+                if uid and self._mine(c):
                     self._remove(plan, driver, uid)
+            start = desk_prefix(plan, self.app)
             for n in driver.list_networks({INSTALL_LABEL: plan.install_id}):
-                if DESKTOP_LABEL in n.labels:
+                if DESKTOP_LABEL in n.labels and n.name.startswith(start):
                     self._drop_network(plan, driver, n.name)
 
     def reconcile(self) -> None:
@@ -876,11 +936,11 @@ class Desktops:
             self.stop_gate()
             return
         plan, _, driver = ctx
-        if not comp.per_person(plan):
+        if not comp.app_per_person(plan, self.app.id):
             self.stop_gate()
             self._remove_all(plan, driver)
             self._leave_gate(plan, driver)
-            keep_shared(plan, driver)
+            keep_shared(plan, driver, self.app)
             return
         self.migrate(plan, driver)
         self.start_gate(plan, driver)
@@ -894,23 +954,23 @@ class Desktops:
         if data.get("migrated"):
             return False
         volumes = {v.name for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})}
-        shared, owner = shared_config_volume(plan), home_volume(plan, comp.owner(plan))
+        shared, owner = shared_config_volume(plan, self.app), home_volume(plan, comp.owner(plan), self.app)
         if shared in volumes and owner not in volumes:
             from manager.backups import helper
 
             driver.create_volume(owner, install_labels(plan.install_id))
             mounts = (Mount(shared, "/from", read_only=True), Mount(owner, "/to"))
-            image = comp.orcaslicer_desktop_image(plan)
+            image = comp.app_image(plan, self.app.id)
             copy = ("-c", "cp -a /from/. /to/")
             with helper(
-                driver, plan.install_id, "orcaslicer-desk-copy", image=image, command=copy,
+                driver, plan.install_id, f"{self.app.id}-desk-copy", image=image, command=copy,
                 entrypoint=("sh",), mounts=mounts,
             ) as name:  # fmt: skip
                 driver.start(name)
                 if driver.wait(name, timeout=1800) != 0:
                     raise InstallerError("ORCASLICER_DESKTOP_COPY_FAILED", shared)
             data["shared_kept"] = True
-            log.info("copied the shared OrcaSlicer desktop's settings to the owner's own")
+            log.info("copied the shared %s desktop's settings to the owner's own", self.app.title)
         data["migrated"] = True
         self._save(data)
         return True
@@ -921,13 +981,16 @@ class Desktops:
             return False
         ctx = self._context()
         data = self._load()
-        if ctx is None or not comp.per_person(ctx[0]) or not data.get("shared_kept"):
+        if ctx is None or not comp.app_per_person(ctx[0], self.app.id) or not data.get("shared_kept"):
             return False
         plan, _, driver = ctx
-        shared = shared_config_volume(plan)
+        shared = shared_config_volume(plan, self.app)
         if any(v.name == shared for v in driver.list_volumes({INSTALL_LABEL: plan.install_id})):
             driver.remove_volume(shared)
-            log.info("removed the shared OrcaSlicer desktop's settings, now in the owner's own and backed up")
+            log.info(
+                "removed the shared %s desktop's settings, now in the owner's own and backed up",
+                self.app.title,
+            )
         data["shared_kept"] = False
         self._save(data)
         return True
@@ -941,12 +1004,12 @@ class Desktops:
         me = self._self()
         if not me:
             return  # not in a container (development): nothing can reach a gate
-        net = gate_network(plan)
+        net = gate_network(plan, self.app)
         state = driver.inspect(me)
         if state is None:
             return
         if net not in state.networks:
-            driver.connect(net, me, (comp.DESKTOP_GATE_HOST,))
+            driver.connect(net, me, (gate_alias(self.app),))
         address = driver.address(me, net)
         if not address:
             raise InstallerError("ORCASLICER_GATE_UNAVAILABLE", net)
@@ -966,7 +1029,7 @@ class Desktops:
     def _leave_gate(self, plan: Plan, driver: Driver) -> None:
         me = self._self()
         if me:
-            net = gate_network(plan)
+            net = gate_network(plan, self.app)
             if any(n.name == net for n in driver.list_networks({INSTALL_LABEL: plan.install_id})):
                 driver.disconnect(net, me)
 
@@ -976,9 +1039,9 @@ class Desktops:
                 try:
                     self.tick()
                 except Exception:  # noqa: BLE001 - the ticker must outlive any one failure
-                    log.exception("keeping the OrcaSlicer desktops up failed")
+                    log.exception("keeping the %s desktops up failed", self.app.title)
 
-        thread = threading.Thread(target=loop, name="desktops", daemon=True)
+        thread = threading.Thread(target=loop, name=f"desktops-{self.app.id}", daemon=True)
         thread.start()
         return thread
 

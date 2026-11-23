@@ -106,6 +106,20 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             f"        - {_q('group:' + ORCASLICER_GROUP)}\n"
             "      policy: one_factor"
         )
+    for app in comp.installed_apps(plan):
+        if app.id == "orcaslicer":
+            continue
+        # Every other desktop app (manager.desktop_apps), as OrcaSlicer: the owners and the app's own group.
+        rules.append(
+            "    - domain: " + _q(hub) + "\n"
+            "      resources:\n"
+            f"        - {_q('^' + app.path + '([/?].*)?$')}\n"
+            "      subject:\n"
+            f"        - {_q('group:' + ADMIN_GROUP)}\n"
+            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
+            f"        - {_q('group:' + app.group)}\n"
+            "      policy: one_factor"
+        )
     if comp.laser_mode(plan) is Mode.MANAGED:
         # OpenPrintHQ Laser (crafts, V2-CRAFT-03), which the proxy asks about: anyone who signs in to the hub.
         # It converts files in the person's browser and keeps nothing, so there is nothing to keep apart.
