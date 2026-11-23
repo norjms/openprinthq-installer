@@ -12,6 +12,7 @@
   import Backups from './Backups.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
   import Crafts from './Crafts.svelte';
+  import Apps from './Apps.svelte';
   import OrcaShares from './OrcaShares.svelte';
   import Printers from './Printers.svelte';
   import Express from './Express.svelte';
@@ -168,8 +169,17 @@
   // Components
   /** @type {Record<string, any>} */
   let answers = $state({});
-  // Whether the owner chose who uses each OrcaSlicer desktop themselves (V2-ORCA-09).
-  let orcaPicked = $state(false);
+  // The desktop apps (OrcaSlicer and the others) whose owner chose who uses each desktop (V2-ORCA-09).
+  /** @type {Record<string, boolean>} */
+  let deskPicked = $state({});
+  // The desktop apps' names, from the questions (V2-APPS-01).
+  const desktopApps = $derived(
+    new Set(
+      (st?.components.questions ?? [])
+        .filter((/** @type {any} */ q) => q.desktop)
+        .map((/** @type {any} */ q) => q.name),
+    ),
+  );
   // The optional crafts chosen (V2-CRAFT-01), from what the installer has until changed here.
   /** @type {string[] | null} */
   let craftPicks = $state(null);
@@ -196,12 +206,12 @@
         // A public store goes through a Cloudflare Tunnel unless the owner forwards ports (V2-CF-06).
         a.store_tunnel ??= true;
       }
-      if (q.name === 'orcaslicer') {
-        // A desktop for each person where the machine can run them (V2-ORCA-09).
+      if (q.desktop) {
+        // A desktop for each person where the machine can run them (V2-ORCA-09), for every desktop app.
         // Until the owner picks one: what preflight found decides, once it has run.
-        const saved = st.components.answers.orcaslicer?.orcaslicer_desktops;
-        if (!orcaPicked)
-          answers.orcaslicer.orcaslicer_desktops = saved ?? st.orcaslicer_desktops?.default ?? 'shared';
+        const saved = st.components.answers[q.name]?.orcaslicer_desktops;
+        if (!deskPicked[q.name])
+          answers[q.name].orcaslicer_desktops = saved ?? st.orcaslicer_desktops?.default ?? 'shared';
       }
     }
     // A question that is no longer asked is not answered.
@@ -218,14 +228,14 @@
       if (name === 'store' && !a.choice) continue;
       // Email left unanswered is not yet (V2-MAIL-01).
       if (name === 'mail' && !a.choice) continue;
-      // The OrcaSlicer desktop left unanswered is not installed (round 30).
-      if (name === 'orcaslicer' && !a.choice) continue;
+      // A desktop app left unanswered is not installed (round 30, V2-APPS-01).
+      if (desktopApps.has(name) && !a.choice) continue;
       /** @type {Record<string, any>} */
       const body = { choice: a.choice };
       if (name === 'database' && a.choice === 'have') body.method = a.method || 'adopt';
       if (name === 'proxy' && a.choice === 'have' && a.hub_port) body.hub_port = Number(a.hub_port);
       if (name === 'proxy' && a.choice === 'have' && a.ophq_port) body.ophq_port = Number(a.ophq_port);
-      if (name === 'orcaslicer' && a.choice === 'need') {
+      if (desktopApps.has(name) && a.choice === 'need') {
         body.orcaslicer_desktops = st.orcaslicer_desktops?.per_person_allowed
           ? a.orcaslicer_desktops || 'per-person'
           : 'shared';
@@ -692,7 +702,7 @@
                       name={q.name}
                       value={choice}
                       bind:group={answers[q.name].choice}
-                      required={!['store', 'mail', 'orcaslicer'].includes(q.name)}
+                      required={!['store', 'mail'].includes(q.name) && !q.desktop}
                     />
                     <label for={`${q.name}-${choice}`}
                       >{q.labels?.[choice] ??
@@ -851,18 +861,23 @@
                     {/if}
                   </div>
                 {/if}
-                {#if q.name === 'orcaslicer' && answers.orcaslicer.choice === 'need'}
-                  <!-- One desktop for everyone or one each (V2-ORCA-09). -->
-                  <fieldset class="sub" data-testid="orca-desktops-choice">
+                {#if q.desktop && answers[q.name].choice === 'need'}
+                  <!-- One desktop for everyone or one each (V2-ORCA-09), for every desktop app. -->
+                  <fieldset
+                    class="sub"
+                    data-testid={q.name === 'orcaslicer'
+                      ? 'orca-desktops-choice'
+                      : `${q.name}-desktops-choice`}
+                  >
                     <legend class="body-2">Who uses each desktop</legend>
                     {#if st.orcaslicer_desktops?.per_person_allowed}
                       <label class="check">
                         <input
                           type="radio"
-                          name="orca-desktops"
+                          name={`${q.name}-desktops`}
                           value="per-person"
-                          bind:group={answers.orcaslicer.orcaslicer_desktops}
-                          onchange={() => (orcaPicked = true)}
+                          bind:group={answers[q.name].orcaslicer_desktops}
+                          onchange={() => (deskPicked[q.name] = true)}
                         />
                         A desktop for each person: their own settings and files, and the printers the owner allows
                         them (recommended; about 1.5 GB of memory for each one open)
@@ -871,10 +886,10 @@
                     <label class="check">
                       <input
                         type="radio"
-                        name="orca-desktops"
+                        name={`${q.name}-desktops`}
                         value="shared"
-                        bind:group={answers.orcaslicer.orcaslicer_desktops}
-                        onchange={() => (orcaPicked = true)}
+                        bind:group={answers[q.name].orcaslicer_desktops}
+                        onchange={() => (deskPicked[q.name] = true)}
                       />
                       One desktop everyone shares: the same screen, settings and printers for all (about 1.5 GB
                       of memory)
@@ -1220,6 +1235,15 @@
             <StepCard {step} onverify={verify} {busy} />
           {/each}
         </section>
+      {/if}
+      {#if st.apps?.length}
+        <Apps
+          apps={st.apps}
+          perPersonAllowed={!!st.orcaslicer_desktops?.per_person_allowed}
+          {busy}
+          {act}
+          {call}
+        />
       {/if}
       {#if st.components.crafts}
         <Crafts crafts={st.components.crafts} {busy} {act} {call} />

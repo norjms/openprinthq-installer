@@ -38,7 +38,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("auth_config", "Start Authelia, the hub's sign-in"),
     ("openprinthq", "Start OpenPrintHQ Farm and set up its owner"),
     ("link", "Start OpenPrintHQ Link for printers on other networks"),
-    ("orcaslicer", "Start OrcaSlicer in the browser"),
+    ("orcaslicer", "Start the desktop apps in the browser"),
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("models", "Start the model library and wait for it to be ready"),
@@ -190,6 +190,10 @@ def _images(plan: Plan, env: ApplyEnv) -> None:
         # People's desktops are started later, by the manager, on their first visit: their image is here by
         # then, so nobody waits for a download (V2-ORCA-09).
         wanted.add(comp.orcaslicer_desktop_image(plan))
+    for app in comp.installed_apps(plan):
+        # Likewise every other desktop app with a desktop per person (manager.desktop_apps).
+        if app.id != "orcaslicer" and comp.app_per_person(plan, app.id):
+            wanted.add(comp.app_image(plan, app.id))
     wanted = sorted(wanted)
     missing = [image for image in wanted if not env.driver.image_present(image)]
     count = len(missing)
@@ -214,6 +218,7 @@ def _network(plan: Plan, env: ApplyEnv) -> None:
         if component and component not in managed:
             env.driver.remove(container.name)
     join_network(plan, env)
+    record_app_subnets(plan, env)
     record_desktop_subnet(plan, env)
 
 
@@ -223,6 +228,32 @@ def record_desktop_pool(plan: Plan, env: ApplyEnv) -> None:
 
     if desktops.record_pool(plan, env.driver, env.secrets, env.host_address):
         env.save_secrets(env.secrets)
+    for app in comp.APP_CATALOG.values():
+        if app.id == "orcaslicer":
+            continue
+        if desktops.record_pool(plan, env.driver, env.secrets, env.host_address, app):
+            env.save_secrets(env.secrets)
+
+
+def record_app_subnets(plan: Plan, env: ApplyEnv) -> None:
+    """Every other desktop app's network's subnet, as OrcaSlicer's below: the proxy refuses it everything."""
+    for app in comp.APP_CATALOG.values():
+        if app.id == "orcaslicer":
+            continue
+        if comp.app_mode(plan, app.id) is not Mode.MANAGED:
+            if env.secrets.has(app.subnet_ref):
+                env.secrets.discard(app.subnet_ref)
+                env.save_secrets(env.secrets)
+            continue
+        name = own_network_name(plan, app.network)
+        found = next(
+            (n for n in env.driver.list_networks({INSTALL_LABEL: plan.install_id}) if n.name == name), None
+        )
+        if found is None or not found.subnet:
+            raise InstallerError("ORCASLICER_NETWORK_UNREADABLE", name)
+        if comp.app_subnet(env.secrets, app) != found.subnet:
+            env.secrets.put(app.subnet_ref, found.subnet)
+            env.save_secrets(env.secrets)
 
 
 def record_desktop_subnet(plan: Plan, env: ApplyEnv) -> None:
@@ -577,6 +608,8 @@ def _auth(plan: Plan, env: ApplyEnv) -> None:
             authelia.OPHQ_USER_GROUP,
             # Made on every apply, so an installation from before it gets it too (V2-ORCA-05).
             authelia.ORCASLICER_GROUP,
+            # Each other installed desktop app's people (manager.desktop_apps).
+            *(a.group for a in comp.installed_apps(plan) if a.id != "orcaslicer"),
         ]
         for group in groups:
             client.ensure_group(group)
@@ -650,10 +683,12 @@ def _openprinthq(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _orcaslicer(plan: Plan, env: ApplyEnv) -> None:
-    """The OrcaSlicer desktop (round 30). It has nothing to set up: the proxy, started later, guards it."""
-    if comp.orcaslicer_mode(plan) is not Mode.MANAGED:
+    """The desktop apps: OrcaSlicer (round 30) and the others (manager.desktop_apps). They have nothing to set
+    up: the proxy, started later, guards them."""
+    scope = frozenset(a.id for a in comp.installed_apps(plan))
+    if not scope:
         return
-    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"orcaslicer"}))
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=scope)
 
 
 def _models(plan: Plan, env: ApplyEnv) -> None:

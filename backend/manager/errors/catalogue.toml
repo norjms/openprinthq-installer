@@ -1692,3 +1692,11 @@ check = [
   "If the hub cannot be reached, on this machine run: docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct. It opens this port for 30 minutes and prints a sign-in link.",
 ]
 telemetry = false
+
+[codes.DESKTOP_APP_NEEDS_MANAGED_PROXY]
+message = "This desktop app needs the proxy the installer runs: the proxy is what asks people to sign in before it."
+check = [
+  "Choose \"Install it for me\" for the reverse proxy.",
+  "Or leave the app named in the detail out for now.",
+]
+telemetry = true

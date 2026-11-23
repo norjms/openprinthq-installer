@@ -16,7 +16,12 @@ writes to the ``orcaslicer:outbox`` volume, which the hub reads as ``<HUB_OUTBOX
 ``<HUB_OUTBOX>/people/<uid>``. A desktop never sees anyone else's folder, so it cannot send as someone else.
 
 Later steps add to the list here: a person's own ``/config`` (step 2) and shared folders by group under
-``SHARED`` (step 3)."""
+``SHARED`` (step 3).
+
+Every desktop app (manager.desktop_apps) mounts the same way. Its settings are its own (``<app>:config``, and
+a person's ``<app>-home-<uid>`` volume); the library, the outboxes and the shares are the same for every app,
+so a file sent to the hub from any app arrives the same way. Only OrcaSlicer has an inbox: the farm opens
+files in OrcaSlicer alone (B49)."""
 
 import re
 from collections.abc import Mapping, Sequence
@@ -92,6 +97,10 @@ def volume_name(plan: Plan, source: str) -> str:
         raise InstallerError("APPLY_INTERNAL_ERROR", f"mount source {source!r}")
     if kind == "person":
         return f"{base}-orcaslicer-home-{checked_name('person', rest)}"
+    if kind == "home":
+        # Another app's person's settings: home:<app>/<uid> (OrcaSlicer's stay person:<uid>).
+        app_id, _, uid = rest.partition("/")
+        return f"{base}-{checked_name('app', app_id)}-home-{checked_name('person', uid)}"
     if kind == "share":
         return f"{base}-share-{checked_name('share', rest)}"
     return f"{base}-{kind}-{rest}"
@@ -103,22 +112,28 @@ def desktop_mounts(
     person: str | None,
     groups: frozenset[str],
     shares: Sequence[Mapping[str, Any]] = (),
+    app_id: str = "orcaslicer",
 ) -> list[DesktopMount]:
     """Every mount a desktop gets. person=None is the shared desktop (one container for everyone).
 
     ``shares`` is the hub's list of shared folders as the manager read it when the desktop started (step 3,
     ``HubClient.shares``); empty when the hub could not be reached. Step 3 adds a person's shares from it."""
+    orca = app_id == "orcaslicer"
     if person is None:
-        home = DesktopMount(SRC_CONFIG, CONFIG, read_only=False)
+        config = SRC_CONFIG if orca else f"{checked_name('app', app_id)}:config"
+        home = DesktopMount(config, CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX, OUTBOX, read_only=False)
         inbox = DesktopMount(SRC_INBOX, INBOX, read_only=False)
     else:
         uid = checked_name("person", person)
-        home = DesktopMount(f"person:{uid}", CONFIG, read_only=False)
+        source = f"person:{uid}" if orca else f"home:{checked_name('app', app_id)}/{uid}"
+        home = DesktopMount(source, CONFIG, read_only=False)
         outbox = DesktopMount(SRC_OUTBOX_PEOPLE, OUTBOX, read_only=False, subpath=uid)
         inbox = DesktopMount(SRC_INBOX_PEOPLE, INBOX, read_only=False, subpath=uid)
     # The inbox is read-write: the desktop takes each marker away once it has opened the file (B49).
-    out = [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox, inbox]
+    out = [home, DesktopMount(SRC_LIBRARY, LIBRARY, read_only=True), outbox]
+    if orca:
+        out.append(inbox)
     if person is not None:
         # One container for everyone can't tell people apart, so only a person's own desktop gets shares.
         out.extend(share_mounts(groups, shares))
@@ -186,7 +201,7 @@ def hub_outbox_mounts(plan: Plan, secrets: SecretStore | None) -> list[DesktopMo
     from manager import components as comp
 
     out = [DesktopMount(SRC_OUTBOX, HUB_OUTBOX_SHARED, read_only=False)]
-    if comp.per_person(plan):
+    if comp.any_per_person(plan):
         out.append(DesktopMount(SRC_OUTBOX_PEOPLE, HUB_OUTBOX_PEOPLE, read_only=False))
     return out
 

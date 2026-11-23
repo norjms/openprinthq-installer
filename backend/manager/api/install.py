@@ -201,6 +201,17 @@ def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     return _installer(request).change_desktops(body.desktops)
 
 
+class AppsIn(BaseModel):
+    # Every desktop app to have, by id, each with who uses its desktops (V2-APPS-04).
+    apps: dict[str, Literal["shared", "per-person"]] = Field(max_length=16)
+
+
+@router.post("/apps", status_code=202)
+def change_apps(body: AppsIn, request: Request) -> dict[str, Any]:
+    """The desktop apps after the install (V2-APPS-04): each added is started, each left out is taken away."""
+    return _installer(request).change_apps(body.apps)
+
+
 @router.post("/crafts", status_code=202)
 def change_crafts(body: CraftsIn, request: Request) -> dict[str, Any]:
     """The optional crafts after the install (V2-CRAFT-04): Laser Crafting installs or removes its tools."""

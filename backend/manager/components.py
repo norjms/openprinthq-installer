@@ -12,8 +12,10 @@ import secrets as random_secrets
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
-from manager import desktop_mounts, egress
+from manager import desktop_apps, desktop_mounts, egress
 from manager.apply.engine import ComponentTemplate, NetworkTemplate, ServiceTemplate
+from manager.desktop_apps import CATALOG as APP_CATALOG
+from manager.desktop_apps import DesktopApp
 from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
@@ -67,6 +69,10 @@ LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
 LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-11c9f92@sha256:98f499a91a6d9f08bfae561cb023563c203fedec6f8cbd4c678fd43ff16df4c4"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
+# The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
+# openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
+# from.
+BAMBUSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-bambustudio:02.09.01.70-ls180@sha256:c145b4e19fe1aeb43e498f1199ef507a6a14b762e71f8bf4536e4945850a1ef5"  # noqa: E501
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls52@sha256:af63514387e4f07c149e5b36d1d8a1bc9b953527f01c33fad47ee9f6fcb74f66"  # noqa: E501
 
 
@@ -340,6 +346,20 @@ COMPONENTS: dict[str, ComponentInfo] = {
         labels=(("need", "Install it"), ("skip", "Not now")),
         recommended=False,
     ),
+    # The other desktop apps (manager.desktop_apps), each asked the same way as OrcaSlicer.
+    **{
+        a.id: ComponentInfo(
+            name=a.id,
+            title=f"{a.title} in your browser, as a desktop in a tab (about 1.5 GB of memory)",
+            choices=("need", "skip"),
+            skip_consequence=f"{a.title} is not installed. You can add it later.",
+            labels=(("need", "Install it"), ("skip", "Not now")),
+            recommended=False,
+            about=a.about,
+        )
+        for a in APP_CATALOG.values()
+        if a.id != "orcaslicer"
+    },
     "mail": ComponentInfo(
         name="mail",
         title="Email, for the hub's alerts and invitations and the store's orders",
@@ -367,9 +387,12 @@ ALWAYS_MANAGED = ("hub", "auth", "directory", "models")
 
 def components_for(arm: bool = False) -> list[str]:
     """The questions for this installation: every component. The OrcaSlicer desktop is offered on amd64 and
-    arm64 alike, since linuxserver.io publishes it for both (``arm`` is kept for callers that pass it)."""
-    del arm
-    return list(COMPONENTS)
+    arm64 alike, since linuxserver.io publishes it for both; another desktop app only where its image runs."""
+    return [
+        name
+        for name in COMPONENTS
+        if name not in APP_CATALOG or not arm or "arm64" in APP_CATALOG[name].platforms
+    ]
 
 
 def check_choice(name: str, choice: str) -> None:
@@ -708,12 +731,17 @@ def _hub_env(plan: Plan) -> dict[str, str]:
             # Each person has a desktop of their own: People shows the owner the desktops' files to remove
             # once their person has gone (V2-ORCA-10).
             env["HUB_ORCASLICER_DESKTOPS"] = DESKTOPS_PER_PERSON
+    elif installed_apps(plan):
+        # Another desktop app without OrcaSlicer: its "Send to hub" arrives the same way.
+        env["HUB_ORCASLICER_OUTBOX"] = desktop_mounts.HUB_OUTBOX
+        if any_per_person(plan):
+            env["HUB_ORCASLICER_DESKTOPS"] = DESKTOPS_PER_PERSON
     return env
 
 
 def _hub_worker_mounts(plan: Plan, secrets: SecretStore) -> list:
-    """The OrcaSlicer desktop's outbox, read-write, in the hub's worker, when the desktop is installed."""
-    if orcaslicer_mode(plan) is not Mode.MANAGED:
+    """The desktops' outbox, read-write, in the hub's worker, when any desktop app is installed."""
+    if not installed_apps(plan):
         return []
     return desktop_mounts.hub_outbox_mounts(plan, secrets)
 
@@ -846,6 +874,9 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
         paths.append((LINK_PATH, LINK_HOST, LINK_PORT))
     if laser_mode(plan) is Mode.MANAGED:
         paths.append((LASER_PATH, LASER_HOST, LASER_PORT))
+    for app in installed_apps(plan):
+        if app.id != "orcaslicer":
+            paths.append((app.path, app.host, desktop_apps.PORT))
     return paths
 
 
@@ -873,6 +904,7 @@ def guarded_paths(plan: Plan) -> set[str]:
         guarded.add(ORCASLICER_PATH)
     if laser_mode(plan) is Mode.MANAGED:
         guarded.add(LASER_PATH)
+    guarded.update(app.path for app in installed_apps(plan))
     return guarded
 
 
@@ -925,6 +957,54 @@ def per_person(plan: Plan) -> bool:
     return orcaslicer_desktops(plan) == DESKTOPS_PER_PERSON
 
 
+# Every desktop app (manager.desktop_apps), OrcaSlicer included: the functions above are OrcaSlicer's.
+
+
+def app_mode(plan: Plan, app_id: str) -> Mode | None:
+    component = plan.components.get(app_id)
+    return component.mode if component else None
+
+
+def installed_apps(plan: Plan) -> list[DesktopApp]:
+    """The desktop apps this plan installs, in the catalog's order."""
+    return [a for a in APP_CATALOG.values() if app_mode(plan, a.id) is Mode.MANAGED]
+
+
+def app_desktops(plan: Plan, app_id: str) -> str:
+    """Whether people share one desktop of this app or each has their own (V2-ORCA-09)."""
+    if app_mode(plan, app_id) is not Mode.MANAGED:
+        return DESKTOPS_SHARED
+    value = plan.components[app_id].options.get(ORCASLICER_DESKTOPS_OPTION, DESKTOPS_SHARED)
+    return DESKTOPS_PER_PERSON if value == DESKTOPS_PER_PERSON else DESKTOPS_SHARED
+
+
+def app_per_person(plan: Plan, app_id: str) -> bool:
+    return app_desktops(plan, app_id) == DESKTOPS_PER_PERSON
+
+
+def any_per_person(plan: Plan) -> bool:
+    """Whether any installed app gives each person a desktop of their own: the outbox is then per person."""
+    return any(app_per_person(plan, a.id) for a in installed_apps(plan))
+
+
+def app_subnet(store: SecretStore | None, app: DesktopApp) -> str:
+    return store.get(app.subnet_ref) if store is not None and store.has(app.subnet_ref) else ""
+
+
+def app_pool(store: SecretStore | None, app: DesktopApp) -> str:
+    return store.get(app.pool_ref) if store is not None and store.has(app.pool_ref) else ""
+
+
+def app_image(plan: Plan | None, app_id: str) -> str:
+    """An app's desktop image: OrcaSlicer's as the plan chooses it (V2-ORCA-17), the others' pinned here."""
+    if app_id == "orcaslicer":
+        return orcaslicer_desktop_image(plan)
+    return DESKTOP_IMAGES[app_id]
+
+
+DESKTOP_IMAGES = {"bambustudio": BAMBUSTUDIO_IMAGE}
+
+
 def orcaslicer_pool(store: SecretStore | None) -> str:
     """The range of every person's desktop network, once an apply has recorded it."""
     return store.get(ORCASLICER_POOL) if store is not None and store.has(ORCASLICER_POOL) else ""
@@ -953,10 +1033,23 @@ def _caddy_networks(plan: Plan) -> tuple[tuple[str, tuple[str, ...]], ...]:
     if orcaslicer_mode(plan) is Mode.MANAGED and per_person(plan):
         # With a desktop per person it is also on the gate's network, to ask the manager to start one; the
         # manager joins each person's network to it as their desktop starts (V2-ORCA-09).
-        return ((ORCASLICER_GATE_NETWORK, ()), (ORCASLICER_NETWORK, (plan.hostnames["hub"],)))
+        own = ((ORCASLICER_GATE_NETWORK, ()), (ORCASLICER_NETWORK, (plan.hostnames["hub"],)))
+        return own + _other_app_networks(plan)
     if orcaslicer_mode(plan) is Mode.MANAGED:
-        return ((ORCASLICER_NETWORK, (plan.hostnames["hub"],)),)
-    return ()
+        return ((ORCASLICER_NETWORK, (plan.hostnames["hub"],)),) + _other_app_networks(plan)
+    return _other_app_networks(plan)
+
+
+def _other_app_networks(plan: Plan) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The same for every other desktop app: its gate's network with a desktop per person, and its own."""
+    out: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    for app in installed_apps(plan):
+        if app.id == "orcaslicer":
+            continue
+        if app_per_person(plan, app.id):
+            out += ((app.gate_network, ()),)
+        out += ((app.network, (plan.hostnames["hub"],)),)
+    return out
 
 
 def ophq_internal_url() -> str:
@@ -1076,14 +1169,19 @@ def _ophq_router_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
 
 
 def _orcaslicer_env(plan: Plan) -> dict[str, str]:
+    return _desktop_env(APP_CATALOG["orcaslicer"])
+
+
+def _desktop_env(app: DesktopApp) -> dict[str, str]:
+    """Every desktop app's web desktop settings (OrcaSlicer's since round 30)."""
     return {
         "PUID": ORCASLICER_UID,
         "PGID": ORCASLICER_UID,
         "TZ": "Etc/UTC",
         # Served under the hub's name at its own path, which the web desktop needs to know (both slashes).
         # The proxy forwards the path whole, so the web desktop's page and its websocket match it.
-        "SUBFOLDER": f"{ORCASLICER_PATH}/",
-        "TITLE": "OrcaSlicer",
+        "SUBFOLDER": f"{app.path}/",
+        "TITLE": app.title,
         # The page in the OpenPrintHQ look (the image's default too; named so a change of default is seen).
         "DASHBOARD": ORCASLICER_DASHBOARD,
         # The desktop is reachable from the web: no terminal, no sudo, nothing opened outside OrcaSlicer.
@@ -1150,6 +1248,61 @@ def _models_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
     return ()
 
 
+def desktop_template(app: DesktopApp) -> ComponentTemplate:
+    """A desktop app's containers and networks: OrcaSlicer's since round 30, for every app in the catalog.
+
+    The comments are OrcaSlicer's, and hold for every app: the network of its own, the gate's, the router."""
+
+    def image(plan: Plan | None) -> str:
+        return app_image(plan, app.id)
+
+    return ComponentTemplate(
+        networks=(
+            NetworkTemplate(app.network, internal=True),
+            # With a desktop per person, the network the proxy asks the manager's gate on (V2-ORCA-09).
+            NetworkTemplate(app.gate_network, internal=True, when=lambda plan: app_per_person(plan, app.id)),
+            # The router's way out (V2-ORCA-13): the one network of OrcaSlicer's that is not internal, with
+            # nothing on it but the router.
+            NetworkTemplate(app.egress_network, internal=False),
+        ),
+        services=(
+            ServiceTemplate(
+                name=app.host,
+                image=image,
+                env=lambda plan: _desktop_env(app),
+                # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
+                # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
+                mounts=lambda plan, secrets: desktop_mounts.desktop_mounts(
+                    plan, secrets, None, frozenset(), app_id=app.id
+                ),
+                # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
+                shm_size=1024 * 1024 * 1024,
+                network=app.network,
+                # Shared by everyone only when people share it; otherwise each person has their own, which
+                # the manager starts (manager.desktops, V2-ORCA-09).
+                when=lambda plan: not app_per_person(plan, app.id),
+                # The host's graphics card, when the manager is told to give it (V2-ORCA-16).
+                gpu=True,
+            ),
+            # The desktops' router (V2-ORCA-13, manager.egress): the desktop's own image, which has nftables,
+            # running only the router's script, with NET_ADMIN and no other capability, forwarding in its own
+            # namespace. On its way out, and on the shared desktop's network; the manager joins it to each
+            # person's. Nothing is published and nothing reaches it.
+            ServiceTemplate(
+                name=app.egress_host,
+                image=image,
+                entrypoint=("sh", "-c", egress.ROUTER_SCRIPT),
+                cap_drop=("ALL",),
+                cap_add=("NET_ADMIN",),
+                sysctls=(("net.ipv4.ip_forward", "1"),),
+                network=app.egress_network,
+                extra_networks=lambda plan: () if app_per_person(plan, app.id) else ((app.network, ()),),
+                image_healthcheck=False,
+            ),
+        ),
+    )
+
+
 CATALOGUE: dict[str, ComponentTemplate] = {
     # The model library (round 34): gyroidhub over the hub's library, which it mounts read-only, so the hub
     # stays the only writer. Its own data (its index, thumbnails, settings) is in its data volume.
@@ -1172,49 +1325,9 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     # inside it, so it is on a network of its own, internal, which only the proxy joins (V2-ORCA-06): the
     # database, LLDAP, Spoolman, the farm and the hub are not on it. Its way to the internet, public addresses
     # only, is the router below (V2-ORCA-13).
-    "orcaslicer": ComponentTemplate(
-        networks=(
-            NetworkTemplate(ORCASLICER_NETWORK, internal=True),
-            # With a desktop per person, the network the proxy asks the manager's gate on (V2-ORCA-09).
-            NetworkTemplate(ORCASLICER_GATE_NETWORK, internal=True, when=lambda plan: per_person(plan)),
-            # The router's way out (V2-ORCA-13): the one network of OrcaSlicer's that is not internal, with
-            # nothing on it but the router.
-            NetworkTemplate(ORCASLICER_EGRESS_NETWORK, internal=False),
-        ),
-        services=(
-            ServiceTemplate(
-                name=ORCASLICER_HOST,
-                image=orcaslicer_desktop_image,
-                env=_orcaslicer_env,
-                # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
-                # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
-                mounts=lambda plan, secrets: desktop_mounts.desktop_mounts(plan, secrets, None, frozenset()),
-                # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
-                shm_size=1024 * 1024 * 1024,
-                network=ORCASLICER_NETWORK,
-                # Shared by everyone only when people share it; otherwise each person has their own, which
-                # the manager starts (manager.desktops, V2-ORCA-09).
-                when=lambda plan: not per_person(plan),
-                # The host's graphics card, when the manager is told to give it (V2-ORCA-16).
-                gpu=True,
-            ),
-            # The desktops' router (V2-ORCA-13, manager.egress): the desktop's own image, which has nftables,
-            # running only the router's script, with NET_ADMIN and no other capability, forwarding in its own
-            # namespace. On its way out, and on the shared desktop's network; the manager joins it to each
-            # person's. Nothing is published and nothing reaches it.
-            ServiceTemplate(
-                name=ORCASLICER_EGRESS_HOST,
-                image=orcaslicer_desktop_image,
-                entrypoint=("sh", "-c", egress.ROUTER_SCRIPT),
-                cap_drop=("ALL",),
-                cap_add=("NET_ADMIN",),
-                sysctls=(("net.ipv4.ip_forward", "1"),),
-                network=ORCASLICER_EGRESS_NETWORK,
-                extra_networks=lambda plan: () if per_person(plan) else ((ORCASLICER_NETWORK, ()),),
-                image_healthcheck=False,
-            ),
-        ),
-    ),
+    "orcaslicer": desktop_template(APP_CATALOG["orcaslicer"]),
+    # The other desktop apps (manager.desktop_apps), on the same engine.
+    **{a.id: desktop_template(a) for a in APP_CATALOG.values() if a.id != "orcaslicer"},
     # OpenPrintHQ Link (B33): the Link server, which printer sites on other networks connect out to. It needs
     # NET_ADMIN, and nothing else, for the redirect of LINK_PREFIX in its own network namespace. Its key and
     # the sites paired with it are in its data volume.
