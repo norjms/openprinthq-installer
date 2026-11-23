@@ -62,6 +62,7 @@
     }
     leaving = false;
     shell.rail = undefined;
+    shell.managing = false;
     session.status = 'out';
     license = null;
     licenseChecked = false;
@@ -86,14 +87,16 @@
   <title>{PRODUCT_NAME}</title>
 </svelte:head>
 
-<a class="skip" href="#content">Skip to the installation</a>
+<a class="skip" href="#content">{shell.managing ? 'Skip to the settings' : 'Skip to the installation'}</a>
 <div class="shell">
   <aside class="card rail">
     <header class="brand">
       <span class="tile" aria-hidden="true">AH</span>
       <div>
         <h1>{PRODUCT_NAME}</h1>
-        <p class="muted">Sets up the hub on this machine</p>
+        <p class="muted">
+          {shell.managing ? "Your hub's installation settings" : 'Sets up the hub on this machine'}
+        </p>
       </div>
     </header>
     <div class="rail-body scroll">
@@ -115,9 +118,11 @@
         <div class="rail-actions">
           {#if restoring}
             <a class="btn secondary sm" href={`${base}/`}
-              ><Icon name="back" size={14} />Back to the installation</a
+              ><Icon name="back" size={14} />{shell.managing
+                ? 'Back to the settings'
+                : 'Back to the installation'}</a
             >
-          {:else}
+          {:else if !shell.managing}
             <a class="btn secondary sm" href={`${base}/restore`}
               ><Icon name="restore" size={14} />Restore from a backup</a
             >

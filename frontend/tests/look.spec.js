@@ -104,7 +104,7 @@ for (const size of SIZES) {
       await expect(card.getByTestId('step-status')).toHaveText('Passed');
       await check(page, 'installer-steps', size);
       await page.getByRole('button', { name: 'Install' }).click();
-      await expect(heading(page)).toHaveText('Summary', { timeout: 30000 });
+      await expect(heading(page)).toHaveText('Overview', { timeout: 30000 });
       await check(page, 'installer-summary', size);
     });
 
