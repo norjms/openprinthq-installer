@@ -171,7 +171,7 @@ def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_p
         """,
     )
     assert out["kind"] == "not chosen"
-    assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False, "crafts": []}
+    assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False, "crafts": [], "apps": []}
     assert out["refused"]
 
 
