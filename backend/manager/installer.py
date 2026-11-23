@@ -111,6 +111,14 @@ class Installer:
         from manager.desktops import Desktops
 
         self.desktops = Desktops(self, idle_seconds=settings.desktop_idle_seconds)
+        # Every other desktop app's (manager.desktop_apps), on the same engine.
+        from manager.desktop_apps import CATALOG
+
+        self.app_desktops = {
+            a.id: Desktops(self, idle_seconds=settings.desktop_idle_seconds, app=a)
+            for a in CATALOG.values()
+            if a.id != "orcaslicer"
+        }
         # The farm's routes to OpenPrintHQ Link, kept every minute (B33).
         from manager.link import Upkeep
 
@@ -322,10 +330,15 @@ class Installer:
         if journal.get("state") == "done":
             self._after_install()
             self._orcaslicer_installed()
-            try:
-                self.desktops.reconcile()
-            except InstallerError as exc:
-                log.warning("OrcaSlicer desktops not set up after the apply: %s", exc.code)
+            for desktops in self.all_desktops():
+                try:
+                    desktops.reconcile()
+                except InstallerError as exc:
+                    log.warning("%s desktops not set up after the apply: %s", desktops.app.title, exc.code)
+
+    def all_desktops(self) -> list[Any]:
+        """Every desktop app's desktops, OrcaSlicer's first."""
+        return [self.desktops, *self.app_desktops.values()]
 
     def _after_install(self) -> None:
         """Once the install is done (V2-OWNER-01, V2-OWNER-03): the person's password is deleted, since every
@@ -405,6 +418,87 @@ class Installer:
             state.plan = state.plan.model_copy(
                 update={"components": {**state.plan.components, "orcaslicer": orca}}
             )
+            # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.installed = True
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
+
+    def apps_view(self, state: iv.InterviewState) -> list[dict[str, Any]]:
+        """The desktop apps (V2-APPS-04): each with whether it is installed and who uses each desktop."""
+        arm = is_arm(iv.preflight_results(state))
+        offered = set(comp.components_for(arm))
+        out = []
+        for app in comp.APP_CATALOG.values():
+            if app.id not in offered:
+                continue
+            installed = state.plan is not None and comp.app_mode(state.plan, app.id) is Mode.MANAGED
+            out.append(
+                {
+                    "id": app.id,
+                    "title": app.title,
+                    "craft": app.craft,
+                    "about": app.about,
+                    "experimental": app.experimental,
+                    "installed": installed,
+                    "desktops": comp.app_desktops(state.plan, app.id) if installed else None,
+                    "url": f"https://{state.hub_hostname}{app.path}/"
+                    if installed and state.hub_hostname
+                    else None,
+                }
+            )
+        return out
+
+    def change_apps(self, apps: dict[str, str], background: bool = True) -> dict[str, Any]:
+        """The desktop apps after the install (V2-APPS-04): ``apps`` names every app to have, each with who
+        uses its desktops; the plan changes and is applied again, which starts the apps added and takes away
+        the containers of those left out. Their settings and people's files are kept."""
+        from manager import desktops
+
+        unknown = sorted(set(apps) - set(comp.APP_CATALOG))
+        if unknown:
+            raise InstallerError("INTERVIEW_ANSWER_INVALID", f"not a desktop app: {', '.join(unknown)}")
+        if any(m not in (comp.DESKTOPS_SHARED, comp.DESKTOPS_PER_PERSON) for m in apps.values()):
+            raise InstallerError("INTERVIEW_ANSWER_INVALID", "desktops: shared or per-person")
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            offered = set(comp.components_for(is_arm(iv.preflight_results(state))))
+            refused_here = sorted(set(apps) - offered)
+            if refused_here:
+                raise InstallerError(
+                    "INTERVIEW_ANSWER_INVALID", f"not offered here: {', '.join(refused_here)}"
+                )
+            if apps and comp.proxy_mode(state.plan) is not Mode.MANAGED:
+                raise InstallerError("DESKTOP_APP_NEEDS_MANAGED_PROXY", ", ".join(sorted(apps)))
+            if comp.DESKTOPS_PER_PERSON in apps.values():
+                refused = desktops.per_person_refused(self.driver().host_info())
+                if refused:
+                    raise InstallerError(refused)
+            now = {
+                a.id: comp.app_desktops(state.plan, a.id)
+                for a in comp.APP_CATALOG.values()
+                if comp.app_mode(state.plan, a.id) is Mode.MANAGED
+            }
+            if now == apps:
+                return self.view(state)
+            components = dict(state.plan.components)
+            answers = dict(state.components)
+            for app_id in comp.APP_CATALOG:
+                if app_id in apps:
+                    options = {}
+                    if apps[app_id] == comp.DESKTOPS_PER_PERSON:
+                        options[comp.ORCASLICER_DESKTOPS_OPTION] = comp.DESKTOPS_PER_PERSON
+                    components[app_id] = Component(mode=Mode.MANAGED, options=options)
+                    answers[app_id] = iv.ComponentChoice(choice="need", orcaslicer_desktops=apps[app_id])
+                elif app_id in components:
+                    components[app_id] = Component(mode=Mode.SKIP)
+                    answers[app_id] = iv.ComponentChoice(choice="skip")
+            state.components = answers
+            state.plan = state.plan.model_copy(update={"components": components})
             # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
             state.installed = True
             state.stage = iv.Stage.APPLY
@@ -612,10 +706,11 @@ class Installer:
                 journal["last_success"] = journal["last"]
             self._save_backup_journal(journal)
         if outcome["state"] == "done":
-            try:
-                self.desktops.after_backup(tier)
-            except InstallerError as exc:
-                log.warning("the shared desktop's settings were kept after the backup: %s", exc.code)
+            for desktops in self.all_desktops():
+                try:
+                    desktops.after_backup(tier)
+                except InstallerError as exc:
+                    log.warning("the shared desktop's settings were kept after the backup: %s", exc.code)
 
     def _prune(self, install_id: str, folder: str) -> list[str]:
         secrets = self.store.load_secrets()
@@ -1425,6 +1520,8 @@ class Installer:
                         "about": info.about,
                         "labels": dict(info.labels),
                         "recommended": info.recommended,
+                        # A desktop app (manager.desktop_apps): asked who uses each desktop, as OrcaSlicer.
+                        "desktop": name in comp.APP_CATALOG,
                     }
                     for name, info in comp.COMPONENTS.items()
                     if name in comp.components_for(is_arm(iv.preflight_results(state)))
@@ -1468,6 +1565,8 @@ class Installer:
             "backup": self.backup_view() if state.stage is iv.Stage.SUMMARY else None,
             # One OrcaSlicer desktop for everyone or one each (V2-ORCA-09).
             "orcaslicer_desktops": self.desktops_view(state),
+            # The desktop apps, on the summary (V2-APPS-04).
+            "apps": self.apps_view(state),
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).

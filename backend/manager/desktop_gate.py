@@ -17,7 +17,6 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from manager import components as comp
 from manager.errors import InstallerError
 from manager.look import BRAND, WARNING, document
 
@@ -93,15 +92,22 @@ step();
 """
 
 
-def page(nonce: str) -> str:
-    base = comp.DESKTOP_GATE_PATH
+def page(nonce: str, app: Any = None) -> str:
+    """The starting page, for OrcaSlicer or another desktop app (manager.desktop_apps)."""
+    from html import escape
+
+    from manager.desktop_apps import CATALOG
+
+    app = app or CATALOG["orcaslicer"]
+    title = escape(app.title)
+    base = app.gate_path
     script = _SCRIPT % {"base": f'"{base}"', "poll": POLL_MS}
     body = f"""<main>
 <div class="wrap">
 {BRAND}
 <section class="card" id="starting" data-state aria-labelledby="t-start" aria-live="polite">
 <h1 class="title" id="t-start" style="font-size:28px">Starting your desktop</h1>
-<p class="sec">OrcaSlicer is starting for you. The first start takes about 20 seconds; this page opens it
+<p class="sec">{title} is starting for you. The first start takes about 20 seconds; this page opens it
 when it is ready.</p>
 <div class="bar moving" role="progressbar" aria-label="Starting your desktop"><span></span></div>
 <p class="muted">Your desktop keeps your printers, filaments and files between visits. It stops on its own
@@ -110,18 +116,18 @@ when it is ready.</p>
 <section class="card" id="busy" data-state hidden aria-labelledby="t-busy">
 <span class="tile attention">{WARNING}</span>
 <h1 class="title" id="t-busy" style="font-size:28px">All desktops are in use</h1>
-<p class="sec">This machine runs this many OrcaSlicer desktops at once. A desktop stops on its own 30 minutes
+<p class="sec">This machine runs this many desktops at once. A desktop stops on its own 30 minutes
 after its person closes it, or they can ask the hub's owner to stop it.</p>
 <div class="rows" id="people"></div>
 <p class="muted" id="owner-note" hidden>As the hub's owner, you can stop a desktop to make room. Its person
-keeps their files; anything not saved in OrcaSlicer is lost.</p>
+keeps their files; anything not saved in {title} is lost.</p>
 <div class="actions"><button class="btn" type="button" id="again">Try again</button></div>
 </section>
 <section class="card" id="refused" data-state hidden aria-labelledby="t-refused">
 <span class="tile attention">{WARNING}</span>
 <h1 class="title" id="t-refused" style="font-size:28px">Your desktop could not start</h1>
 <p class="sec" id="why"></p>
-<p class="muted">Ask the hub's owner to check OrcaSlicer in the browser on People.</p>
+<p class="muted">Ask the hub's owner to check {title} in the browser on People.</p>
 </section>
 </div>
 </main>
@@ -142,7 +148,9 @@ def _changing(request: Request) -> None:
 
 def create_gate_app(desktops: Any) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    base = comp.DESKTOP_GATE_PATH
+    # Each app's desktops have a gate of their own, under that app's path.
+    desktop = desktops.app
+    base = desktop.gate_path
 
     @app.exception_handler(InstallerError)
     async def refused(request: Request, exc: InstallerError) -> JSONResponse:
@@ -190,13 +198,13 @@ def create_gate_app(desktops: Any) -> FastAPI:
         """The page, for any address under the desktop's path that the proxy sends here because the person's
         desktop is not running. Asked for by its own address, it goes to the desktop."""
         if f"/{rest}".rstrip("/") == base:
-            return RedirectResponse(f"{comp.ORCASLICER_PATH}/", status_code=303)
+            return RedirectResponse(f"{desktop.path}/", status_code=303)
         nonce = random_secrets.token_urlsafe(16)
         csp = (
             "default-src 'none'; style-src 'unsafe-inline'; "
             f"script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'"
         )
-        return HTMLResponse(page(nonce), headers={"Content-Security-Policy": csp})
+        return HTMLResponse(page(nonce, desktop), headers={"Content-Security-Policy": csp})
 
     return app
 

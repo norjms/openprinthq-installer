@@ -92,8 +92,9 @@ class ComponentChoice(_Model):
     # Customers reach the store through a Cloudflare Tunnel the owner made, for a router that cannot forward
     # ports (V2-CF-04).
     store_tunnel: bool | None = None
-    # For the OrcaSlicer desktop (V2-ORCA-09): one desktop everyone shares, or one for each person. Left out,
-    # one for each person on a machine that can run them, one shared otherwise.
+    # For the OrcaSlicer desktop (V2-ORCA-09), and every other desktop app (manager.desktop_apps): one desktop
+    # everyone shares, or one for each person. Left out, one for each person on a machine that can run them,
+    # one shared otherwise.
     orcaslicer_desktops: Literal["shared", "per-person"] | None = None
 
 
@@ -147,6 +148,10 @@ class ExpressAnswers(_Model):
             store_tunnel=self.store_tunnel if self.store_public else False,
         )
         answers["orcaslicer"] = ComponentChoice(choice="need", orcaslicer_desktops=self.orcaslicer_desktops)
+        # The other desktop apps are each a choice of their own, made later on the summary.
+        for app_id in comp.APP_CATALOG:
+            if app_id != "orcaslicer":
+                answers[app_id] = ComponentChoice(choice="skip")
         return answers
 
     def step_values(self) -> dict[str, dict[str, str]]:
@@ -358,6 +363,10 @@ def answer_components(
     if "orcaslicer" in wanted and "orcaslicer" not in answers:
         # Left unanswered, there is no OrcaSlicer desktop: it is optional (round 30).
         answers = {**answers, "orcaslicer": ComponentChoice(choice="skip")}
+    for app_id in comp.APP_CATALOG:
+        if app_id in wanted and app_id not in answers:
+            # Likewise every other desktop app (manager.desktop_apps).
+            answers = {**answers, app_id: ComponentChoice(choice="skip")}
     if "mail" in wanted and "mail" not in answers:
         # Left unanswered, nothing sends email yet, as in v1.
         answers = {**answers, "mail": ComponentChoice(choice="skip")}
@@ -403,6 +412,24 @@ def answer_components(
             answers = {**answers, "orcaslicer": orca.model_copy(update={"orcaslicer_desktops": chosen})}
     elif orca and orca.orcaslicer_desktops is not None:
         answers = {**answers, "orcaslicer": orca.model_copy(update={"orcaslicer_desktops": None})}
+    for app_id in comp.APP_CATALOG:
+        # Every other desktop app, as OrcaSlicer just above.
+        other = answers.get(app_id)
+        if app_id == "orcaslicer" or other is None:
+            continue
+        if other.choice == "need" and (not proxy or proxy.choice != "need"):
+            raise InstallerError("DESKTOP_APP_NEEDS_MANAGED_PROXY", app_id)
+        if other.choice == "need":
+            from manager import desktops
+
+            refused = desktops.refused_by_preflight(preflight_results(state))
+            if other.orcaslicer_desktops == "per-person" and refused:
+                raise InstallerError(refused)
+            if other.orcaslicer_desktops is None:
+                chosen = "shared" if refused else "per-person"
+                answers = {**answers, app_id: other.model_copy(update={"orcaslicer_desktops": chosen})}
+        elif other.orcaslicer_desktops is not None:
+            answers = {**answers, app_id: other.model_copy(update={"orcaslicer_desktops": None})}
     if proxy and proxy.choice == "need":
         busy = [
             k.removeprefix("preflight.port_")
@@ -754,7 +781,7 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             if state.away_from_home:
                 options.update({k: v for k, v in (proxy_settings or {}).items() if v})
             components[name] = Component(mode=Mode.MANAGED, options=options)
-        elif answer.choice == "need" and name == "orcaslicer":
+        elif answer.choice == "need" and name in comp.APP_CATALOG:
             # Only a desktop per person is written down: a plan without it shares one, as before (V2-ORCA-09).
             options = {}
             if answer.orcaslicer_desktops == comp.DESKTOPS_PER_PERSON:

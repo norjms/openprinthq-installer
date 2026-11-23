@@ -40,8 +40,9 @@ import ssl
 from urllib.parse import quote, urlsplit
 
 from manager import components as comp
-from manager import pages
+from manager import desktop_apps, pages
 from manager.config import DEFAULT_PORT
+from manager.desktop_apps import DesktopApp
 from manager.plan import Mode, Plan
 from manager.secrets import SecretStore
 
@@ -84,6 +85,8 @@ APP_NAMES = {
     comp.ORCASLICER_PATH: "OrcaSlicer",
     comp.LASER_PATH: "Laser Crafting",
     comp.MANAGE_PATH: "the installer",
+    # The other desktop apps (manager.desktop_apps).
+    **{a.path: a.title for a in comp.APP_CATALOG.values() if a.id != "orcaslicer"},
 }
 # Tells the manager a request came through this proxy, after Authelia let a hub admin in (B45).
 MANAGE_HEADER = "X-Ahi-Manage"
@@ -123,8 +126,12 @@ _LOGIN_HEADERS = ("Remote-User", "Remote-Groups", "Remote-Email", "Remote-Name")
 DESK_LOGIN = "^[a-z0-9][a-z0-9_.-]*$"
 
 
-def _gate() -> str:
-    return _proxy(comp.DESKTOP_GATE_HOST, comp.DESKTOP_GATE_PORT)
+def _gate(desktop: DesktopApp | None = None) -> str:
+    """An app's gate: the manager under that app's own name on that app's gate network."""
+    host = comp.DESKTOP_GATE_HOST
+    if desktop is not None and desktop.id != "orcaslicer":
+        host = f"{comp.DESKTOP_GATE_HOST}-{desktop.id}"
+    return _proxy(host, comp.DESKTOP_GATE_PORT)
 
 
 def _signed_in(app: str) -> str:
@@ -133,35 +140,41 @@ def _signed_in(app: str) -> str:
     return strip + "\t\t\t" + _forward_auth(app).rstrip("\t") + "\t\t\t"
 
 
-def _per_person_desktop(plan: Plan) -> str:
-    """The desktop's path with a desktop per person (V2-ORCA-09)."""
-    app = APP_NAMES[comp.ORCASLICER_PATH]
-    gate, path = comp.DESKTOP_GATE_PATH, comp.ORCASLICER_PATH
-    upstream = f"{comp.ORCASLICER_DESK_ALIAS}{{http.request.header.Remote-User}}"
+def _per_person_desktop(plan: Plan, desktop: DesktopApp | None = None) -> str:
+    """The desktop's path with a desktop per person (V2-ORCA-09), for OrcaSlicer or another desktop app."""
+    desktop = desktop or comp.APP_CATALOG["orcaslicer"]
+    app = APP_NAMES[desktop.path]
+    gate, path = desktop.gate_path, desktop.path
+    upstream = f"{desktop.desk_alias}{{http.request.header.Remote-User}}"
     return (
-        f"\t@orcaslicer_gate path {gate} {gate}/*\n"
-        f"\thandle @orcaslicer_gate {{\n\t\troute {{\n{_signed_in(app)}{_gate()}\n\t\t}}\n\t}}\n"
-        f"\t@apps_orcaslicer path {path} {path}/*\n"
-        f"\thandle @apps_orcaslicer {{\n\t\troute {{\n{_signed_in(app)}"
+        f"\t@{desktop.id}_gate path {gate} {gate}/*\n"
+        f"\thandle @{desktop.id}_gate {{\n\t\troute {{\n{_signed_in(app)}{_gate(desktop)}\n\t\t}}\n\t}}\n"
+        f"\t@apps_{desktop.id} path {path} {path}/*\n"
+        f"\thandle @apps_{desktop.id} {{\n\t\troute {{\n{_signed_in(app)}"
         f"@desk header_regexp Remote-User {DESK_LOGIN}\n"
-        f"\t\t\treverse_proxy @desk {upstream}:{comp.ORCASLICER_PORT} {{\n"
+        f"\t\t\treverse_proxy @desk {upstream}:{desktop_apps.PORT} {{\n"
         "\t\t\t\tflush_interval -1\n\t\t\t}\n"
-        f"\t\t\trewrite * {gate}/page\n\t\t\t{_gate()}\n\t\t}}\n\t}}\n"
+        f"\t\t\trewrite * {gate}/page\n\t\t\t{_gate(desktop)}\n\t\t}}\n\t}}\n"
     )
 
 
 def _desktop_down(plan: Plan) -> str:
     """A person's desktop not running: the gate's page, for the login already checked on the way in."""
-    if not comp.per_person(plan):
-        return ""
-    path = comp.ORCASLICER_PATH
-    return (
-        f"\t\t@desk_down path {path} {path}/*\n"
-        "\t\thandle @desk_down {\n"
-        '\t\t\theader Cache-Control "no-store"\n'
-        f"\t\t\trewrite * {comp.DESKTOP_GATE_PATH}/page\n\t\t\t{_gate()}\n"
-        "\t\t}\n"
-    )
+    out = ""
+    for desktop in comp.installed_apps(plan):
+        if not comp.app_per_person(plan, desktop.id):
+            continue
+        path = desktop.path
+        # OrcaSlicer's matcher keeps its name; the others are named by their app.
+        name = "desk_down" if desktop.id == "orcaslicer" else f"desk_down_{desktop.id}"
+        out += (
+            f"\t\t@{name} path {path} {path}/*\n"
+            f"\t\thandle @{name} {{\n"
+            '\t\t\theader Cache-Control "no-store"\n'
+            f"\t\t\trewrite * {desktop.gate_path}/page\n\t\t\t{_gate(desktop)}\n"
+            "\t\t}\n"
+        )
+    return out
 
 
 def _error_pages(plan: Plan, name: str) -> str:
@@ -212,9 +225,10 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
     ]
     body = _desktop_refusals(plan, secrets)
     guarded = comp.guarded_paths(plan)
+    per_person = {a.path: a for a in comp.installed_apps(plan) if comp.app_per_person(plan, a.id)}
     for path, target, port in comp.app_paths(plan):
-        if path == comp.ORCASLICER_PATH and comp.per_person(plan):
-            body += _per_person_desktop(plan)
+        if path in per_person:
+            body += _per_person_desktop(plan, per_person[path])
             continue
         matcher = path.strip("/").replace("/", "_")
         auth = _forward_auth(APP_NAMES.get(path, "this page")) if path in guarded else ""
@@ -252,15 +266,29 @@ def _desktop_refusals(plan: Plan, secrets: SecretStore, printhost: bool = True) 
     network's subnet, which it does before it writes this file. Caddy puts a handle before the site's other
     handles and before a bare reverse_proxy, so it is decided first."""
     subnet = _desktop_ranges(plan, secrets)
-    if comp.orcaslicer_mode(plan) is not Mode.MANAGED or not subnet:
-        return ""
-    allowed = ""
-    if printhost and comp.ophq_mode(plan) is Mode.MANAGED:
-        allowed = f"\t\tnot path {_printhost_path()}\n"
-    return (
-        f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n{allowed}\t}}\n"
-        "\thandle @from_orcaslicer {\n\t\trespond 403\n\t}\n"
-    )
+    out = ""
+    if comp.orcaslicer_mode(plan) is Mode.MANAGED and subnet:
+        allowed = ""
+        if printhost and comp.ophq_mode(plan) is Mode.MANAGED:
+            allowed = f"\t\tnot path {_printhost_path()}\n"
+        out = (
+            f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n{allowed}\t}}\n"
+            "\thandle @from_orcaslicer {\n\t\trespond 403\n\t}\n"
+        )
+    # Every other desktop app's networks: refused everything, on every name (they have no print host).
+    for desktop in comp.installed_apps(plan):
+        if desktop.id == "orcaslicer":
+            continue
+        ranges = [comp.app_subnet(secrets, desktop)]
+        if comp.app_per_person(plan, desktop.id):
+            ranges.append(comp.app_pool(secrets, desktop))
+        ranges = [r for r in ranges if r]
+        if ranges:
+            out += (
+                f"\t@from_{desktop.id} remote_ip {' '.join(ranges)}\n"
+                f"\thandle @from_{desktop.id} {{\n\t\trespond 403\n\t}}\n"
+            )
+    return out
 
 
 def _farm_api_path() -> str:

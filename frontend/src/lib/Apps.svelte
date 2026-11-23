@@ -1,0 +1,92 @@
+<script>
+  import { untrack } from 'svelte';
+  // The desktop apps, on the summary (V2-APPS-04): each a slicer or design app in a browser tab. Changing them
+  // applies the installation again, which starts the apps added and takes away those left out; their settings
+  // and people's files stay.
+  /**
+   * @type {{
+   *   apps: { id: string, title: string, craft: string, about: string, experimental: boolean,
+   *           installed: boolean, desktops: string | null, url: string | null }[],
+   *   perPersonAllowed: boolean,
+   *   busy: boolean,
+   *   act: (fn: () => Promise<any>) => Promise<void>,
+   *   call: (method: string, path: string, body?: unknown) => Promise<any>,
+   * }}
+   */
+  let { apps, perPersonAllowed, busy, act, call } = $props();
+
+  const CRAFTS = /** @type {Record<string, string>} */ ({
+    '3d_printing': '3D Printing',
+    laser: 'Laser Crafting',
+    sublimation: 'Sublimation',
+    graphic_art: 'Graphic Art',
+  });
+  /** @param {any[]} list */
+  const chosen = (list) =>
+    Object.fromEntries(list.filter((a) => a.installed).map((a) => [a.id, a.desktops ?? 'shared']));
+  // What the owner picks, starting from what the installation has; the state after Apply matches it.
+  /** @type {Record<string, boolean>} */
+  let on = $state(untrack(() => Object.fromEntries(apps.map((a) => [a.id, a.installed]))));
+  /** @type {Record<string, string>} */
+  let who = $state(
+    untrack(() =>
+      Object.fromEntries(apps.map((a) => [a.id, a.desktops ?? (perPersonAllowed ? 'per-person' : 'shared')])),
+    ),
+  );
+  const wanted = $derived(Object.fromEntries(apps.filter((a) => on[a.id]).map((a) => [a.id, who[a.id]])));
+  const changed = $derived(JSON.stringify(wanted) !== JSON.stringify(chosen(apps)));
+  const apply = () =>
+    act(async () => {
+      await call('POST', '/apps', { apps: wanted });
+      return call('GET', '/state');
+    });
+</script>
+
+<section class="panel stack-sm" aria-labelledby="apps-title" data-testid="apps-summary">
+  <h3 class="panel-title" id="apps-title">Apps in the browser</h3>
+  <p class="body-2">
+    Each app runs as a desktop in a browser tab, at the hub's address, for the owners and the people given it
+    on People. Each one open uses about 1.5 GB of memory.
+  </p>
+  {#each apps as a (a.id)}
+    <div class="stack-xs" data-testid={`app-${a.id}`}>
+      <label class="check">
+        <input type="checkbox" bind:checked={on[a.id]} disabled={busy} />
+        <span
+          ><b>{a.title}</b> <span class="muted">({CRAFTS[a.craft] ?? a.craft})</span>{#if a.experimental}
+            <span class="chip attention">Experimental</span>{/if}{#if a.about}: {a.about}{/if}</span
+        >
+      </label>
+      {#if on[a.id]}
+        <fieldset class="sub">
+          <legend class="body-2">Who uses each desktop</legend>
+          {#if perPersonAllowed}
+            <label class="check"
+              ><input
+                type="radio"
+                name={`${a.id}-who`}
+                value="per-person"
+                bind:group={who[a.id]}
+                disabled={busy}
+              />
+              A desktop for each person</label
+            >
+          {/if}
+          <label class="check"
+            ><input type="radio" name={`${a.id}-who`} value="shared" bind:group={who[a.id]} disabled={busy} />
+            One desktop everyone shares</label
+          >
+        </fieldset>
+      {/if}
+      {#if a.installed && a.url}
+        <p class="body-2 sub">Open it at <a href={a.url}>{a.url}</a></p>
+      {/if}
+    </div>
+  {/each}
+  <div class="actions">
+    <button type="button" class="secondary sm" disabled={busy || !changed} onclick={apply}
+      >Apply these apps</button
+    >
+  </div>
+  <p class="body-2">An app taken away keeps its settings and people's files, ready if it is added again.</p>
+</section>

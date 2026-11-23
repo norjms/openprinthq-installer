@@ -39,7 +39,10 @@ def test_express_answers_everything_on_one_page_with_every_component(tmp_path):
     assert view["express"] == {"stopped_at": None}
     assert view["stage"] == "steps"
     answers = view["components"]["answers"]
-    assert {name for name, a in answers.items() if a["choice"] == "need"} == set(comp.COMPONENTS)
+    # Every component but the desktop apps besides OrcaSlicer, each chosen on its own (manager.desktop_apps).
+    others = {a for a in comp.APP_CATALOG if a != "orcaslicer"}
+    assert {name for name, a in answers.items() if a["choice"] == "need"} == set(comp.COMPONENTS) - others
+    assert all(answers[a]["choice"] == "skip" for a in others)
     assert answers["store"]["hostname"] == SHOP and answers["store"]["store_title"] == "Test workshop"
     assert answers["store"]["store_email"] == LOGIN["email"]
     for step_id in ("owner.account", "backup.setup"):

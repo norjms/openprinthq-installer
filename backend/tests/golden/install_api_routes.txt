@@ -16,6 +16,7 @@ POST /api/v1/install/access
 POST /api/v1/install/accounts/seen
 POST /api/v1/install/addons/{companion}/key
 POST /api/v1/install/apply
+POST /api/v1/install/apps
 POST /api/v1/install/auth/password-link
 POST /api/v1/install/back
 POST /api/v1/install/backups

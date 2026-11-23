@@ -80,17 +80,20 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             app.state.installer.start_scheduler()
         # People's OrcaSlicer desktops: the gate up when they have one each, and idle ones stopped
         # (V2-ORCA-09).
-        try:
-            app.state.installer.desktops.reconcile()
-        except InstallerError as exc:
-            log.warning("OrcaSlicer desktops not set up at start: %s", exc.code)
+        for desktops in app.state.installer.all_desktops():
+            try:
+                desktops.reconcile()
+            except InstallerError as exc:
+                log.warning("%s desktops not set up at start: %s", desktops.app.title, exc.code)
         if settings.desktop_tick_seconds > 0:
-            app.state.installer.desktops.start_ticker(settings.desktop_tick_seconds)
+            for desktops in app.state.installer.all_desktops():
+                desktops.start_ticker(settings.desktop_tick_seconds)
             # The farm's routes to OpenPrintHQ Link, on the same beat (B33).
             app.state.installer.link.start_ticker(settings.desktop_tick_seconds)
         yield
         app.state.installer.stop_scheduler()
-        app.state.installer.desktops.stop_ticker()
+        for desktops in app.state.installer.all_desktops():
+            desktops.stop_ticker()
         app.state.installer.link.stop_ticker()
 
     app = FastAPI(
