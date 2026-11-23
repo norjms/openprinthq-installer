@@ -123,6 +123,9 @@ class FakeHub:
     key: str = "ahk_fake_installer_key_0123456789"
     # Update notices the installer sent (V2-ORCA-17): (part, version, ready).
     notices: list[tuple[str, str, bool]] = field(default_factory=list)
+    # The optional crafts the hub has on (V2-CRAFT-02), and each change the installer made to them.
+    crafts_on: list[str] = field(default_factory=list)
+    craft_changes: list[list[str]] = field(default_factory=list)
 
     def health(self) -> dict:
         self.health_calls += 1
@@ -136,12 +139,25 @@ class FakeHub:
             raise InstallerError("HUB_UNREACHABLE", "GET /api/setup/v1/status: ConnectError")
         return SetupStatus(complete=self.complete, farm=self.farm)
 
-    def initialize(self, token: str, farm: str, team_name: str) -> SetupResult:
+    def initialize(
+        self, token: str, farm: str, team_name: str, crafts: list[str] | None = None
+    ) -> SetupResult:
         self.initialize_calls += 1
         if self.complete:
             raise InstallerError("HUB_SETUP_ALREADY_DONE")
         self.complete, self.farm = True, farm
+        self.crafts_on = list(crafts or [])
         return SetupResult(api_key=self.key, team_name=team_name, farm=farm)
+
+    def crafts(self, api_key: str) -> list[str]:
+        assert api_key == self.key
+        return ["3d_printing", *self.crafts_on]
+
+    def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
+        assert api_key == self.key
+        self.crafts_on = [c for c in crafts if c != "3d_printing"]
+        self.craft_changes.append(list(self.crafts_on))
+        return ["3d_printing", *self.crafts_on]
 
     def set_connection(
         self, api_key: str, kind: str, config: dict[str, str], secrets: dict[str, str] | None = None

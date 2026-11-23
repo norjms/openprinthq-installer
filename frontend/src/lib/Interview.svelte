@@ -11,6 +11,7 @@
   import OrcaSlicerUpdate from './OrcaSlicerUpdate.svelte';
   import Backups from './Backups.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
+  import Crafts from './Crafts.svelte';
   import OrcaShares from './OrcaShares.svelte';
   import Printers from './Printers.svelte';
   import Express from './Express.svelte';
@@ -169,12 +170,19 @@
   let answers = $state({});
   // Whether the owner chose who uses each OrcaSlicer desktop themselves (V2-ORCA-09).
   let orcaPicked = $state(false);
+  // The optional crafts chosen (V2-CRAFT-01), from what the installer has until changed here.
+  /** @type {string[] | null} */
+  let craftPicks = $state(null);
 
   $effect(() => {
     if (!st) return;
     if (!workspace && st.access.shop_name) workspace = st.access.shop_name;
     if (!away && st.access.away_from_home !== null) away = String(st.access.away_from_home);
     if (!hostname && st.access.hub_hostname) hostname = st.access.hub_hostname;
+    if (craftPicks === null && st.components.crafts)
+      craftPicks = st.components.crafts
+        .filter((/** @type {any} */ c) => c.chosen)
+        .map((/** @type {any} */ c) => c.name);
     for (const q of st.components.questions) {
       if (!answers[q.name]) answers[q.name] = { choice: '', ...(st.components.answers[q.name] ?? {}) };
       if (q.name === 'store') {
@@ -239,7 +247,7 @@
       }
       out[name] = body;
     }
-    return { answers: out };
+    return { answers: out, crafts: craftPicks ?? [] };
   }
 
   const stageIndex = $derived(st ? st.stages.indexOf(st.stage) : 0);
@@ -651,6 +659,25 @@
           act(() => post('/components', componentBody()));
         }}
       >
+        {#if st.components.crafts && craftPicks}
+          <!-- What the hub is for (V2-CRAFT-01): only the crafts chosen show in the hub. -->
+          <fieldset class="component" data-testid="crafts">
+            <legend class="component-title">What does your shop make?</legend>
+            <p class="help component-about">
+              3D printing is always part of the hub. Choose any other crafts your shop does, so the hub shows
+              their tools; a craft you leave out never appears. You can change this after the install.
+            </p>
+            <div class="stack-sm">
+              <label class="check"><input type="checkbox" checked disabled /> 3D Printing (always)</label>
+              {#each st.components.crafts as c (c.name)}
+                <label class="check">
+                  <input type="checkbox" name="crafts" value={c.name} bind:group={craftPicks} />
+                  <span><b>{c.title}</b>: {c.about}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
         {#each st.components.questions as q (q.name)}
           {#if answers[q.name]}
             <fieldset class="component" data-component={q.name}>
@@ -978,6 +1005,12 @@
               <dd data-review="orcaslicer-url">{st.access.orcaslicer_url}</dd>
             </div>
           {/if}
+          {#if st.access.laser_url}
+            <div>
+              <dt>Laser Crafting</dt>
+              <dd data-review="laser-url">{st.access.laser_url}</dd>
+            </div>
+          {/if}
           {#if st.components.answers.store?.choice === 'need' && st.components.answers.store.hostname}
             <div>
               <dt>The store</dt>
@@ -988,6 +1021,19 @@
             <dt>The hub</dt>
             <dd data-review="hub">Installed for you</dd>
           </div>
+          {#if st.components.crafts}
+            <div>
+              <dt>Crafts</dt>
+              <dd data-review="crafts">
+                {[
+                  '3D Printing',
+                  ...st.components.crafts
+                    .filter((/** @type {any} */ c) => c.chosen)
+                    .map((/** @type {any} */ c) => c.title),
+                ].join(', ')}
+              </dd>
+            </div>
+          {/if}
           {#each st.components.questions as q (q.name)}
             <div>
               <dt>{q.title}</dt>
@@ -1174,6 +1220,9 @@
             <StepCard {step} onverify={verify} {busy} />
           {/each}
         </section>
+      {/if}
+      {#if st.components.crafts}
+        <Crafts crafts={st.components.crafts} {busy} {act} {call} />
       {/if}
       {#if st.orcaslicer_desktops?.current}
         <OrcaDesktops desktops={st.orcaslicer_desktops} {busy} {act} {call} />

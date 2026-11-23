@@ -21,6 +21,8 @@
     store_public: true,
     store_tunnel: true,
     orcaslicer_desktops: '',
+    /** @type {string[]} */
+    crafts: [],
     username: '',
     name: '',
     email: '',
@@ -228,6 +230,20 @@
       </div>
     </div>
     <p class="help">Keep the passphrase safe: a backup cannot be restored without it.</p>
+  </fieldset>
+
+  <fieldset class="stack-sm" data-testid="express-crafts">
+    <legend class="panel-title">What your shop makes</legend>
+    <p class="help">
+      3D printing is always part of the hub. Choose any other crafts, so the hub shows their tools.
+    </p>
+    <label class="check"><input type="checkbox" checked disabled /> 3D Printing (always)</label>
+    {#each st.components?.crafts ?? [] as c (c.name)}
+      <label class="check">
+        <input type="checkbox" name="x-crafts" value={c.name} bind:group={f.crafts} />
+        <span><b>{c.title}</b>: {c.about}</span>
+      </label>
+    {/each}
   </fieldset>
 
   <fieldset class="stack-sm">

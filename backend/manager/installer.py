@@ -26,7 +26,7 @@ from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
 from manager.hubclient import HubClient
-from manager.plan import Mode, StepStatus, Verification
+from manager.plan import Component, Mode, StepStatus, Verification
 from manager.preflight import CHECK_REQUIREMENTS, CHECK_TITLES, PreflightEnv, is_arm, run_preflight
 from manager.preflight import ordered as ordered_checks
 from manager.state import StateStore, write_atomic
@@ -211,9 +211,11 @@ class Installer:
 
         return self._change(change)
 
-    def answer_components(self, answers: dict[str, iv.ComponentChoice]) -> dict[str, Any]:
+    def answer_components(
+        self, answers: dict[str, iv.ComponentChoice], crafts: list[str] | None = None
+    ) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
-            iv.answer_components(state, answers)
+            iv.answer_components(state, answers, crafts)
 
         return self._change(change)
 
@@ -245,7 +247,7 @@ class Installer:
         self.answer_access(answers.away_from_home, answers.hub_hostname, answers.shop_name)
         self.preflight(None)
         self.continue_preflight()
-        self.answer_components(answers.components())
+        self.answer_components(answers.components(), list(answers.crafts))
         view = self.see_accounts()
         for step_id, values in answers.step_values().items():
             if step_id not in iv.required_steps(self.load()):
@@ -403,6 +405,34 @@ class Installer:
             state.plan = state.plan.model_copy(
                 update={"components": {**state.plan.components, "orcaslicer": orca}}
             )
+            # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.installed = True
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
+
+    def change_crafts(self, crafts: list[str], background: bool = True) -> dict[str, Any]:
+        """The optional crafts after the install (V2-CRAFT-04): the plan changes and is applied again, which
+        installs OpenPrintHQ Laser when Laser Crafting is added and removes it when it is taken out. The hub
+        turns on each craft the plan adds; one the owner turns off stays off in the hub's Settings, Crafts."""
+        chosen = iv.check_crafts(crafts)
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            if chosen == state.crafts:
+                return self.view(state)
+            if "laser" in chosen and comp.proxy_mode(state.plan) is not Mode.MANAGED:
+                raise InstallerError("LASER_NEEDS_MANAGED_PROXY")
+            components = {k: v for k, v in state.plan.components.items() if k != "laser"}
+            if "laser" in chosen:
+                components["laser"] = Component(mode=Mode.MANAGED)
+            features = {k: v for k, v in state.plan.features.items() if not k.startswith("craft_")}
+            features.update({f"craft_{name}": True for name in chosen})
+            state.crafts = chosen
+            state.plan = state.plan.model_copy(update={"components": components, "features": features})
             # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
             state.installed = True
             state.stage = iv.Stage.APPLY
@@ -1377,6 +1407,12 @@ class Installer:
                 "orcaslicer_url": (
                     f"https://{state.hub_hostname}{comp.ORCASLICER_PATH}/" if state.hub_hostname else None
                 ),
+                # Laser Crafting's tools, when chosen (V2-CRAFT-03).
+                "laser_url": (
+                    f"https://{state.hub_hostname}{comp.LASER_PATH}/"
+                    if state.hub_hostname and "laser" in state.crafts
+                    else None
+                ),
                 "hostnames": iv.hostnames(state),
             },
             "components": {
@@ -1394,6 +1430,11 @@ class Installer:
                     if name in comp.components_for(is_arm(iv.preflight_results(state)))
                 ],
                 "answers": {k: v.model_dump(exclude_none=True) for k, v in state.components.items()},
+                # What the hub is for (V2-CRAFT-01): 3D printing always, and the optional crafts chosen.
+                "crafts": [
+                    {"name": name, "title": title, "about": about, "chosen": name in state.crafts}
+                    for name, (title, about) in comp.CRAFTS.items()
+                ],
             },
             "steps": steps,
             # The hub's companions, handed off once the hub runs (V2-ADD-01).

@@ -18,7 +18,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-570bb8f@sha256:ae66748f3e48e1429122b34d07d9759c00bba1052be15f504658178e381f87a4"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-792dde7@sha256:d27eb2853b5d4afe7bdcde4debebaff56838d7ccbd6c99893f9cf93566471e11"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -64,6 +64,8 @@ GYROIDHUB_IMAGE = (
 LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-b37a7f9@sha256:fab4fbfe482e974c6738c3deb6d24c31c03621d24fd19a074451379a2ab95d5a"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
+# OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
+LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-11c9f92@sha256:98f499a91a6d9f08bfae561cb023563c203fedec6f8cbd4c678fd43ff16df4c4"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls52@sha256:af63514387e4f07c149e5b36d1d8a1bc9b953527f01c33fad47ee9f6fcb74f66"  # noqa: E501
 
@@ -171,6 +173,10 @@ ORCASLICER_POOL = "secret:proxy.orcaslicer_pool"
 # through Authelia with a client of its own. It reads the hub's library and never writes to it.
 MODELS_HOST = "models"
 MODELS_PORT = 3000
+# OpenPrintHQ Laser, Laser Crafting's tools (crafts): one static page, served whole at /apps/laser of the
+# hub's name. It has no sign-in of its own, so the proxy asks Authelia first, as for the OrcaSlicer desktop.
+LASER_HOST = "laser"
+LASER_PORT = 80
 MODELS_OIDC_CLIENT_ID = "artisanhub-models"
 STORE_OIDC_CLIENT_ID = "artisanhub-store"
 # Where Authelia sends the store's administrator back (B36), a path WordPress's OpenPrintHQ sign-in answers.
@@ -803,6 +809,7 @@ ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
 # manager's gate rather than to a desktop (V2-ORCA-09).
 DESKTOP_GATE_PATH = f"{ORCASLICER_PATH}/_desktop"
 MODELS_PATH = f"{APPS_PATH}/models"
+LASER_PATH = f"{APPS_PATH}/laser"
 # Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
 # is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
 AUTH_PATH = "/authelia"
@@ -837,6 +844,8 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
         # Printer sites connect here (B33). The Link server checks each site's key itself, so nothing signs in
         # first.
         paths.append((LINK_PATH, LINK_HOST, LINK_PORT))
+    if laser_mode(plan) is Mode.MANAGED:
+        paths.append((LASER_PATH, LASER_HOST, LASER_PORT))
     return paths
 
 
@@ -856,9 +865,45 @@ def models_redirect_uri(plan: Plan) -> str:
 
 
 def guarded_paths(plan: Plan) -> set[str]:
-    """The paths the proxy itself asks Authelia about before forwarding: the OrcaSlicer desktop, which has no
-    sign-in of its own (round 30). The farm's router asks for the farm's own paths."""
-    return {ORCASLICER_PATH} if orcaslicer_mode(plan) is Mode.MANAGED else set()
+    """The paths the proxy itself asks Authelia about before forwarding: the OrcaSlicer desktop (round 30) and
+    OpenPrintHQ Laser (crafts), which have no sign-in of their own. The farm's router asks for the farm's own
+    paths."""
+    guarded = set()
+    if orcaslicer_mode(plan) is Mode.MANAGED:
+        guarded.add(ORCASLICER_PATH)
+    if laser_mode(plan) is Mode.MANAGED:
+        guarded.add(LASER_PATH)
+    return guarded
+
+
+# Crafts (V2-CRAFT-01): what the hub is for. 3D printing always is; these are chosen at the components
+# question and kept in the plan as features craft_<name>. The hub shows a craft's tools only when it is on
+# (the hub's docs/crafts.md); Laser Crafting also installs OpenPrintHQ Laser.
+CRAFTS: dict[str, tuple[str, str]] = {
+    "laser": (
+        "Laser Crafting",
+        "Convert laser projects between Bambu Suite, xTool Studio, Falcon Design Space and SVG. Installs "
+        "OpenPrintHQ Laser at /apps/laser.",
+    ),
+    "sublimation": (
+        "Sublimation",
+        "Shows Sublimation in the hub. Its tools are coming; nothing is installed yet.",
+    ),
+    "graphic_art": (
+        "Graphic Art",
+        "Shows Graphic Art in the hub. Its tools are coming; nothing is installed yet.",
+    ),
+}
+
+
+def crafts(plan: Plan) -> list[str]:
+    """The optional crafts the plan has on, in CRAFTS order."""
+    return [name for name in CRAFTS if plan.features.get(f"craft_{name}")]
+
+
+def laser_mode(plan: Plan) -> Mode | None:
+    component = plan.components.get("laser")
+    return component.mode if component else None
 
 
 def orcaslicer_mode(plan: Plan) -> Mode | None:
@@ -1173,6 +1218,16 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     # OpenPrintHQ Link (B33): the Link server, which printer sites on other networks connect out to. It needs
     # NET_ADMIN, and nothing else, for the redirect of LINK_PREFIX in its own network namespace. Its key and
     # the sites paired with it are in its data volume.
+    # OpenPrintHQ Laser (crafts, V2-CRAFT-03): nginx serving one page that converts files in the browser,
+    # so it keeps nothing and needs no volume. Only the proxy reaches it, on the stack network.
+    "laser": ComponentTemplate(
+        services=(
+            ServiceTemplate(
+                name=LASER_HOST,
+                image=LASER_IMAGE,
+            ),
+        )
+    ),
     "link": ComponentTemplate(
         services=(
             ServiceTemplate(

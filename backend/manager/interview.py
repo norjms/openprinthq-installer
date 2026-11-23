@@ -114,6 +114,8 @@ class ExpressAnswers(_Model):
     store_public: bool = True
     store_tunnel: bool = True
     orcaslicer_desktops: Literal["shared", "per-person"] | None = None
+    # The optional crafts (V2-CRAFT-01); none unless chosen, since they are about what the shop makes.
+    crafts: list[Literal["laser", "sublimation", "graphic_art"]] = Field(default_factory=list, max_length=3)
     username: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -209,6 +211,9 @@ class InterviewState(_Model):
     # Whether the person has seen the outside accounts their choices need, which come before the keys
     # (V2-OWNER-02). Changing the choices shows them again.
     accounts_seen: bool = False
+    # The optional crafts chosen with the components (V2-CRAFT-01). 3D printing always is, so it is not
+    # listed.
+    crafts: list[str] = Field(default_factory=list)
 
     @field_validator("stage", mode="before")
     @classmethod
@@ -326,9 +331,21 @@ def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str
     _advance(state, Stage.ACCESS)
 
 
-def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]) -> None:
+def check_crafts(crafts: list[str] | None) -> list[str]:
+    """The optional crafts, each known, once and in order (V2-CRAFT-01)."""
+    unknown = sorted(set(crafts or ()) - set(comp.CRAFTS))
+    if unknown:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"not a craft: {', '.join(unknown)}")
+    return [name for name in comp.CRAFTS if name in (crafts or ())]
+
+
+def answer_components(
+    state: InterviewState, answers: dict[str, ComponentChoice], crafts: list[str] | None = None
+) -> None:
+    """``crafts`` None keeps the crafts already chosen (a client from before V2-CRAFT-01 sends none)."""
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
+    craft_picks = check_crafts(crafts) if crafts is not None else state.crafts
     wanted = comp.components_for()
     # Signing in is no longer a question (round 29); an answer of "install it" from older screens is let be.
     answers = {k: v for k, v in answers.items() if k != "auth" or v.choice != "need"}
@@ -371,6 +388,9 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
     if orca and orca.choice == "need" and (not proxy or proxy.choice != "need"):
         # It has no sign-in of its own: the proxy the installer runs asks Authelia before it (round 30).
         raise InstallerError("ORCASLICER_NEEDS_MANAGED_PROXY")
+    if "laser" in craft_picks and (not proxy or proxy.choice != "need"):
+        # OpenPrintHQ Laser has no sign-in of its own either (V2-CRAFT-03).
+        raise InstallerError("LASER_NEEDS_MANAGED_PROXY")
     if orca and orca.choice == "need":
         # A desktop per person needs the memory and the Docker for it (V2-ORCA-09).
         from manager import desktops
@@ -397,6 +417,7 @@ def answer_components(state: InterviewState, answers: dict[str, ComponentChoice]
             state.verifications.pop(step_id, None)
             state.outputs.pop(step_id, None)
     state.components = dict(sorted(answers.items()))
+    state.crafts = craft_picks
     _advance(state, Stage.COMPONENTS)
 
 
@@ -670,6 +691,9 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
         "directory": Component(mode=Mode.MANAGED),
         "models": Component(mode=Mode.MANAGED),
     }
+    if "laser" in state.crafts:
+        # Laser Crafting's tools (V2-CRAFT-03): installed only when the craft is chosen.
+        components["laser"] = Component(mode=Mode.MANAGED)
     names = hostnames(state)
     for name, answer in state.components.items():
         if name == "openprinthq":
@@ -780,7 +804,10 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             workspace_name=state.workspace_name,
             hostnames=names,
             components=components,
-            features={"away_from_home": state.away_from_home},
+            features={
+                "away_from_home": state.away_from_home,
+                **{f"craft_{name}": True for name in check_crafts(state.crafts)},
+            },
             verifications=dict(sorted(state.verifications.items())),
         )
     except ValidationError as exc:

@@ -1068,6 +1068,22 @@ check = [
 ]
 telemetry = true
 
+[codes.LASER_UNREACHABLE]
+message = "Laser Crafting's tools (OpenPrintHQ Laser) started but did not answer."
+check = [
+  "Open the installer's summary and apply the installation again.",
+  "If it keeps failing, leave Laser Crafting out from the summary and send the installer's diagnostics.",
+]
+telemetry = true
+
+[codes.LASER_NEEDS_MANAGED_PROXY]
+message = "Laser Crafting's tools need the proxy the installer runs: the proxy is what asks people to sign in before them."
+check = [
+  "Choose \"Install it for me\" for the reverse proxy.",
+  "Or leave Laser Crafting out for now. You can choose it later, from the installer's summary.",
+]
+telemetry = true
+
 [codes.ORCASLICER_NETWORK_UNREADABLE]
 message = "Docker did not say which addresses the OrcaSlicer desktop's own network has, so the proxy cannot keep that network to the farm's print host."
 check = [
