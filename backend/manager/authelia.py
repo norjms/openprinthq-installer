@@ -106,6 +106,15 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             f"        - {_q('group:' + ORCASLICER_GROUP)}\n"
             "      policy: one_factor"
         )
+    if comp.laser_mode(plan) is Mode.MANAGED:
+        # OpenPrintHQ Laser (crafts, V2-CRAFT-03), which the proxy asks about: anyone who signs in to the hub.
+        # It converts files in the person's browser and keeps nothing, so there is nothing to keep apart.
+        rules.append(
+            "    - domain: " + _q(hub) + "\n"
+            "      resources:\n"
+            f"        - {_q('^' + comp.LASER_PATH + '([/?].*)?$')}\n"
+            "      policy: one_factor"
+        )
     # The installer under the hub's name (B45): the hub's admins only.
     rules.append(
         "    - domain: " + _q(hub) + "\n"
@@ -116,7 +125,8 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "      policy: one_factor"
     )
     access = "\n".join(rules)
-    # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop, by the proxy. With neither,
+    # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop and OpenPrintHQ Laser, by the
+    # proxy. With neither,
     # no rule is needed, and Authelia then wants a default that signs people in rather than one that denies
     # (its own rule).
     default = "deny" if rules else "one_factor"

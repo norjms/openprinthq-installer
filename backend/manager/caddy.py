@@ -80,7 +80,11 @@ def _proxy(target: str, port: int, streaming: bool = False) -> str:
 
 
 # What the sign-in's "no access" page calls each guarded path (V2-SIGN-03).
-APP_NAMES = {comp.ORCASLICER_PATH: "OrcaSlicer", comp.MANAGE_PATH: "the installer"}
+APP_NAMES = {
+    comp.ORCASLICER_PATH: "OrcaSlicer",
+    comp.LASER_PATH: "Laser Crafting",
+    comp.MANAGE_PATH: "the installer",
+}
 # Tells the manager a request came through this proxy, after Authelia let a hub admin in (B45).
 MANAGE_HEADER = "X-Ahi-Manage"
 

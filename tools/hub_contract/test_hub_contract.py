@@ -132,7 +132,12 @@ def test_a_fresh_hub_given_only_a_database_its_secrets_and_its_public_url_starts
     assert out["code"] == 200
     assert out["health"]["ok"] is True
     assert (out["health"]["database"], out["health"]["migrations"]) == ("ok", "done")
-    assert out["status"] == {"api_version": 1, "setup_complete": False, "farm": None}
+    assert out["status"] == {
+        "api_version": 1,
+        "setup_complete": False,
+        "farm": None,
+        "crafts": ["3d_printing"],
+    }
     # Anything not given is simply not connected.
     assert out["connections"] == [] and out["seed"] == []
 
@@ -166,7 +171,7 @@ def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_p
         """,
     )
     assert out["kind"] == "not chosen"
-    assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False}
+    assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False, "crafts": []}
     assert out["refused"]
 
 
@@ -208,11 +213,50 @@ def test_setup_sets_openprinthq_farm_explicitly_and_refuses_any_other_farm(tmp_p
     )
     assert out["other"] == 422
     assert out["made"] == 200
-    assert out["status"] == {"api_version": 1, "setup_complete": True, "farm": "openprinthq"}
+    assert out["status"] == {
+        "api_version": 1,
+        "setup_complete": True,
+        "farm": "openprinthq",
+        "crafts": ["3d_printing"],
+    }
     assert out["source"] == "setup"
     assert out["own"] == 200
     assert out["again"] == 409
     assert out["kind"] == ["openprinthq", "openprinthq"]
+
+
+@pytest.mark.req("V2-CRAFT-02")
+def test_setup_takes_the_crafts_and_the_installers_key_turns_more_on(tmp_path):
+    out = hub(
+        tmp_path,
+        """
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        token = {"Authorization": "Bearer %s"}
+        with TestClient(app) as client:
+            made = client.post("/api/setup/v1/initialize", headers=token,
+                               json={"team_name": "Contract workshop", "crafts": ["laser"]})
+            key = {"Authorization": "Bearer " + made.json()["api_key"]}
+            status = client.get("/api/setup/v1/status").json()
+            read = client.get("/api/crafts/v1", headers=key).json()
+            more = client.put("/api/crafts/v1", headers=key, json={"enabled": ["laser", "graphic_art"]})
+            bad = client.put("/api/crafts/v1", headers=key, json={"enabled": ["pottery"]})
+            nav = [g["label"] for g in client.get("/api/nav/v1").json()["groups"]]
+        print(json.dumps({"made": made.status_code, "crafts": made.json()["crafts"],
+                          "status": status["crafts"],
+                          "read": read["enabled"], "can_change": read["can_change"],
+                          "more": [more.status_code, more.json()["enabled"]], "bad": bad.status_code,
+                          "nav": nav}))
+        """.replace("%s", SETUP_TOKEN),
+        HUB_SETUP_TOKEN=SETUP_TOKEN,
+    )
+    assert out["made"] == 200
+    assert out["crafts"] == out["status"] == out["read"] == ["3d_printing", "laser"]
+    assert out["can_change"] is True
+    assert out["more"] == [200, ["3d_printing", "laser", "graphic_art"]]
+    assert out["bad"] == 422
+    assert "Laser Crafting" in out["nav"] and "Graphic Art" in out["nav"] and "Sublimation" not in out["nav"]
 
 
 @pytest.mark.req("V1-HUB-02")

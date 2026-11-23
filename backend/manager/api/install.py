@@ -55,6 +55,8 @@ class AccessIn(_Body):
 
 class ComponentsIn(_Body):
     answers: dict[str, ComponentChoice]
+    # The optional crafts (V2-CRAFT-01). Left out, the crafts already chosen stay.
+    crafts: list[Literal["laser", "sublimation", "graphic_art"]] | None = Field(default=None, max_length=3)
 
 
 class StepIn(_Body):
@@ -97,6 +99,10 @@ class RestoreSourceIn(_Body):
 
 class DesktopsIn(BaseModel):
     desktops: Literal["shared", "per-person"]
+
+
+class CraftsIn(BaseModel):
+    crafts: list[Literal["laser", "sublimation", "graphic_art"]] = Field(max_length=3)
 
 
 class ShareRemoveIn(BaseModel):
@@ -148,7 +154,7 @@ def answer_access(body: AccessIn, request: Request) -> dict[str, Any]:
 
 @router.post("/components")
 def answer_components(body: ComponentsIn, request: Request) -> dict[str, Any]:
-    return _installer(request).answer_components(body.answers)
+    return _installer(request).answer_components(body.answers, body.crafts)
 
 
 @router.post("/accounts/seen")
@@ -193,6 +199,12 @@ def apply_update(request: Request) -> dict[str, Any]:
 def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     """One OrcaSlicer desktop for everyone, or one for each person, after the install (V2-ORCA-09)."""
     return _installer(request).change_desktops(body.desktops)
+
+
+@router.post("/crafts", status_code=202)
+def change_crafts(body: CraftsIn, request: Request) -> dict[str, Any]:
+    """The optional crafts after the install (V2-CRAFT-04): Laser Crafting installs or removes its tools."""
+    return _installer(request).change_crafts(body.crafts)
 
 
 @router.post("/orcaslicer/update/check")

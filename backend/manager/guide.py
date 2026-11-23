@@ -105,6 +105,13 @@ PHASE_MANUAL: dict[str, str] = {
         "that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as "
         "`http://<hub name>:8480/apps/farm/printhost`."
     ),
+    "laser": (
+        "Only with Laser Crafting: start OpenPrintHQ Laser, `ghcr.io/norjms/openprinthq-laser`, with no "
+        "volume. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
+        "/authelia/api/authz/forward-auth) before it, send /apps/laser to it whole on port 80, and never "
+        "publish its port. Authelia lets in anyone who signs in there. Turn Laser Crafting on in the hub "
+        "(Settings, Crafts). Wait until /apps/laser/healthz answers."
+    ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
     "models": (
         "Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted "

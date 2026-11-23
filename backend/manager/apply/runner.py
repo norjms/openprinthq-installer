@@ -42,6 +42,7 @@ PHASES: tuple[tuple[str, str], ...] = (
     ("hub", "Start the hub and wait for it to be ready"),
     ("hub_setup", "Set up the hub: workspace, print farm and installer key"),
     ("models", "Start the model library and wait for it to be ready"),
+    ("laser", "Start Laser Crafting's tools (OpenPrintHQ Laser)"),
     ("connections", "Connect the hub to the other components"),
     ("dns", "Create the DNS records at Cloudflare"),
     ("proxy", "Start the reverse proxy (Caddy) with the installation's names"),
@@ -361,13 +362,31 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
             )
         if not env.secrets.has(comp.HUB_API_KEY):
             raise InstallerError("HUB_SETUP_KEY_LOST")
+        _hub_crafts(plan, env)
         return
     result = env.hub.initialize(
-        env.secrets.get(comp.HUB_SETUP_TOKEN), plan.farm.value, plan.workspace_name or "My workshop"
+        env.secrets.get(comp.HUB_SETUP_TOKEN),
+        plan.farm.value,
+        plan.workspace_name or "My workshop",
+        comp.crafts(plan),
     )
     # Saved before anything else happens: the hub shows this key once.
     env.secrets.put(comp.HUB_API_KEY, result.api_key)
     env.save_secrets(env.secrets)
+
+
+def _hub_crafts(plan: Plan, env: ApplyEnv) -> None:
+    """On a hub set up before, turn on the crafts the plan has that the hub has not (V2-CRAFT-02). Only ever
+    on: a craft the owner turned off in the hub's Settings stays off until the plan adds it again, and one
+    turned on there stays on."""
+    wanted = comp.crafts(plan)
+    if not wanted:
+        return
+    key = env.secrets.get(comp.HUB_API_KEY)
+    on = env.hub.crafts(key)
+    if set(wanted) <= set(on):
+        return
+    env.hub.set_crafts(key, [c for c in comp.CRAFTS if c in on or c in wanted])
 
 
 def _tested(env: ApplyEnv, key: str, kind: str) -> None:
@@ -654,6 +673,23 @@ def _models(plan: Plan, env: ApplyEnv) -> None:
     _wait(env, "the model library", ready)
 
 
+def _laser(plan: Plan, env: ApplyEnv) -> None:
+    """OpenPrintHQ Laser (crafts, V2-CRAFT-03), when Laser Crafting is chosen: one page with nothing to set
+    up. The proxy, started later, asks Authelia before it."""
+    if comp.laser_mode(plan) is not Mode.MANAGED:
+        return
+    apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"laser"}))
+    get = env.http_get or _http_status
+    url = f"http://{comp.LASER_HOST}:{comp.LASER_PORT}{comp.LASER_PATH}/healthz"
+
+    def ready() -> None:
+        status = get(url)
+        if status != 200:
+            raise InstallerError("LASER_UNREACHABLE", f"{url} answered {status}")
+
+    _wait(env, "Laser Crafting's tools", ready)
+
+
 def _link(plan: Plan, env: ApplyEnv) -> None:
     """Link (B33): the Link server, then the farm's routes to it, which the manager keeps from then
     on (manager.link). Sites pair after the install, from the step that makes their code."""
@@ -821,6 +857,7 @@ RUNNERS: dict[str, Callable[[Plan, ApplyEnv], None]] = {
     "orcaslicer": _orcaslicer,
     "link": _link,
     "models": _models,
+    "laser": _laser,
     "hub": _hub,
     "hub_setup": _hub_setup,
     "connections": _connections,
