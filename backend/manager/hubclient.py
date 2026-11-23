@@ -131,6 +131,18 @@ class HubClient:
             raise InstallerError("HUB_BAD_RESPONSE", f"/api/crafts/v1 answered {response.status_code}")
         return [str(c) for c in body["enabled"]]
 
+    def set_apps(self, api_key: str, apps: list[dict[str, Any]]) -> list[str]:
+        """Tells the hub the desktop apps this installation runs (V2-APPS-05): each is put in its craft's
+        sidebar group and given per person on People. Answers the ids the hub now has."""
+        response = self._request(
+            "PUT", "/api/apps/v1", headers={"Authorization": f"Bearer {api_key}"}, json={"apps": list(apps)}
+        )
+        body = self._json(response, "/api/apps/v1")
+        if response.status_code != 200 or not isinstance(body.get("apps"), list):
+            why = f"apps answered {response.status_code}: {body.get('detail')}"
+            raise InstallerError("HUB_BAD_RESPONSE", why)
+        return [str(a.get("id")) for a in body["apps"]]
+
     def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
         """Turns the optional crafts listed on and the others off; answers the crafts now on (V2-CRAFT-02)."""
         response = self._request(

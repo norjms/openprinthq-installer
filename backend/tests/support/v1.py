@@ -125,6 +125,9 @@ class FakeHub:
     notices: list[tuple[str, str, bool]] = field(default_factory=list)
     # The optional crafts the hub has on (V2-CRAFT-02), and each change the installer made to them.
     crafts_on: list[str] = field(default_factory=list)
+    # The desktop apps the installer told it about (V2-APPS-05), and each list it sent.
+    apps: list[dict] = field(default_factory=list)
+    app_changes: list[list[str]] = field(default_factory=list)
     craft_changes: list[list[str]] = field(default_factory=list)
 
     def health(self) -> dict:
@@ -152,6 +155,11 @@ class FakeHub:
     def crafts(self, api_key: str) -> list[str]:
         assert api_key == self.key
         return ["3d_printing", *self.crafts_on]
+
+    def set_apps(self, api_key: str, apps: list[dict]) -> list[str]:
+        self.apps = [dict(a) for a in apps]
+        self.app_changes.append([a["id"] for a in apps])
+        return [a["id"] for a in apps]
 
     def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
         assert api_key == self.key
