@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, signIn, openSection } from './signin-helper.js';
 
 // OpenPrintHQ Link for printers on another network (B33), against the real install API over fakes
 // (backend/tests/support/uiserver.py, scenario link: the Link server reports a connected site with one printer).
@@ -15,6 +15,7 @@ test('the Link step makes a pairing code with the Docker command and passes on i
 }) => {
   test.setTimeout(60000);
   await page.goto('/');
+  await openSection(page, 'Printers');
   const step = page.getByTestId('printer-sites').locator('section[data-step="link.site"]');
   await expect(step.getByRole('heading', { name: 'Connect printers on another network' })).toBeVisible();
   await expect(step.getByRole('link', { name: 'Download OpenPrintHQ Link for Windows' })).toHaveAttribute(
@@ -36,6 +37,7 @@ test('a printer Link sees is added to the farm with its access code, which is no
   page,
 }) => {
   await page.goto('/');
+  await openSection(page, 'Printers');
   const printers = page.getByTestId('printers');
   await expect(printers.getByRole('heading', { name: 'Printers' })).toBeVisible();
   // B45: from now on the installation is run from the hub.

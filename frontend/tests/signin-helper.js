@@ -47,3 +47,13 @@ export async function fillLogin(page) {
   await backup.getByRole('button', { name: 'Do this later' }).click();
   await expect(backup.getByTestId('step-status')).toHaveText('Left for later');
 }
+
+/**
+ * Once installed, the page is the installation's settings: open one of its sections (by its name in the list).
+ * @param {import('@playwright/test').Page} page
+ * @param {string} name
+ */
+export async function openSection(page, name) {
+  await page.getByTestId('settings-nav').getByRole('button', { name, exact: true }).click();
+  await expect(page.getByTestId('stage-heading')).toHaveText(name);
+}

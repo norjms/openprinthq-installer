@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, signIn, openSection } from './signin-helper.js';
 
 // Shared folders of OrcaSlicer in the browser on the summary (V2-ORCA-12), against the real install API over
 // fakes (backend/tests/support/uiserver.py): the hub keeps the folders; here the owner removes the files of one
@@ -43,6 +43,7 @@ for (const size of SIZES) {
       expect((await request.post(`${FAKE}/__test/scenario/orca-shares`)).ok()).toBeTruthy();
       await signIn(page);
       await page.goto('/');
+      await openSection(page, 'Apps and crafts');
       const panel = page.getByTestId('orca-shares');
       await expect(panel.getByTestId('orca-shares-now')).toHaveText('1 shared folder in use.');
       const forms = panel.getByTestId('orca-share-remove');

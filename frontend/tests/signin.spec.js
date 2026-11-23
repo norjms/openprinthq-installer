@@ -20,7 +20,7 @@ test('the person signs in with their own login, and a forgotten password gets a 
     window.open = (url) => (window.__opened.push(String(url)), null);
   });
   await page.goto('/');
-  await expect(page.getByTestId('stage-heading')).toHaveText('Summary');
+  await expect(page.getByTestId('stage-heading')).toHaveText('Overview');
   const signin = page.locator('[data-step="auth.signin"]');
   // The login was named before the install (V2-OWNER-01): the step says to sign in with it.
   await expect(signin).toContainText('sign in as ada with the password you chose before the install');
