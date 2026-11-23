@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { fillLogin, passAccounts, signIn } from './signin-helper.js';
+import { fillLogin, passAccounts, signIn, openSection } from './signin-helper.js';
 
 // The installer's screens against the real install API over fakes (backend/tests/support/uiserver.py).
 const FAKE = process.env.AHI_FAKE_MANAGER_URL ?? 'http://localhost:18368';
@@ -88,7 +88,7 @@ test('the interview runs in order, from the hub to the summary @V1-UI-01 @V1-UI-
   await expect(heading(page)).toHaveText(/Install|Summary/);
   await accessible(page, 'install');
 
-  await expect(heading(page)).toHaveText('Summary', { timeout: 30000 });
+  await expect(heading(page)).toHaveText('Overview', { timeout: 30000 });
   await expect(page.getByTestId('installed')).toContainText('https://hub.workshop.lan');
   await accessible(page, 'summary');
 });
@@ -138,7 +138,7 @@ test('steps left for later are listed on the summary and can be finished there @
 }) => {
   await scenario(request, 'summary');
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Summary');
+  await expect(heading(page)).toHaveText('Overview');
   await expect(page.getByTestId('pending-count')).toContainText('2 steps left');
   const backup = page.locator('[data-step="backup.setup"]');
   await backup.getByLabel('Where backups go').fill(FOLDER);
@@ -152,6 +152,7 @@ test('steps left for later are listed on the summary and can be finished there @
   await backup.getByLabel('Backup passphrase again').fill(PASSPHRASE);
   await backup.getByRole('button', { name: 'Verify' }).click();
   await expect(page.getByTestId('pending-count')).toContainText('1 step left');
+  await openSection(page, 'Backups');
   await expect(page.getByTestId('backup-folder')).toHaveText(FOLDER);
   await page.getByRole('button', { name: 'Back up now' }).click();
   await expect(page.getByTestId('backup-last')).toContainText('Last backup: artisanhub-', { timeout: 15000 });
@@ -169,6 +170,7 @@ test('the backup folder can change, moving the backups or leaving them @V1-BACK-
   await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
   await backup.getByLabel('Backup passphrase again').fill(PASSPHRASE);
   await backup.getByRole('button', { name: 'Verify' }).click();
+  await openSection(page, 'Backups');
   await page.getByRole('button', { name: 'Back up now' }).click();
   await expect(page.getByTestId('backup-last')).toContainText('Last backup', { timeout: 15000 });
   const panel = page.getByTestId('backups');
@@ -213,7 +215,7 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await checked.getByLabel("The hub's name").fill('hub.newshop.lan');
   await accessible(page, 'restore checked');
   await checked.getByRole('button', { name: 'Restore' }).click();
-  await expect(heading(page)).toHaveText('Summary', { timeout: 30000 });
+  await expect(heading(page)).toHaveText('Overview', { timeout: 30000 });
   await expect(page.getByTestId('installed')).toContainText('https://hub.newshop.lan');
   await expect(page.getByTestId('step-rerun-note').first()).toContainText('new name');
   // Restoring the same backup again would replace what now runs: it says what, and needs confirming.
@@ -419,7 +421,8 @@ test('a hub used only at home shows how to make its names reach this machine @V1
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await scenario(request, 'summary');
   await page.goto('/');
-  await expect(heading(page)).toHaveText('Summary');
+  await expect(heading(page)).toHaveText('Overview');
+  await openSection(page, 'Names and certificates');
   const panel = page.getByRole('region', { name: 'Make the names reach this machine' });
   const names = panel.getByRole('list', { name: 'Names this installation serves' }).getByRole('listitem');
   // One name: Authelia and the farm are paths of the hub's (decision 133).
@@ -448,7 +451,7 @@ test('the install screen moves on to the summary when it reads a finished instal
   await scenario(request, 'apply-gap');
   await page.goto('/');
   await expect(heading(page)).toHaveText('Install');
-  await expect(heading(page)).toHaveText('Summary', { timeout: 15000 });
+  await expect(heading(page)).toHaveText('Overview', { timeout: 15000 });
 });
 
 test('OpenPrintHQ Farm can be installed too, at /apps/farm, and the review says so @V1-OPHQ-01', async ({

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, signIn, openSection } from './signin-helper.js';
 
 // The store's updates on the summary (V2-UPD-01, V2-UPD-02), against the real install API over fakes
 // (backend/tests/support/uiserver.py).
@@ -14,6 +14,7 @@ test('minor releases apply, a major one waits for the owner, and the last update
   page,
 }) => {
   await page.goto('/');
+  await openSection(page, 'Store');
   const panel = page.getByTestId('store-updates');
   await expect(panel.getByTestId('store-updates-last')).toHaveText('Not checked yet.');
   await panel.getByRole('button', { name: 'Check now' }).click();

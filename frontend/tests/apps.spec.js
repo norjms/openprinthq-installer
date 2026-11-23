@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { FAKE, signIn } from './signin-helper.js';
+import { FAKE, signIn, openSection } from './signin-helper.js';
 
 // Desktop apps (V2-APPS-04), against the real install API over fakes (backend/tests/support/uiserver.py): the
 // summary's apps in the browser, added and applied, at both desktop sizes with no page scroll and nothing cut
@@ -39,6 +39,7 @@ for (const size of SIZES) {
       expect((await request.post(`${FAKE}/__test/scenario/summary`)).ok()).toBeTruthy();
       await signIn(page);
       await page.goto('/');
+      await openSection(page, 'Apps and crafts');
       const panel = page.getByTestId('apps-summary');
       const bambu = panel.getByTestId('app-bambustudio');
       await expect(bambu.getByRole('checkbox', { name: /Bambu Studio/ })).not.toBeChecked();

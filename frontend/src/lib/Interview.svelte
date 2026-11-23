@@ -34,6 +34,14 @@
     apply: 'Install',
     summary: 'Summary',
   };
+  const SECTION_LEDES = /** @type {Record<string, string>} */ ({
+    apps: 'The slicers and design apps people open in a browser tab, and the crafts the hub shows tools for.',
+    printers: 'Printers the farm reaches on this network, and those on another network through Link.',
+    companions: "The hub's companion apps, each connected with a key of its own.",
+    store: "Updates for the store's WordPress and WooCommerce.",
+    names: 'How devices on your network find the hub and trust its certificate.',
+    backups: 'Backups of the installation, kept where you chose, and restoring from one.',
+  });
   const STAGE_LEDES = {
     access: "Your shop's name, where people use the hub, and the name they type to open it.",
     components:
@@ -385,14 +393,94 @@
       : '',
   );
 
+  // Once installed, this page is the installation's settings (one section at a time), not the installer.
+  const managing = $derived(st?.stage === 'summary');
+  $effect(() => {
+    shell.managing = managing;
+  });
+  const namesHere = $derived(!!st && st.access?.away_from_home === false && servedNames.length > 0);
+  const sections = $derived(
+    !st
+      ? []
+      : [
+          { id: 'overview', title: 'Overview', show: true, count: later.length },
+          {
+            id: 'apps',
+            title: 'Apps and crafts',
+            show: !!(st.apps?.length || st.components?.crafts || st.orcaslicer_desktops?.current),
+          },
+          { id: 'printers', title: 'Printers', show: !!(st.printer_sites?.length || st.printers_page) },
+          { id: 'companions', title: 'Companions', show: !!st.companions?.length },
+          { id: 'store', title: 'Store', show: !!st.store_updates },
+          { id: 'names', title: 'Names and certificates', show: namesHere || st.tls?.mode === 'lan' },
+          { id: 'backups', title: 'Backups', show: !!st.backup },
+        ].filter((x) => x.show),
+  );
+  let section = $state('overview');
+  $effect(() => {
+    // A section named in the address opens it (#apps); one not shown here falls back to the overview.
+    const want = (typeof location !== 'undefined' && location.hash.slice(1)) || section;
+    if (sections.length) section = sections.some((x) => x.id === want) ? want : 'overview';
+  });
+  $effect(() => {
+    // The browser's back and forward, or a link to another section, move the hash: follow it.
+    const follow = () => {
+      const want = location.hash.slice(1);
+      if (sections.some((x) => x.id === want)) section = want;
+    };
+    addEventListener('hashchange', follow);
+    return () => removeEventListener('hashchange', follow);
+  });
+  function openSection(/** @type {string} */ id) {
+    section = id;
+    history.replaceState(history.state, '', `#${id}`);
+    bodyEl?.scrollTo?.({ top: 0 });
+  }
+  const sectionTitle = $derived(sections.find((x) => x.id === section)?.title ?? 'Overview');
+
   const verify = (/** @type {string} */ id, /** @type {Record<string, string>} */ values) =>
     act(() => post(`/steps/${encodeURIComponent(id)}/verify`, { values }));
   const defer = (/** @type {string} */ id) => act(() => post(`/steps/${encodeURIComponent(id)}/defer`));
   const back = (/** @type {string} */ stage) => act(() => post('/back', { stage }));
 </script>
 
+{#snippet updateReady()}
+  <!-- B50: this installer's build, waiting to be applied to the installation. -->
+  <section class="panel stack-sm" data-testid="update-ready" aria-labelledby="update-title">
+    <h3 class="panel-title" id="update-title">An update is ready</h3>
+    <p class="body-2">
+      This installer has a newer build of your installation{st.update.changes
+        ? `: ${plural(st.update.changes, 'part changes', 'parts change')}`
+        : ''}. Applying it keeps your data, printers, files and certificates. Parts it replaces restart, so
+      the hub may not answer for a few minutes.
+    </p>
+    <div class="actions">
+      <button type="button" disabled={busy} onclick={() => act(() => post('/update'))}
+        >Apply the update</button
+      >
+    </div>
+  </section>
+{/snippet}
+
 {#snippet stagesRail()}
-  {#if st}
+  {#if st && managing}
+    <nav aria-label="Settings">
+      <ul class="stages" data-testid="settings-nav">
+        {#each sections as x (x.id)}
+          <li class:current={x.id === section}>
+            <button
+              type="button"
+              class="stage"
+              aria-current={x.id === section ? 'page' : undefined}
+              onclick={() => openSection(x.id)}
+              >{x.title}{#if x.count}<span class="chip warn count" aria-hidden="true">{x.count}</span
+                >{/if}</button
+            >
+          </li>
+        {/each}
+      </ul>
+    </nav>
+  {:else if st}
     <nav aria-label="Installation progress">
       <ol class="stages">
         {#each st.stages as stage, i (stage)}
@@ -421,9 +509,11 @@
 
 {#if st}
   <div class="head">
-    <p class="eyebrow" data-testid="stage-eyebrow">Step {stageIndex + 1} of {st.stages.length}</p>
+    <p class="eyebrow" data-testid="stage-eyebrow">
+      {managing ? 'Settings' : `Step ${stageIndex + 1} of ${st.stages.length}`}
+    </p>
     <h2 class="title" id="stage-title" tabindex="-1" bind:this={heading} data-testid="stage-heading">
-      {showAccounts ? 'Create these accounts first' : STAGE_TITLES[st.stage]}
+      {managing ? sectionTitle : showAccounts ? 'Create these accounts first' : STAGE_TITLES[st.stage]}
     </h2>
     {#if st.stage === 'preflight'}
       <p class="lede" data-testid="preflight-lede">
@@ -446,12 +536,14 @@
           ? 'Everything the installer needs, asked now: give each one and verify it here. Then the installer sets everything up and connects it on its own.'
           : 'Nothing to do by hand before installing.'}
       </p>
-    {:else if st.stage === 'summary'}
+    {:else if st.stage === 'summary' && section === 'overview'}
       <p class="lede" data-testid="installed">
         The hub is installed at <a href={`https://${st.access.hub_hostname}`}
           >https://{st.access.hub_hostname}</a
         >.
       </p>
+    {:else if st.stage === 'summary'}
+      <p class="lede">{SECTION_LEDES[section] ?? ''}</p>
     {:else if STAGE_LEDES[st.stage]}
       <p class="lede">{STAGE_LEDES[st.stage]}</p>
     {/if}
@@ -1106,7 +1198,7 @@
       {:else}
         <p class="body-2">Starting...</p>
       {/if}
-    {:else if st.stage === 'summary'}
+    {:else if st.stage === 'summary' && section === 'names'}
       {#if st.access.away_from_home === false && servedNames.length}
         <section class="panel" aria-labelledby="names-title" data-testid="names-panel">
           <h3 class="panel-title" id="names-title">Make the names reach this machine</h3>
@@ -1175,6 +1267,7 @@
           {/each}
         </section>
       {/if}
+    {:else if st.stage === 'summary' && section === 'overview'}
       {#if st.manage_url}
         <!-- B45: from now on this installation is run from the hub, signed in as one of its admins. -->
         <div class="panel hint" data-testid="manage-url">
@@ -1208,6 +1301,10 @@
           </details>
         {/if}
       </section>
+      {#if st.update?.ready}
+        {@render updateReady()}
+      {/if}
+    {:else if st.stage === 'summary' && section === 'printers'}
       {#if st.printer_sites?.length}
         <!-- B33: printers on another network join through OpenPrintHQ Link; optional. -->
         <section class="stack-sm" aria-labelledby="printer-sites-title" data-testid="printer-sites">
@@ -1224,6 +1321,7 @@
         <!-- B41: printers are added here, during the install and any time after. -->
         <Printers {busy} {call} />
       {/if}
+    {:else if st.stage === 'summary' && section === 'companions'}
       {#if st.companions?.length}
         <!-- The hub's companions, each with its key shown once (V2-ADD-01, V2-ADD-02). -->
         <section class="stack-sm" aria-labelledby="companions-title" data-testid="companions">
@@ -1236,6 +1334,7 @@
           {/each}
         </section>
       {/if}
+    {:else if st.stage === 'summary' && section === 'apps'}
       {#if st.apps?.length}
         <Apps
           apps={st.apps}
@@ -1254,32 +1353,21 @@
           <OrcaShares {busy} {call} />
         {/if}
       {/if}
-      {#if st.update?.ready}
-        <!-- B50: this installer's build, waiting to be applied to the installation. -->
-        <section class="panel stack-sm" data-testid="update-ready" aria-labelledby="update-title">
-          <h3 class="panel-title" id="update-title">An update is ready</h3>
-          <p class="body-2">
-            This installer has a newer build of your installation{st.update.changes
-              ? `: ${plural(st.update.changes, 'part changes', 'parts change')}`
-              : ''}. Applying it keeps your data, printers, files and certificates. Parts it replaces restart,
-            so the hub may not answer for a few minutes.
-          </p>
-          <div class="actions">
-            <button type="button" disabled={busy} onclick={() => act(() => post('/update'))}
-              >Apply the update</button
-            >
-          </div>
-        </section>
-      {/if}
       {#if st.orcaslicer_update}
         <OrcaSlicerUpdate update={st.orcaslicer_update} {busy} {act} {call} />
       {/if}
+    {:else if st.stage === 'summary' && section === 'store'}
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />
       {/if}
+    {:else if st.stage === 'summary' && section === 'backups'}
       {#if st.backup}
         <Backups backup={st.backup} {busy} {act} {call} />
       {/if}
+      <p class="body-2">
+        To put this installation back as it was in a backup, or to move it to another machine,
+        <a href={`${base}/restore`}>restore from a backup</a>.
+      </p>
     {/if}
   </div>
 
@@ -1658,6 +1746,9 @@
     background: var(--accent);
     color: var(--on-accent);
     border-color: var(--accent);
+  }
+  .stage .count {
+    margin-left: auto;
   }
   li.current .stage {
     background: rgba(255, 255, 255, 0.88);

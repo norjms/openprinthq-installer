@@ -36,8 +36,10 @@ jobs:
     steps:
       # Containers in a run write into the workspace as root. If a run stopped before its clean-up gave the
       # files back, the next checkout cannot remove them and fails before any test runs, so reclaim them first.
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
         with:
@@ -63,8 +65,10 @@ jobs:
     env:
       AHI_JOB: c
     steps:
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
         with:
@@ -100,8 +104,10 @@ jobs:
     env:
       AHI_JOB: u
     steps:
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
 
@@ -134,8 +140,10 @@ jobs:
       AHI_JOB: e${{ matrix.shard }}
       AHI_E2E_SHARD: ${{ matrix.shard }}/3
     steps:
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
 
@@ -162,8 +170,10 @@ jobs:
     env:
       AHI_JOB: b
     steps:
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
 
@@ -194,8 +204,10 @@ jobs:
     env:
       AHI_JOB: t
     steps:
+      # The workspace is the runner's own and outlives the job: its last results go too, so an artifact and
+      # the traceability report carry this run's results alone.
       - name: Reclaim the workspace
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
       - uses: actions/checkout@v4
 
