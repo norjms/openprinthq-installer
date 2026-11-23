@@ -17,8 +17,8 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/openprinthq-farm-web:sha-71f9900@sha256:ccbfdda1608e51230429ee6c31beaf068544e5e2082c59c1008fba7bab1b27a2` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/openprinthq-farm-router:sha-71f9900@sha256:c12d65a3d77820fc9c43cad8b93598bdf96513000f83594546a5afb1009dfc30` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
 | `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/openprinthq-link-server:sha-b37a7f9@sha256:fab4fbfe482e974c6738c3deb6d24c31c03621d24fd19a074451379a2ab95d5a` | `artisanhub-link-data` at `/data` | none |
-| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-792dde7@sha256:d27eb2853b5d4afe7bdcde4debebaff56838d7ccbd6c99893f9cf93566471e11` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
-| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-792dde7@sha256:d27eb2853b5d4afe7bdcde4debebaff56838d7ccbd6c99893f9cf93566471e11` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-2d92688@sha256:a0b75f093d81407356731e2fd523d2c82622b88ebd2d3d9ede2eeeca4f33d65b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-2d92688@sha256:a0b75f093d81407356731e2fd523d2c82622b88ebd2d3d9ede2eeeca4f33d65b` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order
