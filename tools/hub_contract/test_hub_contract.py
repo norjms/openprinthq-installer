@@ -171,7 +171,9 @@ def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_p
         """,
     )
     assert out["kind"] == "not chosen"
-    assert out["state"] == {"farm": None, "farm_source": None, "setup_complete": False, "crafts": []}
+    assert out["state"] == {
+        "farm": None, "farm_source": None, "setup_complete": False, "crafts": [], "apps": []
+    }  # fmt: skip
     assert out["refused"]
 
 
@@ -257,6 +259,36 @@ def test_setup_takes_the_crafts_and_the_installers_key_turns_more_on(tmp_path):
     assert out["more"] == [200, ["3d_printing", "laser", "graphic_art"]]
     assert out["bad"] == 422
     assert "Laser Crafting" in out["nav"] and "Graphic Art" in out["nav"] and "Sublimation" not in out["nav"]
+
+
+@pytest.mark.req("V2-APPS-05")
+def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
+    out = hub(
+        tmp_path,
+        """
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        token = {"Authorization": "Bearer %s"}
+        bambu = {"id": "bambustudio", "title": "Bambu Studio", "craft": "3d_printing",
+                 "path": "/apps/bambustudio", "experimental": False}
+        with TestClient(app) as client:
+            made = client.post("/api/setup/v1/initialize", headers=token,
+                               json={"team_name": "Contract workshop"})
+            key = {"Authorization": "Bearer " + made.json()["api_key"]}
+            put = client.put("/api/apps/v1", headers=key, json={"apps": [bambu]})
+            bad = client.put("/api/apps/v1", headers=key, json={"apps": [{**bambu, "craft": "pottery"}]})
+            read = client.get("/api/apps/v1", headers=key).json()
+            groups = client.get("/api/nav/v1", headers=key).json()["groups"]
+            items = [i["href"] for g in groups for i in g["items"]]
+        print(json.dumps({"put": put.status_code, "bad": bad.status_code,
+                          "ids": [a["id"] for a in read["apps"]], "nav": items}))
+        """.replace("%s", SETUP_TOKEN),
+        HUB_SETUP_TOKEN=SETUP_TOKEN,
+    )
+    assert out["put"] == 200 and out["bad"] == 422
+    assert out["ids"] == ["bambustudio"]
+    assert "/apps/bambustudio/" in out["nav"]
 
 
 @pytest.mark.req("V1-HUB-02")

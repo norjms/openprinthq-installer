@@ -273,7 +273,7 @@ def test_the_store_administrator_signs_in_with_their_openprinthq_login(tmp_path)
     assert "Sign in with OpenPrintHQ" in store.SSO_PLUGIN
 
 
-@pytest.mark.req("V2-STORE-06")
+@pytest.mark.req("V2-STORE-06", "V2-STORE-11")
 def test_the_proxy_serves_the_store_at_its_name_with_a_certificate_for_how_it_is_reached(tmp_path):
     from manager import tls
 
@@ -369,7 +369,7 @@ def _woo_transport(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
-@pytest.mark.req("V2-STORE-08")
+@pytest.mark.req("V2-STORE-08", "V2-STORE-11")
 def test_an_existing_woocommerce_is_connected_by_its_key_and_given_the_hubs_webhook(tmp_path):
     installer, _, hub = _installer(tmp_path)
     woo = FakeWoo()

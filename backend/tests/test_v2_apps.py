@@ -220,3 +220,24 @@ def test_apps_change_only_once_installed(tmp_path):
     with pytest.raises(InstallerError) as caught:
         installer.change_apps({"bambustudio": "shared"}, background=False)
     assert caught.value.code == "INTERVIEW_WRONG_STAGE"
+
+
+@pytest.mark.req("V2-APPS-05")
+def test_the_hub_is_told_the_apps_at_every_apply(tmp_path):
+    driver = all_images_present()
+    driver.images.update({comp.ORCASLICER_DESKTOP_IMAGE, comp.BAMBUSTUDIO_IMAGE})
+    installer, driver, hub, _ = make_installer(tmp_path, driver=driver, auth=FakeLldap())
+    installer._apply_overrides["ophq_client"] = FakeControlPlane().client  # noqa: SLF001
+    installer.preflight(None)
+    installer.answer_access(False, HUB, "Test workshop")
+    installer.continue_preflight()
+    installer.answer_components(_answers(bambu=SHARED, orca=SHARED))
+    assert installer.start_apply(background=False)["apply"]["state"] == "done"
+    assert hub.apps == [
+        {"id": "orcaslicer", "title": "OrcaSlicer", "craft": "3d_printing", "path": "/apps/orcaslicer",
+         "experimental": False},
+        {"id": "bambustudio", "title": "Bambu Studio", "craft": "3d_printing", "path": "/apps/bambustudio",
+         "experimental": False},
+    ]  # fmt: skip
+    installer.change_apps({"orcaslicer": "shared"}, background=False)
+    assert hub.app_changes[-1] == ["orcaslicer"]
