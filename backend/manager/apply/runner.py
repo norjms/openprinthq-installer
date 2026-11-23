@@ -394,6 +394,7 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
         if not env.secrets.has(comp.HUB_API_KEY):
             raise InstallerError("HUB_SETUP_KEY_LOST")
         _hub_crafts(plan, env)
+        _hub_apps(plan, env)
         return
     result = env.hub.initialize(
         env.secrets.get(comp.HUB_SETUP_TOKEN),
@@ -404,6 +405,17 @@ def _hub_setup(plan: Plan, env: ApplyEnv) -> None:
     # Saved before anything else happens: the hub shows this key once.
     env.secrets.put(comp.HUB_API_KEY, result.api_key)
     env.save_secrets(env.secrets)
+    _hub_apps(plan, env)
+
+
+def _hub_apps(plan: Plan, env: ApplyEnv) -> None:
+    """The desktop apps the plan installs, told to the hub at every apply, the list replacing the one before
+    (V2-APPS-05): the hub lists each in its craft's sidebar group and gives it per person on People."""
+    apps = [
+        {"id": a.id, "title": a.title, "craft": a.craft, "path": a.path, "experimental": a.experimental}
+        for a in comp.installed_apps(plan)
+    ]
+    env.hub.set_apps(env.secrets.get(comp.HUB_API_KEY), apps)
 
 
 def _hub_crafts(plan: Plan, env: ApplyEnv) -> None:

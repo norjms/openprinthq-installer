@@ -259,6 +259,36 @@ def test_setup_takes_the_crafts_and_the_installers_key_turns_more_on(tmp_path):
     assert "Laser Crafting" in out["nav"] and "Graphic Art" in out["nav"] and "Sublimation" not in out["nav"]
 
 
+@pytest.mark.req("V2-APPS-05")
+def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
+    out = hub(
+        tmp_path,
+        """
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        token = {"Authorization": "Bearer %s"}
+        bambu = {"id": "bambustudio", "title": "Bambu Studio", "craft": "3d_printing",
+                 "path": "/apps/bambustudio", "experimental": False}
+        with TestClient(app) as client:
+            made = client.post("/api/setup/v1/initialize", headers=token,
+                               json={"team_name": "Contract workshop"})
+            key = {"Authorization": "Bearer " + made.json()["api_key"]}
+            put = client.put("/api/apps/v1", headers=key, json={"apps": [bambu]})
+            bad = client.put("/api/apps/v1", headers=key, json={"apps": [{**bambu, "craft": "pottery"}]})
+            read = client.get("/api/apps/v1", headers=key).json()
+            groups = client.get("/api/nav/v1", headers=key).json()["groups"]
+            items = [i["href"] for g in groups for i in g["items"]]
+        print(json.dumps({"put": put.status_code, "bad": bad.status_code,
+                          "ids": [a["id"] for a in read["apps"]], "nav": items}))
+        """.replace("%s", SETUP_TOKEN),
+        HUB_SETUP_TOKEN=SETUP_TOKEN,
+    )
+    assert out["put"] == 200 and out["bad"] == 422
+    assert out["ids"] == ["bambustudio"]
+    assert "/apps/bambustudio/" in out["nav"]
+
+
 @pytest.mark.req("V1-HUB-02")
 def test_an_installation_on_another_farm_refuses_to_start_and_changes_nothing(tmp_path):
     hub(tmp_path, "from app.db import init_db\ninit_db()\nprint('{}')")
