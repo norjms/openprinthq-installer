@@ -12,10 +12,21 @@ wakes the desktop with SIGCONT before the page has finished loading.
 
 Both kinds of desktop are parked: an app's shared desktop, and with a desktop per person each person's (whose
 container is taken away only after ``manager.desktops`` idle time, a day by default). A parked desktop does
-not count toward how many desktops the machine can run. The hub's page for a desktop app lets go of it shortly
-after its browser tab is hidden (the hub's docs/apps.md), so a person switching tabs leaves it to be parked.
+not count toward how many desktops the machine can run.
+
+A stopped process's memory goes to swap only when the machine runs short, so the manager moves it at once
+(OPHQ-162): right after parking a desktop it runs a short-lived helper container, from the small image the
+preflight already uses, with the host's cgroup tree mounted (``/sys/fs/cgroup``, nothing else) and every
+capability dropped, which writes the desktop's ``memory.current`` into its ``memory.reclaim`` and exits. The
+kernel then writes the desktop's memory to swap, or with no swap drops only what it can read back from disk.
+The helper runs beside the parking loop, never in it, so waking another desktop is not held up; a host
+without ``memory.reclaim`` (cgroup v1, or Linux before 5.19) leaves the desktop parked as before.
+
+The hub's page for a desktop app lets go of it shortly after its browser tab is hidden (the hub's
+docs/apps.md), so a person switching tabs leaves it to be parked.
 """
 
+import hashlib
 import json
 import logging
 import threading
@@ -25,7 +36,7 @@ from typing import Any
 
 from manager import components as comp
 from manager.desktops import TCP_TABLES, parse_tcp, shared_container
-from manager.driver.base import DESKTOP_LABEL, INSTALL_LABEL, Driver
+from manager.driver.base import DESKTOP_LABEL, INSTALL_LABEL, Driver, Mount
 from manager.errors import InstallerError
 from manager.plan.models import Mode
 from manager.state import write_atomic
@@ -42,14 +53,43 @@ AWAKE_POLL_SECONDS = 15
 PERSON = "abc"
 FREEZE = ("sh", "-c", f"pkill -STOP -u {PERSON}; true")
 WAKE = ("sh", "-c", f"pkill -CONT -u {PERSON}; true")
+# Moving a parked desktop's memory to swap (OPHQ-162): the host's cgroup tree, mounted in the helper, and
+# the longest the helper may take.
+CGROUP_HOST = "/sys/fs/cgroup"
+CGROUP_TARGET = "/host-cgroup"
+RECLAIM_TIMEOUT = 180
+# Docker puts a container's cgroup under systemd's slice (its systemd cgroup driver, the default on systemd
+# hosts) or under docker/ (its cgroupfs driver). Asking for all of memory.current is asking for as much as
+# the kernel can move; it says no (EAGAIN) once it has moved what it can, which is not a failure.
+RECLAIM_SCRIPT = (
+    f'for d in "{CGROUP_TARGET}/system.slice/docker-$1.scope" "{CGROUP_TARGET}/docker/$1"; do '
+    '[ -f "$d/memory.reclaim" ] || continue; '
+    'before=$(cat "$d/memory.current"); '
+    'echo "$before" 2>/dev/null > "$d/memory.reclaim"; '
+    'echo "moved to swap: $before bytes before, $(cat "$d/memory.current") after"; exit 0; '
+    'done; echo "no memory.reclaim for this container"; exit 3'
+)
+
+
+def _in_thread(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, name="parking-reclaim", daemon=True).start()
 
 
 class Parking:
     """Parks and wakes every desktop of the installation. One per manager."""
 
-    def __init__(self, installer: Any, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        installer: Any,
+        clock: Callable[[], float] = time.monotonic,
+        spawn: Callable[[Callable[[], None]], None] = _in_thread,
+    ) -> None:
         self.installer = installer
         self.clock = clock
+        # How a reclaim runs: on its own thread, or (in tests) at once.
+        self.spawn = spawn
+        # The desktops whose memory is being moved to swap now, by container name.
+        self.reclaiming: set[str] = set()
         self.lock = threading.RLock()
         # By container name: when it last had a connection, and when it was last looked at.
         self.last_active: dict[str, float] = {}
@@ -127,6 +167,51 @@ class Parking:
         if self._signal(driver, name, FREEZE):
             self.parked.add(name)
             log.info("%s has had nobody on it for %d minutes; parked", name, self.minutes())
+            self._reclaim_later(driver, name)
+
+    def _reclaim_later(self, driver: Driver, name: str) -> None:
+        with self.lock:
+            if name in self.reclaiming:
+                return
+            self.reclaiming.add(name)
+
+        def work() -> None:
+            try:
+                self.reclaim(driver, name)
+            except Exception:  # noqa: BLE001 - a reclaim that fails leaves the desktop parked, nothing more
+                log.exception("moving %s to swap failed", name)
+            finally:
+                with self.lock:
+                    self.reclaiming.discard(name)
+
+        self.spawn(work)
+
+    def reclaim(self, driver: Driver, name: str) -> bool:
+        """Move a parked desktop's memory to swap now, with the one-shot helper; True when the host did."""
+        state = driver.inspect(name)
+        install_id = state.labels.get(INSTALL_LABEL) if state is not None else None
+        if state is None or not state.id or not install_id or name not in self.parked:
+            return False
+        from manager.backups import helper  # backups pulls in much of the manager; only needed here
+
+        suffix = "reclaim-" + hashlib.sha256(name.encode()).hexdigest()[:12]
+        try:
+            with helper(
+                driver,
+                install_id,
+                suffix,
+                command=("sh", "-c", RECLAIM_SCRIPT, "reclaim", state.id),
+                mounts=(Mount(CGROUP_HOST, CGROUP_TARGET, bind=True),),
+                cap_drop=("ALL",),
+            ) as helper_name:
+                driver.start(helper_name)
+                code = driver.wait(helper_name, timeout=RECLAIM_TIMEOUT)
+                said = [line for line in driver.logs(helper_name, tail=5).splitlines() if line.strip()]
+        except InstallerError as exc:
+            log.warning("could not move %s to swap: %s", name, exc.code)
+            return False
+        log.info("%s: %s", name, said[-1] if said else f"helper exited {code}")
+        return code == 0
 
     def wake(self, driver: Driver, name: str) -> None:
         self._signal(driver, name, WAKE)

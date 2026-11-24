@@ -221,6 +221,7 @@ def helper(
     network: str | None = None,
     entrypoint: tuple[str, ...] | None = None,
     user: str | None = None,
+    cap_drop: tuple[str, ...] = (),
 ) -> Iterator[str]:
     """A one-shot container, created but not started, removed afterwards whatever happens."""
     name = f"ahi-{install_id}-{suffix}"
@@ -241,6 +242,7 @@ def helper(
             restart="no",
             entrypoint=entrypoint,
             user=user,
+            cap_drop=cap_drop,
         )
     )
     try:

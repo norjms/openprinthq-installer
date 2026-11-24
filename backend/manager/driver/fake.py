@@ -6,6 +6,7 @@ tests check them: an image must be present before create, names are unique, a vo
 cannot be removed, and creating an existing volume is not an error.
 """
 
+import hashlib
 import io
 import posixpath
 import tarfile
@@ -229,6 +230,7 @@ class FakeDriver(Driver):
             restart=spec.restart,
             env=spec.env_dict(),
             networks=tuple(sorted(container.networks)),
+            id=hashlib.sha256(spec.name.encode()).hexdigest(),
         )
 
     def list_containers(self, labels: dict[str, str]) -> list[ContainerState]:
