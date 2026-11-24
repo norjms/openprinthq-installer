@@ -43,3 +43,4 @@ POST /api/v1/install/store/updates
 POST /api/v1/install/store/updates/rollback
 POST /api/v1/install/update
 PUT /api/v1/install/parking
+PUT /api/v1/install/signins

@@ -972,6 +972,15 @@ def app_mode(plan: Plan, app_id: str) -> Mode | None:
     return component.mode if component else None
 
 
+SHARED_SIGNINS = "desktop_shared_signins"
+
+
+def shared_signins(plan: Plan) -> bool:
+    """Whether the shared desktops share one set of web sign-ins (OPHQ-163); a person's desktops always share
+    that person's own."""
+    return bool(plan.features.get(SHARED_SIGNINS))
+
+
 def installed_apps(plan: Plan) -> list[DesktopApp]:
     """The desktop apps this plan installs, in the catalog's order."""
     return [a for a in APP_CATALOG.values() if app_mode(plan, a.id) is Mode.MANAGED]
@@ -1287,7 +1296,7 @@ def desktop_template(app: DesktopApp) -> ComponentTemplate:
                 # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
                 # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
                 mounts=lambda plan, secrets: desktop_mounts.desktop_mounts(
-                    plan, secrets, None, frozenset(), app_id=app.id
+                    plan, secrets, None, frozenset(), app_id=app.id, shared_signins=shared_signins(plan)
                 ),
                 # The web desktop's browser engine needs more shared memory than Docker's 64 MB default.
                 shm_size=1024 * 1024 * 1024,
