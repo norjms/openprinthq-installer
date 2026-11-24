@@ -7,9 +7,10 @@ a network of their own, ``ahi-<install>-orcaslicer-desk-<login>-net``: internal,
 besides the desktop, where the hub's name is the proxy. That network's subnet is a slice of one range (the
 pool, recorded at every apply), and the proxy refuses the whole range everything but the farm's print host,
 as it refuses the shared desktop's network (V2-ORCA-06). The manager starts a desktop when its person first
-opens ``/apps/orcaslicer``, and removes the container (never the volume) once nobody has been connected to it
-for ``IDLE_SECONDS``. A desktop is made again at each start, so a change of groups, and of the folders they
-give (step 3), takes effect at the next start.
+opens ``/apps/orcaslicer``, parks it when nobody is on it (manager.parking), and removes the container
+(never the volume) once nobody has been connected to it for ``IDLE_SECONDS``, a day. A desktop is made
+again at each start, so a change of groups, and of the folders they give (step 3), takes effect at the next
+start.
 
 How a start is asked for, and why only the right person can ask (the gate): the proxy sends a person to
 their own desktop by the login Authelia gives it, ``orcaslicer-desk-<login>:3000`` on that person's network.
@@ -76,7 +77,8 @@ DESKTOP_MEMORY = 1536 * 1024**2
 STACK_RESERVE = 2 * GIB
 DESKTOP_LIMIT = 3 * GIB
 SHM_SIZE = 1 * GIB
-IDLE_SECONDS = 30 * 60
+# A person's desktop is parked when idle (manager.parking) and taken away after a day without anyone on it.
+IDLE_SECONDS = 24 * 60 * 60
 TICK_SECONDS = 60
 # The ranges a pool may come from: none of Docker's own defaults, each a /20 of 256 people's networks.
 POOL_CANDIDATES = tuple(f"10.{a}.{b}.0/20" for a in (250, 251, 252, 253) for b in range(0, 256, 16))
@@ -557,13 +559,14 @@ class Desktops:
                 out[uid] = c
         return out
 
-    @staticmethod
-    def running_count(plan: Plan, driver: Driver) -> int:
-        """Every app's running desktops: the machine's memory is shared by all of them."""
+    def running_count(self, plan: Plan, driver: Driver) -> int:
+        """Every app's running desktops: the machine's memory is shared by all of them. A parked desktop
+        (manager.parking) does not count: its memory can go to swap."""
+        parking = getattr(self.installer, "parking", None)
         return sum(
             1
             for c in driver.list_containers({INSTALL_LABEL: plan.install_id})
-            if c.labels.get(DESKTOP_LABEL) and c.running
+            if c.labels.get(DESKTOP_LABEL) and c.running and not (parking and parking.is_parked(c.name))
         )
 
     def _ready(self, driver: Driver, name: str) -> bool:

@@ -55,5 +55,31 @@ for (const size of SIZES) {
       await expect(bambu.getByRole('link', { name: /apps\/bambustudio/ })).toBeVisible({ timeout: 30000 });
       await expect(panel.getByRole('button', { name: 'Apply these apps' })).toBeDisabled({ timeout: 30000 });
     });
+
+    test(`the owner chooses when idle desktops are parked @V2-APPS-07`, async ({ page, request }) => {
+      expect((await request.post(`${FAKE}/__test/scenario/summary`)).ok()).toBeTruthy();
+      await signIn(page);
+      await page.goto('/');
+      await openSection(page, 'Apps and crafts');
+      const park = page.getByTestId('parking');
+      const select = park.getByLabel('Park desktops nobody has open');
+      await expect(select).toHaveValue('5');
+      await expect(park.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await select.selectOption({ label: 'After 15 minutes' });
+      await park.getByRole('button', { name: 'Save' }).click();
+      await expect(park.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await page.reload();
+      await openSection(page, 'Apps and crafts');
+      await expect(page.getByTestId('parking').getByLabel('Park desktops nobody has open')).toHaveValue('15');
+      await page.getByTestId('parking').scrollIntoViewIfNeeded();
+      await fits(page, `parking at ${size.width}`);
+      await shot(page, 'installer-summary-parking', size);
+      // Back as the scenario had it, for the next test.
+      await page
+        .getByTestId('parking')
+        .getByLabel('Park desktops nobody has open')
+        .selectOption({ label: 'After 5 minutes' });
+      await page.getByTestId('parking').getByRole('button', { name: 'Save' }).click();
+    });
   });
 }
