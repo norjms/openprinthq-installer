@@ -212,6 +212,17 @@ def change_apps(body: AppsIn, request: Request) -> dict[str, Any]:
     return _installer(request).change_apps(body.apps)
 
 
+class SigninsIn(BaseModel):
+    # Whether the shared desktops share one set of web sign-ins (OPHQ-163).
+    shared: bool
+
+
+@router.put("/signins", status_code=202)
+def change_signins(body: SigninsIn, request: Request) -> dict[str, Any]:
+    """Whether the shared desktops share web sign-ins (OPHQ-163): applied again when it changes."""
+    return _installer(request).change_signins(body.shared)
+
+
 class ParkingIn(BaseModel):
     # Minutes with nobody on a desktop before it is parked; 0 is never (V2-APPS-07).
     minutes: int

@@ -517,6 +517,27 @@ class Installer:
             self.save(state)
         return self.start_apply(background=background)
 
+    def change_signins(self, shared: bool, background: bool = True) -> dict[str, Any]:
+        """Whether the shared desktops share one set of web sign-ins (OPHQ-163): their containers are made
+        again with or without the sign-ins folder, so the plan is applied again. A person's desktops always
+        share that person's own."""
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            if comp.shared_signins(state.plan) == shared:
+                return self.view(state)
+            features = dict(state.plan.features)
+            features[comp.SHARED_SIGNINS] = shared
+            state.plan = state.plan.model_copy(update={"features": features})
+            # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.installed = True
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
+
     def change_crafts(self, crafts: list[str], background: bool = True) -> dict[str, Any]:
         """The optional crafts after the install (V2-CRAFT-04): the plan changes and is applied again, which
         installs OpenPrintHQ Laser when Laser Crafting is added and removes it when it is taken out. The hub
@@ -1579,6 +1600,8 @@ class Installer:
             # The desktop apps, on the summary (V2-APPS-04), and when idle ones are parked (V2-APPS-07).
             "apps": self.apps_view(state),
             "parking": self.parking.view() if state.stage is iv.Stage.SUMMARY else None,
+            # Whether the shared desktops share web sign-ins (OPHQ-163).
+            "signins": {"shared": comp.shared_signins(state.plan)} if state.plan else None,
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).

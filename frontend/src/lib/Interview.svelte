@@ -1339,6 +1339,7 @@
         <Apps
           apps={st.apps}
           parking={st.parking}
+          signins={st.signins}
           perPersonAllowed={!!st.orcaslicer_desktops?.per_person_allowed}
           {busy}
           {act}
