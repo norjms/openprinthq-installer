@@ -74,6 +74,7 @@ LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # from.
 BAMBUSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-bambustudio:02.09.01.70-ls180@sha256:c145b4e19fe1aeb43e498f1199ef507a6a14b762e71f8bf4536e4945850a1ef5"  # noqa: E501
 PRUSASLICER_IMAGE = "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:e952bf2ed85d17bf51146d789222e5254f2b74d48463e3768566f9fe9868cf08"  # noqa: E501
+CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:87bd7adc49669d5e8c925521a3b5bfc105bc26af90aea13781a204add8cba492"  # noqa: E501
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls52@sha256:af63514387e4f07c149e5b36d1d8a1bc9b953527f01c33fad47ee9f6fcb74f66"  # noqa: E501
 
 
@@ -1003,7 +1004,11 @@ def app_image(plan: Plan | None, app_id: str) -> str:
     return DESKTOP_IMAGES[app_id]
 
 
-DESKTOP_IMAGES = {"bambustudio": BAMBUSTUDIO_IMAGE, "prusaslicer": PRUSASLICER_IMAGE}
+DESKTOP_IMAGES = {
+    "bambustudio": BAMBUSTUDIO_IMAGE,
+    "prusaslicer": PRUSASLICER_IMAGE,
+    "crealityprint": CREALITYPRINT_IMAGE,
+}
 
 
 def orcaslicer_pool(store: SecretStore | None) -> str:

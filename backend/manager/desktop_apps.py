@@ -114,6 +114,16 @@ CATALOG: dict[str, DesktopApp] = {
                 "your Prusa printers through Prusa Connect from it."
             ),
         ),
+        DesktopApp(
+            id="crealityprint",
+            title="Creality Print",
+            craft=CRAFT_3D,
+            machines=True,
+            about=(
+                "Creality's slicer as a desktop in a browser tab, the same as on a computer: sign in to your "
+                "Creality Cloud account in it to print to your Creality printers."
+            ),
+        ),
     )
 }
 
