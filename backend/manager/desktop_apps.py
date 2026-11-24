@@ -139,6 +139,21 @@ CATALOG: dict[str, DesktopApp] = {
             ),
         ),
         DesktopApp(
+            id="xtoolstudio",
+            title="xTool Studio",
+            craft="laser",
+            kind="wine",
+            experimental=True,
+            machines=True,
+            starting_seconds=30,
+            about=(
+                "xTool's software for its lasers, its Windows version run under Wine. The first time a "
+                "desktop opens it downloads xTool Studio from xTool, then asks the person's country and for "
+                "their agreement to xTool's terms, as xTool Studio does; sign in to your xTool account in it "
+                "to send jobs to your lasers."
+            ),
+        ),
+        DesktopApp(
             id="eufymakestudio",
             title="eufyMake Studio",
             craft="graphic_art",
