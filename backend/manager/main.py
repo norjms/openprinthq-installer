@@ -90,11 +90,14 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 desktops.start_ticker(settings.desktop_tick_seconds)
             # The farm's routes to OpenPrintHQ Link, on the same beat (B33).
             app.state.installer.link.start_ticker(settings.desktop_tick_seconds)
+            # Desktops nobody has open parked, and woken when someone opens them (V2-APPS-07).
+            app.state.installer.parking.start()
         yield
         app.state.installer.stop_scheduler()
         for desktops in app.state.installer.all_desktops():
             desktops.stop_ticker()
         app.state.installer.link.stop_ticker()
+        app.state.installer.parking.stop()
 
     app = FastAPI(
         title=PRODUCT_NAME,

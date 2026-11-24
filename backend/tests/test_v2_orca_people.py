@@ -566,7 +566,8 @@ def test_the_gate_shows_its_page_for_any_desktop_address_with_its_script_alone_a
     csp = page.headers["content-security-policy"]
     nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
     assert f'<script nonce="{nonce}">' in page.text and "default-src 'none'" in csp
-    assert "frame-ancestors 'none'" in csp and page.headers["cache-control"] == "no-store"
+    # Shown inside the hub's page for the app (the hub's docs/apps.md), never on another site's.
+    assert "frame-ancestors 'self'" in csp and page.headers["cache-control"] == "no-store"
     assert "\u2014" not in page.text
     again = gate.get(f"{comp.DESKTOP_GATE_PATH}/page", headers=_as("riley", False))
     assert re.search(r"'nonce-([^']+)'", again.headers["content-security-policy"]).group(1) != nonce

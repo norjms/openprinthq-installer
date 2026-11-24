@@ -110,14 +110,14 @@ def page(nonce: str, app: Any = None) -> str:
 <p class="sec">{title} is starting for you. The first start takes about 20 seconds; this page opens it
 when it is ready.</p>
 <div class="bar moving" role="progressbar" aria-label="Starting your desktop"><span></span></div>
-<p class="muted">Your desktop keeps your printers, filaments and files between visits. It stops on its own
-30 minutes after you close it.</p>
+<p class="muted">Your desktop keeps your printers, filaments and files between visits. When you leave it, it
+is parked as it is and wakes when you come back; it stops a day after you last used it.</p>
 </section>
 <section class="card" id="busy" data-state hidden aria-labelledby="t-busy">
 <span class="tile attention">{WARNING}</span>
 <h1 class="title" id="t-busy" style="font-size:28px">All desktops are in use</h1>
-<p class="sec">This machine runs this many desktops at once. A desktop stops on its own 30 minutes
-after its person closes it, or they can ask the hub's owner to stop it.</p>
+<p class="sec">This machine runs this many desktops at once. A desktop nobody is using is parked and
+leaves room; one in use stops when its person is done, or they can ask the hub's owner to stop it.</p>
 <div class="rows" id="people"></div>
 <p class="muted" id="owner-note" hidden>As the hub's owner, you can stop a desktop to make room. Its person
 keeps their files; anything not saved in {title} is lost.</p>
@@ -202,7 +202,7 @@ def create_gate_app(desktops: Any) -> FastAPI:
         nonce = random_secrets.token_urlsafe(16)
         csp = (
             "default-src 'none'; style-src 'unsafe-inline'; "
-            f"script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'"
+            f"script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'self'"
         )
         return HTMLResponse(page(nonce, desktop), headers={"Content-Security-Policy": csp})
 
