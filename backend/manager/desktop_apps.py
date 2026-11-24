@@ -124,6 +124,34 @@ CATALOG: dict[str, DesktopApp] = {
                 "Creality Cloud account in it to print to your Creality printers."
             ),
         ),
+        DesktopApp(
+            id="bambusuite",
+            title="Bambu Suite",
+            craft="laser",
+            kind="wine",
+            experimental=True,
+            machines=True,
+            starting_seconds=30,
+            about=(
+                "Bambu Lab's laser and cutting software, its Windows version run under Wine. The first time "
+                "a desktop opens it downloads Bambu Suite from Bambu Lab and installs it, which takes a few "
+                "minutes; sign in to your Bambu Lab account in it to send jobs to your laser and cutter."
+            ),
+        ),
+        DesktopApp(
+            id="eufymakestudio",
+            title="eufyMake Studio",
+            craft="graphic_art",
+            kind="wine",
+            experimental=True,
+            machines=True,
+            starting_seconds=30,
+            about=(
+                "eufyMake's software for its UV printers, its Windows version run under Wine. The first time "
+                "a desktop opens it downloads eufyMake Studio from eufyMake and installs it, which takes a "
+                "few minutes; sign in to your eufyMake account in it to print."
+            ),
+        ),
     )
 }
 
