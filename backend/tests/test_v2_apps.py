@@ -267,4 +267,5 @@ def test_the_summary_says_when_an_apps_craft_is_not_turned_on(tmp_path):
     installer.save(state)
     apps = {a["id"]: a for a in installer.view(installer.load())["apps"]}
     assert apps["eufymakestudio"]["craft_on"] is True and apps["bambusuite"]["craft_on"] is False
-    assert {CATALOG["bambusuite"].kind, CATALOG["eufymakestudio"].kind} == {"wine"}
+    assert {CATALOG[a].kind for a in ("bambusuite", "xtoolstudio", "eufymakestudio")} == {"wine"}
+    assert apps["xtoolstudio"]["craft"] == "laser" and apps["xtoolstudio"]["experimental"] is True
