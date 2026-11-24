@@ -241,3 +241,13 @@ def test_the_hub_is_told_the_apps_at_every_apply(tmp_path):
     ]  # fmt: skip
     installer.change_apps({"orcaslicer": "shared"}, background=False)
     assert hub.app_changes[-1] == ["orcaslicer"]
+
+
+@pytest.mark.req("V2-APPS-01")
+def test_every_app_has_a_pinned_image_and_arm_machines_are_offered_only_what_runs_there():
+    for app in CATALOG.values():
+        image = comp.app_image(None, app.id)
+        assert "@sha256:" in image and len(image.rsplit(":", 1)[1]) == 64, app.id
+    on_arm = comp.components_for(arm=True)
+    assert "prusaslicer" in on_arm and "orcaslicer" in on_arm and "bambustudio" not in on_arm
+    assert {"prusaslicer", "bambustudio"} <= set(comp.components_for(arm=False))
