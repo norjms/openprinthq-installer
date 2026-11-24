@@ -6,7 +6,7 @@
   /**
    * @type {{
    *   apps: { id: string, title: string, craft: string, about: string, experimental: boolean,
-   *           installed: boolean, desktops: string | null, url: string | null }[],
+   *           craft_on?: boolean, installed: boolean, desktops: string | null, url: string | null }[],
    *   perPersonAllowed: boolean,
    *   busy: boolean,
    *   act: (fn: () => Promise<any>) => Promise<void>,
@@ -57,6 +57,11 @@
             <span class="chip attention">Experimental</span>{/if}{#if a.about}: {a.about}{/if}</span
         >
       </label>
+      {#if on[a.id] && a.craft_on === false}
+        <p class="body-2 muted sub" data-testid={`app-${a.id}-craft`}>
+          The hub lists it under {CRAFTS[a.craft] ?? a.craft}: turn that craft on to see it there.
+        </p>
+      {/if}
       {#if on[a.id]}
         <fieldset class="sub">
           <legend class="body-2">Who uses each desktop</legend>

@@ -441,6 +441,8 @@ class Installer:
                     "craft": app.craft,
                     "about": app.about,
                     "experimental": app.experimental,
+                    # The hub lists an app under its craft in the sidebar, shown only for crafts turned on.
+                    "craft_on": app.craft == comp.desktop_apps.CRAFT_3D or app.craft in state.crafts,
                     "installed": installed,
                     "desktops": comp.app_desktops(state.plan, app.id) if installed else None,
                     "url": f"https://{state.hub_hostname}{app.path}/"
