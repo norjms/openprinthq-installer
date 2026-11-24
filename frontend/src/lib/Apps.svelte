@@ -8,13 +8,21 @@
    *   apps: { id: string, title: string, craft: string, about: string, experimental: boolean,
    *           craft_on?: boolean, installed: boolean, desktops: string | null, url: string | null }[],
    *   parking?: { minutes: number, choices: number[], parked: string[] } | null,
+   *   signins?: { shared: boolean } | null,
    *   perPersonAllowed: boolean,
    *   busy: boolean,
    *   act: (fn: () => Promise<any>) => Promise<void>,
    *   call: (method: string, path: string, body?: unknown) => Promise<any>,
    * }}
    */
-  let { apps, parking = null, perPersonAllowed, busy, act, call } = $props();
+  let { apps, parking = null, signins = null, perPersonAllowed, busy, act, call } = $props();
+  // Whether the shared desktops share web sign-ins (OPHQ-163); a person's desktops always share their own.
+  let shareSignins = $state(untrack(() => !!signins?.shared));
+  const saveSignins = () =>
+    act(async () => {
+      await call('PUT', '/signins', { shared: shareSignins });
+      return call('GET', '/state');
+    });
   // When a desktop nobody has open is parked (V2-APPS-07): its app stopped where it is, its memory free.
   let parkMinutes = $state(untrack(() => parking?.minutes ?? 5));
   const parkLabel = (m) => (m === 0 ? 'Never' : m === 60 ? 'After 1 hour' : `After ${m} minutes`);
@@ -119,6 +127,27 @@
           class="secondary sm"
           disabled={busy || Number(parkMinutes) === parking.minutes}
           onclick={savePark}>Save</button
+        >
+      </div>
+    </div>
+  {/if}
+  {#if signins}
+    <div class="stack-xs" data-testid="signins">
+      <label class="check"
+        ><input type="checkbox" bind:checked={shareSignins} disabled={busy} />
+        <b>Shared desktops share web sign-ins</b></label
+      >
+      <p class="body-2 muted">
+        Sign in to a site in one shared desktop's Firefox and every shared desktop is signed in. Everyone
+        given any shared desktop can then use those sign-ins. With a desktop for each person, each person's
+        desktops always share their own sign-ins and nobody else's.
+      </p>
+      <div class="actions">
+        <button
+          type="button"
+          class="secondary sm"
+          disabled={busy || shareSignins === signins.shared}
+          onclick={saveSignins}>Apply</button
         >
       </div>
     </div>

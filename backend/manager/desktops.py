@@ -652,6 +652,11 @@ class Desktops:
             inbox = dm.volume_name(plan, dm.SRC_INBOX_PEOPLE)
             driver.create_volume(inbox, labels)
             self._own_folder(plan, driver, inbox, uid)
+        # Their web sign-ins, one folder of theirs for every app's desktop (OPHQ-163), made before it is
+        # mounted.
+        browser = dm.volume_name(plan, dm.SRC_BROWSER_PEOPLE)
+        driver.create_volume(browser, labels)
+        self._own_folder(plan, driver, browser, uid)
         shares = self._shares(secrets)
         extra = {} if orca else {"app_id": app.id}
         wanted = dm.desktop_mounts(plan, secrets, uid, groups, shares=shares, **extra)

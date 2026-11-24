@@ -56,6 +56,37 @@ for (const size of SIZES) {
       await expect(panel.getByRole('button', { name: 'Apply these apps' })).toBeDisabled({ timeout: 30000 });
     });
 
+    test(`the owner lets the shared desktops share web sign-ins @V2-APPS-08`, async ({ page, request }) => {
+      expect((await request.post(`${FAKE}/__test/scenario/summary`)).ok()).toBeTruthy();
+      await signIn(page);
+      await page.goto('/');
+      await openSection(page, 'Apps and crafts');
+      const box = page.getByTestId('signins');
+      const share = box.getByRole('checkbox', { name: 'Shared desktops share web sign-ins' });
+      await expect(share).not.toBeChecked();
+      await expect(
+        box.getByText('Everyone given any shared desktop can then use those sign-ins.'),
+      ).toBeVisible();
+      await expect(box.getByRole('button', { name: 'Apply' })).toBeDisabled();
+      await share.check();
+      await box.getByRole('button', { name: 'Apply' }).click();
+      // Applied again: once the summary is back, it says so.
+      await expect(async () => {
+        await page.goto('/');
+        await openSection(page, 'Apps and crafts');
+        const again = page.getByTestId('signins');
+        await expect(again.getByRole('checkbox', { name: 'Shared desktops share web sign-ins' })).toBeChecked(
+          {
+            timeout: 2000,
+          },
+        );
+        await expect(again.getByRole('button', { name: 'Apply' })).toBeDisabled({ timeout: 2000 });
+      }).toPass({ timeout: 60000 });
+      await page.getByTestId('signins').scrollIntoViewIfNeeded();
+      await fits(page, `sign-ins at ${size.width}`);
+      await shot(page, 'installer-summary-signins', size);
+    });
+
     test(`the owner chooses when idle desktops are parked @V2-APPS-07`, async ({ page, request }) => {
       expect((await request.post(`${FAKE}/__test/scenario/summary`)).ok()).toBeTruthy();
       await signIn(page);

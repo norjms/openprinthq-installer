@@ -43,6 +43,9 @@ SHARED = f"{FILES}/Shared"  # step 3: one folder per share the person may use
 # Files the farm sends to the desktop (B49): its "Open in OrcaSlicer" writes the file here, then a marker the
 # desktop's watcher opens it by. Each person's desktop sees only its own folder.
 INBOX = f"{FILES}/From the farm"
+# The web sign-ins every desktop's Firefox shares (OPHQ-163, openprinthq-desktops' ahi-firefox): a person's
+# own folder in each of their desktops; the shared desktops one folder, when the owner chooses to share it.
+BROWSER = "/ahi-browser"
 
 # Inside the hub's worker.
 HUB_OUTBOX = "/srv/orcaslicer-outbox"
@@ -61,6 +64,8 @@ SRC_OUTBOX = "orcaslicer:outbox"
 SRC_OUTBOX_PEOPLE = "orcaslicer:outbox-people"
 SRC_INBOX = "orcaslicer:inbox"
 SRC_INBOX_PEOPLE = "orcaslicer:inbox-people"
+SRC_BROWSER = "desktops:browser"
+SRC_BROWSER_PEOPLE = "desktops:browser-people"
 
 # Shared folders (step 3, V2-ORCA-11): a share's volume holds one folder its desktops mount, owned by the
 # desktop's user (the volume's own top is root's). Slugs as the hub makes them; its groups are named from the
@@ -113,11 +118,17 @@ def desktop_mounts(
     groups: frozenset[str],
     shares: Sequence[Mapping[str, Any]] = (),
     app_id: str = "orcaslicer",
+    shared_signins: bool = False,
 ) -> list[DesktopMount]:
     """Every mount a desktop gets. person=None is the shared desktop (one container for everyone).
 
     ``shares`` is the hub's list of shared folders as the manager read it when the desktop started (step 3,
-    ``HubClient.shares``); empty when the hub could not be reached. Step 3 adds a person's shares from it."""
+    ``HubClient.shares``); empty when the hub could not be reached. Step 3 adds a person's shares from it.
+
+    Web sign-ins (OPHQ-163): a person's desktops all mount that person's own folder of
+    ``SRC_BROWSER_PEOPLE``, so signing in once in any of their desktops' Firefox signs in the others. The
+    shared desktops mount one folder, ``SRC_BROWSER``, only with ``shared_signins``: everyone given any shared
+    desktop would then use the sign-ins made in any of them, which is the owner's choice."""
     orca = app_id == "orcaslicer"
     if person is None:
         config = SRC_CONFIG if orca else f"{checked_name('app', app_id)}:config"
@@ -137,6 +148,10 @@ def desktop_mounts(
     if person is not None:
         # One container for everyone can't tell people apart, so only a person's own desktop gets shares.
         out.extend(share_mounts(groups, shares))
+        own = checked_name("person", person)
+        out.append(DesktopMount(SRC_BROWSER_PEOPLE, BROWSER, read_only=False, subpath=own))
+    elif shared_signins:
+        out.append(DesktopMount(SRC_BROWSER, BROWSER, read_only=False))
     return out
 
 
