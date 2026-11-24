@@ -280,7 +280,7 @@ def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
             bad = client.put("/api/apps/v1", headers=key, json={"apps": [{**bambu, "craft": "pottery"}]})
             read = client.get("/api/apps/v1", headers=key).json()
             groups = client.get("/api/nav/v1", headers=key).json()["groups"]
-            items = [i["href"] for g in groups for i in g["items"]]
+            items = [[i["href"], i.get("frame")] for g in groups for i in g["items"]]
         print(json.dumps({"put": put.status_code, "bad": bad.status_code,
                           "ids": [a["id"] for a in read["apps"]], "nav": items}))
         """.replace("%s", SETUP_TOKEN),
@@ -288,7 +288,8 @@ def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
     )
     assert out["put"] == 200 and out["bad"] == 422
     assert out["ids"] == ["bambustudio"]
-    assert "/apps/bambustudio/" in out["nav"]
+    # The sidebar opens the hub's page for the app, which shows the desktop at the app's own address.
+    assert ["/open/bambustudio", "/apps/bambustudio/"] in out["nav"]
 
 
 @pytest.mark.req("V1-HUB-02")
