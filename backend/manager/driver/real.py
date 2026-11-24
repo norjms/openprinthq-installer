@@ -284,6 +284,7 @@ class DockerDriver(Driver):
             env=env,
             networks=tuple(sorted(networks)),
             health=str((state.get("Health") or {}).get("Status") or ""),
+            id=str(raw.get("Id") or ""),
         )
 
     def list_containers(self, labels: dict[str, str]) -> list[ContainerState]:
