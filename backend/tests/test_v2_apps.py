@@ -251,3 +251,20 @@ def test_every_app_has_a_pinned_image_and_arm_machines_are_offered_only_what_run
     on_arm = comp.components_for(arm=True)
     assert "prusaslicer" in on_arm and "orcaslicer" in on_arm and "bambustudio" not in on_arm
     assert {"prusaslicer", "bambustudio"} <= set(comp.components_for(arm=False))
+
+
+@pytest.mark.req("V2-APPS-04")
+@pytest.mark.req("V2-APPS-06")
+def test_the_summary_says_when_an_apps_craft_is_not_turned_on(tmp_path):
+    installer, *_ = _install(tmp_path, bambu=SKIP, orca=SHARED)
+    apps = {a["id"]: a for a in installer.view(installer.load())["apps"]}
+    # 3D printing is always part of the hub; the Wine apps are in crafts the owner turns on.
+    assert apps["orcaslicer"]["craft_on"] is True
+    assert apps["bambusuite"]["craft"] == "laser" and apps["bambusuite"]["craft_on"] is False
+    assert apps["eufymakestudio"]["craft"] == "graphic_art" and apps["eufymakestudio"]["experimental"] is True
+    state = installer.load()
+    state.crafts = ["graphic_art"]
+    installer.save(state)
+    apps = {a["id"]: a for a in installer.view(installer.load())["apps"]}
+    assert apps["eufymakestudio"]["craft_on"] is True and apps["bambusuite"]["craft_on"] is False
+    assert {CATALOG["bambusuite"].kind, CATALOG["eufymakestudio"].kind} == {"wine"}
