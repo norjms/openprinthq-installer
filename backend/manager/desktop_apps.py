@@ -103,6 +103,17 @@ CATALOG: dict[str, DesktopApp] = {
                 "your Bambu Lab account in it to print to your printers through Bambu's cloud."
             ),
         ),
+        DesktopApp(
+            id="prusaslicer",
+            title="PrusaSlicer",
+            craft=CRAFT_3D,
+            platforms=("amd64", "arm64"),
+            machines=True,
+            about=(
+                "Prusa Research's slicer as a desktop in a browser tab, the same as on a computer: send to "
+                "your Prusa printers through Prusa Connect from it."
+            ),
+        ),
     )
 }
 
