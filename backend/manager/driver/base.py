@@ -144,6 +144,8 @@ class ContainerState:
     networks: tuple[str, ...] = ()
     # Docker's health status: starting, healthy or unhealthy, or empty when the container has no check.
     health: str = ""
+    # Docker's full id of the container, which names its cgroup on the host (manager.parking).
+    id: str = ""
 
 
 @dataclass(frozen=True)
