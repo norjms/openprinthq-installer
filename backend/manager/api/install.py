@@ -212,6 +212,17 @@ def change_apps(body: AppsIn, request: Request) -> dict[str, Any]:
     return _installer(request).change_apps(body.apps)
 
 
+class ParkingIn(BaseModel):
+    # Minutes with nobody on a desktop before it is parked; 0 is never (V2-APPS-07).
+    minutes: int
+
+
+@router.put("/parking")
+def change_parking(body: ParkingIn, request: Request) -> dict[str, Any]:
+    """When desktops nobody has open are parked (V2-APPS-07)."""
+    return {"parking": _installer(request).parking.set_minutes(body.minutes)}
+
+
 @router.post("/crafts", status_code=202)
 def change_crafts(body: CraftsIn, request: Request) -> dict[str, Any]:
     """The optional crafts after the install (V2-CRAFT-04): Laser Crafting installs or removes its tools."""

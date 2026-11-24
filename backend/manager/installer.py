@@ -119,6 +119,10 @@ class Installer:
             for a in CATALOG.values()
             if a.id != "orcaslicer"
         }
+        # Desktops nobody has open, parked until someone opens them again (V2-APPS-07).
+        from manager.parking import Parking
+
+        self.parking = Parking(self)
         # The farm's routes to OpenPrintHQ Link, kept every minute (B33).
         from manager.link import Upkeep
 
@@ -296,6 +300,11 @@ class Installer:
             raise InstallerError("BACKUP_RUNNING")
 
     def start_apply(self, background: bool = True) -> dict[str, Any]:
+        # A parked desktop is woken first: the apply may replace it, and a stopped app does not close.
+        try:
+            self.parking.wake_all()
+        except InstallerError as exc:
+            log.warning("could not wake the desktops before applying: %s", exc.code)
         with self.lock:
             self._busy()
             state = self.load()
@@ -1567,8 +1576,9 @@ class Installer:
             "backup": self.backup_view() if state.stage is iv.Stage.SUMMARY else None,
             # One OrcaSlicer desktop for everyone or one each (V2-ORCA-09).
             "orcaslicer_desktops": self.desktops_view(state),
-            # The desktop apps, on the summary (V2-APPS-04).
+            # The desktop apps, on the summary (V2-APPS-04), and when idle ones are parked (V2-APPS-07).
             "apps": self.apps_view(state),
+            "parking": self.parking.view() if state.stage is iv.Stage.SUMMARY else None,
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).

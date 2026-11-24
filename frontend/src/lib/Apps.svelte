@@ -7,13 +7,22 @@
    * @type {{
    *   apps: { id: string, title: string, craft: string, about: string, experimental: boolean,
    *           craft_on?: boolean, installed: boolean, desktops: string | null, url: string | null }[],
+   *   parking?: { minutes: number, choices: number[], parked: string[] } | null,
    *   perPersonAllowed: boolean,
    *   busy: boolean,
    *   act: (fn: () => Promise<any>) => Promise<void>,
    *   call: (method: string, path: string, body?: unknown) => Promise<any>,
    * }}
    */
-  let { apps, perPersonAllowed, busy, act, call } = $props();
+  let { apps, parking = null, perPersonAllowed, busy, act, call } = $props();
+  // When a desktop nobody has open is parked (V2-APPS-07): its app stopped where it is, its memory free.
+  let parkMinutes = $state(untrack(() => parking?.minutes ?? 5));
+  const parkLabel = (m) => (m === 0 ? 'Never' : m === 60 ? 'After 1 hour' : `After ${m} minutes`);
+  const savePark = () =>
+    act(async () => {
+      await call('PUT', '/parking', { minutes: Number(parkMinutes) });
+      return call('GET', '/state');
+    });
 
   const CRAFTS = /** @type {Record<string, string>} */ ({
     '3d_printing': '3D Printing',
@@ -94,4 +103,24 @@
     >
   </div>
   <p class="body-2">An app taken away keeps its settings and people's files, ready if it is added again.</p>
+  {#if parking}
+    <div class="stack-xs" data-testid="parking">
+      <label class="body-2" for="park-minutes"><b>Park desktops nobody has open</b></label>
+      <p class="body-2 muted">
+        A parked desktop is paused exactly as it was, unsaved work included, and its memory is free for the
+        rest of this machine. It wakes in a few seconds when someone opens it again.
+      </p>
+      <div class="actions">
+        <select id="park-minutes" bind:value={parkMinutes} disabled={busy}>
+          {#each parking.choices as m (m)}<option value={m}>{parkLabel(m)}</option>{/each}
+        </select>
+        <button
+          type="button"
+          class="secondary sm"
+          disabled={busy || Number(parkMinutes) === parking.minutes}
+          onclick={savePark}>Save</button
+        >
+      </div>
+    </div>
+  {/if}
 </section>

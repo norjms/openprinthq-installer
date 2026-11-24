@@ -1338,6 +1338,7 @@
       {#if st.apps?.length}
         <Apps
           apps={st.apps}
+          parking={st.parking}
           perPersonAllowed={!!st.orcaslicer_desktops?.per_person_allowed}
           {busy}
           {act}
