@@ -85,7 +85,7 @@ COMPONENTS: tuple[Component, ...] = (
         "OpenPrintHQ Farm",
         "The print farm, when the installer installs it",
         "GNU AGPL-3.0",
-        "https://github.com/norjms/openprinthq-farm",
+        "https://github.com/norjms/openprinthq/tree/main/farm",
     ),
     Component(
         "OpenPrintHQ engine",

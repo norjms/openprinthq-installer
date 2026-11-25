@@ -74,9 +74,9 @@ PHASE_MANUAL: dict[str, str] = {
         "start the farm's containers. Make its owner by sending `POST /api/instance/claim` to the "
         "control-plane on the stack network with the headers `X-ophq-gateway` (the gateway secret) and "
         "`X-authentik-email` (the owner's address), and an API key for the hub with `POST /api/api-keys` and "
-        "the scope control. Load the farm's printer catalog, `db/control-framework/ctl_framework.sql` from "
-        "openprinthq-farm, into the `ophq_engine` database as the farm's role (`psql -f`): Add a printer "
-        "lists its models. Load it again after each update of the farm."
+        "the scope control. Load the farm's printer catalog, `farm/db/control-framework/ctl_framework.sql` "
+        "in norjms/openprinthq, into the `ophq_engine` database as the farm's role (`psql -f`): Add a "
+        "printer lists its models. Load it again after each update of the farm."
     ),
     "link": (
         "With the farm, start the Link server, `ghcr.io/norjms/openprinthq-link-server`, with a volume "
