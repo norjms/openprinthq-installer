@@ -28,7 +28,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 | V2-STORE-09 | Backups hold the store's database and, in the full tier, its `wp-content`; a restore loads them before WordPress first starts, and a new store name is set in WordPress. | unit |
 | V2-STORE-11 | The hub's connection to a store the installer runs never checks the certificate, public store or not: it reaches the store's name through the proxy on the stack network, where the proxy answers with the installation's own certificate (B22). A store the owner runs elsewhere is still checked. | unit |
 | V2-STORE-12 | A store customers reach from the internet, directly or through a Cloudflare Tunnel, is checked from outside once installed (step `reach.store`): the installer keeps a one-time code in the store, answered by a mu-plugin of its own until it expires after 30 minutes, and shows the store's address with it to open from a device outside the network; the step passes once the store has received it, and says whether it came through Cloudflare. With a reachability checker configured (V2-CF-05), the checker opens it. | unit, e2e-docker |
-| V2-FARM-01 | OpenPrintHQ Farm's printer catalog (`ctl_framework.sql` from openprinthq-farm, copied by `tools/farm_catalog.py` with the farm commit on its first line) is loaded into the farm engine's database, as the farm's own role, every time the farm is applied, so a new installation lists every OrcaSlicer printer under Add a printer and an update brings the new catalog (B23). | unit, e2e-docker |
+| V2-FARM-01 | OpenPrintHQ Farm's printer catalog (`farm/db/control-framework/ctl_framework.sql` from norjms/openprinthq, copied by `tools/farm_catalog.py` with the farm commit on its first line) is loaded into the farm engine's database, as the farm's own role, every time the farm is applied, so a new installation lists every OrcaSlicer printer under Add a printer and an update brings the new catalog (B23). | unit, e2e-docker |
 | V2-STORE-10 | Managed WordPress allows plugins and themes the owner adds (round 28): setting the store up again never deactivates or removes a plugin or theme. | unit |
 
 ## CF: Cloudflare (decisions 14, 15, 17 and 89)
@@ -169,7 +169,7 @@ the installer's styles.
 
 What the shop makes decides which tools the hub shows, so a shop without a laser never sees laser tools. 3D
 printing is always on. Laser Crafting, Sublimation and Graphic Art are optional; Laser Crafting's tools are
-OpenPrintHQ Laser (`norjms/openprinthq-laser`), served at `/apps/laser`. Sublimation and Graphic Art have no tools
+OpenPrintHQ Laser (`laser/` in `norjms/openprinthq`), served at `/apps/laser`. Sublimation and Graphic Art have no tools
 yet: choosing them shows their pages in the hub. The hub's side is its `docs/crafts.md`.
 
 | ID | Requirement | Verified by |

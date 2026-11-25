@@ -60,13 +60,13 @@ def test_the_copy_tool_takes_the_farms_file_and_its_commit(tmp_path):
     import farm_catalog as tool  # tools/farm_catalog.py (tools is on the path, as for orcaslicer_bump)
 
     farm = tmp_path / "farm"
-    (farm / "db/control-framework").mkdir(parents=True)
+    (farm / "farm/db/control-framework").mkdir(parents=True)
     sql = "BEGIN;\nCREATE TABLE IF NOT EXISTS ctl_printer_type (id int);\nCOMMIT;\n"
-    (farm / "db/control-framework/ctl_framework.sql").write_text(sql)
+    (farm / "farm/db/control-framework/ctl_framework.sql").write_text(sql)
     target, commit = tmp_path / "out.sql", "c" * 40
     assert tool.copy(farm, target, commit) == commit
     lines = target.read_text().splitlines()
     assert commit in lines[0] and "\n".join(lines[1:]) + "\n" == sql
-    (farm / "db/control-framework/ctl_framework.sql").write_text("SELECT 1;\n")
+    (farm / "farm/db/control-framework/ctl_framework.sql").write_text("SELECT 1;\n")
     with pytest.raises(SystemExit):
         tool.copy(farm, target, commit)
