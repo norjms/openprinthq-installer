@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ROOT / "backend" / "manager" / "components.py"
-FARM_ENV = "https://raw.githubusercontent.com/norjms/openprinthq-farm/main/slicer/orcaslicer.env"
+FARM_ENV = "https://raw.githubusercontent.com/norjms/openprinthq/main/farm/slicer/orcaslicer.env"
 # Both images are on GitHub's registry.
 FARM_REPO = "norjms/openprinthq-farm-slicer"
 DESKTOP_REPO = "norjms/openprinthq-orcaslicer"

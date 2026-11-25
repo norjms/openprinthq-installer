@@ -43,8 +43,8 @@ SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
-# mode, from the public openprinthq-farm fork, whose web image is built to be served at /farm. The engine
-# is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
+# mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
+# engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-71f9900@sha256:db62d93837fb9c56008af6cd9baa2c61bfbac9a773294763122e28f85713b8a3"  # noqa: E501
 OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-dbfc0d5@sha256:46cff27ef9469ee998c04a56318ebf91fe6b24b922ca5e583745d43bf7b21253"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-71f9900@sha256:c12d65a3d77820fc9c43cad8b93598bdf96513000f83594546a5afb1009dfc30"  # noqa: E501
