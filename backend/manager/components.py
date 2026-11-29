@@ -54,8 +54,8 @@ OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-87bb017@sha256:376160
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
 # release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
 # together, and a test refuses two versions.
-ORCASLICER_VERSION = "2.5.2"
-OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:1daa0cf889865a7bf3d4f95d0a0a420b6ca630e7702f24aae660e0aab3bdb98c"  # noqa: E501
+ORCASLICER_VERSION = "2.6.0"
+OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:3560a3b927b01e766b11264f7061a4c58a12455c935b3ffbb13316990af73f55"  # noqa: E501
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
@@ -80,7 +80,7 @@ CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:707
 BAMBUSUITE_IMAGE = "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:f70416397e4244e59727e4b5c1991f1d5792549b63c9abdb6b8e0bbe7c9267dc"  # noqa: E501
 XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:1914a756d483f7547b62d9ff02e99d08ae97a2ef0dfb95600c6e81db1927928b"  # noqa: E501
 EUFYMAKESTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ca8366b46e23d0d3eb95505c5e983af1d31fa7e8684c665633cb5e437346e16c"  # noqa: E501
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls53@sha256:a547bcdb6ce2dae6247811fdb56f8df11405446012dfcfb0d3f7bd35be0dded0"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls54@sha256:05030c8fb1c6870a75844a745c3498a3e383cee21290e7d79d67e2bbf9c9f331"  # noqa: E501
 
 
 def orcaslicer_images(plan: Plan | None) -> tuple[str, str]:
