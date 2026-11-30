@@ -73,27 +73,45 @@ def available(plan: Plan | None) -> bool:
 
 
 def _farm(
-    http: Callable[[], httpx.Client], secrets: SecretStore, method: str, body: dict | None = None
+    http: Callable[[], httpx.Client],
+    secrets: SecretStore,
+    method: str,
+    body: dict | None = None,
+    printer_id: int | None = None,
+    params: dict | None = None,
 ) -> Any:
+    path = "" if printer_id is None else str(int(printer_id))
     try:
         with http() as client:
             response = client.request(
                 method,
-                f"{comp.ophq_internal_url().rstrip('/')}/api/engine/api/v1/printers/",
+                f"{comp.ophq_internal_url().rstrip('/')}/api/engine/api/v1/printers/{path}",
                 headers={"Authorization": f"Bearer {secrets.get(comp.OPHQ_API_KEY)}"},
                 json=body,
+                params=params,
             )
     except httpx.HTTPError as exc:
         raise InstallerError("OPHQ_UNREACHABLE", f"printers: {type(exc).__name__}") from None
     if method == "POST" and response.status_code in (400, 409, 422):
-        try:
-            detail = response.json().get("detail")
-        except ValueError:
-            detail = response.text[:300]
-        raise InstallerError("PRINTER_NOT_ADDED", _say(detail))
+        raise InstallerError("PRINTER_NOT_ADDED", _say(_detail(response)))
+    if method == "DELETE":
+        if response.status_code == 404:
+            return None  # already gone: what was asked for
+        if response.status_code in (400, 403, 409, 422):
+            raise InstallerError("PRINTER_NOT_REMOVED", _say(_detail(response)))
+        if response.status_code not in (200, 202, 204):
+            raise InstallerError("OPHQ_API_REFUSED", f"printers answered {response.status_code}")
+        return None
     if response.status_code not in (200, 201):
         raise InstallerError("OPHQ_API_REFUSED", f"printers answered {response.status_code}")
     return response.json()
+
+
+def _detail(response: httpx.Response) -> Any:
+    try:
+        return response.json().get("detail")
+    except (ValueError, AttributeError):
+        return response.text[:300]
 
 
 def _say(detail: Any) -> str:
@@ -152,6 +170,7 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
                         "online": bool(p.get("online")) and bool(site.get("connected")),
                         "can_add": family in KINDS,
                         "in_farm": added.get("name") if added else None,
+                        "in_farm_id": added.get("id") if added else None,
                     }
                 )
     return {
@@ -217,6 +236,23 @@ def body(
             "PRINTER_DETAIL_MISSING", f"a {kind.title} printer needs its {kind.secret_label.lower()}"
         )
     return out
+
+
+def remove(http: Callable[[], httpx.Client], secrets: SecretStore, printer_id: Any) -> dict[str, Any]:
+    """Removes one printer from the farm, by the farm's id for it, whatever its kind. Its print history stays
+    in the farm (``delete_archives=false``); its queued jobs go back to the unassigned pool. Nothing on the
+    printer changes. One that is already gone counts as removed."""
+    try:
+        wanted = int(printer_id)
+    except (TypeError, ValueError):
+        raise InstallerError("PRINTER_NOT_REMOVED", "no such printer in the farm") from None
+    if wanted <= 0:
+        raise InstallerError("PRINTER_NOT_REMOVED", "no such printer in the farm")
+    farm = _farm(http, secrets, "GET")
+    farm = farm if isinstance(farm, list) else farm.get("printers", [])
+    found = next((p for p in farm if str(p.get("id")) == str(wanted)), None)
+    _farm(http, secrets, "DELETE", printer_id=wanted, params={"delete_archives": "false"})
+    return {"id": wanted, "name": (found or {}).get("name"), "address": (found or {}).get("ip_address")}
 
 
 def add(http: Callable[[], httpx.Client], secrets: SecretStore, request: dict) -> dict[str, Any]:

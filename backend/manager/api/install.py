@@ -324,6 +324,13 @@ def add_printer(body: PrinterIn, request: Request) -> dict[str, Any]:
     return _installer(request).add_printer(body.model_dump())
 
 
+@router.delete("/printers/{printer_id}")
+def remove_printer(printer_id: int, request: Request) -> dict[str, Any]:
+    """Removes a printer from OpenPrintHQ Farm (V2-PRINT-04): ``{"removed": {...}, "printers": {...}}``.
+    Its print history stays in the farm."""
+    return _installer(request).remove_printer(printer_id)
+
+
 @router.post("/link/pairing-code")
 def link_pairing_code(request: Request) -> dict[str, Any]:
     """A one-time code for a printer site to pair with OpenPrintHQ Link (B33): ``{"key": ..., "hub": ...,

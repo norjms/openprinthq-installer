@@ -1646,6 +1646,15 @@ check = [
 ]
 telemetry = false
 
+[codes.PRINTER_NOT_REMOVED]
+message = "OpenPrintHQ Farm did not remove the printer."
+check = [
+  "Read the farm's reason in the detail.",
+  "If it is printing, stop the print first, then remove it again.",
+  "You can also remove it in OpenPrintHQ Farm: Printers, the bin button on its card.",
+]
+telemetry = false
+
 [codes.PRINTER_ADDRESS_INVALID]
 message = "That is not a printer address the installer can use."
 check = [
