@@ -30,6 +30,8 @@ COPY run_manager.py ./
 #   manager/ folder in the distribution, so the executable cannot also be called manager.
 # --include-package=uvicorn: uvicorn imports its lifespan and protocol classes by string.
 # Annotations are kept (the default): FastAPI and Pydantic read them at runtime (V0-BUILD-03).
+# --jobs: one C compile per CPU the builder has, up to 24 (alice's BuildKit is capped at 24 CPUs; the Mac mini
+#   has 8), so the C stage uses the whole builder instead of a fixed 8.
 RUN --mount=type=cache,target=/root/.cache/Nuitka \
     --mount=type=cache,target=/root/.cache/ccache \
     python -m nuitka \
@@ -42,7 +44,7 @@ RUN --mount=type=cache,target=/root/.cache/Nuitka \
       --include-package=uvicorn \
       --nofollow-import-to=pytest \
       --nofollow-import-to=uvicorn.workers \
-      --jobs=8 \
+      --jobs="$(n=$(nproc); [ "$n" -gt 24 ] && n=24; echo "$n")" \
       run_manager.py \
  && test -x /out/run_manager.dist/artisanhub-manager
 
