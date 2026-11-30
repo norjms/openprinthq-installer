@@ -1065,6 +1065,17 @@ class Installer:
         log.info("printer %s added to OpenPrintHQ Farm at %s", added.get("name"), added.get("address"))
         return {"added": added, "printers": farm_printers.view(plan, ctx.http, ctx.secrets)}
 
+    def remove_printer(self, printer_id: int) -> dict[str, Any]:
+        """Removes a printer from OpenPrintHQ Farm by the farm's id for it. Its print history stays in the
+        farm; nothing on the printer changes, and it can be added again from the Printers page."""
+        from manager import farm_printers
+
+        with self.lock:
+            plan, ctx = self._printers_ctx()
+            removed = farm_printers.remove(ctx.http, ctx.secrets, printer_id)
+        log.info("printer %s removed from OpenPrintHQ Farm", removed.get("name") or removed.get("id"))
+        return {"removed": removed, "printers": farm_printers.view(plan, ctx.http, ctx.secrets)}
+
     def link_pairing_code(self) -> dict[str, Any]:
         """A one-time code for a printer site to pair with OpenPrintHQ Link (B33), with the hub's address and
         the Docker command that uses both. Handed back only; the Link server keeps its hash. The step's own
