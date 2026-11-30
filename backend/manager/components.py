@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-d51a0d0@sha256:fec1d7c54104769fd7d4a36b04d917b085126932b11173b98fa479e0a08d6603"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-5ac188d@sha256:1f2b7df234dd14003626381562a8ee7f9ef9e1d7e44f43a83e210c584ec21d7b"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
