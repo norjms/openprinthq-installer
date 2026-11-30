@@ -20,6 +20,10 @@
   let error = $state(null);
   let working = $state(false);
   let added = $state('');
+  let removed = $state('');
+  /** The farm printer whose removal is being confirmed: { id, name }, or null. */
+  /** @type {{ id: any, name: string } | null} */
+  let confirming = $state(null);
   /** The printer being added: one Link sees (by its address), or 'other' for one added by address. */
   let open = $state('');
   let form = $state({ family: 'bambu', name: '', address: '', serial: '', model: '', secret: '' });
@@ -81,6 +85,31 @@
     }
   }
 
+  /** @param {any} id @param {string} name */
+  function askRemove(id, name) {
+    added = '';
+    removed = '';
+    error = null;
+    open = '';
+    confirming = { id, name: name || 'this printer' };
+  }
+
+  async function remove() {
+    if (!confirming) return;
+    working = true;
+    try {
+      const got = await call('DELETE', `/printers/${encodeURIComponent(String(confirming.id))}`);
+      view = got.printers;
+      removed = confirming.name;
+      confirming = null;
+      error = null;
+    } catch (err) {
+      error = asError(err);
+    } finally {
+      working = false;
+    }
+  }
+
   onMount(load);
 </script>
 
@@ -88,12 +117,16 @@
   <div class="section-head">
     <h3 class="panel-title" id="printers-title">Printers</h3>
     <p class="body-2">
-      Add printers to OpenPrintHQ Farm here, now or any time later. Each needs only what you see on the
-      printer or in its own settings, which goes to the farm and is not kept by the installer.
+      Add printers to OpenPrintHQ Farm here, now or any time later, or remove one you no longer want there.
+      Each needs only what you see on the printer or in its own settings, which goes to the farm and is not
+      kept by the installer.
     </p>
   </div>
   {#if error}<ErrorBox {error} />{/if}
   {#if added}<p class="chip ok" data-testid="printer-added">{added} is in OpenPrintHQ Farm.</p>{/if}
+  {#if removed}<p class="chip ok" data-testid="printer-removed">
+      {removed} is no longer in OpenPrintHQ Farm.
+    </p>{/if}
   {#if view}
     <table class="printers" data-testid="printers-seen">
       <thead>
@@ -114,6 +147,14 @@
             <td class="end">
               {#if p.in_farm}
                 <span class="chip ok">In the farm as {p.in_farm}</span>
+                {#if p.in_farm_id != null}
+                  <button
+                    type="button"
+                    class="ghost sm"
+                    disabled={busy || working}
+                    onclick={() => askRemove(p.in_farm_id, p.in_farm)}>Remove</button
+                  >
+                {/if}
               {:else if p.can_add}
                 <button type="button" class="secondary sm" disabled={busy || working} onclick={() => start(p)}
                   >Add</button
@@ -124,6 +165,9 @@
           {#if open === p.address}
             <tr><td colspan="4">{@render addForm()}</td></tr>
           {/if}
+          {#if p.in_farm_id != null && confirming && String(confirming.id) === String(p.in_farm_id)}
+            <tr><td colspan="4">{@render removeConfirm()}</td></tr>
+          {/if}
         {/each}
         {#each view.farm.filter((/** @type {any} */ f) => !view.seen.some((/** @type {any} */ p) => p.address === f.address)) as f (f.id)}
           <tr data-printer={f.address}>
@@ -133,8 +177,19 @@
               {linked(f.address) ? 'Through OpenPrintHQ Link' : "On this machine's network"}
               {#if !linked(f.address)}<span class="help detail">{f.address}</span>{/if}
             </td>
-            <td class="end"><span class="chip ok">In the farm</span></td>
+            <td class="end">
+              <span class="chip ok">In the farm</span>
+              <button
+                type="button"
+                class="ghost sm"
+                disabled={busy || working}
+                onclick={() => askRemove(f.id, f.name)}>Remove</button
+              >
+            </td>
           </tr>
+          {#if confirming && String(confirming.id) === String(f.id)}
+            <tr><td colspan="4">{@render removeConfirm()}</td></tr>
+          {/if}
         {/each}
         {#if !view.seen.length && !view.farm.length}
           <tr
@@ -161,6 +216,24 @@
     <p class="body-2">Looking for printers...</p>
   {/if}
 </section>
+
+{#snippet removeConfirm()}
+  <div class="stack-sm remove" role="group" aria-label="Remove a printer" data-testid="printer-remove">
+    <p class="body-2"><b>Remove {confirming?.name} from OpenPrintHQ Farm?</b></p>
+    <p class="help">
+      Its print history stays in the farm and its queued jobs go back to the unassigned pool. Nothing on the
+      printer itself changes, and you can add it again here later.
+    </p>
+    <div class="actions">
+      <button type="button" class="danger sm" disabled={working} onclick={remove}
+        >{working ? 'Removing...' : `Remove ${confirming?.name}`}</button
+      >
+      <button type="button" class="ghost sm" disabled={working} onclick={() => (confirming = null)}
+        >Cancel</button
+      >
+    </div>
+  </div>
+{/snippet}
 
 {#snippet addForm()}
   <form class="stack-sm add" onsubmit={add} data-testid="printer-form">
@@ -233,6 +306,14 @@
   .detail {
     display: block;
     font-size: 12px;
+  }
+  .remove {
+    max-width: 520px;
+    padding: 4px 0 8px;
+    white-space: normal;
+  }
+  .end .ghost {
+    margin-left: 8px;
   }
   .add {
     max-width: 520px;

@@ -35,12 +35,26 @@ class FakeFarm:
         ]
         self.posted: list[dict] = []
         self.refuse: str | None = None
+        self.deleted: list[tuple[str, str]] = []
+        self.refuse_delete: int | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == comp.LINK_HOST:
             return httpx.Response(200, json=LINK_STATUS)
-        assert request.url.path == "/apps/farm/api/engine/api/v1/printers/"
         assert request.headers["authorization"].startswith("Bearer ophqk_")
+        if request.method == "DELETE":
+            prefix = "/apps/farm/api/engine/api/v1/printers/"
+            assert request.url.path.startswith(prefix)
+            pid = request.url.path[len(prefix) :]
+            self.deleted.append((pid, request.url.params.get("delete_archives", "")))
+            if self.refuse_delete:
+                return httpx.Response(self.refuse_delete, json={"detail": "Cannot delete: it is printing"})
+            before = len(self.printers)
+            self.printers = [p for p in self.printers if str(p["id"]) != pid]
+            if len(self.printers) == before:
+                return httpx.Response(404, json={"detail": "Printer not found"})
+            return httpx.Response(200, json={"status": "deleted"})
+        assert request.url.path == "/apps/farm/api/engine/api/v1/printers/"
         if request.method == "GET":
             return httpx.Response(200, json=self.printers)
         body = json.loads(request.content)
@@ -138,3 +152,41 @@ def test_each_kind_is_sent_with_the_farms_port_for_it():
     assert klipper["moonraker_port"] == 7125 and klipper["connection_type"] == "klipper"
     assert "moonraker_api_key" not in klipper
     assert "moonraker_port" not in farm_printers.body("bambu", "192.0.2.24", "H2D", serial="X", secret="1")
+
+
+@pytest.mark.req("V2-PRINT-04")
+def test_a_printer_of_any_kind_is_removed_from_the_farm_keeping_its_history(tmp_path):
+    installer, farm = _with_farm(tmp_path)
+    farm.printers += [
+        {"id": 2, "name": "H2C", "ip_address": "198.18.0.3", "connection_type": "bambu"},
+        {"id": 3, "name": "Voron", "ip_address": "192.0.2.30", "connection_type": "klipper"},
+        {"id": 4, "name": "MK4S", "ip_address": "198.18.0.5", "connection_type": "prusalink"},
+    ]
+    # A printer Link sees that is in the farm carries the farm's id, so it can be removed from its row.
+    seen = {p["address"]: p for p in installer.printers_view()["seen"]}
+    assert seen["198.18.0.3"]["in_farm"] == "H2C" and seen["198.18.0.3"]["in_farm_id"] == 2
+    assert seen["198.18.0.5"]["in_farm_id"] == 4
+    for pid, name in ((2, "H2C"), (3, "Voron"), (4, "MK4S"), (1, "MK3S")):
+        got = installer.remove_printer(pid)
+        assert got["removed"]["id"] == pid and got["removed"]["name"] == name
+        assert farm.deleted[-1] == (str(pid), "false")  # its print history stays in the farm
+        assert pid not in [p["id"] for p in got["printers"]["farm"]]
+    assert farm.printers == []
+    seen = {p["address"]: p for p in installer.printers_view()["seen"]}
+    assert seen["198.18.0.3"]["in_farm"] is None and seen["198.18.0.3"]["in_farm_id"] is None
+
+
+@pytest.mark.req("V2-PRINT-04")
+def test_a_printer_already_gone_counts_as_removed_and_a_refusal_says_why(tmp_path):
+    installer, farm = _with_farm(tmp_path)
+    got = installer.remove_printer(99)
+    assert got["removed"]["id"] == 99 and farm.deleted == [("99", "false")]
+    farm.refuse_delete = 409
+    with pytest.raises(InstallerError) as refused:
+        installer.remove_printer(1)
+    assert refused.value.code == "PRINTER_NOT_REMOVED" and "printing" in refused.value.detail
+    assert [p["id"] for p in farm.printers] == [1]
+    for bad in ("x", "", None, 0, -3, "1; rm"):
+        with pytest.raises(InstallerError) as refused:
+            farm_printers.remove(lambda: None, None, bad)
+        assert refused.value.code == "PRINTER_NOT_REMOVED"
