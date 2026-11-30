@@ -6,7 +6,7 @@ A mastercontainer that interviews the user, pulls and configures the stack, then
 handle updates, backups and restores. It is the only part of an installation that holds the Docker
 socket, and it listens on port 18367, on the host or LAN only, never behind a public proxy.
 
-Read these in `norjms/artisan-hub-master` before writing code:
+Read these in `norjms/openprinthq-master` before writing code:
 
 - `PROJECT_INSTRUCTIONS.md`, authoritative. The architecture invariants are settled product decisions.
 - `REPO_RULES.md`, git and publishing rules, including the self-hosted CI runner.
@@ -18,10 +18,18 @@ connection and setup API lives in the hub; this installer calls it from outside,
 
 ## Status
 
-v0: the test harness and the skeleton it tests. No interview screens and no real components yet. The
-requirement list is [docs/requirements-v0.md](docs/requirements-v0.md); every test names the requirement
-IDs it proves, and CI publishes a traceability report. Implementation choices are in
-[docs/v0-implementation-notes.md](docs/v0-implementation-notes.md).
+v2: the manager installs and runs a whole OpenPrintHQ installation, through its own screens or the install
+API: the hub and its database, signing in (Authelia with LLDAP), the proxy and its certificates, the farm,
+Spoolman, the store, the desktop apps, backups and restores, and updates. The requirement lists are
+[docs/requirements-v0.md](docs/requirements-v0.md), [docs/requirements-v1.md](docs/requirements-v1.md) and
+[docs/requirements-v2.md](docs/requirements-v2.md); every test names the requirement IDs it proves, and CI
+publishes a traceability report. Implementation choices are in
+[docs/v0-implementation-notes.md](docs/v0-implementation-notes.md) and
+[docs/v1-implementation-notes.md](docs/v1-implementation-notes.md).
+
+How to start and sign in to the manager: [docs/running-the-manager.md](docs/running-the-manager.md). The install
+API: [docs/install-api.md](docs/install-api.md). Names that keep the product's old name:
+[docs/legacy-names.md](docs/legacy-names.md).
 
 ## Layout
 
@@ -29,7 +37,7 @@ IDs it proves, and CI publishes a traceability report. Implementation choices ar
 |---|---|
 | `backend/manager/` | The manager: FastAPI app, plan, apply engine, Docker driver, steps, errors, backup |
 | `backend/tests/` | Unit tests (fake driver), e2e tests (real Docker), build tests (compiled image) |
-| `frontend/` | SvelteKit UI, a placeholder page for now, and its Playwright tests |
+| `frontend/` | SvelteKit UI: the installer's screens, and their Playwright tests |
 | `tools/` | Traceability report, its pytest plugin, the em dash check, the hub contract checks (`hub_contract/`) |
 | `scripts/ci/` | One script per CI stage; each runs the same on the runner or by hand |
 | `compose.yaml` | Development environment |

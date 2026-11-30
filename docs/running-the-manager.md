@@ -41,11 +41,11 @@ command above takes the last line. Each link works once, within 24 hours.
 
 These commands run on the host, inside the running manager's container (V1-MGR-07):
 
-| What | With the image above | With the compiled image |
+| What | With the published image (compiled, as above) | With an image built from source (`backend/Dockerfile`) |
 |---|---|---|
-| A new sign-in link | `docker exec artisanhub-manager python -m manager signin-link` | `docker exec artisanhub-manager /app/artisanhub-manager signin-link` |
-| A new API token for scripts, shown once; the previous one stops working | `docker exec artisanhub-manager python -m manager api-token` | `docker exec artisanhub-manager /app/artisanhub-manager api-token` |
-| Sign every browser out, and cancel links not used yet | `docker exec artisanhub-manager python -m manager signout-all` | `docker exec artisanhub-manager /app/artisanhub-manager signout-all` |
+| A new sign-in link | `docker exec artisanhub-manager /app/artisanhub-manager signin-link` | `docker exec artisanhub-manager python -m manager signin-link` |
+| A new API token for scripts, shown once; the previous one stops working | `docker exec artisanhub-manager /app/artisanhub-manager api-token` | `docker exec artisanhub-manager python -m manager api-token` |
+| Sign every browser out, and cancel links not used yet | `docker exec artisanhub-manager /app/artisanhub-manager signout-all` | `docker exec artisanhub-manager python -m manager signout-all` |
 
 Scripts send the token as `Authorization: Bearer <token>`. In the screens, Sign out in the left rail
 signs that browser out. The sign-in does not change where the port may be reached from: it is still for
@@ -65,8 +65,9 @@ HTTP on your network.
 - **Port 18367** is for your own network only. Never publish it through a public reverse proxy
   (invariant 5, decision 74). To keep it on this machine alone, use `-p 127.0.0.1:18367:18367`.
 
-The image name above is a placeholder until release publishing is set up; product naming for the
-installer is an open item.
+The published image is `ghcr.io/norjms/openprinthq-installer`, built from `backend/Dockerfile.compiled`. Each
+build is tagged `sha-<commit>`, and the newest is also tagged `latest`. To stay on one build, start it with
+its `sha-` tag instead of `latest`.
 
 ## What it keeps
 
