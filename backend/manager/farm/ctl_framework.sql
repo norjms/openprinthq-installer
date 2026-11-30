@@ -1,4 +1,4 @@
--- Copied by tools/farm_catalog.py from norjms/openprinthq 01559f79cc088e33f8ff30142034fca1397c511e, farm/db/control-framework/ctl_framework.sql. Do not edit here.
+-- Copied by tools/farm_catalog.py from norjms/openprinthq 0e9189a1cd140ed913d577cb01cb8013fc26730d, farm/db/control-framework/ctl_framework.sql. Do not edit here.
 -- OpenPrintHQ control-command framework (analysis-driven; OrcaSlicer nightly v2.5.0-dev)
 -- Idempotent. Reference/catalog tables (identical across tenants).
 BEGIN;
