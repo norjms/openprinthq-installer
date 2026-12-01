@@ -48,7 +48,7 @@ SPOOLMAN_IMAGE = (
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-13b9dc5@sha256:d14c9da8deed415d764816ce0eebe6d11af5825ffa302b076eac71eff63d3b3f"  # noqa: E501
 OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-13b9dc5@sha256:13f5eb6d7f3cc350d4f91c02d04ddd90c4f8f5eac674e3864fad4dd69911cd72"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-71f9900@sha256:c12d65a3d77820fc9c43cad8b93598bdf96513000f83594546a5afb1009dfc30"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-b42726c@sha256:b65b46457be85eeb6371d0f9781a8a4b9e9f784332874fb34737f8c17261dd8d"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-51b82f8@sha256:4146fd7c921fc6cfb90f5194ef915e247cff279c3d23d23c396258c0785c170f"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
