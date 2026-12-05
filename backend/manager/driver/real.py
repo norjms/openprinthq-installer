@@ -79,8 +79,10 @@ def _gpu_host_config(kind: str | None) -> dict:
     }
 
 
-# Seconds a container gets after SIGTERM before Docker kills it, when the manager stops or replaces it.
-STOP_TIMEOUT_S = 10
+# Seconds a container gets after SIGTERM before Docker kills it, when the manager stops or replaces it. The
+# engine needs about 17 s with camera viewers open: 5 s for its open requests, up to 5 s for each camera probe
+# to close its printer session, then the rest of its shutdown. At 10 s it was still killed mid-shutdown.
+STOP_TIMEOUT_S = 30
 
 
 class DockerDriver(Driver):
