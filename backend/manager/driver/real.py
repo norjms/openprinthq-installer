@@ -5,6 +5,7 @@ Keeping socket handling here makes it one auditable place. Docker's errors are t
 codes so the rest of the installer never sees a Docker exception.
 """
 
+import contextlib
 import uuid
 from typing import BinaryIO
 
@@ -76,6 +77,10 @@ def _gpu_host_config(kind: str | None) -> dict:
         ],
         "devices": ["/dev/nvidia-modeset:/dev/nvidia-modeset:rwm"],
     }
+
+
+# Seconds a container gets after SIGTERM before Docker kills it, when the manager stops or replaces it.
+STOP_TIMEOUT_S = 10
 
 
 class DockerDriver(Driver):
@@ -247,11 +252,18 @@ class DockerDriver(Driver):
 
     def stop(self, name: str) -> None:
         try:
-            self._api.stop(name, timeout=10)
+            self._api.stop(name, timeout=STOP_TIMEOUT_S)
         except (docker_errors.APIError, requests_errors.RequestException) as exc:
             raise self._fail(exc, f"container {name}") from exc
 
     def remove(self, name: str) -> None:
+        # Stop first, so the container's processes get SIGTERM and STOP_TIMEOUT_S to finish: a force
+        # remove alone kills them at once. Replacing the engine that way on every update cut its camera
+        # probes off mid-session, and the Bambu H2C then refused a new camera session for about two
+        # minutes. A container that is already stopped or gone, or a stop Docker refuses, still goes on
+        # to the remove below.
+        with contextlib.suppress(docker_errors.APIError, requests_errors.RequestException):
+            self._api.stop(name, timeout=STOP_TIMEOUT_S)
         try:
             # v=True removes the container's anonymous volumes, the ones an image's VOLUME line creates when
             # nothing is mounted there. Named volumes, where the installer keeps data, are never touched.
