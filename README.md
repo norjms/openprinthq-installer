@@ -1,6 +1,7 @@
 # openprinthq-installer
 
-The OpenPrintHQ installer and control plane. **Private, closed source, paid.**
+The OpenPrintHQ installer and control plane. **Source-available, not open source, paid.** The code is public to read (since 2026-12-07) but carries no
+open-source licence.
 
 A mastercontainer that interviews the user, pulls and configures the stack, then stays running to
 handle updates, backups and restores. It is the only part of an installation that holds the Docker
