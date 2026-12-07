@@ -117,6 +117,8 @@ class ExpressAnswers(_Model):
     orcaslicer_desktops: Literal["shared", "per-person"] | None = None
     # The optional crafts (V2-CRAFT-01); none unless chosen, since they are about what the shop makes.
     crafts: list[Literal["laser", "sublimation", "graphic_art"]] = Field(default_factory=list, max_length=3)
+    # What may move between people's computers and the desktops (V2-APPS-09).
+    desktop_files: Literal["both", "download", "upload", "off"] = "both"
     username: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -219,6 +221,8 @@ class InterviewState(_Model):
     # The optional crafts chosen with the components (V2-CRAFT-01). 3D printing always is, so it is not
     # listed.
     crafts: list[str] = Field(default_factory=list)
+    # What may move between people's computers and the desktops (V2-APPS-09), asked with the desktop apps.
+    desktop_files: Literal["both", "download", "upload", "off"] = "both"
 
     @field_validator("stage", mode="before")
     @classmethod
@@ -345,9 +349,15 @@ def check_crafts(crafts: list[str] | None) -> list[str]:
 
 
 def answer_components(
-    state: InterviewState, answers: dict[str, ComponentChoice], crafts: list[str] | None = None
+    state: InterviewState,
+    answers: dict[str, ComponentChoice],
+    crafts: list[str] | None = None,
+    desktop_files: str | None = None,
 ) -> None:
-    """``crafts`` None keeps the crafts already chosen (a client from before V2-CRAFT-01 sends none)."""
+    """``crafts`` None keeps the crafts already chosen (a client from before V2-CRAFT-01 sends none), and
+    ``desktop_files`` None the choice for the desktops' files (V2-APPS-09)."""
+    if desktop_files is not None and desktop_files not in comp.DESKTOP_FILES:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"not a choice for files: {desktop_files}")
     _not_applied(state)
     _at_least(state, Stage.COMPONENTS)
     craft_picks = check_crafts(crafts) if crafts is not None else state.crafts
@@ -445,6 +455,8 @@ def answer_components(
             state.outputs.pop(step_id, None)
     state.components = dict(sorted(answers.items()))
     state.crafts = craft_picks
+    if desktop_files is not None:
+        state.desktop_files = desktop_files  # type: ignore[assignment]
     _advance(state, Stage.COMPONENTS)
 
 
@@ -831,10 +843,13 @@ def build_plan(state: InterviewState, proxy_settings: dict[str, str] | None = No
             workspace_name=state.workspace_name,
             hostnames=names,
             components=components,
-            features={
-                "away_from_home": state.away_from_home,
-                **{f"craft_{name}": True for name in check_crafts(state.crafts)},
-            },
+            features=comp.with_desktop_files(
+                {
+                    "away_from_home": state.away_from_home,
+                    **{f"craft_{name}": True for name in check_crafts(state.crafts)},
+                },
+                state.desktop_files,
+            ),
             verifications=dict(sorted(state.verifications.items())),
         )
     except ValidationError as exc:
