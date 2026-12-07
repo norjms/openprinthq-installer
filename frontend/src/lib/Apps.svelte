@@ -161,8 +161,12 @@
       >
       <p class="body-2 muted">
         What each desktop's file panel may do. Uploads land in the desktop's Files folder, where File, Open
-        finds them. The hub's owner can change this in the hub's Settings too; the two stay the same. The
-        shared desktops restart with it, and each person's desktop takes it at its next start.
+        finds them. The hub's owner can change this in the hub's Settings too; the two stay the same.
+      </p>
+      <p class="body-2 muted" data-testid="desktop-files-timing">
+        A change takes a few minutes to apply. The shared desktops restart with it, so anyone working in one
+        should save first; each person's own desktop takes it the next time it starts. A change made in the
+        hub's Settings reaches the desktops the same way, within a few minutes.
       </p>
       <div class="actions">
         <select id="desktop-files" bind:value={filesPick} disabled={busy}>
