@@ -224,10 +224,13 @@ class Installer:
         return self._change(change)
 
     def answer_components(
-        self, answers: dict[str, iv.ComponentChoice], crafts: list[str] | None = None
+        self,
+        answers: dict[str, iv.ComponentChoice],
+        crafts: list[str] | None = None,
+        desktop_files: str | None = None,
     ) -> dict[str, Any]:
         def change(state: iv.InterviewState) -> None:
-            iv.answer_components(state, answers, crafts)
+            iv.answer_components(state, answers, crafts, desktop_files)
 
         return self._change(change)
 
@@ -259,7 +262,7 @@ class Installer:
         self.answer_access(answers.away_from_home, answers.hub_hostname, answers.shop_name)
         self.preflight(None)
         self.continue_preflight()
-        self.answer_components(answers.components(), list(answers.crafts))
+        self.answer_components(answers.components(), list(answers.crafts), answers.desktop_files)
         view = self.see_accounts()
         for step_id, values in answers.step_values().items():
             if step_id not in iv.required_steps(self.load()):
@@ -538,6 +541,84 @@ class Installer:
             self.save(state)
         return self.start_apply(background=background)
 
+    def change_desktop_files(self, files: str, background: bool = True) -> dict[str, Any]:
+        """What the desktops' file panel may do (V2-APPS-09): the shared desktops are made again with it (each
+        person's takes it at its next start), so the plan is applied again. The hub is told at the next
+        scheduled check, which then keeps the two the same (sync_desktop_files)."""
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if state.stage is not iv.Stage.SUMMARY or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            features = comp.with_desktop_files(state.plan.features, files)
+            if comp.desktop_files(state.plan) == files:
+                return self.view(state)
+            state.desktop_files = files  # type: ignore[assignment]
+            state.plan = state.plan.model_copy(update={"features": features})
+            # Applied again, as after a restore: the hub's one-time setup is done, so the plan is kept.
+            state.installed = True
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
+
+    def _desktop_files_file(self) -> Any:
+        return self._orca_file().with_name("desktop-files.json")
+
+    def _desktop_files_journal(self) -> dict[str, Any]:
+        try:
+            journal = json.loads(self._desktop_files_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return journal if isinstance(journal, dict) else {}
+
+    def _save_desktop_files_journal(self, journal: dict[str, Any]) -> None:
+        write_atomic(self._desktop_files_file(), json.dumps(journal, indent=2))
+
+    def sync_desktop_files(self) -> str | None:
+        """Keeps the plan's choice for the desktops' files and the hub's the same (V2-APPS-09). The hub's
+        Settings is where the owner changes it once installed; the installer's summary can too. Whichever
+        changed since the last time they matched wins: a change in the hub is applied to the desktops, a
+        change here is told to the hub. A hub without the setting yet is told the plan's. Answers what was
+        done ("told", "applied" or "same"), or None when there is nothing to do yet."""
+        state = self.load()
+        if state.stage is not iv.Stage.SUMMARY or state.plan is None or not comp.installed_apps(state.plan):
+            return None
+        secrets = self.store.load_secrets()
+        if not secrets.has(comp.HUB_API_KEY):
+            return None
+        key = secrets.get(comp.HUB_API_KEY)
+        hub = self._hub or HubClient(comp.hub_url())
+        journal = self._desktop_files_journal()
+        mine = comp.desktop_files(state.plan)
+        try:
+            theirs = hub.desktop_files(key)
+        except InstallerError as exc:
+            log.warning("could not read the hub's choice for the desktops' files: %s", exc.code)
+            return None
+        synced = journal.get("synced")
+        if theirs == mine:
+            done = "same"
+        elif theirs is None or (synced is not None and mine != synced):
+            try:
+                hub.set_desktop_files(key, mine)
+            except InstallerError as exc:
+                log.warning("could not tell the hub the desktops' files: %s", exc.code)
+                return None
+            done = "told"
+        else:
+            try:
+                self._busy()
+            except InstallerError:
+                return None  # an apply or a backup is running: tried again at the next check
+            log.info("the hub's owner chose %s for the desktops' files", theirs)
+            self.change_desktop_files(theirs, background=False)
+            mine, done = theirs, "applied"
+        if synced != mine:
+            journal["synced"] = mine
+            self._save_desktop_files_journal(journal)
+        return done
+
     def change_crafts(self, crafts: list[str], background: bool = True) -> dict[str, Any]:
         """The optional crafts after the install (V2-CRAFT-04): the plan changes and is applied again, which
         installs OpenPrintHQ Laser when Laser Crafting is added and removes it when it is taken out. The hub
@@ -794,6 +875,7 @@ class Installer:
                     self.run_schedule_once()
                     self.run_store_updates_once()
                     self.check_orcaslicer()
+                    self.sync_desktop_files()
                 except Exception:  # noqa: BLE001 - the schedule must outlive any one failure
                     log.exception("scheduled backup check failed")
 
@@ -1613,6 +1695,8 @@ class Installer:
             "parking": self.parking.view() if state.stage is iv.Stage.SUMMARY else None,
             # Whether the shared desktops share web sign-ins (OPHQ-163).
             "signins": {"shared": comp.shared_signins(state.plan)} if state.plan else None,
+            # What may move between people's computers and the desktops (V2-APPS-09).
+            "desktop_files": comp.desktop_files(state.plan) if state.plan else state.desktop_files,
             # The store's updates, for a store the installer runs (V2-UPD-01).
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).

@@ -191,12 +191,33 @@
   // The optional crafts chosen (V2-CRAFT-01), from what the installer has until changed here.
   /** @type {string[] | null} */
   let craftPicks = $state(null);
+  // What may move between people's computers and the desktops (V2-APPS-09), from what the installer has.
+  /** @type {string | null} */
+  let filesPick = $state(null);
+  const FILES_CHOICES = [
+    [
+      'both',
+      'Upload and download (recommended)',
+      'Bring models in from your computer and take sliced files and exports back out.',
+    ],
+    ['download', 'Download only', 'Take files out of the desktops, but not bring any in.'],
+    ['upload', 'Upload only', 'Bring files in from your computer, but not take any out.'],
+    [
+      'off',
+      'Off',
+      'No file panel: files reach the desktops only from the hub, through the model library and Open in OrcaSlicer.',
+    ],
+  ];
+  const anyDesktop = $derived(
+    Object.entries(answers).some(([name, a]) => desktopApps.has(name) && a?.choice === 'need'),
+  );
 
   $effect(() => {
     if (!st) return;
     if (!workspace && st.access.shop_name) workspace = st.access.shop_name;
     if (!away && st.access.away_from_home !== null) away = String(st.access.away_from_home);
     if (!hostname && st.access.hub_hostname) hostname = st.access.hub_hostname;
+    if (filesPick === null && st.desktop_files) filesPick = st.desktop_files;
     if (craftPicks === null && st.components.crafts)
       craftPicks = st.components.crafts
         .filter((/** @type {any} */ c) => c.chosen)
@@ -265,7 +286,7 @@
       }
       out[name] = body;
     }
-    return { answers: out, crafts: craftPicks ?? [] };
+    return { answers: out, crafts: craftPicks ?? [], desktop_files: filesPick ?? 'both' };
   }
 
   const stageIndex = $derived(st ? st.stages.indexOf(st.stage) : 0);
@@ -1026,6 +1047,25 @@
             </fieldset>
           {/if}
         {/each}
+        {#if anyDesktop && filesPick}
+          <!-- What may move between people's computers and the desktops (V2-APPS-09). -->
+          <fieldset class="component" data-testid="desktop-files">
+            <legend class="component-title">Files between people's computers and the desktops</legend>
+            <p class="help component-about">
+              Each desktop's file panel, or a file dropped onto it, moves files between the computer someone
+              is using and the desktop's Files folder, where File, Open finds them. You can change this later
+              here or in the hub's Settings.
+            </p>
+            <div class="stack-sm">
+              {#each FILES_CHOICES as [id, label, about] (id)}
+                <label class="check">
+                  <input type="radio" name="desktop-files" value={id} bind:group={filesPick} />
+                  <span><b>{label}</b>: {about}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
       </form>
     {:else if showAccounts}
       <ul class="plain accounts" aria-label="Accounts to create" data-testid="accounts">
@@ -1340,6 +1380,7 @@
           apps={st.apps}
           parking={st.parking}
           signins={st.signins}
+          desktopFiles={st.desktop_files}
           perPersonAllowed={!!st.orcaslicer_desktops?.per_person_allowed}
           {busy}
           {act}

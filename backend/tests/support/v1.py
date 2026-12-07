@@ -129,6 +129,9 @@ class FakeHub:
     apps: list[dict] = field(default_factory=list)
     app_changes: list[list[str]] = field(default_factory=list)
     craft_changes: list[list[str]] = field(default_factory=list)
+    # The choice for the desktops' files the hub keeps (V2-APPS-09), None until set, and each one it was told.
+    files: str | None = None
+    files_told: list[str] = field(default_factory=list)
 
     def health(self) -> dict:
         self.health_calls += 1
@@ -160,6 +163,15 @@ class FakeHub:
         self.apps = [dict(a) for a in apps]
         self.app_changes.append([a["id"] for a in apps])
         return [a["id"] for a in apps]
+
+    def desktop_files(self, api_key: str) -> str | None:
+        assert api_key == self.key
+        return self.files
+
+    def set_desktop_files(self, api_key: str, files: str) -> None:
+        assert api_key == self.key
+        self.files = files
+        self.files_told.append(files)
 
     def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
         assert api_key == self.key

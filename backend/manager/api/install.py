@@ -57,6 +57,8 @@ class ComponentsIn(_Body):
     answers: dict[str, ComponentChoice]
     # The optional crafts (V2-CRAFT-01). Left out, the crafts already chosen stay.
     crafts: list[Literal["laser", "sublimation", "graphic_art"]] | None = Field(default=None, max_length=3)
+    # What may move between people's computers and the desktops (V2-APPS-09). Left out, it stays.
+    desktop_files: Literal["both", "download", "upload", "off"] | None = None
 
 
 class StepIn(_Body):
@@ -154,7 +156,7 @@ def answer_access(body: AccessIn, request: Request) -> dict[str, Any]:
 
 @router.post("/components")
 def answer_components(body: ComponentsIn, request: Request) -> dict[str, Any]:
-    return _installer(request).answer_components(body.answers, body.crafts)
+    return _installer(request).answer_components(body.answers, body.crafts, body.desktop_files)
 
 
 @router.post("/accounts/seen")
@@ -221,6 +223,18 @@ class SigninsIn(BaseModel):
 def change_signins(body: SigninsIn, request: Request) -> dict[str, Any]:
     """Whether the shared desktops share web sign-ins (OPHQ-163): applied again when it changes."""
     return _installer(request).change_signins(body.shared)
+
+
+class DesktopFilesIn(BaseModel):
+    # What may move between people's computers and the desktops (V2-APPS-09).
+    files: Literal["both", "download", "upload", "off"]
+
+
+@router.put("/desktop-files", status_code=202)
+def change_desktop_files(body: DesktopFilesIn, request: Request) -> dict[str, Any]:
+    """What the desktops' file panel may do (V2-APPS-09): applied again when it changes, then told to the
+    hub."""
+    return _installer(request).change_desktop_files(body.files)
 
 
 class ParkingIn(BaseModel):

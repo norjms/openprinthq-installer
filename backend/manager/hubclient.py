@@ -143,6 +143,28 @@ class HubClient:
             raise InstallerError("HUB_BAD_RESPONSE", why)
         return [str(a.get("id")) for a in body["apps"]]
 
+    def desktop_files(self, api_key: str) -> str | None:
+        """The hub's choice for the desktops' files (V2-APPS-09), or None when it has none yet. A hub from
+        before the setting answers 404, read as none."""
+        response = self._request("GET", "/api/apps/v1/files", headers={"Authorization": f"Bearer {api_key}"})
+        if response.status_code == 404:
+            return None
+        body = self._json(response, "/api/apps/v1/files")
+        if response.status_code != 200 or "files" not in body:
+            raise InstallerError("HUB_BAD_RESPONSE", f"/api/apps/v1/files answered {response.status_code}")
+        value = body["files"]
+        return str(value) if value else None
+
+    def set_desktop_files(self, api_key: str, files: str) -> None:
+        """Tells the hub the choice for the desktops' files (V2-APPS-09)."""
+        response = self._request(
+            "PUT", "/api/apps/v1/files", headers={"Authorization": f"Bearer {api_key}"}, json={"files": files}
+        )
+        body = self._json(response, "/api/apps/v1/files")
+        if response.status_code != 200:
+            why = f"files answered {response.status_code}: {body.get('detail')}"
+            raise InstallerError("HUB_BAD_RESPONSE", why)
+
     def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
         """Turns the optional crafts listed on and the others off; answers the crafts now on (V2-CRAFT-02)."""
         response = self._request(
