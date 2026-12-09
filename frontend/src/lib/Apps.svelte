@@ -9,13 +9,36 @@
    *           craft_on?: boolean, installed: boolean, desktops: string | null, url: string | null }[],
    *   parking?: { minutes: number, choices: number[], parked: string[] } | null,
    *   signins?: { shared: boolean } | null,
+   *   desktopFiles?: string | null,
    *   perPersonAllowed: boolean,
    *   busy: boolean,
    *   act: (fn: () => Promise<any>) => Promise<void>,
    *   call: (method: string, path: string, body?: unknown) => Promise<any>,
    * }}
    */
-  let { apps, parking = null, signins = null, perPersonAllowed, busy, act, call } = $props();
+  let {
+    apps,
+    parking = null,
+    signins = null,
+    desktopFiles = null,
+    perPersonAllowed,
+    busy,
+    act,
+    call,
+  } = $props();
+  // What may move between people's computers and the desktops (V2-APPS-09); the hub's Settings changes it too.
+  let filesPick = $state(untrack(() => desktopFiles ?? 'both'));
+  const FILES_LABELS = /** @type {Record<string, string>} */ ({
+    both: 'Upload and download',
+    download: 'Download only',
+    upload: 'Upload only',
+    off: 'Off',
+  });
+  const saveFiles = () =>
+    act(async () => {
+      await call('PUT', '/desktop-files', { files: filesPick });
+      return call('GET', '/state');
+    });
   // Whether the shared desktops share web sign-ins (OPHQ-163); a person's desktops always share their own.
   let shareSignins = $state(untrack(() => !!signins?.shared));
   const saveSignins = () =>
@@ -127,6 +150,33 @@
           class="secondary sm"
           disabled={busy || Number(parkMinutes) === parking.minutes}
           onclick={savePark}>Save</button
+        >
+      </div>
+    </div>
+  {/if}
+  {#if desktopFiles}
+    <div class="stack-xs" data-testid="desktop-files">
+      <label class="body-2" for="desktop-files"
+        ><b>Files between people's computers and the desktops</b></label
+      >
+      <p class="body-2 muted">
+        What each desktop's file panel may do. Uploads land in the desktop's Files folder, where File, Open
+        finds them. The hub's owner can change this in the hub's Settings too; the two stay the same.
+      </p>
+      <p class="body-2 muted" data-testid="desktop-files-timing">
+        A change takes a few minutes to apply. The shared desktops restart with it, so anyone working in one
+        should save first; each person's own desktop takes it the next time it starts. A change made in the
+        hub's Settings reaches the desktops the same way, within a few minutes.
+      </p>
+      <div class="actions">
+        <select id="desktop-files" bind:value={filesPick} disabled={busy}>
+          {#each Object.entries(FILES_LABELS) as [id, label] (id)}<option value={id}>{label}</option>{/each}
+        </select>
+        <button
+          type="button"
+          class="secondary sm"
+          disabled={busy || filesPick === desktopFiles}
+          onclick={saveFiles}>Apply</button
         >
       </div>
     </div>

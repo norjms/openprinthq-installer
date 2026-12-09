@@ -39,8 +39,12 @@ pw_image() {
 }
 
 # Run a command in the test image with the repository at /repo and the backend as working directory.
+# Labelled and named with the run's ID like everything else a job starts, so cleanup.sh stops it with the job. A
+# cancelled job's docker run otherwise kept going in the runner's workspace and wrote its results into the next
+# job's reports (a cancelled e2e shard's "failed" reached the next run's traceability report).
 in_dev() {
-  docker run --rm -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e AHI_CI="${CI:-}" -v "$ROOT:/repo" -w /repo/backend "$@"
+  docker run --rm --label artisanhub.managed=true --name "ahi-ci-${RUN_ID}-dev-$$-${RANDOM}" \
+    -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e AHI_CI="${CI:-}" -v "$ROOT:/repo" -w /repo/backend "$@"
 }
 
 # Record that a CI step proved requirements: record "<name>" ID...

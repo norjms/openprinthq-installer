@@ -683,7 +683,7 @@ class Desktops:
         spec = ContainerSpec(
             name=name,
             image=image,
-            env=tuple(sorted({**comp._desktop_env(app), **gpu.env(card)}.items())),
+            env=tuple(sorted({**comp._desktop_env(app, plan), **gpu.env(card)}.items())),
             network=net,
             aliases=(alias(uid, app),),
             mounts=mounts,

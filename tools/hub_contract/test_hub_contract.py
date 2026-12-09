@@ -172,7 +172,8 @@ def test_a_new_hub_has_no_farm_and_refuses_the_farm_connection_until_setup(tmp_p
     )
     assert out["kind"] == "not chosen"
     assert out["state"] == {
-        "farm": None, "farm_source": None, "setup_complete": False, "crafts": [], "apps": []
+        "farm": None, "farm_source": None, "setup_complete": False, "crafts": [], "apps": [],
+        "desktop_files": None,
     }  # fmt: skip
     assert out["refused"]
 
@@ -290,6 +291,34 @@ def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
     assert out["ids"] == ["bambustudio"]
     # The sidebar opens the hub's page for the app, which shows the desktop at the app's own address.
     assert ["/open/bambustudio", "/apps/bambustudio/"] in out["nav"]
+
+
+@pytest.mark.req("V2-APPS-09")
+def test_the_hub_keeps_the_choice_for_the_desktops_files(tmp_path):
+    out = hub(
+        tmp_path,
+        """
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        token = {"Authorization": "Bearer %s"}
+        with TestClient(app) as client:
+            made = client.post("/api/setup/v1/initialize", headers=token,
+                               json={"team_name": "Contract workshop"})
+            key = {"Authorization": "Bearer " + made.json()["api_key"]}
+            first = client.get("/api/apps/v1/files", headers=key).json()
+            put = client.put("/api/apps/v1/files", headers=key, json={"files": "download"})
+            bad = client.put("/api/apps/v1/files", headers=key, json={"files": "sometimes"})
+            read = client.get("/api/apps/v1/files", headers=key).json()
+        print(json.dumps({"first": first["files"], "put": put.status_code, "bad": bad.status_code,
+                          "read": read["files"], "env": read["env"]}))
+        """.replace("%s", SETUP_TOKEN),
+        HUB_SETUP_TOKEN=SETUP_TOKEN,
+    )
+    # None until chosen, then the choice the installer's HubClient reads (manager.hubclient.desktop_files).
+    assert out["first"] is None
+    assert out["put"] == 200 and out["bad"] == 422 and out["read"] == "download"
+    assert out["env"] == {"SELKIES_FILE_TRANSFERS": "download", "SELKIES_UI_SIDEBAR_SHOW_FILES": "true"}
 
 
 @pytest.mark.req("V1-HUB-02")

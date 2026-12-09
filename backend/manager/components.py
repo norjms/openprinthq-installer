@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-13b9dc5@sha256:f6bda3d91eaf99d319d759e501db8b351083ce87d6a2d9c82b36c63974043816"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-31fb5cd@sha256:2d478e81e7ce042670eb7b1119982fa0549cad33ab021b371e55dbbcc5f4ee86"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -974,6 +974,41 @@ def app_mode(plan: Plan, app_id: str) -> Mode | None:
 
 SHARED_SIGNINS = "desktop_shared_signins"
 
+# What may move between people's computers and the desktops through the desktop's file panel (V2-APPS-09):
+# both ways, download only, upload only, or off. Written down only when something is refused, so a plan
+# without either has both, the default.
+DESKTOP_FILES = ("both", "download", "upload", "off")
+FILES_NO_UPLOAD = "desktop_no_upload"
+FILES_NO_DOWNLOAD = "desktop_no_download"
+
+
+def desktop_files(plan: Plan | None) -> str:
+    """The plan's choice for the desktops' file panel (V2-APPS-09)."""
+    features = plan.features if plan is not None else {}
+    up, down = not features.get(FILES_NO_UPLOAD), not features.get(FILES_NO_DOWNLOAD)
+    return "both" if up and down else "upload" if up else "download" if down else "off"
+
+
+def with_desktop_files(features: dict[str, bool], value: str) -> dict[str, bool]:
+    """The plan's features with the file panel's choice in place of the one before (V2-APPS-09)."""
+    if value not in DESKTOP_FILES:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"not a choice for files: {value}")
+    out = {k: v for k, v in features.items() if k not in (FILES_NO_UPLOAD, FILES_NO_DOWNLOAD)}
+    if value in ("download", "off"):
+        out[FILES_NO_UPLOAD] = True
+    if value in ("upload", "off"):
+        out[FILES_NO_DOWNLOAD] = True
+    return out
+
+
+def files_env(value: str) -> dict[str, str]:
+    """The desktop image's settings for the choice (linuxserver.io's Selkies desktops, V2-APPS-09)."""
+    allowed = {"both": "upload,download", "download": "download", "upload": "upload", "off": ""}[value]
+    return {
+        "SELKIES_FILE_TRANSFERS": allowed,
+        "SELKIES_UI_SIDEBAR_SHOW_FILES": "false" if value == "off" else "true",
+    }
+
 
 def shared_signins(plan: Plan) -> bool:
     """Whether the shared desktops share one set of web sign-ins (OPHQ-163); a person's desktops always share
@@ -1192,10 +1227,10 @@ def _ophq_router_ports(plan: Plan) -> tuple[tuple[int, int], ...]:
 
 
 def _orcaslicer_env(plan: Plan) -> dict[str, str]:
-    return _desktop_env(APP_CATALOG["orcaslicer"])
+    return _desktop_env(APP_CATALOG["orcaslicer"], plan)
 
 
-def _desktop_env(app: DesktopApp) -> dict[str, str]:
+def _desktop_env(app: DesktopApp, plan: Plan | None = None) -> dict[str, str]:
     """Every desktop app's web desktop settings (OrcaSlicer's since round 30)."""
     return {
         "PUID": ORCASLICER_UID,
@@ -1219,6 +1254,9 @@ def _desktop_env(app: DesktopApp) -> dict[str, str]:
         # The web desktop's file panel: uploads from the browser land here and downloads are offered from
         # here, with the library, exports and the outbox to the hub inside it (V2-ORCA-07).
         "FILE_MANAGER_PATH": desktop_mounts.FILES,
+        # What that panel may do, as the owner chose (V2-APPS-09). Always set: HARDEN_DESKTOP turns transfers
+        # off and hides the panel when these are left unset.
+        **files_env(desktop_files(plan)),
     }
 
 
@@ -1292,7 +1330,7 @@ def desktop_template(app: DesktopApp) -> ComponentTemplate:
             ServiceTemplate(
                 name=app.host,
                 image=image,
-                env=lambda plan: _desktop_env(app),
+                env=lambda plan: _desktop_env(app, plan),
                 # Its settings at /config, the hub's library read-only and the outbox to the hub, under the
                 # folder the web desktop's file panel serves (manager.desktop_mounts, V2-ORCA-07).
                 mounts=lambda plan, secrets: desktop_mounts.desktop_mounts(
