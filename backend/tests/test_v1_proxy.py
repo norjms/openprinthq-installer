@@ -285,6 +285,10 @@ def test_the_managed_proxy_publishes_only_web_ports_and_reads_a_configuration_th
     assert "https://hub.example.lan {" in text
     # One site, the hub's name; Authelia and the farm are paths of it (decision 133).
     assert "reverse_proxy authelia:9091" in text and "openprinthq" not in text
+    # Authelia's sign-in may show in a frame of the hub's own pages, for a desktop whose session ended, and
+    # in no other site's.
+    assert "header_down X-Frame-Options SAMEORIGIN" in text
+    assert "header_down Content-Security-Policy \"frame-ancestors 'none'\" \"frame-ancestors 'self'\"" in text
     # The hub last, then the hub's own pages for when it does not answer (V2-LOOK-02).
     hub_last = "reverse_proxy hub:8080 {\n\t\t\tflush_interval -1\n\t\t}\n\t}\n\thandle_errors 502 503 504 {"
     assert hub_last in text and text.count("handle {") == 2
