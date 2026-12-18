@@ -80,7 +80,7 @@ CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:707
 BAMBUSUITE_IMAGE = "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:f70416397e4244e59727e4b5c1991f1d5792549b63c9abdb6b8e0bbe7c9267dc"  # noqa: E501
 XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:1914a756d483f7547b62d9ff02e99d08ae97a2ef0dfb95600c6e81db1927928b"  # noqa: E501
 EUFYMAKESTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ca8366b46e23d0d3eb95505c5e983af1d31fa7e8684c665633cb5e437346e16c"  # noqa: E501
-ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls54@sha256:d90a7e6ef07f452d5dcab8bdccd565145ee749d0e47d4168654298c57120f4b3"  # noqa: E501
+ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls54@sha256:e09ea292a71ce2bdac7cd22d60ef765f64f8e78db95d9aef49125fb5a872de06"  # noqa: E501
 
 
 def orcaslicer_images(plan: Plan | None) -> tuple[str, str]:
