@@ -39,7 +39,7 @@ from collections.abc import Callable
 from io import BytesIO
 from typing import Any
 
-from manager import authelia, egress, gpu
+from manager import authelia, egress, gpu, orca_certs
 from manager import components as comp
 from manager import desktop_mounts as dm
 from manager.apply.engine import container_name as stack_container
@@ -644,6 +644,9 @@ class Desktops:
         self._join_proxy(plan, driver, net)
         join_router(plan, driver, net, app)
         driver.create_volume(home_volume(plan, uid, app), labels)
+        if orca:
+            # The farm engine's Bambu slicer certificate, for OrcaSlicer's Bambu Cloud (V2-ORCA-18).
+            orca_certs.copy(plan, driver, home_volume(plan, uid, app), f"orcaslicer-certs-{uid}-seed")
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
         self._own_folder(plan, driver, outbox, uid)

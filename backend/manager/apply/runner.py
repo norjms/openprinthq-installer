@@ -700,6 +700,15 @@ def _orcaslicer(plan: Plan, env: ApplyEnv) -> None:
     scope = frozenset(a.id for a in comp.installed_apps(plan))
     if not scope:
         return
+    if comp.orcaslicer_mode(plan) is Mode.MANAGED and not comp.per_person(plan):
+        # The farm engine's Bambu slicer certificate, for OrcaSlicer's Bambu Cloud (V2-ORCA-18). A person's
+        # own desktop gets it as it starts (manager.desktops).
+        from manager import desktops, orca_certs
+        from manager.driver.base import install_labels
+
+        volume = desktops.shared_config_volume(plan)
+        env.driver.create_volume(volume, install_labels(plan.install_id))
+        orca_certs.copy(plan, env.driver, volume)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=scope)
 
 
