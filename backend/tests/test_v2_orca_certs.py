@@ -120,7 +120,7 @@ def orca_certs_probe():
 def test_the_shared_desktops_settings_get_it_before_the_desktop_starts(tmp_path):
     installer, driver = _install_shared(tmp_path)
     plan = _plan(installer)
-    helper = f"ahi-{plan.install_id}-orcaslicer-certs"
+    helper = f"ahi-{plan.install_id}-orcaslicer-certs-seed"
     created = [c[1] for c in driver.calls if c[0] == "create_container"]
     assert helper in created
     shared = desktops.shared_container(plan)
@@ -132,7 +132,7 @@ def test_a_persons_desktop_gets_it_in_their_own_settings_as_it_starts(tmp_path):
     plan = _plan(installer)
     installer.desktops.start("riley")
     created = [c[1] for c in driver.calls if c[0] == "create_container"]
-    helper = f"ahi-{plan.install_id}-orcaslicer-certs-desk-riley"
+    helper = f"ahi-{plan.install_id}-orcaslicer-certs-riley-seed"
     assert helper in created
     assert created.index(helper) < created.index(desktops.container_name(plan, "riley"))
-    assert f"ahi-{plan.install_id}-orcaslicer-certs" not in created, "no shared desktop to give it to"
+    assert f"ahi-{plan.install_id}-orcaslicer-certs-seed" not in created, "no shared desktop to give it to"

@@ -57,9 +57,10 @@ def engine_volume(plan: Plan) -> str:
     return dm.volume_name(plan, ENGINE_SOURCE)
 
 
-def copy(plan: Plan, driver: Driver, volume: str, suffix: str = "orcaslicer-certs") -> bool:
+def copy(plan: Plan, driver: Driver, volume: str, suffix: str = "orcaslicer-certs-seed") -> bool:
     """Copy the engine's slicer certificate into an OrcaSlicer settings volume (mounted at /config by the
-    desktop) where it lacks them. False when the engine has no data volume or the copy failed."""
+    desktop) where it lacks them. False when the engine has no data volume or the copy failed. The helper is
+    named like the other one-shot containers that write a volume before its service starts (``-seed``)."""
     from manager.backups import helper
 
     engine = engine_volume(plan)

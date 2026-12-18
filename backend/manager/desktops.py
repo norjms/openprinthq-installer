@@ -646,7 +646,7 @@ class Desktops:
         driver.create_volume(home_volume(plan, uid, app), labels)
         if orca:
             # The farm engine's Bambu slicer certificate, for OrcaSlicer's Bambu Cloud (V2-ORCA-18).
-            orca_certs.copy(plan, driver, home_volume(plan, uid, app), f"orcaslicer-certs-desk-{uid}")
+            orca_certs.copy(plan, driver, home_volume(plan, uid, app), f"orcaslicer-certs-{uid}-seed")
         outbox = dm.volume_name(plan, dm.SRC_OUTBOX_PEOPLE)
         driver.create_volume(outbox, labels)
         self._own_folder(plan, driver, outbox, uid)
