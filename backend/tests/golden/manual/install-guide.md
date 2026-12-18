@@ -9,6 +9,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-database-postgres` | `postgres` | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
 | `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
 | `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae` | `artisanhub-directory-data` at `/data` | none |
+| `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee` | `artisanhub-auth-sessions` at `/data` | none |
 | `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:a178cdb2640af1bbfc687a13e18e83183b888f0fd3e580bc9f2f8a05084838d5` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:eb6543c84d0ca2ea8181725481b0631e686fc5edf8cb0d9e13c1bfbe69202970` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-0e077fb@sha256:d00ae8e1e0d26037491abee62dd48954737d09aa43f295e2146ed706bc21aadb` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
@@ -72,13 +73,21 @@ No settings.
 | `LLDAP_KEY_SEED` | <secret: directory.key_seed> |
 | `LLDAP_LDAP_USER_PASS` | <secret: directory.admin_password> |
 
+### `artisanhub-auth-authelia-sessions`
+
+Command: `sh -c exec docker-entrypoint.sh valkey-server --appendonly yes --save "" --requirepass "$AHI_SESSIONS_PASSWORD"`
+
+| Setting | Value |
+|---|---|
+| `AHI_SESSIONS_PASSWORD` | <secret: auth.sessions_password> |
+
 ### `artisanhub-auth-authelia`
 
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | eca7faadcabd3ecd |
+| `AHI_AUTHELIA_CONF` | c7b558b82f5d9e7f |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -424,6 +433,10 @@ session:
     - domain: "hub.example.org"
       authelia_url: "https://hub.example.org/authelia"
       default_redirection_url: "https://hub.example.org/"
+  redis:
+    host: "authelia-sessions"
+    port: 6379
+    password: "<secret: auth.sessions_password>"
 regulation:
   max_retries: 5
   find_time: 2m
