@@ -35,7 +35,9 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:a178cdb2640af1bbfc687a13e18e83183b888f0fd3e580bc9f2f8a05084838d5"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
-AUTH_SESSIONS_IMAGE = "valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee"  # noqa: E501
+AUTH_SESSIONS_IMAGE = (
+    "valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee"  # noqa: E501
+)
 LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
 # record (V2-CF-03).
