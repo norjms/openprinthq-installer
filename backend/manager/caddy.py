@@ -121,6 +121,20 @@ def _forward_auth(app: str) -> str:
     )
 
 
+def _auth_proxy() -> str:
+    """Authelia's pages, which the hub's own pages may show in a frame. A desktop or app the hub shows in a
+    frame sends a person whose Authelia session has ended (Authelia keeps them in memory, so a restart ends
+    them all; they also end after 12 hours, or 2 idle) to Authelia's sign-in, in that frame. Authelia sends
+    X-Frame-Options DENY and frame-ancestors 'none', so the browser showed its own refusal instead of the
+    sign-in. The hub's own name may frame them now, and no other site may."""
+    return (
+        f"reverse_proxy {comp.AUTHELIA_HOST}:{comp.AUTHELIA_PORT} {{\n"
+        "\t\t\theader_down X-Frame-Options SAMEORIGIN\n"
+        "\t\t\theader_down Content-Security-Policy \"frame-ancestors 'none'\" \"frame-ancestors 'self'\"\n"
+        "\t\t\tflush_interval -1\n\t\t}"
+    )
+
+
 _LOGIN_HEADERS = ("Remote-User", "Remote-Groups", "Remote-Email", "Remote-Name")
 # The logins that may name a desktop: the characters a login of the hub's has (manager.desktop_mounts).
 DESK_LOGIN = "^[a-z0-9][a-z0-9_.-]*$"
@@ -231,6 +245,10 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
             body += _per_person_desktop(plan, per_person[path])
             continue
         matcher = path.strip("/").replace("/", "_")
+        if path == comp.AUTH_PATH:
+            body += f"\t@{matcher} path {path} {path}/*\n"
+            body += f"\thandle @{matcher} {{\n\t\t{_auth_proxy()}\n\t}}\n"
+            continue
         auth = _forward_auth(APP_NAMES.get(path, "this page")) if path in guarded else ""
         body += f"\t@{matcher} path {path} {path}/*\n"
         body += f"\thandle @{matcher} {{\n\t\t{auth}{_proxy(target, port, streaming=True)}\n\t}}\n"
