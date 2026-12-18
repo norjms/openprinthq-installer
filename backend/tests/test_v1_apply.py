@@ -58,7 +58,8 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     # The services, in the order they started; one-shot helpers are gone by now.
     started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
-    assert components == ["database", "spoolman", "directory", "auth", "hub", "hub", "models", "proxy"]
+    # Authelia's session store comes up just before Authelia, in the same component.
+    assert components == ["database", "spoolman", "directory", "auth", "auth", "hub", "hub", "models", "proxy"]
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
     assert hub.connections == {"spoolman": {"url": "http://spoolman:8000"}}

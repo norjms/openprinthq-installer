@@ -151,6 +151,15 @@ def test_authelias_configuration_signs_the_hub_in_with_its_groups_and_guards_the
     # The file is written to Authelia's volume, and its digest replaces the container when it changes.
     spec = _specs(driver, "auth")[comp.AUTHELIA_HOST]
     assert spec.env_dict()["AHI_AUTHELIA_CONF"] == authelia.digest(text)
+    # Sessions live in Valkey, not in Authelia's memory, so a restart signs nobody out; the store has a
+    # password of its own and keeps an append-only file in its own volume.
+    sessions = _specs(driver, "auth")[comp.AUTH_SESSIONS_HOST]
+    password = secrets.get(comp.AUTH_SESSIONS_PASSWORD)
+    assert sessions.image == comp.AUTH_SESSIONS_IMAGE and "@sha256:" in sessions.image and sessions.ports == ()
+    assert sessions.env_dict()["AHI_SESSIONS_PASSWORD"] == password
+    assert "--appendonly yes" in sessions.command[-1] and password not in " ".join(sessions.command)
+    assert any(m.target == "/data" for m in sessions.mounts)
+    assert f'  redis:\n    host: "{comp.AUTH_SESSIONS_HOST}"\n    port: 6379\n    password: "{password}"\n' in text
 
 
 @pytest.mark.req("V1-AUTH-04")
