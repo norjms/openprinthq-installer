@@ -188,6 +188,11 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         f"    - domain: {_q(hub)}\n"
         f"      authelia_url: {_q(auth)}\n"
         f"      default_redirection_url: {_q('https://' + hub + '/')}\n"
+        # Kept in Valkey, not in Authelia's memory, so restarting Authelia or the machine signs nobody out.
+        "  redis:\n"
+        f"    host: {_q(comp.AUTH_SESSIONS_HOST)}\n"
+        f"    port: {comp.AUTH_SESSIONS_PORT}\n"
+        f"    password: {_q(secrets.get(comp.AUTH_SESSIONS_PASSWORD))}\n"
         "regulation:\n  max_retries: 5\n  find_time: 2m\n  ban_time: 10m\n"
         "storage:\n"
         f"  encryption_key: {_q(secrets.get(comp.AUTH_STORAGE_KEY))}\n"

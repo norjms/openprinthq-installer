@@ -122,6 +122,9 @@ COMPONENTS: tuple[Component, ...] = (
         "Authelia", "Signing in to the hub and the farm", "Apache-2.0", "https://github.com/authelia/authelia"
     ),
     Component(
+        "Valkey", "Keeps sign-in sessions across restarts", "BSD-3-Clause", "https://github.com/valkey-io/valkey"
+    ),
+    Component(
         "LLDAP", "The logins and groups behind signing in", "GNU GPL-3.0", "https://github.com/lldap/lldap"
     ),
     Component("Spoolman", "Filament inventory", "MIT", "https://github.com/Donkie/Spoolman"),

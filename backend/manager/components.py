@@ -33,6 +33,9 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
 AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:a178cdb2640af1bbfc687a13e18e83183b888f0fd3e580bc9f2f8a05084838d5"  # noqa: E501
+# Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
+# machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
+AUTH_SESSIONS_IMAGE = "valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee"  # noqa: E501
 LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
 # record (V2-CF-03).
@@ -126,6 +129,9 @@ HUB_HOST = "hub"
 CADDY_HOST = "caddy"
 AUTHELIA_HOST = "authelia"
 AUTHELIA_PORT = 9091
+# Authelia's session store (Valkey), on the stack network, with a password of its own.
+AUTH_SESSIONS_HOST = "authelia-sessions"
+AUTH_SESSIONS_PORT = 6379
 LLDAP_HOST = "lldap"
 LLDAP_LDAP_PORT = 3890
 LLDAP_HTTP_PORT = 17170
@@ -245,6 +251,7 @@ AUTH_RESET_SECRET = "secret:auth.reset_secret"
 AUTH_HMAC_SECRET = "secret:auth.hmac_secret"
 AUTH_JWKS_KEY = "secret:auth.jwks_key"
 AUTH_LDAP_PASSWORD = "secret:auth.ldap_password"
+AUTH_SESSIONS_PASSWORD = "secret:auth.sessions_password"
 # LLDAP: its database, its token and key seeds, its administrator, and the hub's account in it.
 LLDAP_DB_PASSWORD = "secret:directory.db_password"
 LLDAP_JWT_SECRET = "secret:directory.jwt_secret"
@@ -420,8 +427,8 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     wanted += [
         AUTH_CLIENT_SECRET, MODELS_CLIENT_SECRET, AUTH_DB_PASSWORD, AUTH_SESSION_SECRET, AUTH_STORAGE_KEY,
         AUTH_RESET_SECRET,
-        AUTH_HMAC_SECRET, AUTH_LDAP_PASSWORD, LLDAP_DB_PASSWORD, LLDAP_JWT_SECRET, LLDAP_KEY_SEED,
-        LLDAP_ADMIN_PASSWORD, HUB_LLDAP_PASSWORD,
+        AUTH_HMAC_SECRET, AUTH_LDAP_PASSWORD, AUTH_SESSIONS_PASSWORD, LLDAP_DB_PASSWORD, LLDAP_JWT_SECRET,
+        LLDAP_KEY_SEED, LLDAP_ADMIN_PASSWORD, HUB_LLDAP_PASSWORD,
     ]  # fmt: skip
     if plan.components.get("openprinthq") and plan.components["openprinthq"].mode is Mode.MANAGED:
         wanted += [OPHQ_DB_PASSWORD, OPHQ_SESSION_SECRET, OPHQ_GATEWAY_SECRET]
@@ -1521,6 +1528,20 @@ CATALOGUE: dict[str, ComponentTemplate] = {
     # configuration is a file in its volume, written by the manager (manager.authelia).
     "auth": ComponentTemplate(
         services=(
+            # Its sessions first, so Authelia finds the store when it starts. Valkey's own start script runs
+            # it as the valkey user; the password comes from the secret store, never the configuration file.
+            ServiceTemplate(
+                name=AUTH_SESSIONS_HOST,
+                image=AUTH_SESSIONS_IMAGE,
+                command=(
+                    "sh",
+                    "-c",
+                    'exec docker-entrypoint.sh valkey-server --appendonly yes --save "" '
+                    '--requirepass "$AHI_SESSIONS_PASSWORD"',
+                ),
+                secret_env=lambda plan, store: {"AHI_SESSIONS_PASSWORD": store.get(AUTH_SESSIONS_PASSWORD)},
+                volumes=(("sessions", "/data"),),
+            ),
             ServiceTemplate(
                 name=AUTHELIA_HOST,
                 image=AUTHELIA_IMAGE,
