@@ -195,7 +195,7 @@ pre { flex: none; }
 <p>Command: <code>python -m app.worker</code></p>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>HUB_ADMIN_GROUP</code></td><td><code>hub-admins</code></td></tr><tr><td><code>HUB_LDAP_BASE_DN</code></td><td><code>dc=artisanhub,dc=local</code></td></tr><tr><td><code>HUB_LDAP_URL</code></td><td><code>ldap://lldap:3890</code></td></tr><tr><td><code>HUB_LLDAP_GROUP</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_LLDAP_URL</code></td><td><code>http://lldap:17170</code></td></tr><tr><td><code>HUB_LLDAP_USER</code></td><td><code>hub</code></td></tr><tr><td><code>HUB_MODELS_URL</code></td><td><code>https://hub.example.org/apps/models/</code></td></tr><tr><td><code>HUB_OIDC_CLIENT_ID</code></td><td><code>artisanhub</code></td></tr><tr><td><code>HUB_OIDC_ISSUER</code></td><td><code>https://hub.example.org/authelia</code></td></tr><tr><td><code>HUB_OIDC_LOGOUT_URL</code></td><td><code>https://hub.example.org/authelia/logout?rd=https://hub.example.org/</code></td></tr><tr><td><code>HUB_PUBLIC_URL</code></td><td><code>https://hub.example.org</code></td></tr><tr><td><code>HUB_USER_GROUPS</code></td><td><code>hub-users</code></td></tr><tr><td><code>HUB_DATABASE_URL</code></td><td>postgresql://hub:&lt;secret: database.password&gt;@postgres:5432/hub</td></tr><tr><td><code>HUB_LLDAP_PASSWORD</code></td><td>&lt;secret: directory.hub_password&gt;</td></tr><tr><td><code>HUB_OIDC_CA_PEM</code></td><td>&lt;your certificate authority&#x27;s certificate, in PEM&gt;</td></tr><tr><td><code>HUB_OIDC_CLIENT_SECRET</code></td><td>&lt;secret: auth.client_secret&gt;</td></tr><tr><td><code>HUB_SESSION_SECRET</code></td><td>&lt;secret: hub.session_secret&gt;</td></tr><tr><td><code>HUB_SETUP_TOKEN</code></td><td>&lt;secret: hub.setup_token&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-proxy-caddy</code></h3>
-<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>AHI_CADDY_CONF</code></td><td>f6f624331e8b56da</td></tr><tr><td><code>AHI_MANAGE_SECRET</code></td><td>&lt;secret: manage.proxy_secret&gt;</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>AHI_CADDY_CONF</code></td><td>30d6070536686759</td></tr><tr><td><code>AHI_MANAGE_SECRET</code></td><td>&lt;secret: manage.proxy_secret&gt;</td></tr></tbody></table></div>
 <div class="pager"><a class="btn secondary" href="#in-this-order">Previous: In this order</a><a class="btn" href="#openprinthq-farm-s-router-configuration">Next: OpenPrintHQ Farm&#x27;s router configuration</a></div>
 </section>
 <section class="card step" id="openprinthq-farm-s-router-configuration" aria-labelledby="openprinthq-farm-s-router-configuration-title">
@@ -496,6 +496,8 @@ https://hub.example.org {
 	@authelia path /authelia /authelia/*
 	handle @authelia {
 		reverse_proxy authelia:9091 {
+			header_down X-Frame-Options SAMEORIGIN
+			header_down Content-Security-Policy &quot;frame-ancestors &#x27;none&#x27;&quot; &quot;frame-ancestors &#x27;self&#x27;&quot;
 			flush_interval -1
 		}
 	}

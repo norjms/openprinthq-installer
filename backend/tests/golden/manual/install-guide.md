@@ -194,7 +194,7 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | f6f624331e8b56da |
+| `AHI_CADDY_CONF` | 30d6070536686759 |
 | `AHI_MANAGE_SECRET` | <secret: manage.proxy_secret> |
 
 ## OpenPrintHQ Farm's router configuration
@@ -502,6 +502,8 @@ https://hub.example.org {
 	@authelia path /authelia /authelia/*
 	handle @authelia {
 		reverse_proxy authelia:9091 {
+			header_down X-Frame-Options SAMEORIGIN
+			header_down Content-Security-Policy "frame-ancestors 'none'" "frame-ancestors 'self'"
 			flush_interval -1
 		}
 	}
