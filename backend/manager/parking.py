@@ -6,9 +6,12 @@ apps under Wine take about 5 GB each). A desktop with no connection for the grac
 minutes unless changed on the installer's settings, or never) is parked: every process of the desktop's person
 (``abc``, the app, its window manager and the web desktop's encoder) is stopped with SIGSTOP. Nothing is
 closed, so nothing is lost, unsaved work included; the kernel moves the stopped processes' memory to swap when
-anything else needs it. The desktop's web server (nginx, which does not run as ``abc``) keeps answering, so a
-person opening the desktop again makes a connection the manager sees within ``PARKED_POLL_SECONDS``, and it
-wakes the desktop with SIGCONT before the page has finished loading.
+anything else needs it. A person opening the desktop again makes a connection the manager sees within
+``PARKED_POLL_SECONDS``, and it wakes the desktop with SIGCONT. On the Selkies 2 desktops (OrcaSlicer
+from 2.6.0-ls59) the web server is Selkies itself, which runs as ``abc`` and is parked too: the kernel
+still accepts the connection, so the manager still sees it, and the first request waits up to
+``PARKED_POLL_SECONDS`` for the wake (about 2 seconds on hub02, Dec 20, 2026). Desktops still on nginx
+keep answering while parked.
 
 Both kinds of desktop are parked: an app's shared desktop, and with a desktop per person each person's (whose
 container is taken away only after ``manager.desktops`` idle time, a day by default). A parked desktop does
