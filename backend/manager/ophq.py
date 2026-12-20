@@ -120,7 +120,12 @@ def router_template(plan: Plan) -> str:
         "    client_max_body_size 0;\n"
         "    # TLS ends at the proxy in front, so a redirect stays relative rather than naming http://.\n"
         "    absolute_redirect off;\n"
-        "    resolver 127.0.0.11 valid=10s ipv6=off;\n\n"
+        "    resolver 127.0.0.11 valid=10s ipv6=off;\n"
+        "    # A page answers with a Link header that lists every module it preloads, which can pass\n"
+        "    # the default 4 KB header buffer of nginx and turn the page into a 502.\n"
+        "    proxy_buffer_size 16k;\n"
+        "    proxy_buffers 8 16k;\n"
+        "    proxy_busy_buffers_size 32k;\n\n"
         # Only for forward-auth's own questions.
         "    location = /__authelia {\n"
         "        internal;\n"

@@ -189,7 +189,7 @@ pre { flex: none; }
 <h3><code>artisanhub-openprinthq-openprinthq-web</code></h3>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>NODE_ENV</code></td><td><code>production</code></td></tr></tbody></table></div>
 <h3><code>artisanhub-openprinthq-openprinthq-router</code></h3>
-<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ROUTER_CONF</code></td><td><code>d97f38d77c5f8538</code></td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ROUTER_CONF</code></td><td><code>c89c3eadd1b1f6fa</code></td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-link-link-server</code></h3>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>LINK_PREFIX</code></td><td><code>198.18.0.0/15</code></td></tr><tr><td><code>LINK_ADMIN_TOKEN</code></td><td>&lt;secret: link.admin_token&gt;</td></tr><tr><td><code>LINK_STATUS_TOKEN</code></td><td>&lt;secret: link.status_token&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-hub-hub</code></h3>
@@ -235,6 +235,11 @@ server {
     # TLS ends at the proxy in front, so a redirect stays relative rather than naming http://.
     absolute_redirect off;
     resolver 127.0.0.11 valid=10s ipv6=off;
+    # A page answers with a Link header that lists every module it preloads, which can pass
+    # the default 4 KB header buffer of nginx and turn the page into a 502.
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+    proxy_busy_buffers_size 32k;
 
     location = /__authelia {
         internal;
