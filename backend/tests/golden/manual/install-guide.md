@@ -139,7 +139,7 @@ No settings.
 
 | Setting | Value |
 |---|---|
-| `OPHQ_ROUTER_CONF` | `d97f38d77c5f8538` |
+| `OPHQ_ROUTER_CONF` | `c89c3eadd1b1f6fa` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
 ### `artisanhub-link-link-server`
@@ -241,6 +241,11 @@ server {
     # TLS ends at the proxy in front, so a redirect stays relative rather than naming http://.
     absolute_redirect off;
     resolver 127.0.0.11 valid=10s ipv6=off;
+    # A page answers with a Link header that lists every module it preloads, which can pass
+    # the default 4 KB header buffer of nginx and turn the page into a 502.
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+    proxy_busy_buffers_size 32k;
 
     location = /__authelia {
         internal;
