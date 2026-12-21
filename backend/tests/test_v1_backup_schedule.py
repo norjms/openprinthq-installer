@@ -133,7 +133,8 @@ def test_a_backup_cut_off_by_a_restart_is_recorded_as_interrupted_and_the_schedu
     scratch = installer.settings.data_dir / "scratch"
     (scratch / "members").mkdir(parents=True, exist_ok=True)
     (scratch / "members" / "member.enc").write_bytes(b"x")
-    (scratch / f"artisanhub-{installer.load().install_id}-20261110-030027-full-a1b2c3.ahbackup").write_bytes(b"x")
+    half = _name(datetime(2026, 11, 10, 3, 0, 27, tzinfo=UTC), install_id=installer.load().install_id)
+    (scratch / half).write_bytes(b"x")
     later = datetime(2026, 11, 12, 4, tzinfo=UTC)
     assert installer.run_schedule_once(later) is False  # held up by the backup that is not running
     assert installer.recover_interrupted_backup() is True
