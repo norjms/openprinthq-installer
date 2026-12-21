@@ -119,3 +119,30 @@ def test_the_backup_folder_can_change_after_install_moving_the_backups_or_leavin
     ]
     # The passphrase is unchanged: a backup made before the move still opens with it.
     assert installer.restore_check("/mnt/nas/backups", first, PASS)["name"] == first
+
+
+@pytest.mark.req("V1-BACK-03")
+def test_a_backup_cut_off_by_a_restart_is_recorded_as_interrupted_and_the_schedule_runs_again(tmp_path):
+    installer, driver, hub, pg = _install(tmp_path)
+    _set_up_backups(installer)
+    # The manager stopped mid-backup: the journal still says running, with a half-written file left.
+    journal = installer._backup_journal()
+    journal["current"] = {"state": "running", "tier": "full", "started": "2026-11-10T03:00:27+00:00"}
+    journal["scheduled_for"] = "2026-11-10"
+    installer._save_backup_journal(journal)
+    scratch = installer.settings.data_dir / "scratch"
+    (scratch / "members").mkdir(parents=True, exist_ok=True)
+    (scratch / "members" / "member.enc").write_bytes(b"x")
+    half = _name(datetime(2026, 11, 10, 3, 0, 27, tzinfo=UTC), install_id=installer.load().install_id)
+    (scratch / half).write_bytes(b"x")
+    later = datetime(2026, 11, 12, 4, tzinfo=UTC)
+    assert installer.run_schedule_once(later) is False  # held up by the backup that is not running
+    assert installer.recover_interrupted_backup() is True
+    view = installer.backup_view()
+    assert view["running"] is None
+    assert view["last"]["state"] == "failed" and view["last"]["error"]["code"] == "BACKUP_INTERRUPTED"
+    assert view["last"]["started"] == "2026-11-10T03:00:27+00:00"
+    assert not list(scratch.glob("*.ahbackup")) and not (scratch / "members").exists()
+    assert installer.recover_interrupted_backup() is False
+    assert installer.run_schedule_once(later) is True
+    assert installer.backup_view()["last"]["state"] == "done"

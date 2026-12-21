@@ -725,6 +725,32 @@ class Installer:
             return True
         return False
 
+    def recover_interrupted_backup(self) -> bool:
+        """Called at startup: a backup recorded as running cannot be, because it ran in the last run of the
+        manager. Left as it was, it would stop every nightly backup after it, since the schedule waits for the
+        running one. It is recorded as interrupted, and its half-written file is removed."""
+        with self.lock:
+            journal = self._backup_journal()
+            current = journal.get("current")
+            if not current:
+                return False
+            journal["current"] = None
+            journal["last"] = {
+                "state": "failed",
+                "tier": current.get("tier", "full"),
+                "started": current.get("started"),
+                "finished": iv.now().isoformat(),
+                "error": InstallerError("BACKUP_INTERRUPTED").to_dict(),
+            }
+            self._save_backup_journal(journal)
+        scratch = self.settings.data_dir / "scratch"
+        if scratch.is_dir():
+            for leftover in scratch.glob("*.ahbackup"):
+                leftover.unlink(missing_ok=True)
+            shutil.rmtree(scratch / "members", ignore_errors=True)
+        log.warning("a backup the last run did not finish is recorded as interrupted")
+        return True
+
     def wait(self, timeout: float | None = None) -> None:
         if self._thread is not None:
             self._thread.join(timeout)
