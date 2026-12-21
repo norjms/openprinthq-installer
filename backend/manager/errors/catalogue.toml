@@ -865,6 +865,14 @@ check = [
 ]
 telemetry = true
 
+[codes.BACKUP_INTERRUPTED]
+message = "The backup stopped because the installer restarted while it ran."
+check = [
+  "Nothing to do: the next nightly backup runs as usual.",
+  "To have one now, start a backup from Backups.",
+]
+telemetry = true
+
 [codes.BACKUP_PRUNE_FAILED]
 message = "The backup worked, but older backups could not be removed."
 check = [

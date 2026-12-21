@@ -76,6 +76,11 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 app.state.installer.resume_if_interrupted()
             except InstallerError:
                 pass  # shown through the state and the apply journal, not by failing to start
+        try:
+            # A backup the last run did not finish would otherwise hold up every nightly backup.
+            app.state.installer.recover_interrupted_backup()
+        except InstallerError:
+            pass
         if settings.backup_schedule:
             app.state.installer.start_scheduler()
         # People's OrcaSlicer desktops: the gate up when they have one each, and idle ones stopped
