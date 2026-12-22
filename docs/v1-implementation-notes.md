@@ -569,3 +569,12 @@ to end suite, and 2 of the last 5 runs needed a second attempt.
        the per-person desktop test flaky.
      - `scripts/ci/precheck.sh` runs lint, unit and the e2e modules and screens a change touches, in
        about a minute and a half, before a push.
+
+## CI on GitHub's machines (V0-SCAF-05, V0-SCAF-08)
+
+218. **CI runs on GitHub's own machines, and no self-hosted runner serves this repository.** Replaces decision 77,
+     which chose ci01 because minutes were billed while the repository was private. It has been public since
+     2026-12-07: the minutes are free, and anyone may open a pull request whose code would have run on ci01.
+     - Only `runs-on` changed. Every stage already ran in containers, with nothing on the machine but Docker.
+     - Each job has a machine to itself, so pull requests no longer wait for each other. The job tags and the clean-up
+       of decision 205 stay: they are what lets the same scripts run by hand.
