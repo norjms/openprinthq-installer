@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-6179c67@sha256:9c62e9721ac904b959ce84dd4b83f20ac883ba515c0406421e917cbcef6a5351"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-93f6ad6@sha256:682eb6c6154b9b1c5f33fd045606051d62dc315501ef733c1f6b5798ccb37b12"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
@@ -50,8 +50,8 @@ SPOOLMAN_IMAGE = (
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-6179c67@sha256:b264cb2b2b88d3803103c14fba5111666273104414b99422ef6cc1ba0c0c59f9"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-fa51582@sha256:a079fa9cc261c529553bbec619567cb6bdbb0de2d96364f6a0857d91ce10e44c"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-96336f7@sha256:1c8f6053f49fd45da522ebc71c066e8e3e3c4904a2ef87021fd5530aa651389a"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-96336f7@sha256:dccf2fc1ea23c0a81178defb228c1a266751dfe8e51b8286bcefc0c65dd846ae"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-71f9900@sha256:c12d65a3d77820fc9c43cad8b93598bdf96513000f83594546a5afb1009dfc30"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-c10d6e5@sha256:981ab5793b168cedafd3863050b997c1c67c3fafbe8e51be98eb7203d2641952"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
