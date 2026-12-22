@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 231,
-  "version": "2026.12.22-231",
-  "commit": "a7e05b796f77e22f04b121ac69d2812fc18092b1",
-  "built_at": "2026-12-22T18:05:57Z",
-  "published_at": "2026-12-22T18:06:12Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-a7e05b7@sha256:ee451c0d8430ecaf43b1ad228837243777f3ad2b9512e4c0ca6050eb8781a6ff",
+  "number": 232,
+  "version": "2026.12.22-232",
+  "commit": "0cb17139a98f88694dbfd8b6d6dfcabd34f87b97",
+  "built_at": "2026-12-22T18:21:04Z",
+  "published_at": "2026-12-22T18:21:50Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-0cb1713@sha256:222a22b04013a69cb120e0b6309d35d77f3be9367883caa1a9b02a752ee70c5f",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-ff55f06@sha256:ea60bf11e9e6eb73c23543932db70a1a86f52083162d8cf7407a6909c26acc20",
@@ -28,8 +28,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-b37a7f9@sha256:2970283709c3ccc110d307206c252dea14a45888b4b379a03072a37eff49895e"
   },
   "changes": [
-    "Settings, Updates: the release train and automatic updates",
-    "Release trains, and updates the installation makes by itself"
+    "A backup writes to the disk as it goes, and waits longer for Docker"
   ],
   "apps": {
     "android": {
