@@ -183,7 +183,8 @@ e2e suite then tests the same behaviour from outside, against the published imag
 
 ## Environments for this work (decision 79)
 
-- **ci01** runs CI, including every e2e test with its own throwaway instances.
+- **GitHub's own machines** run CI, including every e2e test with its own throwaway instances (decision 218; ci01
+  did until 2026-12-22).
 - **A new lab VM, `ahi-lab01`** (decision 85), for trying full installs by hand through the UI. Nothing else
   runs there.
 - **A separate clone of `artisan-hub`** for the hub changes, landing by pull request.

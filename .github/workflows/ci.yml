@@ -19,13 +19,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The jobs run side by side on ci01's runners (decision 205). Each has its own tag, AHI_JOB, which goes into
+# The jobs run side by side, each on a fresh machine of GitHub's: this repository is public, so none of ours may serve it. Each has its own tag, AHI_JOB, which goes into
 # its run ID (scripts/ci/lib.sh), so its names never meet another job's and its clean-up removes only its own.
-# Every job targets the self-hosted homelab runner ci01 (decision 77). Private repositories only.
+# (Until 2026-12-22 they ran on ci01; decision 77 allowed that for a private repository only.)
 jobs:
   scope:
     name: scope
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       AHI_JOB: s
@@ -60,7 +60,7 @@ jobs:
   checks:
     name: lint, secrets, unit
     needs: scope
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       AHI_JOB: c
@@ -99,7 +99,7 @@ jobs:
     name: ui
     needs: scope
     if: needs.scope.outputs.ui == 'true'
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       AHI_JOB: u
@@ -130,7 +130,7 @@ jobs:
     name: e2e ${{ matrix.shard }}/3
     needs: scope
     if: needs.scope.outputs.e2e == 'true'
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -165,7 +165,7 @@ jobs:
   build:
     name: hub contract, build
     needs: scope
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       AHI_JOB: b
@@ -199,7 +199,7 @@ jobs:
     name: trace
     needs: [scope, checks, ui, e2e, build]
     if: always() && needs.scope.result == 'success'
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       AHI_JOB: t
