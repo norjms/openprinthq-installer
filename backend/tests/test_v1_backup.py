@@ -273,6 +273,26 @@ def test_a_failed_backup_is_reported_with_a_catalogue_code_and_leaves_no_partial
     assert not list((installer.settings.data_dir / "scratch").glob("*.ahbackup"))
 
 
+@pytest.mark.req("V1-BACK-03")
+def test_nothing_else_starts_beside_a_backup_that_runs_by_itself(tmp_path, monkeypatch):
+    """Tonight's backup, the first one and an update's run on their caller's thread, and count too."""
+    installer, driver, hub, pg = _install(tmp_path)
+    _set_up_backups(installer)
+    seen = []
+
+    def during(*args, **kwargs):
+        for start in (installer.start_backup, installer.start_apply, installer.guard_idle):
+            with pytest.raises(InstallerError) as exc:
+                start()
+            seen.append(exc.value.code)
+        raise InstallerError("BACKUP_FAILED")
+
+    monkeypatch.setattr(backups, "create_backup", during)
+    installer.start_backup("full", background=False)
+    assert seen == ["BACKUP_RUNNING"] * 3
+    installer.guard_idle()  # over
+
+
 # Restoring
 
 

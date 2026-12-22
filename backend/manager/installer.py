@@ -816,13 +816,20 @@ class Installer:
             journal["current"] = {"state": "running", "tier": tier, "started": iv.now().isoformat()}
             self._save_backup_journal(journal)
             args = (state, folder, tier, include_library)
-        if background:
-            self._backup_thread = threading.Thread(
-                target=self._run_backup, args=args, name="backup", daemon=True
+            # A backup run on the caller's own thread (tonight's, the first, an update's) counts as running
+            # too, so nothing else starts beside it.
+            self._backup_thread = (
+                threading.Thread(target=self._run_backup, args=args, name="backup", daemon=True)
+                if background
+                else threading.current_thread()
             )
-            self._backup_thread.start()
-        else:
-            self._run_backup(*args)
+            if background:
+                self._backup_thread.start()
+        if not background:
+            try:
+                self._run_backup(*args)
+            finally:
+                self._backup_thread = None
         return self.backup_view()
 
     def _run_backup(self, state: iv.InterviewState, folder: str, tier: str, include_library: bool) -> None:
