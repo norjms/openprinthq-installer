@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "train": "beta",
+  "number": 234,
+  "version": "2026.12.22-234",
+  "commit": "90c216b7fc105ecc06551ae93c40d7fe13d07056",
+  "built_at": "2026-12-22T22:07:08Z",
+  "published_at": "2026-12-22T22:07:27Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-90c216b@sha256:1cc7f14aa43f3e8ba812ad6806cd4d44e0f4dd656b85b6f0dc89956a29d8d719",
+  "parts": {
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4cb0c20@sha256:9e6bf35ea966f45ed13942d11eb4ba8680c8cc0ea56b179e6a532e726c4b4db7",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-ff55f06@sha256:e35a356719d34e3b7e24f857a68ca95667670623fdb6773285ef88c680eb531d",
+    "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5181639@sha256:8c3b7699504087fee6fb8273ccb3700aec41672998939ee20bc638f59dcedef9",
+    "hub": "ghcr.io/norjms/openprinthq:sha-4cb0c20@sha256:8ca0d11566cee0c40bec5b9f4c7622d1a9060ecdb82f5658fa6a185170b403dc",
+    "laser": "ghcr.io/norjms/openprinthq-laser:sha-6179c67@sha256:137c798afc6d585a16165873b36d6261bded9a4008404917e3d68b1dc0fec281",
+    "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:15ccdfdc305404fa7807ef1cbf7ad9ddd018b994d0f584613888340681e907d9",
+    "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls59@sha256:e7d5aecc703dc7b870873650edd6637698a0e527ca472133b3d5b7f7a7fd5551",
+    "bambustudio": "ghcr.io/norjms/openprinthq-bambustudio:02.09.01.70-ls180@sha256:80f22a768cbd12cd278c668dc5b4e485189c727d773ba28574b275109a3f7813",
+    "prusaslicer": "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:d6b52628b66cabddf18776584362572595b202b44ebde15eeb7b02bf51e10f63",
+    "crealityprint": "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:707349269bb23d7fd3d2a8d6f997c6e23facb24ae57e3d32e335146786dacaf6",
+    "bambusuite": "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:f70416397e4244e59727e4b5c1991f1d5792549b63c9abdb6b8e0bbe7c9267dc",
+    "xtoolstudio": "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:1914a756d483f7547b62d9ff02e99d08ae97a2ef0dfb95600c6e81db1927928b",
+    "eufymakestudio": "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ca8366b46e23d0d3eb95505c5e983af1d31fa7e8684c665633cb5e437346e16c",
+    "authelia": "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6fa0207d7eeeb5eb904df14de1cab90192cab7146cefac3c219ed660f",
+    "gyroidhub": "ghcr.io/norjms/gyroidhub:2.3.1@sha256:cee740c1462ea1447b78153dcf3ce7603126f07f11459072ea5e3e7884ba37bb",
+    "link-server": "ghcr.io/norjms/openprinthq-link-server:sha-b37a7f9@sha256:fab4fbfe482e974c6738c3deb6d24c31c03621d24fd19a074451379a2ab95d5a",
+    "link": "ghcr.io/norjms/openprinthq-link:sha-b37a7f9@sha256:2970283709c3ccc110d307206c252dea14a45888b4b379a03072a37eff49895e"
+  },
+  "changes": [],
+  "apps": {
+    "android": {
+      "version": "0.12.2",
+      "code": 512211,
+      "commit": "27e58b04e93329a93848d0b7b96e4095fd9bb88c",
+      "sha256": "cda073be8f0921c012bf9c16cb3862bb382fc1f44e89486d8197dc3e53db96d6"
+    },
+    "ios": {
+      "version": "0.12.2",
+      "build": "2612221720",
+      "commit": "27e58b04e93329a93848d0b7b96e4095fd9bb88c"
+    }
+  }
+}

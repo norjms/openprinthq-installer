@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 232,
-  "version": "2026.12.22-232",
-  "commit": "0cb17139a98f88694dbfd8b6d6dfcabd34f87b97",
-  "built_at": "2026-12-22T18:21:04Z",
-  "published_at": "2026-12-22T18:21:50Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-0cb1713@sha256:222a22b04013a69cb120e0b6309d35d77f3be9367883caa1a9b02a752ee70c5f",
+  "number": 234,
+  "version": "2026.12.22-234",
+  "commit": "90c216b7fc105ecc06551ae93c40d7fe13d07056",
+  "built_at": "2026-12-22T22:07:08Z",
+  "published_at": "2026-12-22T22:07:27Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-90c216b@sha256:1cc7f14aa43f3e8ba812ad6806cd4d44e0f4dd656b85b6f0dc89956a29d8d719",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-ff55f06@sha256:ea60bf11e9e6eb73c23543932db70a1a86f52083162d8cf7407a6909c26acc20",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4cb0c20@sha256:9e6bf35ea966f45ed13942d11eb4ba8680c8cc0ea56b179e6a532e726c4b4db7",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-ff55f06@sha256:e35a356719d34e3b7e24f857a68ca95667670623fdb6773285ef88c680eb531d",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5181639@sha256:8c3b7699504087fee6fb8273ccb3700aec41672998939ee20bc638f59dcedef9",
-    "hub": "ghcr.io/norjms/openprinthq:sha-ff55f06@sha256:10aaf19ddede21d33c6632866db9bafa0ae50ca7be475bb42eb1eeb84ef01c85",
+    "hub": "ghcr.io/norjms/openprinthq:sha-4cb0c20@sha256:8ca0d11566cee0c40bec5b9f4c7622d1a9060ecdb82f5658fa6a185170b403dc",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-6179c67@sha256:137c798afc6d585a16165873b36d6261bded9a4008404917e3d68b1dc0fec281",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:15ccdfdc305404fa7807ef1cbf7ad9ddd018b994d0f584613888340681e907d9",
     "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls59@sha256:e7d5aecc703dc7b870873650edd6637698a0e527ca472133b3d5b7f7a7fd5551",
@@ -28,7 +28,8 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-b37a7f9@sha256:2970283709c3ccc110d307206c252dea14a45888b4b379a03072a37eff49895e"
   },
   "changes": [
-    "A backup writes to the disk as it goes, and waits longer for Docker"
+    "Farm: keep printer access codes from everyone but an owner",
+    "Settings, Updates: a space between two sentences"
   ],
   "apps": {
     "android": {
