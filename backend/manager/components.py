@@ -51,7 +51,7 @@ SPOOLMAN_IMAGE = (
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-96336f7@sha256:1c8f6053f49fd45da522ebc71c066e8e3e3c4904a2ef87021fd5530aa651389a"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-96336f7@sha256:dccf2fc1ea23c0a81178defb228c1a266751dfe8e51b8286bcefc0c65dd846ae"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-1eea872@sha256:3be3256f6d0fd8dbe74b5b5bca91c67b79955bd90003583f2ebb55ddc2555fd8"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-71f9900@sha256:c12d65a3d77820fc9c43cad8b93598bdf96513000f83594546a5afb1009dfc30"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-c10d6e5@sha256:981ab5793b168cedafd3863050b997c1c67c3fafbe8e51be98eb7203d2641952"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
