@@ -71,7 +71,13 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             app.state.installer.rejoin_stack_network()
         except InstallerError:
             pass  # the calls that need the network say so in their own errors
-        if settings.resume_apply:
+        updating = False
+        try:
+            # An update this manager is part of carries on; it applies the plan itself (V2-TRAIN-05).
+            updating = app.state.installer.updater.on_start()
+        except InstallerError as exc:
+            log.error("could not carry on with the update: %s", exc.code)
+        if settings.resume_apply and not updating:
             try:
                 app.state.installer.resume_if_interrupted()
             except InstallerError:
@@ -83,6 +89,8 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             pass
         if settings.backup_schedule:
             app.state.installer.start_scheduler()
+        if settings.updates:
+            app.state.installer.updater.start_ticker()
         # People's OrcaSlicer desktops: the gate up when they have one each, and idle ones stopped
         # (V2-ORCA-09).
         for desktops in app.state.installer.all_desktops():
@@ -99,6 +107,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             app.state.installer.parking.start()
         yield
         app.state.installer.stop_scheduler()
+        app.state.installer.updater.stop_ticker()
         for desktops in app.state.installer.all_desktops():
             desktops.stop_ticker()
         app.state.installer.link.stop_ticker()

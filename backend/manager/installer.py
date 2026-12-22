@@ -7,6 +7,7 @@ thread and records its progress in the apply journal (V1-MGR-05).
 
 import json
 import logging
+import os
 import shutil
 import socket
 import threading
@@ -127,6 +128,10 @@ class Installer:
         from manager.link import Upkeep
 
         self.link = Upkeep(self)
+        # The release train and automatic updates (V2-TRAIN-01 to V2-TRAIN-08).
+        from manager.updater import Updater
+
+        self.updater = Updater(self)
 
     # Plumbing
 
@@ -134,6 +139,15 @@ class Installer:
         if self._driver is None:
             self._driver = self._driver_factory()
         return self._driver
+
+    def hub_client(self) -> HubClient:
+        return self._hub or HubClient(comp.hub_url())
+
+    def local_now(self) -> datetime:
+        """Now, on the owner's clock: the manager's own time zone when it was given one (TZ), else the one the
+        hub's owner chose, else UTC. The nightly jobs run by it."""
+        zone = None if os.environ.get("TZ") else self.updater.zone()
+        return datetime.now(zone) if zone else datetime.now().astimezone()
 
     def load(self) -> iv.InterviewState:
         raw = self.store.load_interview()
@@ -296,7 +310,12 @@ class Installer:
             env.name_resolves = self._name_taken
         return env
 
+    def guard_idle(self) -> None:
+        """Raises when an apply, a backup or an update is running."""
+        self._busy()
+
     def _busy(self) -> None:
+        self.updater.guard()
         if self._thread is not None and self._thread.is_alive():
             raise InstallerError("APPLY_RUNNING")
         if self._backup_thread is not None and self._backup_thread.is_alive():
@@ -670,11 +689,12 @@ class Installer:
         changed = [spec.name for spec in desired.containers if running.get(spec.name) != spec.spec_hash()]
         return {"ready": bool(changed), "changes": len(changed)}
 
-    def apply_update(self, background: bool = True) -> dict[str, Any]:
+    def apply_update(self, background: bool = True, restorer: Any = None) -> dict[str, Any]:
         """Applies this installer's build to the installed plan again (B50): the same answers, with what this
         build pins and how it sets each part up. Everything kept in the installation's volumes stays: its
         data, printers, files and certificates. As after a restore, the hub's one-time setup is done, so the
-        plan is kept and each phase runs again, replacing only the containers whose spec changed."""
+        plan is kept and each phase runs again, replacing only the containers whose spec changed. ``restorer``
+        puts databases back on the way, when an update is undone (manager.updater.Rewind)."""
         from manager.apply.runner import new_journal
 
         with self.lock:
@@ -688,6 +708,7 @@ class Installer:
             self.save(state)
             # A fresh journal: the plan is the same, so the last one would read as finished.
             self.store.save_apply(new_journal(state.plan))
+            self._restorer = restorer
         log.info("applying this installer's build to the installation")
         return self.start_apply(background=background)
 
@@ -865,14 +886,13 @@ class Installer:
         state = self.load()
         if state.stage is not iv.Stage.SUMMARY or self.backup_folder(state) is None:
             return False
-        if now.hour < self.settings.backup_hour:
+        if now.hour < self.settings.backup_hour or self.updater.active():
             return False
         journal = self._backup_journal()
         return journal.get("scheduled_for") != now.date().isoformat() and not journal.get("current")
 
     def run_schedule_once(self, now: Any = None) -> bool:
-        # The manager's own time zone (TZ), so the hour is the user's local hour.
-        now = now or datetime.now().astimezone()
+        now = now or self.local_now()
         with self.lock:
             if not self.backup_due(now):
                 return False
@@ -1465,11 +1485,13 @@ class Installer:
             return False
         if comp.store_mode(state.plan) is not Mode.MANAGED or now.hour < self.settings.backup_hour + 1:
             return False
+        if self.updater.active():
+            return False
         journal = self._store_updates_journal()
         return journal.get("auto_for") != now.date().isoformat() and not journal.get("running")
 
     def run_store_updates_once(self, now: Any = None) -> bool:
-        now = now or datetime.now().astimezone()
+        now = now or self.local_now()
         with self.lock:
             if not self.store_updates_due(now):
                 return False
@@ -1727,6 +1749,8 @@ class Installer:
             "store_updates": self.store_updates_view() if state.stage is iv.Stage.SUMMARY else None,
             # This installer's build, waiting to be applied (B50).
             "update": self.update_view(state),
+            # The release train, and an update to it (V2-TRAIN-01).
+            "release": self.updater.view() if state.stage is iv.Stage.SUMMARY or state.installed else None,
             # A newer OrcaSlicer for the desktop and the farm's slicer, waiting for the owner (V2-ORCA-17).
             "orcaslicer_update": self.orcaslicer_update_view(state),
             # Whether each secret is set. Never a value (V1-MGR-03).

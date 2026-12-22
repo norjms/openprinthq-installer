@@ -28,3 +28,7 @@ CMD ["python", "-m", "manager"]
 FROM api
 COPY --from=ui-build /ui/build /app/ui
 ENV AHI_UI_DIR=/app/ui
+# Which release this is, as in Dockerfile.compiled: only for trying an update with a build from source.
+ARG AHI_RELEASE_NUMBER=""
+ARG AHI_RELEASE_VERSION=""
+ENV AHI_RELEASE_NUMBER=$AHI_RELEASE_NUMBER AHI_RELEASE_VERSION=$AHI_RELEASE_VERSION

@@ -197,6 +197,18 @@ def apply_update(request: Request) -> dict[str, Any]:
     return _installer(request).apply_update()
 
 
+@router.post("/release/check")
+def check_release(request: Request) -> dict[str, Any]:
+    """Reads the release trains now (V2-TRAIN-03)."""
+    return {"release": _installer(request).updater.check()}
+
+
+@router.post("/release/install", status_code=202)
+def install_release(request: Request) -> dict[str, Any]:
+    """Updates to the chosen train's release, backed up first and undone if it fails (V2-TRAIN-05)."""
+    return {"release": _installer(request).updater.start(automatic=False)}
+
+
 @router.post("/orcaslicer/desktops", status_code=202)
 def change_desktops(body: DesktopsIn, request: Request) -> dict[str, Any]:
     """One OrcaSlicer desktop for everyone, or one for each person, after the install (V2-ORCA-09)."""

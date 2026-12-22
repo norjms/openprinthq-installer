@@ -36,6 +36,8 @@ class FakePostgres:
     scripts: list[tuple[str, str, str]] = field(default_factory=list)
     # Databases a restore loaded, in order.
     restored: list[str] = field(default_factory=list)
+    # Schemas set aside while an update is undone (manager.updater), per database: name to its tables.
+    aside: dict[str, dict[str, dict[str, list[str]]]] = field(default_factory=dict)
 
     def connect(self, *, host: str, port: int, user: str, password: str, database: str, timeout: float = 10):
         if not self.up:
@@ -86,6 +88,24 @@ class _FakeConn:
             s.databases[m.group(1)] = m.group(2)
             return None
         tables = s.tables.setdefault(self.database, {})
+        aside = s.aside.setdefault(self.database, {})
+        if sql.startswith("SELECT table_schema, table_name, column_name"):
+            return [["public", name, "token", "text", "YES", None] for name in tables]
+        if sql.startswith("SELECT schema_name"):
+            return [["public"], *([name] for name in aside)]
+        m = re.match(r'SELECT \* FROM "public"."(\w+)"$', sql)
+        if m:
+            return [[row] for row in tables[m.group(1)]]
+        m = re.match(r'ALTER SCHEMA "public" RENAME TO "(\w+)"$', sql)
+        if m:
+            aside[m.group(1)] = s.tables.pop(self.database)
+            return None
+        if sql == 'CREATE SCHEMA "public"':
+            return None
+        m = re.match(r'DROP SCHEMA "(\w+)" CASCADE$', sql)
+        if m:
+            del aside[m.group(1)]
+            return None
         if sql.startswith("CREATE TABLE IF NOT EXISTS"):
             if s.databases[self.database] != self.user and not superuser:
                 raise InstallerError("DB_CHECK_FAILED", "permission denied for schema public")
@@ -172,6 +192,23 @@ class FakeHub:
         assert api_key == self.key
         self.files = files
         self.files_told.append(files)
+
+    # Settings, Updates (V2-TRAIN-02): the owner's answers (None: a hub without them), and what it was told.
+    release_settings: dict | None = None
+    release_told: list[tuple[dict, str | None]] = field(default_factory=list)
+
+    def release(self, api_key: str) -> dict | None:
+        assert api_key == self.key
+        return dict(self.release_settings) if self.release_settings is not None else None
+
+    def report_release(self, api_key: str, status: dict, request_done: str | None = None) -> bool:
+        assert api_key == self.key
+        if self.release_settings is None:
+            return False
+        self.release_told.append((status, request_done))
+        if request_done and (self.release_settings.get("request") or {}).get("id") == request_done:
+            self.release_settings["request"] = None
+        return True
 
     def set_crafts(self, api_key: str, crafts: list[str]) -> list[str]:
         assert api_key == self.key

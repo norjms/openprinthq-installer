@@ -10,6 +10,9 @@ runs (``docker exec artisanhub-manager python -m manager <command>``, or with th
 - ``signin-link`` prints a new one-time sign-in link.
 - ``api-token`` makes a new API token for scripts and prints it once; the previous one stops working.
 - ``signout-all`` signs every browser out and cancels sign-in links not used yet.
+
+``supervise-update`` is not for people: the manager starts a second container with it, which swaps the manager
+for a newer one and back if that fails (manager.update_supervisor).
 """
 
 import sys
@@ -78,6 +81,14 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     if "--healthcheck" in args:
         return healthcheck(settings.port)
+    if args and args[0] == "supervise-update":
+        import logging
+
+        from manager.driver import real_driver
+        from manager.update_supervisor import Supervisor
+
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+        return Supervisor(settings.data_dir, real_driver()).run()
     if args and args[0] in COMMANDS:
         return command(args[0], settings, tuple(args[1:]))
     if args:

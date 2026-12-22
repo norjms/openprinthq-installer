@@ -240,6 +240,33 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
 
+    def release(self, api_key: str) -> dict[str, Any] | None:
+        """The owner's answers in Settings, Updates (V2-TRAIN-02): the train, whether updates are installed
+        automatically, the time zone, and a request not yet done. None from a hub without them."""
+        path = "/api/setup/v1/release"
+        response = self._request("GET", path, headers={"Authorization": f"Bearer {api_key}"})
+        if response.status_code == 404:
+            return None
+        body = self._json(response, path)
+        if response.status_code != 200 or not isinstance(body.get("automatic"), bool):
+            raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
+        return body
+
+    def report_release(self, api_key: str, status: dict[str, Any], request_done: str | None = None) -> bool:
+        """Tells the hub how updates stand, for that page. False from a hub without it."""
+        path = "/api/setup/v1/release"
+        response = self._request(
+            "PUT",
+            path,
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"status": status, "request_done": request_done},
+        )
+        if response.status_code in (404, 405):
+            return False
+        if response.status_code != 200:
+            raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
+        return True
+
     def keys(self, api_key: str) -> list[dict[str, Any]]:
         """The team's keys, with their scopes, whether revoked, and when first and last used."""
         response = self._request("GET", "/api/mobile/v1/keys", headers={"Authorization": f"Bearer {api_key}"})
