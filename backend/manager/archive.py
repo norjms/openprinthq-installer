@@ -41,6 +41,7 @@ _CHECK = b"artisanhub backup key check"
 MANIFEST = "manifest.json"
 PLAN = "plan.json"
 ENCRYPTED_SUFFIX = ".enc"
+SYNC_EVERY = 64 << 20
 
 
 def new_salt() -> bytes:
@@ -57,6 +58,32 @@ def derive_key(
 
 def key_check(key: bytes) -> str:
     return base64.b64encode(hmac.new(key, _CHECK, hashlib.sha256).digest()).decode("ascii")
+
+
+class Steady:
+    """A file that puts what it was given on the disk as it goes, not all at the end. A backup writes tens of
+    gigabytes: left to pile up in memory, they were written out in one go, and the hub, its database and
+    Docker itself then waited minutes for the disk."""
+
+    def __init__(self, file: BinaryIO, every: int = SYNC_EVERY) -> None:
+        self._file = file
+        self._every = every
+        self._waiting = 0
+
+    def write(self, data: bytes) -> int:
+        count = self._file.write(data)
+        self._waiting += len(data)
+        if self._waiting >= self._every:
+            self._file.flush()
+            os.fdatasync(self._file.fileno())
+            self._waiting = 0
+        return count
+
+    def tell(self) -> int:
+        return self._file.tell()
+
+    def close(self) -> None:
+        self._file.close()
 
 
 def _aad(name: str, index: int, last: bool) -> bytes:
@@ -138,7 +165,8 @@ class Writer:
         self.salt = salt
         self.scratch = scratch
         self.members: list[dict[str, Any]] = []
-        self._tar = tarfile.open(path, mode="w", format=tarfile.PAX_FORMAT)
+        self._file = path.open("wb")
+        self._tar = tarfile.open(fileobj=Steady(self._file), mode="w", format=tarfile.PAX_FORMAT)  # type: ignore[call-overload]
 
     def add_plain(self, name: str, data: bytes) -> None:
         self._tar.addfile(_tar_info(name, len(data)), io.BytesIO(data))
@@ -149,7 +177,7 @@ class Writer:
         counter = _Counter(source)
         try:
             with sealed_path.open("wb") as sealed:
-                size = encrypt_stream(self.key, name, counter, sealed)
+                size = encrypt_stream(self.key, name, counter, Steady(sealed))  # type: ignore[arg-type]
             with sealed_path.open("rb") as sealed:
                 self._tar.addfile(_tar_info(name + ENCRYPTED_SUFFIX, size), sealed)
         finally:
@@ -166,9 +194,11 @@ class Writer:
         }
         self.add_plain(MANIFEST, json.dumps(body, indent=2, sort_keys=True).encode("utf-8"))
         self._tar.close()
+        self._file.close()
 
     def abort(self) -> None:
         self._tar.close()
+        self._file.close()
         self.path.unlink(missing_ok=True)
 
 

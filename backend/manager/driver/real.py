@@ -137,8 +137,15 @@ def _gpu_host_config(kind: str | None) -> dict:
 STOP_TIMEOUT_S = 30
 
 
+# How long Docker may take over one answer. While a busy disk catches up, making or removing a container has
+# taken more than two minutes, and giving up then failed a backup that was going well.
+ANSWER_TIMEOUT_S = 600
+
+
 class DockerDriver(Driver):
-    def __init__(self, base_url: str | None = None, timeout: int = 120, any_host_port: bool = False) -> None:
+    def __init__(
+        self, base_url: str | None = None, timeout: int = ANSWER_TIMEOUT_S, any_host_port: bool = False
+    ) -> None:
         # With any_host_port, Docker picks a free host port for each published port, so test installs can run
         # side by side on one machine. Installs never set it: there the host port is the point.
         self._any_host_port = any_host_port
