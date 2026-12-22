@@ -1717,3 +1717,110 @@ check = [
   "Or leave the app named in the detail out for now.",
 ]
 telemetry = true
+
+[codes.UPDATE_CHANNEL_UNREACHABLE]
+message = "The installer could not read which versions of OpenPrintHQ are out."
+check = [
+  "This machine needs to reach raw.githubusercontent.com over HTTPS.",
+  "The installer tries again on its own. Check now tries at once.",
+]
+telemetry = true
+
+[codes.UPDATE_CHANNEL_BAD]
+message = "The published version does not match what it says it is, so it was not installed."
+check = [
+  "Nothing on this installation changes. The next version that checks is offered instead.",
+]
+telemetry = true
+
+[codes.UPDATE_NONE]
+message = "There is no newer version to install."
+check = [
+  "Check now looks for one on the release train you chose.",
+]
+telemetry = true
+
+[codes.UPDATE_RUNNING]
+message = "OpenPrintHQ is being updated."
+check = [
+  "Wait for it to finish; Settings, Updates in the hub shows how far it is.",
+]
+telemetry = true
+
+[codes.UPDATE_PRINTING]
+message = "A printer is printing, so the update waits."
+check = [
+  "Install it when the printers in the detail have finished.",
+]
+telemetry = true
+
+[codes.UPDATE_FARM_UNREADABLE]
+message = "The print farm does not say whether anything is printing, so the update waits."
+check = [
+  "Check that OpenPrintHQ Farm opens in the hub.",
+  "You can still install the update yourself from Settings, Updates in the hub.",
+]
+telemetry = true
+
+[codes.UPDATE_DESKTOP_IN_USE]
+message = "Someone has a desktop app open, so the update waits."
+check = [
+  "It is installed once nobody is on a desktop.",
+]
+telemetry = true
+
+[codes.UPDATE_NEEDS_BACKUP]
+message = "Automatic updates need backups, and they are not set up."
+check = [
+  "Set up backups in the installer's settings. Every update starts with one.",
+]
+telemetry = true
+
+[codes.UPDATE_NO_SPACE]
+message = "There is not enough free space on this machine to update."
+check = [
+  "Free up space until at least 15 GB is free, then try again.",
+]
+telemetry = true
+
+[codes.UPDATE_FAILED_BEFORE]
+message = "This version was tried and did not work here, so it is not installed on its own again."
+check = [
+  "The next version is. To try this one again, install it from Settings, Updates in the hub.",
+]
+telemetry = true
+
+[codes.UPDATE_NOT_HERE]
+message = "This installer cannot replace itself here."
+check = [
+  "It has to run as the documented container, from a published version of OpenPrintHQ.",
+]
+telemetry = true
+
+[codes.UPDATE_INTERRUPTED]
+message = "The update was cut off before anything was replaced."
+check = [
+  "Nothing changed. It is tried again on its own, or install it yourself.",
+]
+telemetry = true
+
+[codes.UPDATE_TIMED_OUT]
+message = "The update stopped moving."
+check = [
+  "The version before was put back. Read the installer's log for where it stopped.",
+]
+telemetry = true
+
+[codes.UPDATE_MANAGER_UNHEALTHY]
+message = "The new version of the installer did not start."
+check = [
+  "The version before was put back, and your printers and data are as they were.",
+]
+telemetry = true
+
+[codes.UPDATE_CHECK_FAILED]
+message = "A part did not work after the update."
+check = [
+  "The version before was put back. The detail names the part.",
+]
+telemetry = true

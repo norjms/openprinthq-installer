@@ -79,8 +79,9 @@ def _farm(
     body: dict | None = None,
     printer_id: int | None = None,
     params: dict | None = None,
+    suffix: str = "",
 ) -> Any:
-    path = "" if printer_id is None else str(int(printer_id))
+    path = "" if printer_id is None else f"{int(printer_id)}{suffix}"
     try:
         with http() as client:
             response = client.request(
@@ -119,6 +120,27 @@ def _say(detail: Any) -> str:
     if isinstance(detail, list):
         detail = "; ".join(str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in detail)
     return str(detail or "the farm refused it")[:300]
+
+
+def listed(http: Callable[[], httpx.Client], secrets: SecretStore) -> list[dict]:
+    """The printers in the farm, as its API lists them."""
+    found = _farm(http, secrets, "GET")
+    return found if isinstance(found, list) else found.get("printers", [])
+
+
+def states(http: Callable[[], httpx.Client], secrets: SecretStore) -> list[dict[str, Any]]:
+    """What each printer is doing now: its name, whether the farm is connected to it, and its state."""
+    out = []
+    for printer in listed(http, secrets):
+        now = _farm(http, secrets, "GET", printer_id=printer["id"], suffix="/status")
+        out.append(
+            {
+                "name": str(printer.get("name") or printer["id"]),
+                "connected": bool(now.get("connected")),
+                "state": str(now.get("state") or "").upper(),
+            }
+        )
+    return out
 
 
 def _in_farm(found: list[dict]) -> dict[str, dict]:

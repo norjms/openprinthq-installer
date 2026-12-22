@@ -149,6 +149,15 @@ class ContainerState:
 
 
 @dataclass(frozen=True)
+class ImageInfo:
+    """An image on this machine: Docker's id for it, and the environment and labels it was built with."""
+
+    id: str
+    env: dict[str, str] = field(default_factory=dict)
+    labels: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class HostInfo:
     """What the Docker host reports about itself, for preflight (V1-PRE-01)."""
 
@@ -207,9 +216,45 @@ class Driver(ABC):
     @abstractmethod
     def image_present(self, image: str) -> bool: ...
 
+    @abstractmethod
+    def image_info(self, image: str) -> ImageInfo | None:
+        """An image on this machine, or None when it is not here."""
+
+    @abstractmethod
+    def remove_image(self, image: str) -> None:
+        """Remove an image from this machine. One that is not here is not an error; one a container uses is
+        refused by Docker and stays."""
+
     # Containers
     @abstractmethod
     def create_container(self, spec: ContainerSpec) -> None: ...
+
+    @abstractmethod
+    def clone(
+        self,
+        source: str,
+        name: str,
+        image: str,
+        *,
+        command: tuple[str, ...] = (),
+        aliases: tuple[str, ...] = (),
+        labels: tuple[tuple[str, str], ...] = (),
+        restart: str = DEFAULT_RESTART,
+        helper: bool = False,
+    ) -> None:
+        """Create a container like ``source``, which someone else may have made with options of their own,
+        from ``image``: the same mounts, ports, networks, limits and settings (V2-TRAIN-05). What came from
+        the old image, its environment and labels, comes from the new one instead. ``aliases`` are added to
+        its names on the networks it is on. With ``helper`` it gets the mounts and environment alone: no
+        ports, no network and no health check, to run ``command`` beside the source. Not started."""
+
+    @abstractmethod
+    def rename(self, name: str, new: str) -> None:
+        """Give a container, running or not, another name."""
+
+    @abstractmethod
+    def set_restart(self, name: str, policy: str) -> None:
+        """Change a container's restart policy ("no", "unless-stopped" and so on)."""
 
     @abstractmethod
     def start(self, name: str) -> None: ...

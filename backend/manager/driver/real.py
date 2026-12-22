@@ -16,10 +16,12 @@ from docker.types import Mount as DockerMount
 from requests import exceptions as requests_errors
 
 from manager.driver.base import (
+    DEFAULT_RESTART,
     ContainerSpec,
     ContainerState,
     Driver,
     HostInfo,
+    ImageInfo,
     NetworkState,
     PullProgress,
     VolumeState,
@@ -61,6 +63,56 @@ def _ipv4_subnet(network: dict) -> str:
         if subnet and ":" not in subnet:
             return subnet
     return ""
+
+
+def _env_dict(items: list[str] | None) -> dict[str, str]:
+    return {key: value for key, _, value in (item.partition("=") for item in items or [])}
+
+
+def _like(
+    raw: dict,
+    base: dict,
+    image: str,
+    command: tuple[str, ...],
+    aliases: tuple[str, ...],
+    labels: dict[str, str],
+    restart: str,
+    helper: bool,
+) -> tuple[dict, list[tuple[str, list[str]]]]:
+    """The create request for a container like the inspected one (Driver.clone), and the networks to join
+    besides its first, each with its names there. ``base`` is the configuration of the image it runs, whose
+    own settings are left for the new image to give."""
+    config, host = raw.get("Config") or {}, dict(raw.get("HostConfig") or {})
+    built = set(base.get("Env") or [])
+    old_labels = base.get("Labels") or {}
+    body: dict = {
+        "Image": image,
+        "Env": [item for item in config.get("Env") or [] if item not in built],
+        "Labels": {k: v for k, v in (config.get("Labels") or {}).items() if old_labels.get(k) != v} | labels,
+    }
+    for key in ("Cmd", "Entrypoint", "User", "WorkingDir"):
+        if config.get(key) and config.get(key) != base.get(key):
+            body[key] = config[key]
+    if command:
+        body["Cmd"] = list(command)
+    host["RestartPolicy"] = {"Name": restart, "MaximumRetryCount": 0}
+    if helper:
+        keep = ("Binds", "Mounts", "LogConfig", "SecurityOpt", "GroupAdd", "UsernsMode", "RestartPolicy")
+        body["HostConfig"] = {k: v for k, v in host.items() if k in keep} | {"NetworkMode": "none"}
+        body["Healthcheck"] = {"Test": ["NONE"]}
+        return body, []
+    body["HostConfig"] = host
+    body["ExposedPorts"] = {port: {} for port in host.get("PortBindings") or {}}
+    own = {str(raw.get("Id") or "")[:12], str(config.get("Hostname") or "")}
+    networks = {
+        name: sorted({a for a in (found or {}).get("Aliases") or [] if a not in own} | set(aliases))
+        for name, found in ((raw.get("NetworkSettings") or {}).get("Networks") or {}).items()
+    }
+    first = str(host.get("NetworkMode") or "")
+    if first in networks and first != "bridge":
+        body["NetworkingConfig"] = {"EndpointsConfig": {first: {"Aliases": networks[first]}}}
+    others = [(n, a) for n, a in networks.items() if n not in (first, "bridge", "host", "none")]
+    return body, others
 
 
 def _gpu_host_config(kind: str | None) -> dict:
@@ -187,6 +239,67 @@ class DockerDriver(Driver):
             return False
         except docker_errors.APIError as exc:
             raise self._fail(exc, image) from exc
+
+    def image_info(self, image: str) -> ImageInfo | None:
+        try:
+            raw = self._api.inspect_image(image)
+        except docker_errors.NotFound:
+            return None
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, image) from exc
+        config = raw.get("Config") or {}
+        return ImageInfo(
+            id=str(raw.get("Id") or ""),
+            env=_env_dict(config.get("Env")),
+            labels=dict(config.get("Labels") or {}),
+        )
+
+    def remove_image(self, image: str) -> None:
+        try:
+            self._api.remove_image(image)
+        except docker_errors.NotFound:
+            pass
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, image) from exc
+
+    def clone(
+        self,
+        source: str,
+        name: str,
+        image: str,
+        *,
+        command: tuple[str, ...] = (),
+        aliases: tuple[str, ...] = (),
+        labels: tuple[tuple[str, str], ...] = (),
+        restart: str = DEFAULT_RESTART,
+        helper: bool = False,
+    ) -> None:
+        try:
+            raw = self._api.inspect_container(source)
+            try:
+                base = self._api.inspect_image(raw["Image"]).get("Config") or {}
+            except docker_errors.NotFound:
+                base = {}  # the old image is gone: everything is taken as the container's own
+            body, others = _like(raw, base, image, command, aliases, dict(labels), restart, helper)
+            self._api.create_container_from_config(body, name)
+            for network, names in others:
+                self._api.connect_container_to_network(name, network, aliases=names or None)
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            if isinstance(exc, docker_errors.NotFound) and "image" in _explain(exc).lower():
+                raise InstallerError("DRIVER_IMAGE_NOT_FOUND", image) from exc
+            raise self._fail(exc, f"container {name}") from exc
+
+    def rename(self, name: str, new: str) -> None:
+        try:
+            self._api.rename(name, new)
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"container {name}") from exc
+
+    def set_restart(self, name: str, policy: str) -> None:
+        try:
+            self._api.update_container(name, restart_policy={"Name": policy})
+        except (docker_errors.APIError, requests_errors.RequestException) as exc:
+            raise self._fail(exc, f"container {name}") from exc
 
     # Containers
     def create_container(self, spec: ContainerSpec) -> None:
