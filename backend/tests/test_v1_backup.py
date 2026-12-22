@@ -456,3 +456,16 @@ def test_a_restore_never_loads_into_a_database_that_already_holds_data(tmp_path)
     assert view["apply"]["state"] == "failed"
     assert view["apply"]["error"]["code"] == "RESTORE_DATABASE_NOT_EMPTY"
     assert pg2.tables["hub"] == {"other": ["data"]}
+
+
+@pytest.mark.req("V1-BACK-03")
+def test_a_backup_puts_its_data_on_the_disk_as_it_goes(tmp_path, monkeypatch):
+    """A hub's worth of data written out in one go kept the whole machine waiting for the disk."""
+    synced = []
+    monkeypatch.setattr(archive.os, "fdatasync", lambda number: synced.append(number))
+    out = archive.Steady((tmp_path / "x").open("wb"), every=1000)
+    for _ in range(25):
+        out.write(b"a" * 100)
+    assert len(synced) == 2 and out.tell() == 2500
+    out.close()
+    assert (tmp_path / "x").read_bytes() == b"a" * 2500

@@ -628,7 +628,7 @@ def _volume(
             "backup-volume",
             mounts=(Mount(volume_name(plan, item), "/v", read_only=True),),
         ) as name, tempfile.TemporaryFile(dir=scratch) as raw:  # fmt: skip
-            driver.copy_from(name, "/v", raw)
+            driver.copy_from(name, "/v", archive.Steady(raw))  # type: ignore[arg-type]
             raw.seek(0)
             add(raw)
     finally:
