@@ -41,7 +41,9 @@ train is empty.
 
 - `installer` is the only field an installation acts on. It must be this repository's image, by digest, and the image's
   own number must be the record's.
-- `parts` and `changes` are for people. `parts` uses the names `tools/release_train.py` writes.
+- `parts` and `changes` are for people. `parts` uses the names `tools/release_train.py` writes. An update reads two of
+  them, `spoolman` and `gyroidhub`: those keep a database in a volume, which is copied before the switch unless the
+  record says the image stays as it is.
 - Keys a reader does not know are ignored. The pipeline adds `apps`, the phone apps' versions; a change to the apps alone
   leaves `number`, `version` and `installer` as they were, so no installation sees an update in it.
 - Promotion copies the record: only `train` and `published_at` change, and nothing is built again.

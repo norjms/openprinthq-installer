@@ -98,8 +98,8 @@ DATABASES = {
     "openprinthq": "openprinthq",
     backups.OPHQ_ENGINE: "openprinthq",
 }
-# Parts that keep a database of their own in a volume, by the part's name in a release: copied only when the
-# release changes that part.
+# Parts that keep a database of their own in a volume, by the part's name in a release: copied unless
+# the release says that part stays as it is.
 VOLUME_PARTS = {"spoolman": ("spoolman", "data"), "gyroidhub": ("models", "data")}
 SET_ASIDE = "set_aside_"
 COLUMNS = (
@@ -715,7 +715,8 @@ class Updater:
         shapes: dict[str, str] = {}
         members: list[dict[str, Any]] = []
         here = trains.parts()
-        volumes = {VOLUME_PARTS[p] for p in VOLUME_PARTS if release.parts.get(p) not in (None, here.get(p))}
+        # Copied unless the release says the part stays as it is: a train file need not name every part.
+        volumes = {VOLUME_PARTS[p] for p in VOLUME_PARTS if release.parts.get(p) != here.get(p)}
         wanted = [i for i in backups.items(plan, "full") if i.kind == "postgres"]
         wanted += [i for i in backups.items(plan, "full") if (i.component, i.volume) in volumes]
         for item in wanted:
