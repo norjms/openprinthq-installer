@@ -29,7 +29,8 @@ publishes a traceability report. Implementation choices are in
 [docs/v1-implementation-notes.md](docs/v1-implementation-notes.md).
 
 How to start and sign in to the manager: [docs/running-the-manager.md](docs/running-the-manager.md). The install
-API: [docs/install-api.md](docs/install-api.md). Names that keep the product's old name:
+API: [docs/install-api.md](docs/install-api.md). Release trains and how an update is installed and undone:
+[docs/release-trains.md](docs/release-trains.md). Names that keep the product's old name:
 [docs/legacy-names.md](docs/legacy-names.md).
 
 ## Layout

@@ -35,6 +35,8 @@ POST /api/v1/install/orcaslicer/update/check
 POST /api/v1/install/preflight
 POST /api/v1/install/preflight/continue
 POST /api/v1/install/printers
+POST /api/v1/install/release/check
+POST /api/v1/install/release/install
 POST /api/v1/install/restore
 POST /api/v1/install/restore/check
 POST /api/v1/install/steps/{step_id}/defer

@@ -52,6 +52,11 @@ FROM debian:bookworm-slim
 # The license record service (B19), given when the published image is built; empty, nothing can be accepted.
 ARG AHI_LICENSE_RECORD_URL=""
 ENV AHI_DATA_DIR=/data AHI_UI_DIR=/app/ui AHI_LICENSE_RECORD_URL=$AHI_LICENSE_RECORD_URL
+# Which release this is (docs/release-trains.md), given when it is built for a train: the count of commits on
+# main, and the version people see, such as 2026.12.22-412. Empty for a build by hand.
+ARG AHI_RELEASE_NUMBER=""
+ARG AHI_RELEASE_VERSION=""
+ENV AHI_RELEASE_NUMBER=$AHI_RELEASE_NUMBER AHI_RELEASE_VERSION=$AHI_RELEASE_VERSION
 COPY --from=build /out/run_manager.dist /app
 COPY --from=ui-build /ui/build /app/ui
 EXPOSE 18367

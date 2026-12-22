@@ -76,6 +76,8 @@ its `sha-` tag instead of `latest`.
 | `interview.json` | Answers, check and step results, and the plan once built. No secrets. | the manager |
 | `apply.json` | The apply journal: each phase, when it started and finished, and any error. | the manager |
 | `secrets.json` | Generated passwords, the hub's setup token and the installer's hub API key. | the manager only (0600) |
+| `updates.json` | The release trains as last read, and the updates installed. | the manager |
+| `update/` | An update in progress, and what going back from it needs, copies of the databases among it. | the manager only |
 | `signin.json` | The installer's service account: hashes of its sign-in links, sessions and API token, never the values. | the manager only (0600) |
 
 Each file is replaced whole on every change, so a crash leaves the previous version, never half a file.
@@ -88,7 +90,11 @@ skipping every phase already finished (V1-MGR-05). The hub's one-time setup is n
 
 ## Upgrading
 
-Remove the manager container and start it again with the command above and the new image. Keep the
+The hub's Settings, Updates page does this: it shows the newest version on your release train, installs it when you
+press Update now, or on its own when automatic updates are on, and puts the version before back if anything fails
+([release-trains.md](release-trains.md)).
+
+By hand: remove the manager container and start it again with the command above and the new image. Keep the
 `artisanhub-manager` volume: everything the manager knows is in it.
 
 ```sh
@@ -96,7 +102,8 @@ docker rm -f artisanhub-manager
 ```
 
 A new container is not on the installation's private network at first. The manager joins it again by
-itself as it starts, so it can reach the hub, Authelia, LLDAP and the databases as before.
+itself as it starts, so it can reach the hub, Authelia, LLDAP and the databases as before. Then apply the new build
+from the summary, Update.
 
 ## Environment
 
@@ -118,4 +125,10 @@ itself as it starts, so it can reach the hub, Authelia, LLDAP and the databases 
 | `AHI_LICENSE_RECORD_URL` | set in the published image | The record service each acceptance of the agreement is sent to, with the installation's fingerprint. The published image is built with ours; unset, nothing can be accepted. The agreement can be accepted only while the service answers with a receipt signed with our key. |
 | `AHI_UI_DIR` | `/app/ui` in the image | The built installer screens. Set in the image. Unset means the API only. |
 | `AHI_DESKTOP_GPU` | none | `nvidia` gives every OrcaSlicer desktop the host's NVIDIA card, for drawing and for encoding the picture. The host needs NVIDIA's driver 595.80 or newer (from NVIDIA's own installer) and the NVIDIA container toolkit configured for Docker (`nvidia-ctk runtime configure --runtime=docker`). Desktops already running get it at their next start; the shared one at the next apply. |
-| `TZ` | `UTC` | The manager's time zone, for the nightly backup's hour. |
+| `AHI_UPDATE_CHECK` | `04:30 America/Chicago` | When the release trains are read each day: a time and a time zone. |
+| `AHI_UPDATE_WINDOW` | `04:30-08:00` | The hours automatic updates are installed in, on the owner's clock. |
+| `AHI_UPDATES` | `1` | Set to `0` to leave the release trains alone: nothing is read, offered or installed. |
+| `AHI_RELEASES_URL` | the `release-trains` branch | Where the trains' records are read, for trying an update with records of your own. |
+| `AHI_RELEASES_IMAGE` | `ghcr.io/norjms/openprinthq-installer` | The one image a record may name. |
+| `AHI_RELEASE_NUMBER`, `AHI_RELEASE_VERSION` | set in the published image | Which release this is. |
+| `TZ` | the hub's time zone, else `UTC` | The manager's time zone, for the nightly backup's hour and automatic updates. Without it, the time zone of the hub's alert rules is used once the hub runs. |

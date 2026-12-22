@@ -15,10 +15,12 @@ from dataclasses import dataclass, field, replace
 from typing import BinaryIO
 
 from manager.driver.base import (
+    DEFAULT_RESTART,
     ContainerSpec,
     ContainerState,
     Driver,
     HostInfo,
+    ImageInfo,
     NetworkState,
     PullProgress,
     VolumeState,
@@ -51,6 +53,10 @@ class _Container:
     exit_code: int | None = None
     logs: str = ""
     networks: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Docker's id, which a container keeps when it is renamed.
+    id: str = ""
+    # Docker's health status, for a test to set.
+    health: str = ""
     # Files in the container's own filesystem, by absolute path.
     files: dict[str, "FakeFile"] = field(default_factory=dict)
 
@@ -79,6 +85,9 @@ class FakeDriver(Driver):
         self.unpullable: set[str] = set(unpullable)
         self.behaviour = behaviour
         self.containers: dict[str, _Container] = {}
+        # What image_info answers for an image, when a test says, and how many containers each name has had.
+        self.image_infos: dict[str, ImageInfo] = {}
+        self._made: dict[str, int] = {}
         self.volumes: dict[str, dict[str, str]] = {}
         self.networks: dict[str, dict[str, str]] = {}
         # Each network's (internal, subnet), the subnet given out the way Docker would, one per network.
@@ -117,6 +126,7 @@ class FakeDriver(Driver):
     def mutating_calls(self) -> list[tuple[str, str]]:
         reads = {
             "image_present",
+            "image_info",
             "inspect",
             "list_containers",
             "list_volumes",
@@ -156,7 +166,79 @@ class FakeDriver(Driver):
         self._call("image_present", image)
         return image in self.images
 
+    def image_info(self, image: str) -> ImageInfo | None:
+        self._call("image_info", image)
+        if image not in self.images:
+            return None
+        return self.image_infos.get(image) or ImageInfo(
+            id=f"sha256:{hashlib.sha256(image.encode()).hexdigest()}"
+        )
+
     # Containers
+    def remove_image(self, image: str) -> None:
+        self._call("remove_image", image)
+        if any(c.spec.image == image for c in self.containers.values()):
+            raise InstallerError("DRIVER_OPERATION_FAILED", f"{image} is in use")
+        self.images.discard(image)
+
+    def _new_id(self, name: str) -> str:
+        """The hash of the name for the first container of a name, and another for each one after it."""
+        self._made[name] = self._made.get(name, 0) + 1
+        count = self._made[name]
+        return hashlib.sha256((name if count == 1 else f"{name}#{count}").encode()).hexdigest()
+
+    def clone(
+        self,
+        source: str,
+        name: str,
+        image: str,
+        *,
+        command: tuple[str, ...] = (),
+        aliases: tuple[str, ...] = (),
+        labels: tuple[tuple[str, str], ...] = (),
+        restart: str = DEFAULT_RESTART,
+        helper: bool = False,
+    ) -> None:
+        self._call("clone", name)
+        old = self._get(source)
+        if name in self.containers:
+            raise InstallerError("DRIVER_NAME_IN_USE", f"container {name}")
+        if image not in self.images and not any(
+            i.id == image for i in map(self.image_info, set(self.images))
+        ):
+            raise InstallerError("DRIVER_IMAGE_NOT_FOUND", image)
+        spec = replace(
+            old.spec,
+            name=name,
+            image=image,
+            command=command or old.spec.command,
+            aliases=() if helper else tuple(dict.fromkeys((*old.spec.aliases, *aliases))),
+            labels=tuple(sorted({**old.spec.label_dict(), **dict(labels)}.items())),
+            restart=restart,
+            ports=() if helper else old.spec.ports,
+            network=None if helper else old.spec.network,
+        )
+        made = _Container(spec=spec, id=self._new_id(name))
+        if not helper:
+            made.networks = {
+                n: (name, *(a for a in names if a != old.spec.name), *aliases)
+                for n, names in old.networks.items()
+            }
+        self.containers[name] = made
+
+    def rename(self, name: str, new: str) -> None:
+        self._call("rename", name)
+        container = self._get(name)
+        if new in self.containers:
+            raise InstallerError("DRIVER_NAME_IN_USE", f"container {new}")
+        container.spec = replace(container.spec, name=new)
+        self.containers[new] = self.containers.pop(name)
+
+    def set_restart(self, name: str, policy: str) -> None:
+        self._call("set_restart", name)
+        container = self._get(name)
+        container.spec = replace(container.spec, restart=policy)
+
     def create_container(self, spec: ContainerSpec) -> None:
         self._call("create_container", spec.name)
         if spec.name in self.containers:
@@ -178,7 +260,7 @@ class FakeDriver(Driver):
                 continue
             # Docker creates a missing named volume, unlabelled, when a container mounts it.
             self.volumes.setdefault(mount.volume, {})
-        container = _Container(spec=spec)
+        container = _Container(spec=spec, id=self._new_id(spec.name))
         if spec.network is not None:
             container.networks[spec.network] = (spec.name, *spec.aliases)
         for network, aliases in spec.extra_networks:
@@ -230,7 +312,8 @@ class FakeDriver(Driver):
             restart=spec.restart,
             env=spec.env_dict(),
             networks=tuple(sorted(container.networks)),
-            id=hashlib.sha256(spec.name.encode()).hexdigest(),
+            health=container.health,
+            id=container.id,
         )
 
     def list_containers(self, labels: dict[str, str]) -> list[ContainerState]:

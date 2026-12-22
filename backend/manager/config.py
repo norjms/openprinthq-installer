@@ -5,6 +5,9 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from manager.trains import INSTALLER_IMAGE, RECORDS_URL
 
 # Decision 74: the manager listens on 18367, on the host or LAN only, never behind a public proxy.
 DEFAULT_PORT = 18367
@@ -44,6 +47,27 @@ def _license_url(value: str | None) -> str:
 def _record_url(value: str | None) -> str:
     """Where acceptances are recorded (B19): set in the published image when it is built; none otherwise."""
     return (value or "").strip()
+
+
+_TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+def _update_check(value: str) -> str:
+    """The daily moment the release trains are read, ``HH:MM Zone/Name``; anything else is the default."""
+    at, _, zone = value.strip().partition(" ")
+    try:
+        ZoneInfo(zone.strip() or "missing")
+    except (OSError, ValueError, KeyError):
+        return Settings.update_check
+    return f"{at} {zone.strip()}" if _TIME.match(at) else Settings.update_check
+
+
+def _update_window(value: str) -> tuple[str, str]:
+    """The hours automatic updates are installed in, ``HH:MM-HH:MM`` within one day."""
+    begin, _, end = value.strip().partition("-")
+    if _TIME.match(begin) and _TIME.match(end) and begin < end:
+        return begin, end
+    return Settings.update_window
 
 
 def _own_container() -> str | None:
@@ -96,6 +120,15 @@ class Settings:
     # After the install, the manager's own port answers this machine only (B45). Off for the screens' tests,
     # whose browser is on another container.
     lock_after_install: bool = True
+    # The release trains (V2-TRAIN-01, docs/release-trains.md): where their records are read and the one image
+    # they may name; the daily moment they are read, after the time a build that passed is published; and the
+    # hours, on the owner's clock, an automatic update is installed in.
+    releases_url: str = RECORDS_URL
+    releases_image: str = INSTALLER_IMAGE
+    update_check: str = "04:30 America/Chicago"
+    update_window: tuple[str, str] = ("04:30", "08:00")
+    # Look at the updates every few seconds. Off in tests that drive it by hand.
+    updates: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -121,4 +154,9 @@ class Settings:
             desktop_idle_seconds=int(env.get("AHI_DESKTOP_IDLE_SECONDS", "86400")),
             desktop_tick_seconds=int(env.get("AHI_DESKTOP_TICK_SECONDS", "60")),
             lock_after_install=env.get("AHI_LOCK_AFTER_INSTALL", "1") != "0",
+            releases_url=env.get("AHI_RELEASES_URL") or RECORDS_URL,
+            releases_image=env.get("AHI_RELEASES_IMAGE") or INSTALLER_IMAGE,
+            update_check=_update_check(env.get("AHI_UPDATE_CHECK", "")),
+            update_window=_update_window(env.get("AHI_UPDATE_WINDOW", "")),
+            updates=env.get("AHI_UPDATES", "1") != "0",
         )

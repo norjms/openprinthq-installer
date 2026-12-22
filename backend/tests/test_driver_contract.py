@@ -25,10 +25,12 @@ from manager.errors import InstallerError
 
 IMAGE = "alpine:3.20"
 MISSING_IMAGE = "openprinthq-test/does-not-exist:never"
+# Runs until told to stop. A bare sleep as the first process ignores SIGTERM.
+WAITER = ("sh", "-c", "trap 'exit 0' TERM; sleep 300 & wait")
 
 
 def emulate_alpine(spec: ContainerSpec, driver: FakeDriver) -> tuple[int, str] | None:
-    if spec.command[:1] == ("sleep",):
+    if spec.command[:1] == ("sleep",) or spec.command == WAITER:
         return None
     match = (
         re.fullmatch(r"echo (\w+); exit (\d+)", spec.command[2]) if spec.command[:2] == ("sh", "-c") else None
@@ -394,3 +396,95 @@ def test_a_folder_of_a_volume_a_fixed_subnet_a_memory_limit_exec_and_an_address(
     assert code == 0 and out.split() == ["a.txt"]
     driver.remove(name)
     driver.remove_network(net)
+
+
+@pytest.mark.req("V2-TRAIN-05")
+def test_a_container_is_cloned_onto_another_image_with_everything_but_what_its_image_gave_it(
+    driver, install_id
+):
+    _ready(driver)
+    network, volume = f"ahi-{install_id}-net", f"ahi-{install_id}-data"
+    labels = install_labels(install_id)
+    driver.create_network(network, labels)
+    driver.create_volume(volume, labels)
+    source, copy, helper = (f"ahi-{install_id}-{n}" for n in ("one", "two", "helper"))
+    driver.create_container(
+        ContainerSpec(
+            name=source,
+            image=IMAGE,
+            command=WAITER,
+            env=(("OWN", "kept"),),
+            network=network,
+            aliases=("manager",),
+            mounts=(Mount(volume, "/data"),),
+            labels=_labels(install_id),
+            memory=64 * 1024 * 1024,
+        )
+    )
+    driver.start(source)
+    before = driver.inspect(source)
+    info = driver.image_info(IMAGE)
+    assert info is not None and info.id.startswith("sha256:")
+    assert driver.image_info("openprinthq-test/not-here:1") is None
+
+    # A helper beside it, from the image's id: its data and environment, and nothing to reach it by.
+    driver.clone(source, helper, info.id, command=WAITER, labels=(("t.run", "1"),), helper=True)
+    driver.start(helper)
+    beside = driver.inspect(helper)
+    assert beside.running and beside.env["OWN"] == "kept" and network not in beside.networks
+    assert beside.labels["t.run"] == "1"
+
+    # Its successor, under its name, while it is kept under another.
+    driver.stop(source)
+    driver.set_restart(source, "no")
+    driver.rename(source, f"{source}-previous")
+    assert driver.inspect(source) is None
+    kept = driver.inspect(f"{source}-previous")
+    assert kept.id == before.id and kept.restart == "no" and not kept.running
+    driver.clone(f"{source}-previous", source, IMAGE, aliases=("ahi-manager",), restart="unless-stopped")
+    driver.start(source)
+    made = driver.inspect(source)
+    assert made.running and made.id != before.id and made.restart == "unless-stopped"
+    assert made.env["OWN"] == "kept" and network in made.networks and made.labels == before.labels
+    assert driver.inspect(copy) is None
+    with pytest.raises(InstallerError) as excinfo:
+        driver.clone(source, copy, MISSING_IMAGE)
+    assert _code(excinfo) == "DRIVER_IMAGE_NOT_FOUND"
+    driver.remove_image("openprinthq-test/not-here:1")  # not here: nothing to do
+
+
+@pytest.mark.e2e_docker
+@pytest.mark.req("V2-TRAIN-05")
+def test_a_clone_answers_to_its_names_and_keeps_its_limits_and_data(docker_driver):
+    install_id = f"contract-{uuid.uuid4().hex[:8]}"
+    driver = docker_driver
+    _ready(driver)
+    network, volume = f"ahi-{install_id}-net", f"ahi-{install_id}-data"
+    try:
+        driver.create_network(network, install_labels(install_id))
+        driver.create_volume(volume, install_labels(install_id))
+        driver.create_container(
+            ContainerSpec(
+                name=f"ahi-{install_id}-one",
+                image=IMAGE,
+                command=WAITER,
+                network=network,
+                aliases=("first",),
+                mounts=(Mount(volume, "/data"),),
+                labels=_labels(install_id),
+                memory=64 * 1024 * 1024,
+            )
+        )
+        driver.start(f"ahi-{install_id}-one")
+        assert driver.exec(f"ahi-{install_id}-one", ("sh", "-c", "echo kept > /data/file"))[0] == 0
+        driver.stop(f"ahi-{install_id}-one")
+        driver.clone(f"ahi-{install_id}-one", f"ahi-{install_id}-two", IMAGE, aliases=("second",))
+        driver.start(f"ahi-{install_id}-two")
+        raw = driver._api.inspect_container(f"ahi-{install_id}-two")  # noqa: SLF001
+        assert raw["HostConfig"]["Memory"] == 64 * 1024 * 1024
+        assert raw["Config"]["Hostname"] == raw["Id"][:12]  # its own, by which a manager finds itself
+        ask = "cat /data/file; getent hosts first | wc -l; getent hosts second | wc -l"
+        code, out = driver.exec(f"ahi-{install_id}-two", ("sh", "-c", ask))
+        assert code == 0 and out.split() == ["kept", "1", "1"]
+    finally:
+        teardown(install_id, driver, remove_data=True)
