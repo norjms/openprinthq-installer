@@ -10,7 +10,7 @@ socket, and it listens on port 18367, on the host or LAN only, never behind a pu
 Read these in `norjms/openprinthq-master` before writing code:
 
 - `PROJECT_INSTRUCTIONS.md`, authoritative. The architecture invariants are settled product decisions.
-- `REPO_RULES.md`, git and publishing rules, including the self-hosted CI runner.
+- `REPO_RULES.md`, git and publishing rules.
 - `docs/installer-decision-log.md`, the numbered decisions with rationale, and the live open items.
 - `docs/installer-v0-kickoff.md`, the v0 brief.
 
@@ -76,12 +76,12 @@ Golden files live in `backend/tests/golden/`. After an intended change, regenera
 
 ## CI
 
-Every pull request and every push to `main` runs on the self-hosted homelab runner `ci01`: lint, secret
+Every pull request and every push to `main` runs on GitHub's own machines (decision 218): lint, secret
 scan over the full history, unit tests, the dev environment with Playwright, e2e tests against real
 Docker, the hub contract checks inside the pinned hub image, the compiled build, and the traceability
 report, which fails if any requirement lacks a passing test.
 
-The jobs run side by side on ci01's five runners (decision 205): lint, secrets and unit; the UI; the e2e
+The jobs run side by side, each on its own machine (decision 205): lint, secrets and unit; the UI; the e2e
 tests in three shards (`AHI_E2E_SHARD`, balanced by `backend/tests/e2e-weights.json`, which a unit test
 keeps to the e2e modules); the hub contract and build; then the report. Each job has its own tag
 (`AHI_JOB`) in its run ID, so its names and its clean-up never meet another job's, and test installs let

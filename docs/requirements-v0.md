@@ -28,10 +28,10 @@ Decision numbers are given where a requirement implements one.
 | V0-SCAF-02 | The frontend is a SvelteKit app matching the hub (SvelteKit 2, Svelte 5, static adapter) with one placeholder page that calls `/health` and shows the result. | ui |
 | V0-SCAF-03 | `docker compose up` in a clean checkout starts backend and frontend in development mode with no manual steps, no environment file to edit, and no host prerequisites beyond Docker and compose v2. | ci: a job runs it from a clean checkout and waits for health |
 | V0-SCAF-04 | Python is linted and formatted with ruff. The frontend is checked with svelte-check and formatted with prettier. A violation fails CI. Dependencies are pinned, as in the hub. | ci |
-| V0-SCAF-05 | One CI pipeline runs on every pull request and on `main`: lint, unit, ui, e2e-docker, compiled build, traceability report. Jobs run on the self-hosted homelab runner (decision 77), side by side, with e2e-docker in shards (decision 205). A change touching only documentation skips the ui and e2e-docker jobs, one touching only the frontend skips e2e-docker, and a push to `main` whose code a pull request's passing run already proved skips both; the traceability report then requires only what ran. A nightly run on `main` runs every stage. | ci |
+| V0-SCAF-05 | One CI pipeline runs on every pull request and on `main`: lint, unit, ui, e2e-docker, compiled build, traceability report. Jobs run on GitHub's own machines (decision 218), side by side, with e2e-docker in shards (decision 205). A change touching only documentation skips the ui and e2e-docker jobs, one touching only the frontend skips e2e-docker, and a push to `main` whose code a pull request's passing run already proved skips both; the traceability report then requires only what ran. A nightly run on `main` runs every stage. | ci |
 | V0-SCAF-06 | Accepted addition (decision 76). Secret scanning as a pre-commit hook and a CI job from the first commit. The repo is private, but closed code still must not carry credentials, and the same discipline is already required for the public repos. | ci |
 | V0-SCAF-07 | Accepted addition (decision 76). A CI check fails on an em dash in any Markdown file or script, so the documents rule is enforced rather than remembered. | ci |
-| V0-SCAF-08 | Every CI job targets the self-hosted runner with `runs-on: [self-hosted, homelab, docker]`. Every job that creates Docker resources labels them and removes them, acting only on labelled resources (V0-DRV-05), so jobs never touch anything else on the runner. No workflow uses `pull_request_target`. | ci |
+| V0-SCAF-08 | Every CI job runs on GitHub's own machines, `runs-on: ubuntu-latest`, and none on a self-hosted runner, since the repository is public (decision 218). Every job that creates Docker resources labels them and removes them, acting only on labelled resources (V0-DRV-05), so jobs never touch anything else on the runner. No workflow uses `pull_request_target`. | ci |
 
 ## CON: constraints carried from the invariants
 
@@ -138,7 +138,8 @@ These are not requirements. Where they touch v0 code they are marked TBD rather 
 ## Resolved at confirmation
 
 1. The three proposed additions are accepted: V0-SCAF-06, V0-SCAF-07, V0-STEP-05 (decision 76).
-2. CI runs on a self-hosted runner in the homelab, `ci01`, added as V0-SCAF-08 (decision 77).
+2. CI runs on a self-hosted runner in the homelab, `ci01`, added as V0-SCAF-08 (decision 77). Replaced by
+   decision 218 once the repository was public.
 3. No database in v0; the annotation check covers FastAPI and Pydantic (decision 78).
 
 ## Questions for confirmation (history)

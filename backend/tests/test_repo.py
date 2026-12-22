@@ -10,7 +10,7 @@ from check_em_dash import find_em_dashes
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-RUNNER = ["self-hosted", "homelab", "docker"]
+RUNNER = "ubuntu-latest"  # GitHub's own machines: this repository is public (decision 218)
 SKIP = {"node_modules", ".git", ".svelte-kit"}
 
 
@@ -92,10 +92,11 @@ def test_one_pipeline_runs_every_stage_on_pull_requests_and_main():
 
 
 @pytest.mark.req("V0-SCAF-08")
-def test_ci_runs_on_the_homelab_runner_and_cleans_up():
+def test_ci_runs_on_githubs_machines_and_cleans_up():
     for path in sorted((REPO / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
         assert "pull_request_target" not in text, path.name
+        assert "self-hosted" not in text, path.name
     workflow = _workflow()
     for job in workflow["jobs"].values():
         assert job["runs-on"] == RUNNER
