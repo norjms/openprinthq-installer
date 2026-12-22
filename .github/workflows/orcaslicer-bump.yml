@@ -16,8 +16,7 @@ permissions:
 
 jobs:
   bump:
-    # The self-hosted homelab runner ci01 (decision 77). Private repositories only.
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

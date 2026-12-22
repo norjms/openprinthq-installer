@@ -13,7 +13,7 @@ permissions:
 jobs:
   name-check:
     name: name check
-    runs-on: [self-hosted, homelab, docker]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Self-test
