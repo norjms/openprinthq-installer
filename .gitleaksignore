@@ -2,3 +2,6 @@
 # stop every pull request. First the name a setting is kept under, then the sample key of RFC 6455.
 925991fedcc69e89c77b1876cc93b419a678e832:backend/manager/components.py:generic-api-key:244
 925991fedcc69e89c77b1876cc93b419a678e832:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:49
+# The same two lines as #165 put them on main.
+9303517c71d57016cea0f867b5a692c22ab93204:backend/manager/components.py:generic-api-key:244
+9303517c71d57016cea0f867b5a692c22ab93204:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:51
