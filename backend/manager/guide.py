@@ -120,7 +120,9 @@ PHASE_MANUAL: dict[str, str] = {
         "Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted "
         "read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of "
         "its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the "
-        "`AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until "
+        "`AHI_SETTING_OIDC_*` settings for it, have your proxy ask Authelia (forward-auth at "
+        "/authelia/api/authz/forward-auth, passing Remote-User on) before it, and send /apps/models to it "
+        "whole. Authelia lets in anyone who signs in there. Wait until "
         "/apps/models/healthz answers."
     ),
     "hub_setup": (

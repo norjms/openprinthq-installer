@@ -11,7 +11,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58` | `artisanhub-directory-data` at `/data` | none |
 | `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc` | `artisanhub-auth-sessions` at `/data` | none |
 | `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:877c08a49a456c57f24457996577cbcd8cd921caabb7b94e179aea7a568264eb` | `artisanhub-auth-config` at `/config` | none |
-| `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
+| `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:15ccdfdc305404fa7807ef1cbf7ad9ddd018b994d0f584613888340681e907d9` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c` | none | none |
@@ -36,7 +36,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 10. **Start the desktop apps in the browser.** Only if you want OrcaSlicer in your browser, on an amd64 machine: start `ghcr.io/norjms/openprinthq-orcaslicer` (linuxserver.io's OrcaSlicer image in OpenPrintHQ's look), at the same OrcaSlicer version as the farm's slicing service, with `SUBFOLDER=/apps/orcaslicer/`, `HARDEN_DESKTOP=true`, `DASHBOARD=artisanhub-dashboard`, 1 GB of shared memory and a volume at /config. Set `SELKIES_FILE_TRANSFERS=upload,download` and `SELKIES_UI_SIDEBAR_SHOW_FILES=true` so people can upload models from their computer and download what they make (with `HARDEN_DESKTOP` the image turns that off unless you set them; the hub's Settings has the other choices). It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub `HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` (no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and `SELKIES_ENABLE_DUAL_MODE=false` (the picture then needs only the websocket your proxy forwards). Join only your proxy to that network as well, with the hub's name as its alias there. Have the proxy refuse requests from that network's subnet (`docker network inspect`) on the hub's name, all but /apps/farm/printhost/, and serve /apps/farm/printhost/ to that subnet alone over plain HTTP on a port of its own that you never publish (the installer uses 8480); give the farm's control-plane that address as `OPHQ_ORCASLICER_PRINTHOST_URL`, such as `http://<hub name>:8480/apps/farm/printhost`.
 11. **Start the hub and wait for it to be ready.** Start the hub and its worker with the settings below and wait until /healthz reports ready.
 12. **Set up the hub: workspace, print farm and installer key.** Open the hub. With no one set up yet it asks for the setup token you generated and the shop's name, and records OpenPrintHQ Farm as its print farm. The hub's setup API, POST /api/setup/v1/initialize, does the same.
-13. **Start the model library and wait for it to be ready.** Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the `AHI_SETTING_OIDC_*` settings for it, and send /apps/models to it whole. Wait until /apps/models/healthz answers.
+13. **Start the model library and wait for it to be ready.** Start the model library, `ghcr.io/norjms/gyroidhub`, with the hub's library volume mounted read-only at /library, a volume at /app/data and `AHI_BASE_PATH=/apps/models`. Give it a client of its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the `AHI_SETTING_OIDC_*` settings for it, have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth, passing Remote-User on) before it, and send /apps/models to it whole. Authelia lets in anyone who signs in there. Wait until /apps/models/healthz answers.
 14. **Start Laser Crafting's tools (OpenPrintHQ Laser).** Only with Laser Crafting: start OpenPrintHQ Laser, `ghcr.io/norjms/openprinthq-laser`, with no volume. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at /authelia/api/authz/forward-auth) before it, send /apps/laser to it whole on port 80, and never publish its port. Authelia lets in anyone who signs in there. Turn Laser Crafting on in the hub (Settings, Crafts). Wait until /apps/laser/healthz answers.
 15. **Connect the hub to the other components.** In the hub's settings, connect Spoolman at its address on the stack network and test it. With OpenPrintHQ Farm installed, connect it too as OpenPrintHQ Farm: address `http://openprinthq-router:80/apps/farm`, public address `https://hub.example.org/apps/farm`, use as farm on, and the API key; then test it.
 16. **Create the DNS records at Cloudflare.** For names reached from the internet, add an A record for each pointing at your home's public address: the hub's not proxied by Cloudflare, since uploads never go through it, and a store's proxied. With Cloudflare, an API token that may edit DNS lets the proxy prove each name by a DNS record instead of on port 80.
@@ -89,7 +89,7 @@ Command: `sh -c exec docker-entrypoint.sh valkey-server --appendonly yes --save 
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | c7b558b82f5d9e7f |
+| `AHI_AUTHELIA_CONF` | d2362de8b32cae7c |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -141,7 +141,7 @@ No settings.
 
 | Setting | Value |
 |---|---|
-| `OPHQ_ROUTER_CONF` | `c89c3eadd1b1f6fa` |
+| `OPHQ_ROUTER_CONF` | `36bd6017b3c005a9` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
 ### `artisanhub-link-link-server`
@@ -167,7 +167,9 @@ No settings.
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
+| `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
 | `HUB_USER_GROUPS` | `hub-users` |
+| `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |
 | `HUB_DATABASE_URL` | postgresql://hub:<secret: database.password>@postgres:5432/hub |
 | `HUB_LLDAP_PASSWORD` | <secret: directory.hub_password> |
 | `HUB_OIDC_CA_PEM` | <your certificate authority's certificate, in PEM> |
@@ -192,7 +194,9 @@ Command: `python -m app.worker`
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
+| `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
 | `HUB_USER_GROUPS` | `hub-users` |
+| `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |
 | `HUB_DATABASE_URL` | postgresql://hub:<secret: database.password>@postgres:5432/hub |
 | `HUB_LLDAP_PASSWORD` | <secret: directory.hub_password> |
 | `HUB_OIDC_CA_PEM` | <your certificate authority's certificate, in PEM> |
@@ -205,7 +209,7 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `TZ` | `Etc/UTC` |
-| `AHI_CADDY_CONF` | 30d6070536686759 |
+| `AHI_CADDY_CONF` | b35c11b8c271fc6e |
 | `AHI_MANAGE_SECRET` | <secret: manage.proxy_secret> |
 
 ## OpenPrintHQ Farm's router configuration
@@ -233,6 +237,12 @@ map $http_x_api_key $ophq_header {
 map "$ophq_bearer$ophq_header" $ophq_key {
     default 1;
     "00" 0;
+}
+
+# A page or an answer that does not say how long it may be kept is not kept.
+map "$upstream_http_cache_control|$upstream_http_content_type" $ophq_not_kept {
+    default "";
+    "~*^\|(text/html|application/json)" no-store;
 }
 
 server {
@@ -291,6 +301,9 @@ server {
         proxy_set_header X-authentik-username $ah_username;
         proxy_set_header X-authentik-groups $ah_groups;
         proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};
+        auth_request_set $ah_since $upstream_http_remote_session_since;
+        proxy_set_header X-ophq-signin-since $ah_since;
+        add_header Cache-Control $ophq_not_kept always;
         set $ophq_control http://openprinthq-control-plane:8080;
         rewrite ^/apps/farm(/.*)$ $1 break;
         proxy_pass $ophq_control;
@@ -324,6 +337,7 @@ server {
         proxy_set_header X-authentik-username "";
         proxy_set_header X-authentik-groups "";
         proxy_set_header X-ophq-gateway "";
+        proxy_set_header X-ophq-signin-since "";
     }
 
     # Print-host uploads carry their own token, which the farm checks.
@@ -333,6 +347,7 @@ server {
         proxy_set_header X-authentik-username "";
         proxy_set_header X-authentik-groups "";
         proxy_set_header X-ophq-gateway "";
+        proxy_set_header X-ophq-signin-since "";
         set $ophq_control_ph http://openprinthq-control-plane:8080;
         rewrite ^/apps/farm(/.*)$ $1 break;
         proxy_pass $ophq_control_ph;
@@ -363,6 +378,9 @@ server {
         proxy_set_header X-authentik-username $ah_username;
         proxy_set_header X-authentik-groups $ah_groups;
         proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};
+        auth_request_set $ah_since $upstream_http_remote_session_since;
+        proxy_set_header X-ophq-signin-since $ah_since;
+        add_header Cache-Control $ophq_not_kept always;
         set $ophq_web http://openprinthq-web:3000;
         proxy_pass $ophq_web;
         proxy_http_version 1.1;
@@ -423,6 +441,14 @@ access_control:
       subject:
         - "group:openprinthq-owners"
         - "group:openprinthq-users"
+      policy: one_factor
+    - domain: "hub.example.org"
+      resources:
+        - "^/apps/models([/?].*)?$"
+      policy: one_factor
+    - domain: "hub.example.org"
+      resources:
+        - "^/auth/session$"
       policy: one_factor
     - domain: "hub.example.org"
       resources:
@@ -519,6 +545,14 @@ Put this in Caddy's config volume as `Caddyfile`, with `lan.crt` (the hub's cert
 
 https://hub.example.org {
 	tls /etc/caddy/lan.crt /etc/caddy/lan.key
+	request_header -Remote-User
+	request_header -Remote-Groups
+	request_header -Remote-Email
+	request_header -Remote-Name
+	request_header -Remote-Session-*
+	request_header -X-Authentik-*
+	request_header -X-Ophq-*
+	request_header -X-Ahi-Manage
 	@authelia path /authelia /authelia/*
 	handle @authelia {
 		reverse_proxy authelia:9091 {
@@ -535,6 +569,14 @@ https://hub.example.org {
 	}
 	@apps_models path /apps/models /apps/models/*
 	handle @apps_models {
+		forward_auth authelia:9091 {
+			uri /authelia/api/authz/forward-auth
+			copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+			@denied status 403
+			handle_response @denied {
+				redir * /authelia/denied?app=the%20model%20library 302
+			}
+		}
 		reverse_proxy models:3000 {
 			flush_interval -1
 		}

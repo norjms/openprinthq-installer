@@ -52,6 +52,13 @@ AUTHELIA_ACCOUNT = "authelia"
 OWNER = "owner"
 
 
+# When the one sign-in ends, for the hub and every app (V2-SIGN-05): this long after the password was typed,
+# this long with nobody there, and with "Keep me signed in" this long after the password with no other limit.
+SESSION_TOTAL = "12h"
+SESSION_IDLE = "2h"
+SESSION_KEPT = "30d"
+
+
 def public_url(plan: Plan) -> str:
     return comp.auth_public_url(plan)
 
@@ -129,6 +136,23 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
             f"        - {_q('^' + comp.LASER_PATH + '([/?].*)?$')}\n"
             "      policy: one_factor"
         )
+    if comp.models_mode(plan) is Mode.MANAGED:
+        # The model library, which the proxy asks about too: anyone who signs in to the hub. What each person
+        # may do in it follows from their groups, which it reads when they sign in.
+        rules.append(
+            "    - domain: " + _q(hub) + "\n"
+            "      resources:\n"
+            f"        - {_q('^' + comp.MODELS_PATH + '([/?].*)?$')}\n"
+            "      policy: one_factor"
+        )
+    # The hub itself asks about every request that comes with a sign-in (V2-SIGN-05, the hub's
+    # docs/sign-in.md), always about this one path: anyone signed in. Who may do what in the hub is the hub's.
+    rules.append(
+        "    - domain: " + _q(hub) + "\n"
+        "      resources:\n"
+        f"        - {_q('^' + comp.HUB_SESSION_PATH + '$')}\n"
+        "      policy: one_factor"
+    )
     # The installer under the hub's name (B45): the hub's admins only.
     rules.append(
         "    - domain: " + _q(hub) + "\n"
@@ -181,9 +205,9 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         f"  default_policy: {default}\n" + ("  rules:\n" + access + "\n" if access else "") + "session:\n"
         f"  secret: {_q(secrets.get(comp.AUTH_SESSION_SECRET))}\n"
         "  name: artisanhub_session\n"
-        "  expiration: 12h\n"
-        "  inactivity: 2h\n"
-        "  remember_me: 30d\n"
+        f"  expiration: {SESSION_TOTAL}\n"
+        f"  inactivity: {SESSION_IDLE}\n"
+        f"  remember_me: {SESSION_KEPT}\n"
         "  cookies:\n"
         f"    - domain: {_q(hub)}\n"
         f"      authelia_url: {_q(auth)}\n"

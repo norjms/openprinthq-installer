@@ -238,6 +238,10 @@ DATABASE_PASSWORD = "secret:database.password"
 DATABASE_ADMIN_PASSWORD = "secret:database.admin_password"
 HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
+HUB_CONNECTION_KEY_OLD = "secret:hub.connection_key_old"
+# Set once this installation's own passwords are newer than the hole closed in December 2026
+# (_replace_exposed).
+ROTATED = "secret:rotated.2026-12-23"
 HUB_API_KEY = "secret:hub.api_key"
 # Authelia: the hub's client secret, its database, its session and storage keys, the key of identity checks,
 # the OpenID Connect HMAC secret and signing key, and its read-only account in LLDAP.
@@ -420,9 +424,38 @@ def check_choice(name: str, choice: str) -> None:
         raise InstallerError(code, f"{name}: {choice}")
 
 
+def _replace_exposed(plan: Plan, store: SecretStore) -> None:
+    """Once, new values for what the hub's container held and what stands next to it (V2-SEC-01). Until
+    December 2026 the hub could be made to show files of its own container to someone who was not signed in,
+    its settings among them, so an installation from before gets new ones with its next update: nothing read
+    back then opens anything. The databases, the directory, Authelia and the farm get them in the same apply,
+    which sets them again every time; everyone signs in once more. The passwords and keys of other services
+    that the hub stores stay readable: the hub locks them with the new key when it starts.
+
+    The farm's database password was never in the hub's container and stays, so the engine is not
+    restarted."""
+    if store.has(ROTATED):
+        return
+    if store.has(HUB_SESSION_SECRET):
+        # As the hub makes it (its app/services/connections.py).
+        store.put(HUB_CONNECTION_KEY_OLD, f"hub-connections:{store.get(HUB_SESSION_SECRET)}")
+        exposed = [
+            HUB_SESSION_SECRET, HUB_SETUP_TOKEN, AUTH_CLIENT_SECRET, HUB_LLDAP_PASSWORD,
+            AUTH_SESSIONS_PASSWORD, OPHQ_GATEWAY_SECRET,
+        ]  # fmt: skip
+        if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
+            # A connected database's password is its owner's to change.
+            exposed.append(DATABASE_PASSWORD)
+        for ref in exposed:
+            store.discard(ref)
+    # A value like any other in the store; that it is there is what counts.
+    store.put(ROTATED, random_secrets.token_urlsafe(32))
+
+
 def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     """Create the secrets a managed install needs, once. Existing values are kept, so applying again never
-    changes a password a running database already uses."""
+    changes a password a running database already uses. The one exception is _replace_exposed."""
+    _replace_exposed(plan, store)
     wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD, MANAGE_PROXY_SECRET]
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
@@ -724,6 +757,9 @@ def _hub_env(plan: Plan) -> dict[str, str]:
     env.update(
         HUB_OIDC_ISSUER=oidc_issuer(plan),
         HUB_OIDC_CLIENT_ID=OIDC_CLIENT_ID,
+        # Authelia decides about every request to the hub that comes with a sign-in, as it does for the apps,
+        # so there is one sign-in with one end (V2-SIGN-05). Asked on the stack network.
+        HUB_SIGNIN_URL=auth_internal_url(),
         HUB_OIDC_LOGOUT_URL=f"{auth_public_url(plan)}/logout?rd=https://{plan.hostnames['hub']}/",
         HUB_ADMIN_GROUP=authelia.ADMIN_GROUP,
         HUB_USER_GROUPS=authelia.USER_GROUP,
@@ -768,6 +804,11 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
         "HUB_SESSION_SECRET": store.get(HUB_SESSION_SECRET),
         "HUB_SETUP_TOKEN": store.get(HUB_SETUP_TOKEN),
     }
+    # The hub locks other services' passwords and keys with a key it makes from its session secret. After
+    # _replace_exposed the old one goes along, and the hub locks everything again with the new one when it
+    # starts.
+    if store.has(HUB_CONNECTION_KEY_OLD):
+        env["HUB_CONNECTION_KEY_OLD"] = store.get(HUB_CONNECTION_KEY_OLD)
     env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
     env["HUB_LLDAP_PASSWORD"] = store.get(HUB_LLDAP_PASSWORD)
     if mail_settings(plan) is not None and mail_password(plan, store):
@@ -854,6 +895,8 @@ ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
 DESKTOP_GATE_PATH = f"{ORCASLICER_PATH}/_desktop"
 MODELS_PATH = f"{APPS_PATH}/models"
 LASER_PATH = f"{APPS_PATH}/laser"
+# The path the hub names when it asks Authelia whether a browser is signed in (its app/services/signin.py).
+HUB_SESSION_PATH = "/auth/session"
 # Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
 # is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
 AUTH_PATH = "/authelia"
@@ -882,7 +925,7 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
     if orcaslicer_mode(plan) is Mode.MANAGED:
         paths.append((ORCASLICER_PATH, ORCASLICER_HOST, ORCASLICER_PORT))
     if models_mode(plan) is Mode.MANAGED:
-        # It takes its path whole, like the farm, and signs people in itself, through Authelia (round 34).
+        # It takes its path whole, like the farm (round 34).
         paths.append((MODELS_PATH, MODELS_HOST, MODELS_PORT))
     if link_mode(plan) is Mode.MANAGED:
         # Printer sites connect here (B33). The Link server checks each site's key itself, so nothing signs in
@@ -913,13 +956,17 @@ def models_redirect_uri(plan: Plan) -> str:
 
 def guarded_paths(plan: Plan) -> set[str]:
     """The paths the proxy itself asks Authelia about before forwarding: the OrcaSlicer desktop (round 30) and
-    OpenPrintHQ Laser (crafts), which have no sign-in of their own. The farm's router asks for the farm's own
-    paths."""
+    OpenPrintHQ Laser (crafts), which have no sign-in of their own, and the model library. The farm's router
+    asks for the farm's own paths."""
     guarded = set()
     if orcaslicer_mode(plan) is Mode.MANAGED:
         guarded.add(ORCASLICER_PATH)
     if laser_mode(plan) is Mode.MANAGED:
         guarded.add(LASER_PATH)
+    if models_mode(plan) is Mode.MANAGED:
+        # The model library has a sign-in of its own through Authelia, but keeps it by itself, so the proxy
+        # asks as well: it is open exactly as long as the hub is (V2-SIGN-05).
+        guarded.add(MODELS_PATH)
     guarded.update(app.path for app in installed_apps(plan))
     return guarded
 
