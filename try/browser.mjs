@@ -79,10 +79,9 @@ if (which.has('idle')) {
   ok(/authelia/.test(hub.url()), 'Back shows the sign-in page: ' + hub.url().replace(HUB, '').slice(0, 60));
   if (/authelia/.test(tabs.farm.url())) await signIn(tabs.farm, /\/apps\/farm\/app/);
   ok(/\/apps\/farm\/app/.test(tabs.farm.url()), 'the farm tab signs in and comes back to its page');
-  await wait(3000);
-  for (const n of ['hub', 'models', 'laser', 'desktop', 'raw']) { const p = tabs[n]; if (/authelia/.test(p.url())) await p.reload().catch(() => {}); }
   await wait(4000);
-  for (const [n, p] of Object.entries(tabs)) ok(!/authelia/.test(p.url()), `${n} is back without typing again: ${p.url().replace(HUB, '').slice(0, 80)}`);
+  await wait(4000);
+  for (const [n, p] of Object.entries(tabs)) ok(!/authelia/.test(p.url()), `${n} is back by itself: ${p.url().replace(HUB, '').slice(0, 80)}`);
 }
 
 if (which.has('out')) {
