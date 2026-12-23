@@ -41,7 +41,7 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -70,7 +70,7 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -85,7 +85,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports-checks
           path: reports/
@@ -109,14 +109,14 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Dev environment and Playwright
         run: scripts/ci/ui.sh
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports-ui
           path: reports/
@@ -145,14 +145,14 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: End to end tests against real Docker
         run: scripts/ci/e2e.sh
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports-e2e-${{ matrix.shard }}
           path: reports/
@@ -175,7 +175,7 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Hub contract inside the pinned hub image
         run: scripts/ci/hub.sh
@@ -185,7 +185,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports-build
           path: reports/
@@ -209,7 +209,7 @@ jobs:
       - name: Reclaim the workspace
         run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 sh -c "chown -R $(id -u):$(id -g) /w && rm -rf /w/reports"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Every job passed or was not needed
         env:
@@ -222,7 +222,7 @@ jobs:
             esac
           done
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: always()
         with:
           pattern: reports-*
@@ -237,7 +237,7 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reports
           path: reports/

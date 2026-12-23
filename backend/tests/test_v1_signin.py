@@ -209,8 +209,14 @@ def test_every_api_route_but_the_open_ones_is_refused_without_signing_in(tmp_pat
     assert {p for _, p in OPEN} == {"/health", "/api/v1/auth/signin", "/api/v1/auth/status"}
     # Paths no route has are refused too, before anything says whether they exist.
     _error(client.get("/api/nope"), 401, "AUTH_REQUIRED")
-    entry_error = client.get("/api/v1/install/state").json()["error"]
-    assert "signin-link" in " ".join(entry_error["check"])
+    # Whoever is not signed in is not told how the machine is run (OPHQ-197): the screens explain that.
+    for refused in (
+        client.get("/api/v1/install/state"),
+        client.post("/api/v1/auth/signin", json={"code": "wrong"}),
+    ):
+        assert refused.status_code == 401
+        for told in ("docker", "signin-link", "api-token", "Bearer"):
+            assert told not in refused.text, (told, refused.text)
 
 
 @pytest.mark.req("V1-MGR-06")
@@ -395,7 +401,6 @@ def test_the_sign_in_screen_says_what_the_catalogue_says():
     commands = (frontend / "lib" / "session.svelte.js").read_text(encoding="utf-8")
     for command in ("python -m manager signin-link", "/app/artisanhub-manager signin-link"):
         assert f"docker exec artisanhub-manager {command}" in commands
-        assert command in " ".join(catalogue()["AUTH_REQUIRED"].check)
 
 
 @pytest.mark.req("V1-MGR-06")
