@@ -6,14 +6,14 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 
 | Container | Alias on the network | Image | Volumes | Published ports |
 |---|---|---|---|---|
-| `artisanhub-database-postgres` | `postgres` | `postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
+| `artisanhub-database-postgres` | `postgres` | `postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
 | `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
-| `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae` | `artisanhub-directory-data` at `/data` | none |
+| `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58` | `artisanhub-directory-data` at `/data` | none |
 | `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee` | `artisanhub-auth-sessions` at `/data` | none |
 | `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6fa0207d7eeeb5eb904df14de1cab90192cab7146cefac3c219ed660f` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:15ccdfdc305404fa7807ef1cbf7ad9ddd018b994d0f584613888340681e907d9` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
-| `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
+| `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/openprinthq-farm-control-plane:sha-c459379@sha256:e2710927203c13cab4f29eeef9c4e50fce306b86e6580ffde643f5419146b5a9` | none | none |
 | `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/openprinthq-farm-web:sha-c459379@sha256:781982a9ec130fb01ddad2d1673b975f55802ea362da4c8e570bcaf663a9ebb0` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/openprinthq-farm-router:sha-5181639@sha256:8c3b7699504087fee6fb8273ccb3700aec41672998939ee20bc638f59dcedef9` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
@@ -27,7 +27,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 1. **Generate passwords and keys.** Generate a long random value for every setting below shown as a secret, for example with `openssl rand -base64 36`, and keep them somewhere safe. For a hub used only at home, also make a certificate authority limited to your own domain and a certificate for the hub's name from it, for the proxy. Authelia also needs an RSA key to sign with: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
 2. **Download the components.** Pull each image by the exact digest in the table, so you run what the installer was tested with.
 3. **Create the private network.** Create one private bridge network for the stack, for example `docker network create artisanhub`. Every container joins it under the alias in the table; nothing but the proxy publishes a port.
-4. **Start the database.** Start PostgreSQL 16.15 with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with OpenPrintHQ Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, it must be version 16 or newer: create the hub's role and database there instead; the others stay here.
+4. **Start the database.** Start PostgreSQL 16.16 with its volume and wait until it accepts connections. As its superuser, create a role with a password and a database it owns for each of: the hub (hub), Authelia (authelia), LLDAP (lldap), and with OpenPrintHQ Farm, ophq owning both ophq_control and ophq_engine. If you bring your own PostgreSQL for the hub, it must be version 16 or newer: create the hub's role and database there instead; the others stay here.
 5. **Start Spoolman.** Start Spoolman with its volume and wait until /api/v1/info answers.
 6. **Start the directory of logins (LLDAP) and set up the owner's.** Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, create the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the user hub, in lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; and the owner's user, owner, with the address admin@hub.example.org, in hub-admins and hub-users (and openprinthq-owners with OpenPrintHQ Farm).
 7. **Start Authelia, the hub's sign-in.** Put the configuration below in Authelia's volume as configuration.yml, with your secrets in place of the placeholders, and start Authelia. Wait until /api/health under its path answers. The hub signs people in through it; the first person in hub-admins to sign in becomes the hub's owner. Its "Forgot your password?" opens the hub's own reset page, /account/password, which emails a one-time link when the hub's mail is set up; Authelia's own reset stays off.
@@ -65,8 +65,10 @@ No settings.
 
 | Setting | Value |
 |---|---|
+| `LLDAP_HTTP_HOST` | `0.0.0.0` |
 | `LLDAP_HTTP_URL` | `http://lldap:17170` |
 | `LLDAP_LDAP_BASE_DN` | `dc=artisanhub,dc=local` |
+| `LLDAP_LDAP_HOST` | `0.0.0.0` |
 | `TZ` | `Etc/UTC` |
 | `LLDAP_DATABASE_URL` | postgres://lldap:%3Csecret%3A%20directory.db_password%3E@postgres:5432/lldap |
 | `LLDAP_JWT_SECRET` | <secret: directory.jwt_secret> |

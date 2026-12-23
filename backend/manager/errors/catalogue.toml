@@ -938,9 +938,7 @@ telemetry = true
 [codes.AUTH_REQUIRED]
 message = "Sign in to the installer first."
 check = [
-  "Open the sign-in link from the manager's log: docker logs artisanhub-manager shows it after each start while no browser is signed in.",
-  "Or make a new link on the host: docker exec artisanhub-manager python -m manager signin-link, or with the compiled image docker exec artisanhub-manager /app/artisanhub-manager signin-link.",
-  "Scripts send the API token as Authorization: Bearer, made with the same command and api-token.",
+  "Open the installer's page in a browser. It says how to sign in.",
 ]
 telemetry = true
 
@@ -948,14 +946,14 @@ telemetry = true
 message = "That sign-in link does not work. Each link works once, within 24 hours."
 check = [
   "Copy the whole link, including everything after the # sign.",
-  "Use the newest link: a new one cancels the ones before it. Make one on the host with sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link (python -m manager signin-link in the source image).",
+  "Use the newest link: a new one cancels the ones before it.",
 ]
 telemetry = true
 
 [codes.AUTH_TOO_MANY_TRIES]
 message = "Too many sign-in attempts that did not work. Wait a minute and try again."
 check = [
-  "Make a new link on the host with signin-link and open it once.",
+  "Make a new link and open it once.",
 ]
 telemetry = true
 
