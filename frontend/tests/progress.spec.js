@@ -42,7 +42,7 @@ test('every install phase has its own progress bar @V1-UI-06 @V1-UI-04', async (
   await expect(bar('secrets')).toHaveAttribute('aria-valuenow', '100');
   await expect(bar('images')).toHaveAttribute('aria-valuenow', '42');
   await expect(phases.locator('li[data-phase="images"]').getByTestId('phase-detail')).toHaveText(
-    'Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB',
+    'Downloading postgres:16.16-alpine, 3 of 9: 42 MB of 100 MB',
   );
   await expect(bar('network')).toHaveAttribute('aria-valuenow', '0');
   await expect(phases.getByRole('progressbar')).toHaveCount(20);
