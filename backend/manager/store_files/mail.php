@@ -4,6 +4,8 @@
  * Description: Sends this store's email through the service chosen in the OpenPrintHQ installer (V2-MAIL-04).
  * The settings come from the container's environment, so nothing is stored in WordPress and no SMTP plugin
  * is needed. Without them, WordPress sends the way it always has.
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
 if (!defined('ABSPATH')) {

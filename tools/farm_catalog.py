@@ -19,7 +19,10 @@ from pathlib import Path
 
 SOURCE = Path("farm/db/control-framework/ctl_framework.sql")
 TARGET = Path(__file__).resolve().parent.parent / "backend/manager/farm/ctl_framework.sql"
-HEADER = "-- Copied by tools/farm_catalog.py from norjms/openprinthq {commit}, {source}. Do not edit here.\n"
+HEADER = (
+    "-- Copied by tools/farm_catalog.py from norjms/openprinthq {commit}, {source}. Do not edit here. "
+    "License: GNU AGPL-3.0 (legal/third-party-notices.md).\n"
+)
 
 
 def head_commit(farm: Path) -> str:
