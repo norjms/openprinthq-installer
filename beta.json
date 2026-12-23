@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "train": "beta",
-  "number": 242,
-  "version": "2026.12.23-242",
-  "commit": "edd40a9a7a0ca6e815400590e5bfd87cab74708d",
-  "built_at": "2026-12-23T10:53:58Z",
-  "published_at": "2026-12-23T13:25:11Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-edd40a9@sha256:3634381523a7ceba45db4fdf52fd22a25d5055883bb02742b47647aef60e0782",
+  "number": 244,
+  "version": "2026.12.23-244",
+  "commit": "c25da280f7219061aa77a585feff2fe7bf034445",
+  "built_at": "2026-12-23T14:39:39Z",
+  "published_at": "2026-12-23T14:40:46Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-c25da28@sha256:249d1e0dbb2da0c6be2903370191bae95145891035b6044fcd99065671cd3ef4",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-5ff7400@sha256:4fb2b23cf6e91f41376ef9963816dd2e34d640e29adc07bb5f79328e4bf94e0b",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
     "hub": "ghcr.io/norjms/openprinthq:sha-5ff7400@sha256:72f5dece58303b2153d74522334c51d9c5e8a0dc5abbc6a14d20bd15394ee2c6",
+    "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-5ff7400@sha256:c39c1c1a50c3d119cc8281c2b197c9300679dba0275d15c853689481a0e419c6",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
     "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls59@sha256:d683c6a142a7a6067b15fcc219229145d7eb045cc9d0a89801e6a928b0adfa0c",
@@ -28,11 +29,8 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Security: the frontend's libraries and the lowest lxml and curl_cffi at versions with their fixes",
-    "Security: OpenCV with a newer FFmpeg, no gosu, and CodeQL on the release branch",
-    "Every printer's own error code and message in the alarm feed",
-    "CI: let a run on a release branch finish; es-toolkit 1.54.0",
-    "An apply that resumes waits for the container Docker was still making"
+    "The installer's open-source files say which license they have",
+    "Security: our own build of the web server, and the setup pages' cookie library"
   ],
   "apps": {
     "android": {
