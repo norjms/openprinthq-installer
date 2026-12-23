@@ -52,8 +52,8 @@ AUTHELIA_ACCOUNT = "authelia"
 OWNER = "owner"
 
 
-# When the one sign-in ends, for the hub and every app (V2-SIGN-05): this long after the password was typed, this
-# long with nobody there, and with "Keep me signed in" this long after the password with no other limit.
+# When the one sign-in ends, for the hub and every app (V2-SIGN-05): this long after the password was typed,
+# this long with nobody there, and with "Keep me signed in" this long after the password with no other limit.
 SESSION_TOTAL = "12h"
 SESSION_IDLE = "2h"
 SESSION_KEPT = "30d"
