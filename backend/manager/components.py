@@ -22,7 +22,7 @@ from manager.secrets import SecretStore
 
 HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-5ff7400@sha256:72f5dece58303b2153d74522334c51d9c5e8a0dc5abbc6a14d20bd15394ee2c6"  # noqa: E501
 POSTGRES_IMAGE = (
-    "postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
+    "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
 )
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
