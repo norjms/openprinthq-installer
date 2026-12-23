@@ -32,7 +32,7 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6fa0207d7eeeb5eb904df14de1cab90192cab7146cefac3c219ed660f"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:5b7090a3598308f237a0532efdf07030bc675652a8323f23167387621a05b4a8"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
@@ -64,7 +64,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
-    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:cee740c1462ea1447b78153dcf3ce7603126f07f11459072ea5e3e7884ba37bb"  # noqa: E501
+    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:91dbc2c23856a058a6c344fbf4c38114aa34ad22cea3ac6a2d5567f426329231"  # noqa: E501
 )
 # Link (B33): the Link server, which printer sites connect out to (norjms/openprinthq-link, built by
 # openprinthq-deploy's build/release.sh link-server).
