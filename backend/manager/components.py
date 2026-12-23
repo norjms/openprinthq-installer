@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-5ff7400@sha256:72f5dece58303b2153d74522334c51d9c5e8a0dc5abbc6a14d20bd15394ee2c6"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-aa789f5@sha256:c16ada60835b046cd3ce62f0e219acf06c1b15c94d322a62c380ea8c2c47c93b"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 )
@@ -52,7 +52,7 @@ SPOOLMAN_IMAGE = (
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-5ff7400@sha256:4fb2b23cf6e91f41376ef9963816dd2e34d640e29adc07bb5f79328e4bf94e0b"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-aa789f5@sha256:9db33117e5b4a47777efceecef38b181ea4371c7e13795bcf32e96d4c8b4a9a0"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
@@ -73,7 +73,7 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-e955929@sha256:b
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
-LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-5ff7400@sha256:c39c1c1a50c3d119cc8281c2b197c9300679dba0275d15c853689481a0e419c6"  # noqa: E501
+LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-aa789f5@sha256:accce061f9f28a96b76f43d010c98968678789f9dcc4b9d8d0697281c400d02a"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
 # openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
