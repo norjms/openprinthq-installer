@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "beta",
-  "number": 235,
-  "version": "2026.12.22-235",
-  "commit": "66324a46c51bc0c91f39003f5e467b54cdf60657",
-  "built_at": "2026-12-22T23:16:47Z",
-  "published_at": "2026-12-22T23:17:12Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-66324a4@sha256:3f86bfae49b3c2ee6289f563190775cdc4472eb5ac47c28dfc9d12da0754a231",
+  "number": 236,
+  "version": "2026.12.23-236",
+  "commit": "88eb16a523ed1ae6970153edc5254532c48de7d8",
+  "built_at": "2026-12-23T00:22:01Z",
+  "published_at": "2026-12-23T00:22:35Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-88eb16a@sha256:8865e70275728882b4f392745ca0c6cda39eb461fcd84010790475771146fa91",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-203328f@sha256:da16f4eabca867115c724a491a91f1514f0a830c52fc4cff36ce62cb7b9b5c07",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-203328f@sha256:403002e18463738ce53f0d5aad616b5411d889dae81b1d7852333cb301b70dba",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-c459379@sha256:e2710927203c13cab4f29eeef9c4e50fce306b86e6580ffde643f5419146b5a9",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-c459379@sha256:781982a9ec130fb01ddad2d1673b975f55802ea362da4c8e570bcaf663a9ebb0",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5181639@sha256:8c3b7699504087fee6fb8273ccb3700aec41672998939ee20bc638f59dcedef9",
-    "hub": "ghcr.io/norjms/openprinthq:sha-4cb0c20@sha256:8ca0d11566cee0c40bec5b9f4c7622d1a9060ecdb82f5658fa6a185170b403dc",
+    "hub": "ghcr.io/norjms/openprinthq:sha-c459379@sha256:04ae4954851d9a18c1042cecf3455156d7bc00d4710d4dfae166f6e392041dd2",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-6179c67@sha256:137c798afc6d585a16165873b36d6261bded9a4008404917e3d68b1dc0fec281",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:15ccdfdc305404fa7807ef1cbf7ad9ddd018b994d0f584613888340681e907d9",
     "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls59@sha256:e7d5aecc703dc7b870873650edd6637698a0e527ca472133b3d5b7f7a7fd5551",
@@ -28,7 +28,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-b37a7f9@sha256:2970283709c3ccc110d307206c252dea14a45888b4b379a03072a37eff49895e"
   },
   "changes": [
-    "Farm: only an owner changes printers or sees the totals token"
+    "Farm: watch, queue and control, checked on every request"
   ],
   "apps": {
     "android": {
