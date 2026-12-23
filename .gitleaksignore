@@ -5,3 +5,8 @@
 # The same two lines as #165 put them on main.
 9303517c71d57016cea0f867b5a692c22ab93204:backend/manager/components.py:generic-api-key:244
 9303517c71d57016cea0f867b5a692c22ab93204:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:51
+# The same four again, under the commit ids they get when the history is cleaned (decision 229).
+2a7d4766396de8af65627b730edf7a022cf70a61:backend/manager/components.py:generic-api-key:244
+2a7d4766396de8af65627b730edf7a022cf70a61:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:49
+824bd630249e074446dcf362dcec6d87d8657acd:backend/manager/components.py:generic-api-key:244
+824bd630249e074446dcf362dcec6d87d8657acd:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:51
