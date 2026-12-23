@@ -118,7 +118,7 @@ def test_the_proxy_sends_its_path_to_it_whole(tmp_path):
     installer, _ = _install(tmp_path)
     plan = installer.load().plan
     assert (comp.MODELS_PATH, comp.MODELS_HOST, comp.MODELS_PORT) in comp.app_paths(plan)
-    assert comp.MODELS_PATH not in comp.guarded_paths(plan)  # it asks Authelia itself, by OIDC
+    assert comp.MODELS_PATH in comp.guarded_paths(plan)  # open exactly as long as the hub is (V2-SIGN-05)
     text = caddy.caddyfile(plan, installer.store.load_secrets())
     assert "@apps_models path /apps/models /apps/models/*" in text
     assert f"reverse_proxy {comp.MODELS_HOST}:{comp.MODELS_PORT}" in text
