@@ -71,6 +71,11 @@ _SIGNED_IN = (
     "        proxy_set_header X-authentik-username $ah_username;\n"
     "        proxy_set_header X-authentik-groups $ah_groups;\n"
     "        proxy_set_header X-ophq-gateway ${OPHQ_GATEWAY_SECRET};\n"
+    # When the password was typed: the farm makes a key only shortly after that (V2-SIGN-05).
+    "        auth_request_set $ah_since $upstream_http_remote_session_since;\n"
+    "        proxy_set_header X-ophq-signin-since $ah_since;\n"
+    # Nothing a signed-in person was sent stays in the browser, unless its sender said how long it may.
+    "        add_header Cache-Control $ophq_not_kept always;\n"
 )
 
 # A request judged by its own key or token: no identity at all, and no gateway secret.
@@ -80,6 +85,7 @@ _NO_IDENTITY = (
     '        proxy_set_header X-authentik-username "";\n'
     '        proxy_set_header X-authentik-groups "";\n'
     '        proxy_set_header X-ophq-gateway "";\n'
+    '        proxy_set_header X-ophq-signin-since "";\n'
 )
 
 
@@ -113,6 +119,9 @@ def router_template(plan: Plan) -> str:
         'map $http_authorization $ophq_bearer {\n    default 0;\n    "~*^Bearer ophqk_" 1;\n}\n'
         'map $http_x_api_key $ophq_header {\n    default 0;\n    "~^ophqk_" 1;\n}\n'
         'map "$ophq_bearer$ophq_header" $ophq_key {\n    default 1;\n    "00" 0;\n}\n\n'
+        "# A page or an answer that does not say how long it may be kept is not kept.\n"
+        'map "$upstream_http_cache_control|$upstream_http_content_type" $ophq_not_kept {\n    default "";\n'
+        '    "~*^\\|(text/html|application/json)" no-store;\n}\n\n'
         "server {\n"
         "    listen 80;\n"
         "    server_name _;\n"

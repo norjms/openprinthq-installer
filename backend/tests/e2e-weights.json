@@ -11,6 +11,7 @@
   "tests/test_v2_e2e_cloudflare.py": 1,
   "tests/test_v2_e2e_look.py": 3,
   "tests/test_v2_e2e_mail.py": 1,
+  "tests/test_v2_e2e_one_signin.py": 260,
   "tests/test_v2_e2e_orca_people.py": 133,
   "tests/test_v2_e2e_orca_shares.py": 2,
   "tests/test_v2_e2e_orcaslicer.py": 150,
