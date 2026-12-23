@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Under the hub's name the installer is part of one sign-in (V2-SIGN-05): the hub's session guard empties this
+         page the moment it is over. On this machine's own address the installer has its own. -->
+    <script>
+      if (location.protocol === 'https:' && location.pathname.indexOf('/manage') === 0) {
+        document.write('<script src="/session-guard.js"><\/script>');
+      }
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

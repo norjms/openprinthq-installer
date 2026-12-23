@@ -363,6 +363,8 @@ def test_the_proxy_refuses_the_desktops_network_all_but_the_farms_print_host(tmp
     assert comp.orcaslicer_subnet(installer.store.load_secrets()) == subnet
     text = seeded(driver, "proxy-config")["Caddyfile"]
     hub_site = text.split(f"https://{HUB} {{\n")[1].split("\n", 1)[1]  # after its certificate
+    while hub_site.startswith("\trequest_header -"):  # what a request says about who sent it (V2-SIGN-05)
+        hub_site = hub_site.split("\n", 1)[1]
     # First in the hub's site: from the desktop's network, everything but the print host is refused.
     refusal = f"\t@from_orcaslicer {{\n\t\tremote_ip {subnet}\n\t\tnot path /apps/farm/printhost/*\n\t}}\n"
     assert hub_site.startswith(refusal + "\thandle @from_orcaslicer {\n\t\trespond 403\n\t}\n"), hub_site[

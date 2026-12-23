@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-c459379@sha256:04ae4954851d9a18c1042cecf3455156d7bc00d4710d4dfae166f6e392041dd2"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-5ff7400@sha256:72f5dece58303b2153d74522334c51d9c5e8a0dc5abbc6a14d20bd15394ee2c6"  # noqa: E501
 POSTGRES_IMAGE = (
     "postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 )
@@ -32,7 +32,7 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6fa0207d7eeeb5eb904df14de1cab90192cab7146cefac3c219ed660f"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:5b7090a3598308f237a0532efdf07030bc675652a8323f23167387621a05b4a8"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
@@ -50,9 +50,9 @@ SPOOLMAN_IMAGE = (
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-c459379@sha256:e2710927203c13cab4f29eeef9c4e50fce306b86e6580ffde643f5419146b5a9"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-c459379@sha256:781982a9ec130fb01ddad2d1673b975f55802ea362da4c8e570bcaf663a9ebb0"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5181639@sha256:8c3b7699504087fee6fb8273ccb3700aec41672998939ee20bc638f59dcedef9"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-5ff7400@sha256:4fb2b23cf6e91f41376ef9963816dd2e34d640e29adc07bb5f79328e4bf94e0b"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
@@ -64,7 +64,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
-    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:cee740c1462ea1447b78153dcf3ce7603126f07f11459072ea5e3e7884ba37bb"  # noqa: E501
+    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:91dbc2c23856a058a6c344fbf4c38114aa34ad22cea3ac6a2d5567f426329231"  # noqa: E501
 )
 # Link (B33): the Link server, which printer sites connect out to (norjms/openprinthq-link, built by
 # openprinthq-deploy's build/release.sh link-server).
@@ -72,7 +72,7 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-b37a7f9@sha256:f
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
-LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-6179c67@sha256:137c798afc6d585a16165873b36d6261bded9a4008404917e3d68b1dc0fec281"  # noqa: E501
+LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-5ff7400@sha256:c39c1c1a50c3d119cc8281c2b197c9300679dba0275d15c853689481a0e419c6"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
 # openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
@@ -238,6 +238,10 @@ DATABASE_PASSWORD = "secret:database.password"
 DATABASE_ADMIN_PASSWORD = "secret:database.admin_password"
 HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
+HUB_CONNECTION_KEY_OLD = "secret:hub.connection_key_old"
+# Set once this installation's own passwords are newer than the hole closed in December 2026
+# (_replace_exposed).
+ROTATED = "secret:rotated.2026-12-23"
 HUB_API_KEY = "secret:hub.api_key"
 # Authelia: the hub's client secret, its database, its session and storage keys, the key of identity checks,
 # the OpenID Connect HMAC secret and signing key, and its read-only account in LLDAP.
@@ -420,9 +424,38 @@ def check_choice(name: str, choice: str) -> None:
         raise InstallerError(code, f"{name}: {choice}")
 
 
+def _replace_exposed(plan: Plan, store: SecretStore) -> None:
+    """Once, new values for what the hub's container held and what stands next to it (V2-SEC-01). Until
+    December 2026 the hub could be made to show files of its own container to someone who was not signed in,
+    its settings among them, so an installation from before gets new ones with its next update: nothing read
+    back then opens anything. The databases, the directory, Authelia and the farm get them in the same apply,
+    which sets them again every time; everyone signs in once more. The passwords and keys of other services
+    that the hub stores stay readable: the hub locks them with the new key when it starts.
+
+    The farm's database password was never in the hub's container and stays, so the engine is not
+    restarted."""
+    if store.has(ROTATED):
+        return
+    if store.has(HUB_SESSION_SECRET):
+        # As the hub makes it (its app/services/connections.py).
+        store.put(HUB_CONNECTION_KEY_OLD, f"hub-connections:{store.get(HUB_SESSION_SECRET)}")
+        exposed = [
+            HUB_SESSION_SECRET, HUB_SETUP_TOKEN, AUTH_CLIENT_SECRET, HUB_LLDAP_PASSWORD,
+            AUTH_SESSIONS_PASSWORD, OPHQ_GATEWAY_SECRET,
+        ]  # fmt: skip
+        if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
+            # A connected database's password is its owner's to change.
+            exposed.append(DATABASE_PASSWORD)
+        for ref in exposed:
+            store.discard(ref)
+    # A value like any other in the store; that it is there is what counts.
+    store.put(ROTATED, random_secrets.token_urlsafe(32))
+
+
 def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     """Create the secrets a managed install needs, once. Existing values are kept, so applying again never
-    changes a password a running database already uses."""
+    changes a password a running database already uses. The one exception is _replace_exposed."""
+    _replace_exposed(plan, store)
     wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD, MANAGE_PROXY_SECRET]
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
@@ -724,6 +757,9 @@ def _hub_env(plan: Plan) -> dict[str, str]:
     env.update(
         HUB_OIDC_ISSUER=oidc_issuer(plan),
         HUB_OIDC_CLIENT_ID=OIDC_CLIENT_ID,
+        # Authelia decides about every request to the hub that comes with a sign-in, as it does for the apps,
+        # so there is one sign-in with one end (V2-SIGN-05). Asked on the stack network.
+        HUB_SIGNIN_URL=auth_internal_url(),
         HUB_OIDC_LOGOUT_URL=f"{auth_public_url(plan)}/logout?rd=https://{plan.hostnames['hub']}/",
         HUB_ADMIN_GROUP=authelia.ADMIN_GROUP,
         HUB_USER_GROUPS=authelia.USER_GROUP,
@@ -768,6 +804,11 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
         "HUB_SESSION_SECRET": store.get(HUB_SESSION_SECRET),
         "HUB_SETUP_TOKEN": store.get(HUB_SETUP_TOKEN),
     }
+    # The hub locks other services' passwords and keys with a key it makes from its session secret. After
+    # _replace_exposed the old one goes along, and the hub locks everything again with the new one when it
+    # starts.
+    if store.has(HUB_CONNECTION_KEY_OLD):
+        env["HUB_CONNECTION_KEY_OLD"] = store.get(HUB_CONNECTION_KEY_OLD)
     env["HUB_OIDC_CLIENT_SECRET"] = store.get(AUTH_CLIENT_SECRET)
     env["HUB_LLDAP_PASSWORD"] = store.get(HUB_LLDAP_PASSWORD)
     if mail_settings(plan) is not None and mail_password(plan, store):
@@ -854,6 +895,8 @@ ORCASLICER_PATH = f"{APPS_PATH}/orcaslicer"
 DESKTOP_GATE_PATH = f"{ORCASLICER_PATH}/_desktop"
 MODELS_PATH = f"{APPS_PATH}/models"
 LASER_PATH = f"{APPS_PATH}/laser"
+# The path the hub names when it asks Authelia whether a browser is signed in (its app/services/signin.py).
+HUB_SESSION_PATH = "/auth/session"
 # Authelia serves only under a single path segment (its own rule, found validating its configuration), so it
 # is at /authelia of the hub's name rather than under /apps (round 29; decision 133 otherwise holds).
 AUTH_PATH = "/authelia"
@@ -882,7 +925,7 @@ def app_paths(plan: Plan) -> list[tuple[str, str, int]]:
     if orcaslicer_mode(plan) is Mode.MANAGED:
         paths.append((ORCASLICER_PATH, ORCASLICER_HOST, ORCASLICER_PORT))
     if models_mode(plan) is Mode.MANAGED:
-        # It takes its path whole, like the farm, and signs people in itself, through Authelia (round 34).
+        # It takes its path whole, like the farm (round 34).
         paths.append((MODELS_PATH, MODELS_HOST, MODELS_PORT))
     if link_mode(plan) is Mode.MANAGED:
         # Printer sites connect here (B33). The Link server checks each site's key itself, so nothing signs in
@@ -913,13 +956,17 @@ def models_redirect_uri(plan: Plan) -> str:
 
 def guarded_paths(plan: Plan) -> set[str]:
     """The paths the proxy itself asks Authelia about before forwarding: the OrcaSlicer desktop (round 30) and
-    OpenPrintHQ Laser (crafts), which have no sign-in of their own. The farm's router asks for the farm's own
-    paths."""
+    OpenPrintHQ Laser (crafts), which have no sign-in of their own, and the model library. The farm's router
+    asks for the farm's own paths."""
     guarded = set()
     if orcaslicer_mode(plan) is Mode.MANAGED:
         guarded.add(ORCASLICER_PATH)
     if laser_mode(plan) is Mode.MANAGED:
         guarded.add(LASER_PATH)
+    if models_mode(plan) is Mode.MANAGED:
+        # The model library has a sign-in of its own through Authelia, but keeps it by itself, so the proxy
+        # asks as well: it is open exactly as long as the hub is (V2-SIGN-05).
+        guarded.add(MODELS_PATH)
     guarded.update(app.path for app in installed_apps(plan))
     return guarded
 
