@@ -115,7 +115,14 @@ if (which.has('again')) {
   await hub.getByRole('button', { name: 'Sign in again' }).click();
   await portal(hub); await hub.locator('#password-textfield').waitFor({ timeout: 8000 }).catch(async () => { console.log('AT', hub.url().replace(/=[^&]+/g, '=x'), (await hub.innerText('body')).slice(0, 500)); }); await wait(800);
   await hub.screenshot({ path: `${OUT}/password-again.png` });
-  await signIn(hub, /\/devices/);
+  ok(!/allow|permission/i.test(await hub.innerText('body')), 'nothing about allowing OpenPrintHQ');
+  await hub.getByRole('button', { name: 'Cancel' }).click();
+  await hub.waitForURL(HUB + '/devices'); await wait(1500);
+  ok(!(await hub.getByRole('dialog').count()) && await hub.getByRole('button', { name: 'Show QR code' }).count() === 1, 'Cancel goes back to Devices, still signed in');
+  await hub.getByRole('button', { name: 'View only' }).click(); await hub.getByRole('button', { name: '30 days' }).click();
+  await hub.getByRole('button', { name: 'Show QR code' }).click(); await hub.getByRole('button', { name: 'Sign in again' }).click();
+  await portal(hub); await hub.locator('#password-textfield').fill(PW); await hub.getByRole('button', { name: 'Sign in' }).click();
+  await hub.waitForURL(/\/devices/);
   await hub.locator('.pair-qr svg').first().waitFor({ timeout: 10000 });
   ok(await hub.getByText('30 days').count() > 0, 'back on Devices, with the code for the choice made before');
   await hub.getByRole('button', { name: 'Cancel' }).click();
