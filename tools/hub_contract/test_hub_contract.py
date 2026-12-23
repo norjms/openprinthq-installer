@@ -245,12 +245,13 @@ def test_setup_takes_the_crafts_and_the_installers_key_turns_more_on(tmp_path):
             read = client.get("/api/crafts/v1", headers=key).json()
             more = client.put("/api/crafts/v1", headers=key, json={"enabled": ["laser", "graphic_art"]})
             bad = client.put("/api/crafts/v1", headers=key, json={"enabled": ["pottery"]})
-            nav = [g["label"] for g in client.get("/api/nav/v1").json()["groups"]]
+            nav = [g["label"] for g in client.get("/api/nav/v1", headers=key).json()["groups"]]
+            stranger = client.get("/api/nav/v1", headers={"Cookie": ""}).json()["groups"]
         print(json.dumps({"made": made.status_code, "crafts": made.json()["crafts"],
                           "status": status["crafts"],
                           "read": read["enabled"], "can_change": read["can_change"],
                           "more": [more.status_code, more.json()["enabled"]], "bad": bad.status_code,
-                          "nav": nav}))
+                          "nav": nav, "stranger": stranger}))
         """.replace("%s", SETUP_TOKEN),
         HUB_SETUP_TOKEN=SETUP_TOKEN,
     )
@@ -260,6 +261,7 @@ def test_setup_takes_the_crafts_and_the_installers_key_turns_more_on(tmp_path):
     assert out["more"] == [200, ["3d_printing", "laser", "graphic_art"]]
     assert out["bad"] == 422
     assert "Laser Crafting" in out["nav"] and "Graphic Art" in out["nav"] and "Sublimation" not in out["nav"]
+    assert out["stranger"] == [], "what the installation has is for people who are signed in"
 
 
 @pytest.mark.req("V2-APPS-05")
