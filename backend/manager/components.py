@@ -22,7 +22,7 @@ from manager.secrets import SecretStore
 
 HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-c459379@sha256:04ae4954851d9a18c1042cecf3455156d7bc00d4710d4dfae166f6e392041dd2"  # noqa: E501
 POSTGRES_IMAGE = (
-    "postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139"
+    "postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
 )
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -36,14 +36,14 @@ AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
-    "valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee"  # noqa: E501
+    "valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc"  # noqa: E501
 )
-LLDAP_IMAGE = "lldap/lldap:2026-09-22-alpine-rootless@sha256:0b694bb4cf324f2b918c73db13a6518926e5de6a73996c27e0238b1f3d342aae"  # noqa: E501
+LLDAP_IMAGE = "lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
 # record (V2-CF-03).
 CADDY_IMAGE = "caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6"  # noqa: E501
 # Backups to S3-compatible storage or SFTP go through rclone (round 29).
-RCLONE_IMAGE = "rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5"
+RCLONE_IMAGE = "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
 SPOOLMAN_IMAGE = (
     "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
 )
@@ -109,20 +109,20 @@ def orcaslicer_slicer_image(plan: Plan | None) -> str:
 
 
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
-STORE_DB_IMAGE = "mariadb:11.8.9@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd"
+STORE_DB_IMAGE = "mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8"
 WORDPRESS_IMAGE = (
-    "wordpress:7.1.4-php8.4-apache@sha256:543d2b75f287c76f387cd17dcf2ca5e69745a1c30b754e32414a5e1ef5b8da87"  # noqa: E501
+    "wordpress:7.1.5-php8.4-apache@sha256:7aa67f566e296026d1c318fd052d8d32dca54382cf834a8083c147a5ecc53f23"  # noqa: E501
 )
 WP_CLI_IMAGE = (
-    "wordpress:cli-2.12.0-php8.4@sha256:37b7e3ed9b537788756f9b5c6dd8ec7c3f3053ee707abc67c776e453ba8f9e55"  # noqa: E501
+    "wordpress:cli-2.12.0-php8.4@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb"  # noqa: E501
 )
 # Cloudflare Tunnel's connector, for a store behind a router that cannot forward ports (V2-CF-04).
 CLOUDFLARED_IMAGE = (
-    "cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba"  # noqa: E501
+    "cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4"  # noqa: E501
 )
 # The WooCommerce WP-CLI installs from wordpress.org, pinned like the images.
 WOOCOMMERCE_VERSION = "11.2.2"
-GO2RTC_IMAGE = "alexxit/go2rtc:1.9.15@sha256:e098de5c2f8040dc3d4784ed2d5cfdac3b0979f9349afe587ef6a670a14b9f4d"
+GO2RTC_IMAGE = "alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81"
 
 # Aliases on the stack network. The hub reaches the others by these names.
 POSTGRES_HOST = "postgres"

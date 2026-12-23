@@ -292,7 +292,7 @@ def scenario(app: FastAPI, name: str) -> dict:
                 progress = {"fraction": 0.022, "detail": detail, "wait": wait}
                 phases[2].update(status="running", progress=progress)
             else:
-                detail = "Downloading postgres:16.15-alpine, 3 of 9: 42 MB of 100 MB"
+                detail = "Downloading postgres:16.16-alpine, 3 of 9: 42 MB of 100 MB"
                 phases[1].update(status="running", progress={"fraction": 0.42, "detail": detail})
             apply = {**body["apply"], "state": "running", "phases": phases}
             return {**body, "stage": "apply", "apply": apply}

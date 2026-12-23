@@ -1,0 +1,4 @@
+# Two lines of the one-sign-in work that look like secrets and are not. The scan reads every branch, so they
+# stop every pull request. First the name a setting is kept under, then the sample key of RFC 6455.
+925991fedcc69e89c77b1876cc93b419a678e832:backend/manager/components.py:generic-api-key:244
+925991fedcc69e89c77b1876cc93b419a678e832:backend/tests/test_v2_e2e_one_signin.py:generic-api-key:49
