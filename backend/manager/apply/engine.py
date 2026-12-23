@@ -8,6 +8,7 @@ Which containers a managed component becomes comes from a catalogue passed in by
 production components (they arrive in v1), so the tests supply a small demo catalogue.
 """
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -27,6 +28,9 @@ from manager.driver.base import (
 from manager.errors import InstallerError
 from manager.plan.models import Plan
 from manager.secrets import SecretStore
+
+# How long to wait for a container Docker is still making (_create): 30 seconds in all.
+MAKING_WAITS = (1,) * 30
 
 
 @dataclass(frozen=True)
@@ -316,7 +320,7 @@ def apply_plan(
             if not driver.image_present(spec.image):
                 driver.pull(spec.image)
                 result.changes.append(f"pull {spec.image}")
-            driver.create_container(spec)
+            _create(driver, spec, selector)
             result.changes.append(f"create container {spec.name}")
             running = False
         else:
@@ -330,6 +334,22 @@ def apply_plan(
             driver.remove_network(network.name)
             result.changes.append(f"remove network {network.name}")
     return result
+
+
+def _create(driver: Driver, spec: ContainerSpec, selector: dict[str, str]) -> None:
+    """Make a container. When the manager restarts while Docker is making one, Docker finishes it: the name is
+    taken before the container shows in a list, and it may lack its other networks. One of this installation's
+    own that turns up that way is taken away and made whole."""
+    for wait in (*MAKING_WAITS, None):
+        try:
+            return driver.create_container(spec)
+        except InstallerError as exc:
+            if exc.code != "DRIVER_NAME_IN_USE" or wait is None:
+                raise
+        if any(c.name == spec.name for c in driver.list_containers(selector)):
+            driver.remove(spec.name)
+        else:
+            time.sleep(wait)
 
 
 def teardown(
