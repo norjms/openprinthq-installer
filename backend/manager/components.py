@@ -36,7 +36,7 @@ AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:8ec397b6
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
-    "valkey/valkey:9.1.5-alpine@sha256:032c1b5d24d87497ad29fb4aeaad05205cf04a3659fa2971fb7a0c33644e6fee"  # noqa: E501
+    "valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc"  # noqa: E501
 )
 LLDAP_IMAGE = "lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58"  # noqa: E501
 # The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
