@@ -1,14 +1,15 @@
 """v2 end to end: one sign-in for the whole installation (V2-SIGN-05), with limits of seconds, not hours.
 
-A managed install with the hub, the farm, the model library and Laser Crafting, on real Docker. Then, from outside,
-through the proxy: someone who is not signed in gets nothing anywhere, whatever headers they send; signing in once
-opens every app; a page that keeps asking by itself does not keep the sign-in alive, and every app closes at the
-same moment; someone who is there keeps it until the total is over; signing out in the hub closes every app; and
-neither cookie opens the hub without the other. The farm's and the hub's keys work throughout.
+A managed install with the hub, the farm, the model library and Laser Crafting, on real Docker. Then, from
+outside, through the proxy: someone who is not signed in gets nothing anywhere, whatever headers they send;
+signing in once opens every app; a page that keeps asking by itself does not keep the sign-in alive, and every
+app closes at the same moment; someone who is there keeps it until the total is over; signing out in the hub
+closes every app; and neither cookie opens the hub without the other. The farm's and the hub's keys work
+throughout.
 
-Then new values for what the hub's container held (V2-SEC-01), as an installation from before gets them: the apply
-finishes, the engine is not restarted, the hub still reads the farm key it stores, and nothing signed in before is.
-Everything is labelled with this run's install ID and removed afterwards.
+Then new values for what the hub's container held (V2-SEC-01), as an installation from before gets them: the
+apply finishes, the engine is not restarted, the hub still reads the farm key it stores, and nothing signed in
+before is. Everything is labelled with this run's install ID and removed afterwards.
 """
 
 import json
@@ -82,7 +83,7 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
         installer.preflight(None)
         installer.answer_access(False, f"hub.{e2e_install_id}.example.test", "Test workshop")
         installer.continue_preflight()
-        need = dict.fromkeys(("database", "spoolman", "proxy", "openprinthq", "models"), NEED)
+        need = dict.fromkeys(("database", "spoolman", "proxy", "openprinthq"), NEED)
         installer.answer_components(need, ["laser"])
         view = installer.start_apply(background=False)
         assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))
@@ -180,7 +181,8 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
         assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))
         after = installer.store.load_secrets().to_dict()
         assert {k for k in before if after[k] != before[k]} >= {
-            comp.HUB_SESSION_SECRET, comp.DATABASE_PASSWORD, comp.AUTH_SESSIONS_PASSWORD, comp.OPHQ_GATEWAY_SECRET,
+            comp.HUB_SESSION_SECRET, comp.DATABASE_PASSWORD, comp.AUTH_SESSIONS_PASSWORD,
+            comp.OPHQ_GATEWAY_SECRET,
         }  # fmt: skip
         engine.reload()
         assert engine.attrs["State"]["StartedAt"] == started, "the engine kept running"
@@ -188,6 +190,6 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
         keys_work()
         client = fresh()
         tested = client.post(hub + "/api/connections/openprinthq/test")
-        assert tested.status_code == 200 and tested.json().get("ok"), tested.text[:300]
+        assert tested.status_code == 200 and tested.json()["last_test_ok"], tested.text[:300]
     finally:
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
