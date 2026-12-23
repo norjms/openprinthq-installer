@@ -106,7 +106,8 @@ def test_the_person_signs_in_with_the_login_they_chose_before_the_install_and_ca
         stored = [p.name for p in data.rglob("*") if p.is_file() and link.encode() in p.read_bytes()]
         assert stored == []
 
-        assert choose_password(link, NEW_PASSWORD, trusting) == "/auth/login"
+        # Everywhere it was signed in ends with the old password, so the way on is through signing out.
+        assert choose_password(link, NEW_PASSWORD, trusting) == "/auth/logout"
         # The link works once.
         with httpx.Client(verify=trusting, timeout=30) as http:
             assert http.get(link).status_code == 410
