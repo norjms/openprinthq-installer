@@ -122,7 +122,9 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
                 assert _open(stranger, hub, {**PAGE, **extra}) == _all(False), extra
                 for place in ("/", "/devices", "/manage/", "/apps/farm/api/cameras"):
                     got = stranger.get(hub + place, headers={**PAGE, **extra})
-                    assert got.status_code in (302, 307) and got.text.count("<script") == 0, (place, extra)
+                    # The hub has no websockets, so it refuses one outright.
+                    refused = (302, 307, 403) if extra is UPGRADE else (302, 307)
+                    assert got.status_code in refused and "<script" not in got.text, (place, extra)
             assert stranger.get(hub + "/auth/session").json() == {"signed_in": False}
             guard = stranger.get(hub + "/session-guard.js")
             assert guard.status_code == 200 and "javascript" in guard.headers["content-type"]
