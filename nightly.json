@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 240,
-  "version": "2026.12.23-240",
-  "commit": "b62b0861ad985376c7e334ace04f1ae94c39a7f2",
-  "built_at": "2026-12-23T08:04:16Z",
-  "published_at": "2026-12-23T08:09:25Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-b62b086@sha256:31fe0da8c3886dd9ac67bcb4fb0e57d4208b898f426c6da014af19faa0f0250f",
+  "number": 242,
+  "version": "2026.12.23-242",
+  "commit": "edd40a9a7a0ca6e815400590e5bfd87cab74708d",
+  "built_at": "2026-12-23T10:53:58Z",
+  "published_at": "2026-12-23T10:59:25Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-edd40a9@sha256:3634381523a7ceba45db4fdf52fd22a25d5055883bb02742b47647aef60e0782",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-ef61938@sha256:0c2b6bc903ce3c92c04a4f8c4f2a64d74a0c44ed4da8e75445143b01c2246e86",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-5ff7400@sha256:4fb2b23cf6e91f41376ef9963816dd2e34d640e29adc07bb5f79328e4bf94e0b",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
@@ -28,40 +28,23 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "One sign-in for the hub, the farm and every app",
-    "Security: the farm's gateway closes without its secret, and the hub's requests stay out of its own network",
-    "Printer errors in plain words, for every kind of printer",
-    "Security: current base images, the system's updates, and no npm in what ships",
-    "People: someone new starts with no printers until an owner picks them",
-    "Security: the web pages' libraries and the farm's browser tests at versions with their fixes",
-    "Farm page: a space before a second error's code",
-    "Security: the hub's Pillow, Authlib and other libraries at versions with their fixes",
-    "Security: serve only the front end's own files, whatever the address holds",
-    "Build plates: only someone with the printer sets the plate on it",
-    "Alerts: someone who may only look leaves the team's alerts as they are",
-    "Security: the slicing service's libraries at versions with their fixes",
-    "Security: the system's updates in every desktop, and no Docker engine inside them",
-    "Security: no ipp-usb in the Wine desktops",
-    "Ask for the password again at once, not for permission first",
-    "Security: Go libraries and Ubuntu's own files at versions with their fixes",
-    "One session: idle and total limits hold everywhere, and only a person counts as activity",
-    "Security: the libraries that read uploads and send mail at versions with their fixes",
-    "One sign-in: the library shows nothing without the hub's sign-in, and only to the person signed in",
-    "Security: current Go, golang.org/x libraries and Alpine",
-    "One sign-in for the whole installation, and new values for what the hub's container held",
-    "Security: current images for the parts others make, a short answer to who is not signed in, and pinned actions"
+    "Security: the frontend's libraries and the lowest lxml and curl_cffi at versions with their fixes",
+    "Security: OpenCV with a newer FFmpeg, no gosu, and CodeQL on the release branch",
+    "Every printer's own error code and message in the alarm feed",
+    "CI: let a run on a release branch finish; es-toolkit 1.54.0",
+    "An apply that resumes waits for the container Docker was still making"
   ],
   "apps": {
     "android": {
-      "version": "0.12.2",
-      "code": 512211,
-      "commit": "27e58b04e93329a93848d0b7b96e4095fd9bb88c",
-      "sha256": "cda073be8f0921c012bf9c16cb3862bb382fc1f44e89486d8197dc3e53db96d6"
+      "version": "0.12.3",
+      "code": 513242,
+      "commit": "66cbcd4e40f3b350bfdca49265e0927ccd19c9d5",
+      "sha256": "d3c7dc429891e117a0165ef32d1ad9645d3bc85653b805e6223dcb1eb52d62be"
     },
     "ios": {
-      "version": "0.12.2",
-      "build": "2612221720",
-      "commit": "27e58b04e93329a93848d0b7b96e4095fd9bb88c"
+      "version": "0.12.3",
+      "build": "2612231055",
+      "commit": "66cbcd4e40f3b350bfdca49265e0927ccd19c9d5"
     }
   }
 }
