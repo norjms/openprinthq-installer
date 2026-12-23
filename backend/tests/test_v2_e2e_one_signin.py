@@ -29,6 +29,7 @@ from manager.config import Settings
 from manager.installer import Installer
 from manager.interview import ComponentChoice
 from manager.main import create_app
+from tests.support import signin
 from tests.support.api import signed_in
 from tests.support.records import attach
 from tests.support.signin import choose_password, sign_in
@@ -65,6 +66,10 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
 ):
     monkeypatch.setattr(authelia, "SESSION_IDLE", f"{IDLE}s")
     monkeypatch.setattr(authelia, "SESSION_TOTAL", f"{TOTAL}s")
+    # One product: nobody is asked to allow the hub to know who they are.
+    monkeypatch.setattr(
+        signin, "_consent", lambda _client, page: pytest.fail(f"a page asks to allow: {page}")
+    )
     data = tmp_path / "data"
     data.mkdir()
     installer = Installer(
@@ -179,7 +184,7 @@ def test_every_app_opens_and_closes_with_the_one_sign_in(
         before = secrets.to_dict()
         secrets.discard(comp.ROTATED)
         installer.store.save_secrets(secrets)
-        view = installer.start_apply(background=False)
+        view = installer.apply_update(background=False)
         assert view["apply"]["state"] == "done", json.dumps(view["apply"].get("error"))
         after = installer.store.load_secrets().to_dict()
         assert {k for k in before if after[k] != before[k]} >= {
