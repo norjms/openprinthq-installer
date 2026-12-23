@@ -39,9 +39,10 @@ AUTH_SESSIONS_IMAGE = (
     "valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc"  # noqa: E501
 )
 LLDAP_IMAGE = "lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58"  # noqa: E501
-# The managed proxy (round 29): Caddy, built with the Cloudflare DNS module for certificates proven by a DNS
-# record (V2-CF-03).
-CADDY_IMAGE = "caddybuilds/caddy-cloudflare:2.11.9-alpine@sha256:17505a5e55432764957953787b065f400a1f1a0c280c3b4da2c99ce4746708d6"  # noqa: E501
+# The managed proxy (round 29): Caddy with the Cloudflare DNS module, for certificates proven by a DNS record
+# (V2-CF-03). Built in openprinthq (caddy/) with current libraries, since the ready-made image keeps those of
+# its month.
+CADDY_IMAGE = "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb"  # noqa: E501
 # Backups to S3-compatible storage or SFTP go through rclone (round 29).
 RCLONE_IMAGE = "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
 SPOOLMAN_IMAGE = (
