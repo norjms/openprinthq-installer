@@ -207,7 +207,8 @@ def test_without_cloudflare_nothing_is_made_and_the_name_is_checked_first(tmp_pa
     assert fake.calls == []
     text = seeded(driver, "proxy-config")["Caddyfile"]
     # Proven over HTTP: no tls line, Caddy asks Let's Encrypt itself.
-    assert "https://hub.workshop.example {\n\t@authelia" in text and "dns cloudflare" not in text
+    assert "https://hub.workshop.example {\n\trequest_header -Remote-User" in text
+    assert "\t@authelia" in text and "dns cloudflare" not in text
 
 
 @pytest.mark.req("V2-CF-04", "V2-CF-07")

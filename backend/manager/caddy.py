@@ -85,6 +85,7 @@ APP_NAMES = {
     comp.ORCASLICER_PATH: "OrcaSlicer",
     comp.LASER_PATH: "Laser Crafting",
     comp.MANAGE_PATH: "the installer",
+    comp.MODELS_PATH: "the model library",
     # The other desktop apps (manager.desktop_apps).
     **{a.path: a.title for a in comp.APP_CATALOG.values() if a.id != "orcaslicer"},
 }
@@ -237,7 +238,7 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         f"# Caddy for {plan.install_id}, written by the OpenPrintHQ installer. Changes here are replaced.\n",
         "{\n" + "\n".join(globals_) + "\n}\n",
     ]
-    body = _desktop_refusals(plan, secrets)
+    body = _no_claims() + _desktop_refusals(plan, secrets) + _own_window(plan)
     guarded = comp.guarded_paths(plan)
     per_person = {a.path: a for a in comp.installed_apps(plan) if comp.app_per_person(plan, a.id)}
     for path, target, port in comp.app_paths(plan):
@@ -263,6 +264,28 @@ def caddyfile(plan: Plan, secrets: SecretStore) -> str:
         out.append(_site(store, _tls(plan, store), site))
     out.extend(_desktop_printhost(plan, secrets))
     return "\n".join(out)
+
+
+def _no_claims() -> str:
+    """Who someone is comes from Authelia's answers alone, so what a request says about itself is taken off
+    first, for every app under the hub's name, whether it reads these headers or not."""
+    names = (*_LOGIN_HEADERS, "Remote-Session-*", "X-Authentik-*", "X-Ophq-*", MANAGE_HEADER)
+    return "".join(f"\trequest_header -{h}\n" for h in names)
+
+
+def _own_window(plan: Plan) -> str:
+    """A desktop opened on its own goes to the hub's page for it, which fills the window with it (V2-SIGN-05).
+    The desktop's own page knows nothing of the sign-in and would go on showing the desktop after it ended;
+    the hub's page empties itself then, and the desktop's connection closes with it. Frames, the desktop's
+    files and its websocket are not such a request."""
+    out = ""
+    for desktop in comp.installed_apps(plan):
+        out += (
+            f"\t@{desktop.id}_alone {{\n\t\tpath {desktop.path} {desktop.path}/\n"
+            "\t\theader Sec-Fetch-Dest document\n\t}\n"
+            f"\tredir @{desktop.id}_alone /open/{desktop.id}?window=1 302\n"
+        )
+    return out
 
 
 def _printhost_path() -> str:
