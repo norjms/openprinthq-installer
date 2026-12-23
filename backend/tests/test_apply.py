@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from manager.apply import apply_plan, desired_stack, teardown
+from manager.apply import apply_plan, desired_stack, engine, teardown
 from manager.driver import INSTALL_LABEL, MANAGED_LABEL
 from manager.driver.fake import FakeDriver
 from manager.errors import InstallerError
@@ -136,3 +136,41 @@ def test_an_unknown_managed_component_is_refused(fake):
     with pytest.raises(InstallerError) as excinfo:
         apply_plan(plan, fake, DEMO_CATALOGUE)
     assert excinfo.value.code == "APPLY_UNKNOWN_COMPONENT"
+
+
+def test_a_container_docker_was_still_making_when_the_manager_restarted_is_made_again(monkeypatch):
+    """Its name is taken at first, and it is in no list yet; then it is there, perhaps not whole."""
+    plan, name = sample_plan(), "ahi-sample-1-demo-web"
+    driver = FakeDriver(behaviour=fake_world)
+    half, waits = [], []
+    create, listed = driver.create_container, driver.list_containers
+
+    def busy(spec):
+        if spec.name == name and not half:
+            create(spec)  # Docker finishes what the manager before the restart asked for
+            half.append(driver.containers[name].id)
+            raise InstallerError("DRIVER_NAME_IN_USE", f"container {name}")
+        return create(spec)
+
+    monkeypatch.setattr(driver, "create_container", busy)
+    monkeypatch.setattr(
+        driver, "list_containers", lambda s=None: [c for c in listed(s) if len(waits) > 1 or c.name != name]
+    )
+    monkeypatch.setattr(engine.time, "sleep", waits.append)
+    apply_plan(plan, driver, DEMO_CATALOGUE)
+    assert waits == [1, 1]
+    assert driver.containers[name].id != half[0], "made whole"
+    assert stack_serves(driver, plan) == "hub.example.test"
+
+
+def test_a_name_something_else_holds_stays_an_error(monkeypatch):
+    driver, waits = FakeDriver(behaviour=fake_world), []
+
+    def taken(spec):
+        raise InstallerError("DRIVER_NAME_IN_USE", f"container {spec.name}")
+
+    monkeypatch.setattr(driver, "create_container", taken)
+    monkeypatch.setattr(engine.time, "sleep", waits.append)
+    with pytest.raises(InstallerError, match="DRIVER_NAME_IN_USE"):
+        apply_plan(sample_plan(), driver, DEMO_CATALOGUE)
+    assert sum(waits) == 30
