@@ -345,6 +345,9 @@ def new_jwks_key() -> str:
 
 def lldap_env(plan: Plan) -> dict[str, str]:
     return {
+        # Since 0.6.4 LLDAP listens on :: by default, which a machine with IPv6 switched off cannot.
+        "LLDAP_HTTP_HOST": "0.0.0.0",
+        "LLDAP_LDAP_HOST": "0.0.0.0",
         "LLDAP_LDAP_BASE_DN": BASE_DN,
         "LLDAP_HTTP_URL": f"http://{comp.LLDAP_HOST}:{comp.LLDAP_HTTP_PORT}",
         "TZ": "Etc/UTC",
