@@ -5,6 +5,8 @@
  * the hub, through the installation's own sign-in (Authelia, OpenID Connect with PKCE). Their WordPress password
  * is not used. Shoppers keep their own store accounts and sign in as before. The settings come from the container's
  * environment, so nothing secret is stored in WordPress.
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
 if (!defined('ABSPATH')) {

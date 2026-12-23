@@ -4,6 +4,8 @@
  * Description: Glue between WooCommerce and OpenPrintHQ at __HUB_PUBLIC__: lets the store fetch product photos
  * from the hub and deliver order webhooks to it, shows the hub's link on products, and re-checks supply at
  * checkout. Placed by the OpenPrintHQ installer; it is replaced when the installer sets the store up again.
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
  */
 
 if (!defined('ABSPATH')) {
