@@ -8,14 +8,17 @@ const ok = (c, what) => { if (!c) bad++; console.log(`${((Date.now() - t0) / 100
 const b = await chromium.launch();
 const ctx = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const portal = (p) => p.waitForURL(/\/authelia\//, { timeout: 30000 });
+const portal = (p) => p.waitForURL(/\/authelia/, { timeout: 30000 });
 async function signIn(p, back, user = USER, pw = PW) {
   await portal(p);
   await p.locator('#password-textfield').waitFor();
   const u = p.locator('#username-textfield');
   if (await u.isEditable()) await u.fill(user);
   await p.locator('#password-textfield').fill(pw);
+  const answered = p.waitForResponse((r) => /firstfactor/.test(r.url()), { timeout: 8000 }).then((r) => r.status(), () => 'none');
   await p.locator('#sign-in-button').click();
+  const a = await answered;
+  if (a !== 200) { console.log('first factor:', a); await p.screenshot({ path: OUT + '/stuck.png' }); await p.locator('#sign-in-button').click().catch(() => {}); }
   if (back) await p.waitForURL(back, { timeout: 30000 });
 }
 const which = new Set((process.env.PARTS || 'idle,out,again').split(','));
@@ -53,7 +56,7 @@ await tabs.farm.evaluate(() => { localStorage.setItem('ophq_cam_7', 'picture'); 
 
 async function allOut(what, ms) {
   const end = Date.now() + ms;
-  const left = () => Object.entries(tabs).filter(([, p]) => !p.isClosed() && !/\/authelia\//.test(p.url())).map(([n]) => n);
+  const left = () => Object.entries(tabs).filter(([, p]) => !p.isClosed() && !/\/authelia/.test(p.url())).map(([n]) => n);
   while (left().length && Date.now() < end) await wait(300);
   ok(!left().length, `${what}: every tab is at the sign-in page (still in: ${left().join(', ') || 'none'})`);
   ok(Object.values(socketsOpen).every((n) => n <= 0), 'no websocket left open ' + JSON.stringify(socketsOpen));
@@ -110,7 +113,7 @@ if (which.has('again')) {
   ok((await hub.getByRole('dialog').innerText()).startsWith('Sign in again to add a phone'), 'asked before adding a phone');
   ok(!(await hub.locator('.pair-qr').count()), 'no code yet');
   await hub.getByRole('button', { name: 'Sign in again' }).click();
-  await portal(hub); await hub.locator('#password-textfield').waitFor(); await wait(800);
+  await portal(hub); await hub.locator('#password-textfield').waitFor({ timeout: 8000 }).catch(async () => { console.log('AT', hub.url().replace(/=[^&]+/g, '=x'), (await hub.innerText('body')).slice(0, 500)); }); await wait(800);
   await hub.screenshot({ path: `${OUT}/password-again.png` });
   await signIn(hub, /\/devices/);
   await hub.locator('.pair-qr svg').first().waitFor({ timeout: 10000 });
