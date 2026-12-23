@@ -29,7 +29,9 @@ if fresh:
     need = ComponentChoice(choice="need")
     installer.answer_components({"database": need, "spoolman": need, "proxy": need, "openprinthq": need,
         "orcaslicer": ComponentChoice(choice="need", orcaslicer_desktops="shared")}, ["laser"])
-view = installer.start_apply(background=False)
+if not fresh and os.environ.get("ROTATE"):
+    sec = installer.store.load_secrets(); sec.discard(comp.ROTATED); installer.store.save_secrets(sec)
+view = installer.start_apply(background=False) if fresh else installer.apply_update(background=False)
 print(view["apply"]["state"], json.dumps(view["apply"].get("error")))
 plan = installer.load().plan
 hub = f"https://{plan.hostnames['hub']}"
