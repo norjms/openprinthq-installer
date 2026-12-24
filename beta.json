@@ -5,7 +5,7 @@
   "version": "2026.12.24-250",
   "commit": "ce447dd05d3dbc03076a95263c74ccc9c0fb2716",
   "built_at": "2026-12-24T22:13:41Z",
-  "published_at": "2026-12-24T22:20:52Z",
+  "published_at": "2026-12-24T23:01:22Z",
   "installer": "ghcr.io/norjms/openprinthq-installer:sha-ce447dd@sha256:11159e65218f9d2661f9136134b192a86e31bc15d9b345615f076dec2f9b3a10",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
@@ -36,15 +36,15 @@
   ],
   "apps": {
     "android": {
-      "version": "0.13.0",
-      "code": 515365,
-      "commit": "47c74905e861ced4bc789b99f4cf638202b0ed02",
-      "sha256": "5d6966f5fb1e82783198e27ac5eb3c6199c6a5c7d1a6cc22a9a229f62a1ce7d3"
+      "version": "0.13.1",
+      "code": 515451,
+      "commit": "85f3e80a3a33e685956b5d83328f325f00cd6e92",
+      "sha256": "3012d7c9a6925eb1cb26c112390fcbba7e1a163f6407de598e98e02818303fda"
     },
     "ios": {
-      "version": "0.13.0",
-      "build": "2612242214",
-      "commit": "47c74905e861ced4bc789b99f4cf638202b0ed02"
+      "version": "0.13.1",
+      "build": "2612242257",
+      "commit": "85f3e80a3a33e685956b5d83328f325f00cd6e92"
     }
   }
 }
