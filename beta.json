@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "train": "beta",
-  "number": 247,
-  "version": "2026.12.24-247",
-  "commit": "e3a6b73b218ce397f999e56a795424d20e946822",
-  "built_at": "2026-12-24T00:51:01Z",
-  "published_at": "2026-12-24T00:52:10Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-e3a6b73@sha256:80e059a5f33a98b71cfbcc119ec876d368c2c98cbd65ee2ac4df5e40682cd720",
+  "number": 250,
+  "version": "2026.12.24-250",
+  "commit": "ce447dd05d3dbc03076a95263c74ccc9c0fb2716",
+  "built_at": "2026-12-24T22:13:41Z",
+  "published_at": "2026-12-24T22:20:52Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-ce447dd@sha256:11159e65218f9d2661f9136134b192a86e31bc15d9b345615f076dec2f9b3a10",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-dddf250@sha256:950803b3e3c0c131fa5a8783ec4bdb3ce63d30f41b047d566d969de2b33fa2f9",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-20cab1a@sha256:eb18f20c767764a483384940be419589eb6e0ffd8a32ceeb72aeaaf04e161d89",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
-    "hub": "ghcr.io/norjms/openprinthq:sha-dddf250@sha256:a766f4daee6cf2e761db348c6343488ce1ab010689fb4b205a65a63610ae546b",
+    "hub": "ghcr.io/norjms/openprinthq:sha-20cab1a@sha256:abc2631e005eb7ca09cb1f0a9d8c8e6a5dfe43441dc1dd7d1e508e76f0c9e994",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-aa789f5@sha256:accce061f9f28a96b76f43d010c98968678789f9dcc4b9d8d0697281c400d02a",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
-    "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls59@sha256:d683c6a142a7a6067b15fcc219229145d7eb045cc9d0a89801e6a928b0adfa0c",
+    "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls60@sha256:a02d16738eb29a3934e88af49e8590528fdfab9289182f8988556d9e975a9273",
     "bambustudio": "ghcr.io/norjms/openprinthq-bambustudio:02.09.01.70-ls180@sha256:f2f09dca217786ccc9ae08d8b2281f6006c428c67e894b11c27d038fefe9af4c",
     "prusaslicer": "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:41425624a3360cb56223cd287c9c4b4cc9b1606b764d93d4fbe9ffefe8d7b8de",
     "crealityprint": "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:a7bcf8cfb04b98c8bb6d83fb6e290a75335d77c996fee8d3ce439a6f13dbf829",
@@ -29,21 +29,22 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Demo: someone who comes back after an update sees the page, not an error",
-    "Files are a tab of Models, and the farm's slicer page is a tab of Slicing",
-    "Demo: Find models opens on Thingiverse, the site it really searches"
+    "Phone app: the library, slicing and the queue for a sliced file",
+    "Phone app: a sliced file is only offered to printers of the model it was sliced for",
+    "OrcaSlicer: the fork release's commit under its new id",
+    "linuxserver.io OrcaSlicer v2.5.4-ls60"
   ],
   "apps": {
     "android": {
-      "version": "0.12.3",
-      "code": 513242,
-      "commit": "66cbcd4e40f3b350bfdca49265e0927ccd19c9d5",
-      "sha256": "d3c7dc429891e117a0165ef32d1ad9645d3bc85653b805e6223dcb1eb52d62be"
+      "version": "0.13.0",
+      "code": 515365,
+      "commit": "47c74905e861ced4bc789b99f4cf638202b0ed02",
+      "sha256": "5d6966f5fb1e82783198e27ac5eb3c6199c6a5c7d1a6cc22a9a229f62a1ce7d3"
     },
     "ios": {
-      "version": "0.12.3",
-      "build": "2612231055",
-      "commit": "66cbcd4e40f3b350bfdca49265e0927ccd19c9d5"
+      "version": "0.13.0",
+      "build": "2612242214",
+      "commit": "47c74905e861ced4bc789b99f4cf638202b0ed02"
     }
   }
 }
