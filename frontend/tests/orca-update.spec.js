@@ -42,17 +42,17 @@ for (const size of SIZES) {
         'Not checked for a newer release yet.',
       );
       await panel.getByRole('button', { name: 'Check now' }).click();
-      await expect(panel.getByRole('heading', { name: 'OrcaSlicer 2.6.0 is ready' })).toBeVisible();
+      await expect(panel.getByRole('heading', { name: 'OrcaSlicer 9.9.9 is ready' })).toBeVisible();
       await expect(panel.getByTestId('orcaslicer-update-offer')).toContainText(
-        'Installing 2.6.0-ls60 replaces both.',
+        'Installing 9.9.9-ls99 replaces both.',
       );
       await panel.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
       await accessible(page, `offer at ${size.width}`);
       await shot(page, 'installer-orcaslicer-update-offer', size);
-      await panel.getByRole('button', { name: 'Install OrcaSlicer 2.6.0' }).click();
+      await panel.getByRole('button', { name: 'Install OrcaSlicer 9.9.9' }).click();
       await expect(panel.getByTestId('orcaslicer-update-running')).toContainText(
-        'OrcaSlicer 2.6.0 (2.6.0-ls60)',
+        'OrcaSlicer 9.9.9 (9.9.9-ls99)',
         {
           timeout: 30000,
         },
