@@ -38,7 +38,7 @@ def test_the_shops_name_is_asked_beside_the_hubs_name_and_is_never_a_team(tmp_pa
 
 @pytest.mark.req("V2-COPY-02")
 def test_the_database_is_named_postgresql_with_the_version_from_the_pinned_image(tmp_path):
-    version = re.match(r"postgres:([\d.]+)-", comp.POSTGRES_IMAGE).group(1)
+    version = re.search(r"postgres:([\d.]+)[-@]", comp.POSTGRES_IMAGE).group(1)
     assert comp.POSTGRES_VERSION == version
     assert comp.POSTGRES_MIN_MAJOR == int(version.split(".")[0])
     installer, *_ = make_installer(tmp_path)
