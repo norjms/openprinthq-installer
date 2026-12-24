@@ -21,13 +21,11 @@ from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
 HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-20cab1a@sha256:abc2631e005eb7ca09cb1f0a9d8c8e6a5dfe43441dc1dd7d1e508e76f0c9e994"  # noqa: E501
-POSTGRES_IMAGE = (
-    "postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
-)
+POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
 # built and tested on.
-POSTGRES_VERSION = POSTGRES_IMAGE.split(":", 1)[1].split("-", 1)[0]
+POSTGRES_VERSION = POSTGRES_IMAGE.split("@", 1)[0].rsplit(":", 1)[1].split("-", 1)[0]
 POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
@@ -38,16 +36,14 @@ AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:877c08a4
 AUTH_SESSIONS_IMAGE = (
     "valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc"  # noqa: E501
 )
-LLDAP_IMAGE = "lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58"  # noqa: E501
+LLDAP_IMAGE = "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:73a41d95612f89a899dd9b9e15444758fec7bd925bf6d02147aa1dc96bbefadb"  # noqa: E501
 # The managed proxy (round 29): Caddy with the Cloudflare DNS module, for certificates proven by a DNS record
 # (V2-CF-03). Built in openprinthq (caddy/) with current libraries, since the ready-made image keeps those of
 # its month.
 CADDY_IMAGE = "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb"  # noqa: E501
 # Backups to S3-compatible storage or SFTP go through rclone (round 29).
 RCLONE_IMAGE = "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
-SPOOLMAN_IMAGE = (
-    "ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1"
-)
+SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b577d116ab26db399a82ffa33850e2315b359730e99463f1e5de2c"  # noqa: E501
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
@@ -109,13 +105,14 @@ def orcaslicer_slicer_image(plan: Plan | None) -> str:
     return orcaslicer_images(plan)[1]
 
 
-# The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS.
-STORE_DB_IMAGE = "mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8"
+# The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS. That one is its
+# makers' image with the system's updates (openprinthq, outside/), like PostgreSQL, LLDAP and Spoolman above.
+STORE_DB_IMAGE = "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:01f55bf409dafd55bcb6919934690dd03b4705d85eb38c85789d7f051604984b"  # noqa: E501
 WORDPRESS_IMAGE = (
-    "wordpress:7.1.5-php8.4-apache@sha256:7aa67f566e296026d1c318fd052d8d32dca54382cf834a8083c147a5ecc53f23"  # noqa: E501
+    "wordpress:7.2.0-php8.4-apache@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311"  # noqa: E501
 )
 WP_CLI_IMAGE = (
-    "wordpress:cli-2.12.0-php8.4@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb"  # noqa: E501
+    "wordpress:cli-3.0.1-php8.4@sha256:7da175c88b14338ff0ca9ae97171681b4c6254bec45a0c74fc8e939381835165"  # noqa: E501
 )
 # Cloudflare Tunnel's connector, for a store behind a router that cannot forward ports (V2-CF-04).
 CLOUDFLARED_IMAGE = (

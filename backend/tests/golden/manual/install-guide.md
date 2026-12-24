@@ -6,9 +6,9 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 
 | Container | Alias on the network | Image | Volumes | Published ports |
 |---|---|---|---|---|
-| `artisanhub-database-postgres` | `postgres` | `postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
-| `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/donkie/spoolman:0.27.1@sha256:1ebb4f6a62c2e72a07f18b07ebfdbd96322f5bc2eb72570af3088f68d7c393b1` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
-| `artisanhub-directory-lldap` | `lldap` | `lldap/lldap:v0.6.4-alpine-rootless@sha256:98f9d3d5f73e8390fdb4a01bb571e3aa8a0b317724e7641f4bbb5f4219e37e58` | `artisanhub-directory-data` at `/data` | none |
+| `artisanhub-database-postgres` | `postgres` | `ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b` | `artisanhub-database-data` at `/var/lib/postgresql/data` | none |
+| `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b577d116ab26db399a82ffa33850e2315b359730e99463f1e5de2c` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
+| `artisanhub-directory-lldap` | `lldap` | `ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:73a41d95612f89a899dd9b9e15444758fec7bd925bf6d02147aa1dc96bbefadb` | `artisanhub-directory-data` at `/data` | none |
 | `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc` | `artisanhub-auth-sessions` at `/data` | none |
 | `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:877c08a49a456c57f24457996577cbcd8cd921caabb7b94e179aea7a568264eb` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
