@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "beta",
-  "number": 246,
-  "version": "2026.12.23-246",
-  "commit": "cf8aba5f07fe14329720e827cb2b1e815648c8af",
-  "built_at": "2026-12-23T23:54:54Z",
-  "published_at": "2026-12-23T23:56:11Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-cf8aba5@sha256:7eda24c8bbdd1443193b805fbeeeea9162c085ec199523e248c826a0ac92a753",
+  "number": 247,
+  "version": "2026.12.24-247",
+  "commit": "e3a6b73b218ce397f999e56a795424d20e946822",
+  "built_at": "2026-12-24T00:51:01Z",
+  "published_at": "2026-12-24T00:52:10Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-e3a6b73@sha256:80e059a5f33a98b71cfbcc119ec876d368c2c98cbd65ee2ac4df5e40682cd720",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-aa789f5@sha256:9db33117e5b4a47777efceecef38b181ea4371c7e13795bcf32e96d4c8b4a9a0",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-dddf250@sha256:950803b3e3c0c131fa5a8783ec4bdb3ce63d30f41b047d566d969de2b33fa2f9",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
-    "hub": "ghcr.io/norjms/openprinthq:sha-aa789f5@sha256:c16ada60835b046cd3ce62f0e219acf06c1b15c94d322a62c380ea8c2c47c93b",
+    "hub": "ghcr.io/norjms/openprinthq:sha-dddf250@sha256:a766f4daee6cf2e761db348c6343488ce1ab010689fb4b205a65a63610ae546b",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-aa789f5@sha256:accce061f9f28a96b76f43d010c98968678789f9dcc4b9d8d0697281c400d02a",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
@@ -29,10 +29,9 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Demo: real printer status, the amber bar, Laser Crafting, timelapses and a real Thingiverse search",
-    "Credits: name what comes from OrcaSlicer, Bambu Lab and the laser vendors",
-    "Printables: when it wants a person's browser for the files, the import says how to send them",
-    "Find models for personal use, and a shopping list that says what to buy and where"
+    "Demo: someone who comes back after an update sees the page, not an error",
+    "Files are a tab of Models, and the farm's slicer page is a tab of Slicing",
+    "Demo: Find models opens on Thingiverse, the site it really searches"
   ],
   "apps": {
     "android": {
