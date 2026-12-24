@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 250,
-  "version": "2026.12.24-250",
-  "commit": "ce447dd05d3dbc03076a95263c74ccc9c0fb2716",
-  "built_at": "2026-12-24T22:13:41Z",
-  "published_at": "2026-12-24T23:01:22Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-ce447dd@sha256:11159e65218f9d2661f9136134b192a86e31bc15d9b345615f076dec2f9b3a10",
+  "number": 251,
+  "version": "2026.12.24-251",
+  "commit": "5ed9dbba34811a48749160903e74800a3998eeb3",
+  "built_at": "2026-12-24T23:34:13Z",
+  "published_at": "2026-12-24T23:36:18Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-5ed9dbb@sha256:b58f9f8f4acba923e9d06f760068f1efc06ae745f8d609a4357d2e936a3469aa",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-5ff7400@sha256:a1dc7d614d3bddce08823f837f8f5a56a29e16fb0ed84548a57302909235da9c",
@@ -14,6 +14,10 @@
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
     "hub": "ghcr.io/norjms/openprinthq:sha-20cab1a@sha256:abc2631e005eb7ca09cb1f0a9d8c8e6a5dfe43441dc1dd7d1e508e76f0c9e994",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb",
+    "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
+    "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:01f55bf409dafd55bcb6919934690dd03b4705d85eb38c85789d7f051604984b",
+    "spoolman": "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b577d116ab26db399a82ffa33850e2315b359730e99463f1e5de2c",
+    "lldap": "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:73a41d95612f89a899dd9b9e15444758fec7bd925bf6d02147aa1dc96bbefadb",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-aa789f5@sha256:accce061f9f28a96b76f43d010c98968678789f9dcc4b9d8d0697281c400d02a",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
     "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls60@sha256:a02d16738eb29a3934e88af49e8590528fdfab9289182f8988556d9e975a9273",
@@ -29,8 +33,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Phone app: the library, slicing and the queue for a sliced file",
-    "Phone app: a sliced file is only offered to printers of the model it was sliced for"
+    "PostgreSQL, LLDAP, Spoolman and the store: images with the critical vulnerabilities fixed"
   ],
   "apps": {
     "android": {
