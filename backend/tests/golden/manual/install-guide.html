@@ -177,7 +177,7 @@ pre { flex: none; }
 <p>Command: <code>sh -c exec docker-entrypoint.sh valkey-server --appendonly yes --save &quot;&quot; --requirepass &quot;$AHI_SESSIONS_PASSWORD&quot;</code></p>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>AHI_SESSIONS_PASSWORD</code></td><td>&lt;secret: auth.sessions_password&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-auth-authelia</code></h3>
-<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>X_AUTHELIA_CONFIG</code></td><td><code>/config/configuration.yml</code></td></tr><tr><td><code>AHI_AUTHELIA_CONF</code></td><td>d2362de8b32cae7c</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>TZ</code></td><td><code>Etc/UTC</code></td></tr><tr><td><code>X_AUTHELIA_CONFIG</code></td><td><code>/config/configuration.yml</code></td></tr><tr><td><code>AHI_AUTHELIA_CONF</code></td><td>4e384c9f24e49169</td></tr></tbody></table></div>
 <h3><code>artisanhub-openprinthq-openprinthq-slicer</code></h3>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>PORT</code></td><td><code>3000</code></td></tr></tbody></table></div>
 <h3><code>artisanhub-openprinthq-openprinthq-engine</code></h3>
@@ -398,6 +398,9 @@ theme: auto
 server:
   address: &quot;tcp://:9091/authelia&quot;
   asset_path: &quot;/config/assets&quot;
+  buffers:
+    read: 32768
+    write: 32768
 log:
   level: info
 telemetry:

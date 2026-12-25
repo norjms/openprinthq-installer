@@ -83,6 +83,9 @@ def test_a_connected_computer_stays_signed_in_until_it_is_disconnected(
         )
         assert start.status_code == 200, start.text
         ident = start.json()["request"]
+        # A browser that has used a few desktops sends far more cookies than Authelia's own limit of 4 KB.
+        crowded = httpx.get(f"{hub}/authelia/", verify=trusting, timeout=30, headers={"Cookie": "a=" + "x" * 9000})
+        assert crowded.status_code == 200, crowded.text[:300]
         person = sign_in(hub, LOGIN["username"], PASSWORD, trusting)
         said = person.post(f"{hub}{DESKTOP}/signin/{ident}", json={"allow": True})
         assert said.status_code == 200, said.text
