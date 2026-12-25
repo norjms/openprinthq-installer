@@ -1,9 +1,10 @@
 """v2 end to end: a computer with OpenPrintHQ for the desktop, connected once, stays signed in (V2-SIGN-05).
 
 A managed install on real Docker, with a sign-in that is over within seconds. Somebody signs in and allows a
-computer; from then on the app's own window is signed in with the app's key alone, through the proxy and as often as
-it asks, long after the person's own sign-in is over. Nobody outside may ask Authelia for such a session. Under
-Devices it is over at once. Everything is labelled with this run's install ID and removed afterwards.
+computer; from then on the app's own window is signed in with the app's key alone, through the proxy and as
+often as it asks, long after the person's own sign-in is over. Nobody outside may ask Authelia for such a
+session. Under Devices it is over at once. Everything is labelled with this run's install ID and removed
+afterwards.
 """
 
 import hashlib
@@ -77,14 +78,17 @@ def test_a_connected_computer_stays_signed_in_until_it_is_disconnected(
         start = app.post(
             f"{DESKTOP}/signin/start",
             json={
-                "computer": "Test Mac", "system": "macOS", "version": "0.1.1",
+                "computer": "Test Mac",
+                "system": "macOS",
+                "version": "0.1.1",
                 "challenge": hashlib.sha256(verifier.encode()).hexdigest(),
-            },  # fmt: skip
+            },
         )
         assert start.status_code == 200, start.text
         ident = start.json()["request"]
         # A browser that has used a few desktops sends far more cookies than Authelia's own limit of 4 KB.
-        crowded = httpx.get(f"{hub}/authelia/", verify=trusting, timeout=30, headers={"Cookie": "a=" + "x" * 9000})
+        cookies = {"Cookie": "a=" + "x" * 9000}
+        crowded = httpx.get(f"{hub}/authelia/", verify=trusting, timeout=30, headers=cookies)
         assert crowded.status_code == 200, crowded.text[:300]
         person = sign_in(hub, LOGIN["username"], PASSWORD, trusting)
         said = person.post(f"{hub}{DESKTOP}/signin/{ident}", json={"allow": True})
@@ -122,7 +126,8 @@ def test_a_connected_computer_stays_signed_in_until_it_is_disconnected(
             for path in (COMPUTER, COMPUTER + "/session"):
                 assert client.post(hub + path, json={"grant": "x"}).status_code in (403, 404), path
 
-        mine = [c for c in fresh.get(f"{hub}{DESKTOP}/computers").json()["computers"] if c["name"] == "Test Mac"]
+        computers = fresh.get(f"{hub}{DESKTOP}/computers").json()["computers"]
+        mine = [c for c in computers if c["name"] == "Test Mac"]
         assert len(mine) == 1 and mine[0]["expires_at"] is None
         assert fresh.delete(f"{hub}{DESKTOP}/computers/{mine[0]['id']}").status_code == 200
         assert second.get("/api/me").status_code == 401, "its window is closed at once"
