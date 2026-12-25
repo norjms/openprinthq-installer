@@ -10,7 +10,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-spoolman-spoolman` | `spoolman` | `ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b577d116ab26db399a82ffa33850e2315b359730e99463f1e5de2c` | `artisanhub-spoolman-data` at `/home/app/.local/share/spoolman` | none |
 | `artisanhub-directory-lldap` | `lldap` | `ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:73a41d95612f89a899dd9b9e15444758fec7bd925bf6d02147aa1dc96bbefadb` | `artisanhub-directory-data` at `/data` | none |
 | `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc` | `artisanhub-auth-sessions` at `/data` | none |
-| `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:0d3f9b470f425dc7d2419a4593c8197b06c821be64c806ee1bdccc525d4c197e` | `artisanhub-auth-config` at `/config` | none |
+| `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:a7d499f8adf08df7c0df492f506715baf894a4c7589679d66ea5a401d94d76df` | `artisanhub-auth-config` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
@@ -18,8 +18,8 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-openprinthq-openprinthq-web` | `openprinthq-web` | `ghcr.io/norjms/openprinthq-farm-web:sha-eb0f96f@sha256:050f4b776550672c6820a2ce63f4eef3a78f8c01969e13b4f83297c70a4f6e3a` | none | none |
 | `artisanhub-openprinthq-openprinthq-router` | `openprinthq-router` | `ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2` | `artisanhub-openprinthq-router` at `/etc/nginx/templates` | none |
 | `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/openprinthq-link-server:sha-e955929@sha256:bbba736dc741441b62ab8af96f094d643bd491a0c7330f81f5ebadd525b23593` | `artisanhub-link-data` at `/data` | none |
-| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-eb0f96f@sha256:ede55bffc27d884dab812bdcde719fea2bbb94f7aa697d6146d32ca873867149` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
-| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-eb0f96f@sha256:ede55bffc27d884dab812bdcde719fea2bbb94f7aa697d6146d32ca873867149` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-a00f54f@sha256:605d7528aa61826f139359d855b30a8e5f5afc95438adf08abf9c6267fcddda5` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-a00f54f@sha256:605d7528aa61826f139359d855b30a8e5f5afc95438adf08abf9c6267fcddda5` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-proxy-caddy` | `caddy` | `ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order
