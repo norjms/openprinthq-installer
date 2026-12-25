@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 253,
-  "version": "2026.12.25-253",
-  "commit": "428692fa03779f44706573242433954631b584a0",
-  "built_at": "2026-12-25T06:59:14Z",
-  "published_at": "2026-12-25T07:05:01Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-428692f@sha256:4da53191f66295b30de22c96c53c6c4f5b8339b64b657530b9d5e94d8a3420e3",
+  "number": 254,
+  "version": "2026.12.25-254",
+  "commit": "c9ae7ede428778bc8b85f67c4b827bc2a0e2e261",
+  "built_at": "2026-12-25T17:37:26Z",
+  "published_at": "2026-12-25T17:39:54Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-c9ae7ed@sha256:7124800230d71ad8cc36fa2940117e24f859a53dfa69fb88d165f96f7944f5ef",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4bf38a1@sha256:364739d247916f25d4efa4777952b2a7255816e52d4cfe37c4ad087f1d8b3a00",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-4bf38a1@sha256:56b6f3c549713d53ee45eac1069658858d174a2c8ffa711847b00dbd5e58af10",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-eb0f96f@sha256:ee22974b5d66796da1b3a88cf5a0b36c70a282d36844df5bc596c910a1210bc2",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-eb0f96f@sha256:050f4b776550672c6820a2ce63f4eef3a78f8c01969e13b4f83297c70a4f6e3a",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2",
-    "hub": "ghcr.io/norjms/openprinthq:sha-4bf38a1@sha256:8441153ac8f9285b47f4159212252517d7c301fd5d3fd3fba49af1119c5c5272",
+    "hub": "ghcr.io/norjms/openprinthq:sha-eb0f96f@sha256:ede55bffc27d884dab812bdcde719fea2bbb94f7aa697d6146d32ca873867149",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:01f55bf409dafd55bcb6919934690dd03b4705d85eb38c85789d7f051604984b",
@@ -27,14 +27,17 @@
     "bambusuite": "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:fe382bc5afe47c3a3f216508d9cb9c0d79612aec086815fefb71e292d9da26d4",
     "xtoolstudio": "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:48cce1ba77addf6b64ffe4d9751bf24b9721def60696631f40822cb2769b9a4e",
     "eufymakestudio": "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:8f66ce9aa990504da154abf8023ca1bcf1c1a4eebdcf281ed6475412f917aeea",
-    "authelia": "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:877c08a49a456c57f24457996577cbcd8cd921caabb7b94e179aea7a568264eb",
+    "authelia": "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:0d3f9b470f425dc7d2419a4593c8197b06c821be64c806ee1bdccc525d4c197e",
     "gyroidhub": "ghcr.io/norjms/gyroidhub:2.3.1@sha256:b7036cc3d998c636f60fa3ec456bef86f76fec8908734ea19b367219025a32ac",
     "link-server": "ghcr.io/norjms/openprinthq-link-server:sha-e955929@sha256:bbba736dc741441b62ab8af96f094d643bd491a0c7330f81f5ebadd525b23593",
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Desktop app: the hub's side",
-    "Maintenance: a plan that is off is never due"
+    "Filaments: the farm answers the hub's key",
+    "Filament: a tab for filaments with their print settings, on Bambu printer screens and in the desktop slicer",
+    "Filaments: pdf.js 6, which closes a hole in reading a malicious PDF",
+    "Desktop app: connecting a computer once covers the hub's pages in it, with nothing that expires",
+    "A connected computer stays signed in until somebody disconnects it"
   ],
   "apps": {
     "android": {
