@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-4bf38a1@sha256:8441153ac8f9285b47f4159212252517d7c301fd5d3fd3fba49af1119c5c5272"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-37f00af@sha256:7d135c9df048e7bc4c28bbc3b5b60226d3dff2ea981abe7fc70de92d95f2f81a"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -47,8 +47,8 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b5
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4bf38a1@sha256:364739d247916f25d4efa4777952b2a7255816e52d4cfe37c4ad087f1d8b3a00"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-4bf38a1@sha256:56b6f3c549713d53ee45eac1069658858d174a2c8ffa711847b00dbd5e58af10"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-37f00af@sha256:152f061be183ba00296908a7e36c6f2c2e3e1ef6809f5608a8bffa908915ae44"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-37f00af@sha256:c02863e327c078941bb9701c7fb1a83f21f9a2dc253fc865f532d755b682a6cb"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
