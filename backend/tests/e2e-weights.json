@@ -9,6 +9,7 @@
   "tests/test_v1_e2e_proxy.py": 63,
   "tests/test_v2_e2e_backup_targets.py": 31,
   "tests/test_v2_e2e_cloudflare.py": 1,
+  "tests/test_v2_e2e_desktop.py": 160,
   "tests/test_v2_e2e_look.py": 3,
   "tests/test_v2_e2e_mail.py": 1,
   "tests/test_v2_e2e_one_signin.py": 260,

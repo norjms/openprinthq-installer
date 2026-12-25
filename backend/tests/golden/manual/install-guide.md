@@ -89,7 +89,7 @@ Command: `sh -c exec docker-entrypoint.sh valkey-server --appendonly yes --save 
 |---|---|
 | `TZ` | `Etc/UTC` |
 | `X_AUTHELIA_CONFIG` | `/config/configuration.yml` |
-| `AHI_AUTHELIA_CONF` | d2362de8b32cae7c |
+| `AHI_AUTHELIA_CONF` | 4e384c9f24e49169 |
 
 ### `artisanhub-openprinthq-openprinthq-slicer`
 
@@ -411,6 +411,9 @@ theme: auto
 server:
   address: "tcp://:9091/authelia"
   asset_path: "/config/assets"
+  buffers:
+    read: 32768
+    write: 32768
 log:
   level: info
 telemetry:

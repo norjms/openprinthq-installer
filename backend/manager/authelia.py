@@ -31,6 +31,8 @@ CONFIG_FILE = "configuration.yml"
 # The hub's page where someone who forgot their password asks for a one-time link (V2-SIGN-04).
 RESET_PATH = "/account/password"
 CONFIG_DIR = "/config"
+HEADER_BYTES = 32 * 1024  # the longest request and answer headers Authelia takes
+
 # Files Authelia serves from its volume (server.asset_path). The sign-in page reads the installation's name
 # from INSTALL_FILE (V2-SIGN-02).
 ASSET_DIR = "assets"
@@ -185,6 +187,9 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "server:\n"
         f"  address: {_q('tcp://:' + str(comp.AUTHELIA_PORT) + comp.AUTH_PATH)}\n"
         f"  asset_path: {_q(CONFIG_DIR + '/' + ASSET_DIR)}\n"
+        # The hub's name carries every app's cookies, and Authelia's own 4 KB is all of a request's headers:
+        # with a few desktops opened, typing the password again answered 431.
+        f"  buffers:\n    read: {HEADER_BYTES}\n    write: {HEADER_BYTES}\n"
         "log:\n  level: info\n"
         "telemetry:\n  metrics:\n    enabled: false\n"
         "identity_validation:\n"

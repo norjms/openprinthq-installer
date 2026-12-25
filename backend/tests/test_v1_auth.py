@@ -245,6 +245,7 @@ def test_the_sign_in_page_is_told_the_installations_name_and_nothing_else(tmp_pa
     plan = installer.load().plan
     text = authelia.configuration(plan, installer.store.load_secrets())
     assert 'asset_path: "/config/assets"' in text
+    assert "  buffers:\n    read: 32768\n    write: 32768\nlog:" in text
     files = seeded(driver, "auth-config")
     assert set(files) == {authelia.CONFIG_FILE, authelia.INSTALL_FILE}
     assert files[authelia.CONFIG_FILE] == text
