@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-4bf38a1@sha256:8441153ac8f9285b47f4159212252517d7c301fd5d3fd3fba49af1119c5c5272"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-eb0f96f@sha256:ede55bffc27d884dab812bdcde719fea2bbb94f7aa697d6146d32ca873867149"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -30,7 +30,7 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:877c08a49a456c57f24457996577cbcd8cd921caabb7b94e179aea7a568264eb"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:0d3f9b470f425dc7d2419a4593c8197b06c821be64c806ee1bdccc525d4c197e"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
@@ -47,8 +47,8 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b5
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4bf38a1@sha256:364739d247916f25d4efa4777952b2a7255816e52d4cfe37c4ad087f1d8b3a00"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-4bf38a1@sha256:56b6f3c549713d53ee45eac1069658858d174a2c8ffa711847b00dbd5e58af10"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-eb0f96f@sha256:ee22974b5d66796da1b3a88cf5a0b36c70a282d36844df5bc596c910a1210bc2"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-eb0f96f@sha256:050f4b776550672c6820a2ce63f4eef3a78f8c01969e13b4f83297c70a4f6e3a"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-6bdcbda@sha256:ec7396c6285bed40e88344b49fc1ba93d10c234a3e55a7f3eddd4065bd24f607"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
