@@ -1,4 +1,4 @@
-"""The hub's companions, handed off from the summary (V2-ADD-01, V2-ADD-02), against the fake hub."""
+"""The hub's companions, handed off from the summary (V2-ADD-01 to V2-ADD-03), against the fake hub."""
 
 import json
 
@@ -93,3 +93,18 @@ def test_keys_wait_for_the_hub_and_only_known_companions_get_one(tmp_path):
     with pytest.raises(InstallerError) as excinfo:
         installer.addon_key("browser")
     assert excinfo.value.code == "ADDON_UNKNOWN"
+
+
+@pytest.mark.req("V2-ADD-03")
+def test_the_hub_knows_the_phone_app_and_keeps_its_download_across_updates(tmp_path):
+    installer, driver, *_ = make_installer(tmp_path)
+    _answer(installer, away=True, host="hub.example.org")
+    assert installer.start_apply(background=False)["stage"] == "summary"
+    hub = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "hub")
+    env = hub.env_dict()
+    assert env["HUB_APP_ID"] == "com.openprinthq.app"
+    assert len(env["HUB_ANDROID_CERT_SHA256"].split(":")) == 32
+    # In the hub's data volume, which an update keeps, and not in its container, which an update replaces.
+    folder = env["HUB_ANDROID_APK_DIR"]
+    assert folder == "/data/phone-app"
+    assert any(m.target == "/data" for m in hub.mounts)

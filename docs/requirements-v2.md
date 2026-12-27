@@ -60,6 +60,7 @@ third-party API that cannot run locally (Cloudflare, Resend) is checked against 
 |---|---|---|
 | V2-ADD-01 | For each companion (the Orca add-on, the browser add-on and the phone app), the summary offers a step. For the Orca add-on and the phone app it mints a key in the hub, with the scopes each needs (the phone app's bound to the first install that uses it), and shows it once with a copy button and the hub's address. The browser add-on's key is a person's own (the hub's `clip` scope works only for a signed-in person's key), so its step links to the hub's Add-on page where it is made (round 28). | unit, ui |
 | V2-ADD-02 | The step stays pending until the hub reports the key's first authenticated use, then passes on its own; a key can be replaced, which revokes the old one. | unit |
+| V2-ADD-03 | The hub is told the phone app's id and the fingerprint of its Android signing key, so its QR code and labels open the app, and a folder in its own data volume (`/data/phone-app`) where the owner can put the Android app for people to download from the hub's `/get-app` page. The folder is kept by updates and backups; nothing is put in it by the installer. | unit |
 
 ## UPD: managed WordPress updates (decision 24)
 
