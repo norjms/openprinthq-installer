@@ -157,6 +157,9 @@ No settings.
 | Setting | Value |
 |---|---|
 | `HUB_ADMIN_GROUP` | `hub-admins` |
+| `HUB_ANDROID_APK_DIR` | `/data/phone-app` |
+| `HUB_ANDROID_CERT_SHA256` | `30:E9:F0:B4:17:2C:98:D7:84:8C:91:E7:1F:2C:DB:D3:4E:39:05:95:A6:54:4E:25:9F:64:70:43:F0:2C:72:F1` |
+| `HUB_APP_ID` | `com.openprinthq.app` |
 | `HUB_LDAP_BASE_DN` | `dc=artisanhub,dc=local` |
 | `HUB_LDAP_URL` | `ldap://lldap:3890` |
 | `HUB_LLDAP_GROUP` | `hub-users` |
@@ -184,6 +187,9 @@ Command: `python -m app.worker`
 | Setting | Value |
 |---|---|
 | `HUB_ADMIN_GROUP` | `hub-admins` |
+| `HUB_ANDROID_APK_DIR` | `/data/phone-app` |
+| `HUB_ANDROID_CERT_SHA256` | `30:E9:F0:B4:17:2C:98:D7:84:8C:91:E7:1F:2C:DB:D3:4E:39:05:95:A6:54:4E:25:9F:64:70:43:F0:2C:72:F1` |
+| `HUB_APP_ID` | `com.openprinthq.app` |
 | `HUB_LDAP_BASE_DN` | `dc=artisanhub,dc=local` |
 | `HUB_LDAP_URL` | `ldap://lldap:3890` |
 | `HUB_LLDAP_GROUP` | `hub-users` |

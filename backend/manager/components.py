@@ -740,8 +740,25 @@ def _store_wp_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
     return env
 
 
+# The phone app: its id in both stores, and the public fingerprint of the key its Android builds are signed
+# with (openprinthq-mobile docs/BUILD.md). With them the hub's QR code and labels open the app itself.
+PHONE_APP_ID = "com.openprinthq.app"
+PHONE_APP_ANDROID_CERT = (
+    "30:E9:F0:B4:17:2C:98:D7:84:8C:91:E7:1F:2C:DB:D3:4E:39:05:95:A6:54:4E:25:9F:64:70:43:F0:2C:72:F1"
+)
+# Where an owner puts the Android app for people to download from the hub's page /get-app: a folder in the
+# hub's own data volume, so it is still there after an update. Empty until openprinthq-<version>.apk is put
+# in it.
+HUB_PHONE_APP_DIR = "/data/phone-app"
+
+
 def _hub_env(plan: Plan) -> dict[str, str]:
-    env = {"HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}"}
+    env = {
+        "HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}",
+        "HUB_APP_ID": PHONE_APP_ID,
+        "HUB_ANDROID_CERT_SHA256": PHONE_APP_ANDROID_CERT,
+        "HUB_ANDROID_APK_DIR": HUB_PHONE_APP_DIR,
+    }
     settings = mail_settings(plan)
     if settings is not None:
         env.update(
