@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-d3656b4@sha256:c3fac5cefdce9911baf218f4fbab506a56e6f3f336c9060685796ffea092f121"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-3c1c647@sha256:d0fb1655730b33687be32bc1e4269b6f0813b6778544469602a6494e2571741d"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -48,9 +48,9 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d3656b4@sha256:ef7fad9f0b13a59d74efae4ca9358d5266ce46b6bb55f23184e2093cf2beadf6"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-d3656b4@sha256:f5b4286ae26d3c247b359a4777a1589653bc00129ce66adff38487b858a9aead"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-3c1c647@sha256:c59375ef19f8549cdbbd9a680c080d3c3500cc465d3b280a6a7abacfbaaea823"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-d91cbf5@sha256:97ecc03fd9a109b5f984e800370e3d49f813d5e7d1ff202f111dc293740dd53e"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-b711d77@sha256:7b59acc184b188af68956af6c082804958dade73a56311e09658fa4f3e5d43a5"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
