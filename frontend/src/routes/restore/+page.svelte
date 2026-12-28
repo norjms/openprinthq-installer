@@ -1,5 +1,5 @@
 <script>
-  import Restore from '$lib/Restore.svelte';
+  import Restore from '#lib/Restore.svelte';
 </script>
 
 <Restore />

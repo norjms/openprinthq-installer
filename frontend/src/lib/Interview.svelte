@@ -1,5 +1,5 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -488,7 +488,7 @@
     <nav aria-label="Settings">
       <ul class="stages" data-testid="settings-nav">
         {#each sections as x (x.id)}
-          <li class:current={x.id === section}>
+          <li class={{ current: x.id === section }}>
             <button
               type="button"
               class="stage"
@@ -506,8 +506,7 @@
       <ol class="stages">
         {#each st.stages as stage, i (stage)}
           <li
-            class:done={i < stageIndex}
-            class:current={stage === st.stage}
+            class={{ done: i < stageIndex, current: stage === st.stage }}
             aria-current={stage === st.stage ? 'step' : undefined}
           >
             {#if i < stageIndex && canGoBack}
@@ -618,7 +617,7 @@
       {#if st.preflight.checks.length}
         <ul class="rows panel checks" aria-label="Checks">
           {#each st.preflight.checks as check (check.id)}
-            {@const shown = check.status === 'passed' && check.warning ? 'warning' : check.status}
+            {const shown = $derived(check.status === 'passed' && check.warning ? 'warning' : check.status)}
             <li data-check={check.id}>
               <div class="row-line">
                 <div class="row-text">
@@ -1200,12 +1199,12 @@
     {:else if st.stage === 'apply'}
       {#if st.apply}
         <div class="panel">
-          <div class="bar" class:attention={st.apply.state === 'failed'} aria-hidden="true">
+          <div class={['bar', { attention: st.apply.state === 'failed' }]} aria-hidden="true">
             <span style:width={`${(100 * overall) / Math.max(st.apply.phases.length, 1)}%`}></span>
           </div>
           <ol class="rows phases" aria-label="Installation phases" aria-live="polite">
             {#each st.apply.phases as phase (phase.id)}
-              {@const fraction = phaseFraction(phase)}
+              {const fraction = $derived(phaseFraction(phase))}
               <li data-phase={phase.id} data-status={phase.status}>
                 <div class="row-line">
                   <span class="row-title">{phase.title}</span>
@@ -1215,9 +1214,13 @@
                 </div>
                 <!-- Each phase's own progress (B10): how far a download or a wait is, filled once done. -->
                 <div
-                  class="bar phase-bar"
-                  class:attention={phase.status === 'failed'}
-                  class:busy={phase.status === 'running' && fraction === null}
+                  class={[
+                    'bar phase-bar',
+                    {
+                      attention: phase.status === 'failed',
+                      busy: phase.status === 'running' && fraction === null,
+                    },
+                  ]}
                   role="progressbar"
                   aria-label={phase.title}
                   aria-valuemin="0"

@@ -1,5 +1,5 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // One guide-and-verify step: what to do and why, where, any download, the fields it needs, and a verify
   // button. A failed check shows the catalogue message and what to check (V1-UI-02).
   import ErrorBox from './ErrorBox.svelte';

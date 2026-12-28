@@ -1,15 +1,15 @@
 <script>
-  import { base } from '$app/paths';
-  import '$lib/theme.css';
+  import { base } from '#lib/base.js';
+  import '#lib/theme.css';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { PRODUCT_NAME } from '$lib/product.js';
-  import { shell } from '$lib/shell.svelte.js';
-  import { session } from '$lib/session.svelte.js';
-  import { ApiError, authStatus, getLicense, signOut } from '$lib/api.js';
-  import Icon from '$lib/Icon.svelte';
-  import License from '$lib/License.svelte';
-  import SignInHelp from '$lib/SignInHelp.svelte';
+  import { PRODUCT_NAME } from '#lib/product.js';
+  import { shell } from '#lib/shell.svelte.js';
+  import { session } from '#lib/session.svelte.js';
+  import { ApiError, authStatus, getLicense, signOut } from '#lib/api.js';
+  import Icon from '#lib/Icon.svelte';
+  import License from '#lib/License.svelte';
+  import SignInHelp from '#lib/SignInHelp.svelte';
 
   let { children } = $props();
 

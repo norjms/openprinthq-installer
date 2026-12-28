@@ -1,4 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
 
 // In development the UI calls the manager through this proxy, so the browser only ever talks to one origin.
@@ -27,7 +29,15 @@ const toManage = () => ({
 });
 
 export default defineConfig({
-  plugins: [toManage(), sveltekit()],
+  plugins: [
+    toManage(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      adapter: adapter({ fallback: '200.html' }),
+      // The installer's screens are under /manage, on its own port and under the hub's name (B45).
+      paths: { base: '/manage', relative: false },
+    }),
+  ],
   server: {
     host: true,
     port: 5173,

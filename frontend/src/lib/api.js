@@ -1,7 +1,7 @@
 // The install API client. The UI is only a client of the API (V1-MGR-04): every change goes through it,
 // and every call that changes something returns the whole state.
 
-import { base } from '$app/paths';
+import { base } from '#lib/base.js';
 import { session } from './session.svelte.js';
 
 // Under /manage, on the installer's own port and through the hub's proxy alike (B45).

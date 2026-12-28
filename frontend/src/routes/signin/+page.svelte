@@ -1,12 +1,12 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // The sign-in link lands here (V1-MGR-06). The one-time code is in the address after #, so it never
   // reaches the server's access log; it is taken out of the address at once, then spent.
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { ApiError, authStatus, signIn } from '$lib/api.js';
-  import { session } from '$lib/session.svelte.js';
-  import SignInHelp from '$lib/SignInHelp.svelte';
+  import { ApiError, authStatus, signIn } from '#lib/api.js';
+  import { session } from '#lib/session.svelte.js';
+  import SignInHelp from '#lib/SignInHelp.svelte';
 
   /** @type {{ code: string, message: string, check?: string[], detail?: string } | null} */
   let error = $state(null);
@@ -30,7 +30,7 @@
     try {
       if ((await authStatus()).signed_in) {
         session.status = 'in';
-        await goto(`${base}/`, { replaceState: true });
+        await goto(`${base}/`, { replace: true });
         return;
       }
     } catch {
@@ -44,7 +44,7 @@
     try {
       await signIn(code);
       session.status = 'in';
-      await goto(`${base}/`, { replaceState: true });
+      await goto(`${base}/`, { replace: true });
     } catch (e) {
       error = e instanceof ApiError ? e.error : MISSING;
       busy = false;
