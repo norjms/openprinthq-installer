@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 264,
-  "version": "2026.12.28-264",
-  "commit": "771d9764f15fe1abda62532574653ce2b8e6f96a",
-  "built_at": "2026-12-28T18:38:17Z",
-  "published_at": "2026-12-28T18:46:32Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-771d976@sha256:174c19d499c054475f1c4e0270fa896b171fb668083478eaace081e6595f53b3",
+  "number": 265,
+  "version": "2026.12.28-265",
+  "commit": "71593a201f7db1b69a992c52b2e4158b0a619f89",
+  "built_at": "2026-12-28T20:48:40Z",
+  "published_at": "2026-12-28T20:54:32Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-71593a2@sha256:3687ac8b9398bc42d4a3ccb22a4c6635b7e377265e8aba3ce4b8e7afa4ceae17",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-b711d77@sha256:7b59acc184b188af68956af6c082804958dade73a56311e09658fa4f3e5d43a5",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d3656b4@sha256:ef7fad9f0b13a59d74efae4ca9358d5266ce46b6bb55f23184e2093cf2beadf6",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-3c1c647@sha256:c59375ef19f8549cdbbd9a680c080d3c3500cc465d3b280a6a7abacfbaaea823",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745",
-    "hub": "ghcr.io/norjms/openprinthq:sha-3c1c647@sha256:d0fb1655730b33687be32bc1e4269b6f0813b6778544469602a6494e2571741d",
+    "hub": "ghcr.io/norjms/openprinthq:sha-bcaea10@sha256:b011a006a5c210bed2421d77ff74408bb37c374327b585a5a52d523cd0216fd6",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -33,23 +33,19 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Looking for printers finds printers only; a Prusa without a model has its firmware too (OPHQ-73, OPHQ-109)",
-    "Farm pages: right menu icons after a page load, long names stay in their column",
-    "Print queue, Filament, Files and Help pages; used-up spools; gray buttons that say why",
-    "Phone API: the farm's filament library, and license records",
-    "Phone API: the web pages' own calls, for an app with whole pages of the hub"
+    "Admin pages in the app, after the hub's own sign-in (OPHQ-309)"
   ],
   "apps": {
     "android": {
-      "version": "0.30.0",
-      "code": 520911,
-      "commit": "17085528dfbd5801099cca3f30490670f6a3199d",
-      "sha256": "8f982c435f52e26a3547cb78ba63e98247d529c8ececa6e50dcd9b92866fb69e"
+      "version": "0.31.0",
+      "code": 521032,
+      "commit": "441074c81e399025bb275242aa21675c3a218dab",
+      "sha256": "0fc42fc5e27eefcedb32c796be6cd51e3da9e13ab9723b71ba47aa61c0c30132"
     },
     "ios": {
-      "version": "0.30.0",
-      "build": "2612281839",
-      "commit": "17085528dfbd5801099cca3f30490670f6a3199d"
+      "version": "0.31.0",
+      "build": "2612282049",
+      "commit": "441074c81e399025bb275242aa21675c3a218dab"
     }
   }
 }
