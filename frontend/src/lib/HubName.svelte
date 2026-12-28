@@ -16,7 +16,13 @@
   let working = $state(false);
   let started = $state('');
   let error = $state(/** @type {any} */ (null));
-  const next = $derived(wanted.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/.]+$/, ''));
+  const next = $derived(
+    wanted
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/[/.]+$/, ''),
+  );
 
   async function change(anyway = false) {
     working = true;
@@ -36,8 +42,8 @@
   <h3 class="panel-title" id="hub-name-title">The hub's name</h3>
   {#if started}
     <p role="status">
-      The hub is moving to <b>{started}</b>. This takes a few minutes, and this page stops answering at the old name.
-      Open <a href={`https://${started}`}>https://{started}</a> then, and sign in again.
+      The hub is moving to <b>{started}</b>. This takes a few minutes, and this page stops answering at the
+      old name. Open <a href={`https://${started}`}>https://{started}</a> then, and sign in again.
     </p>
   {:else}
     <p>People open this hub at <b>{name}</b>.</p>
@@ -61,8 +67,8 @@
       >
       <p class="body-2">
         {#if away}
-          First point the name at your home's public address in the domain's DNS: Let's Encrypt checks it before
-          it gives a certificate.
+          First point the name at your home's public address in the domain's DNS: Let's Encrypt checks it
+          before it gives a certificate.
         {:else}
           First add the name to your home's DNS, pointing at the hub, as for the name it has now.
         {/if}

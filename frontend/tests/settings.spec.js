@@ -85,7 +85,9 @@ for (const size of SIZES) {
       await expect(async () => {
         await page.goto('/');
         await openSection(page, 'Names and certificates');
-        await expect(page.getByTestId('hub-name').locator('b').first()).toHaveText('not-there.invalid', { timeout: 2000 });
+        await expect(page.getByTestId('hub-name').locator('b').first()).toHaveText('not-there.invalid', {
+          timeout: 2000,
+        });
       }).toPass({ timeout: 60000 });
     });
   });
