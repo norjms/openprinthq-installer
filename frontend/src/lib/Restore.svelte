@@ -1,5 +1,5 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // Restoring a backup: choose it, check it, change the names if the hub moves, and confirm anything it
   // would replace (V1-BACK-04, V1-BACK-06). The progress then shows on the installation page.
   import { goto } from '$app/navigation';

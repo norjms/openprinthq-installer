@@ -1,5 +1,5 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // What to do when this browser is not signed in to the installer (V1-MGR-06): open the newest sign-in link
   // from the manager's log, or make a new one on the host. A link that did not work says so first. The
   // command shown is the one for the build that is running (B5).

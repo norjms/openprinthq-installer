@@ -1,5 +1,5 @@
 <script>
-  import Interview from '$lib/Interview.svelte';
+  import Interview from '#lib/Interview.svelte';
 </script>
 
 <Interview />

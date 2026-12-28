@@ -1,5 +1,5 @@
 <script>
-  import { base } from '$app/paths';
+  import { base } from '#lib/base.js';
   // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
   import { onDestroy, onMount, tick } from 'svelte';

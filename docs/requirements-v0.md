@@ -25,7 +25,7 @@ Decision numbers are given where a requirement implements one.
 | ID | Requirement | Verified by |
 |---|---|---|
 | V0-SCAF-01 | The backend is a FastAPI app exposing `GET /health`, returning 200 with the service name, version and build kind (`source` or `compiled`). | unit |
-| V0-SCAF-02 | The frontend is a SvelteKit app matching the hub (SvelteKit 2, Svelte 5, static adapter) with one placeholder page that calls `/health` and shows the result. | ui |
+| V0-SCAF-02 | The frontend is a SvelteKit app matching the hub (SvelteKit 3, Svelte 5, static adapter) with one placeholder page that calls `/health` and shows the result. | ui |
 | V0-SCAF-03 | `docker compose up` in a clean checkout starts backend and frontend in development mode with no manual steps, no environment file to edit, and no host prerequisites beyond Docker and compose v2. | ci: a job runs it from a clean checkout and waits for health |
 | V0-SCAF-04 | Python is linted and formatted with ruff. The frontend is checked with svelte-check and formatted with prettier. A violation fails CI. Dependencies are pinned, as in the hub. | ci |
 | V0-SCAF-05 | One CI pipeline runs on every pull request and on `main`: lint, unit, ui, e2e-docker, compiled build, traceability report. Jobs run on GitHub's own machines (decision 218), side by side, with e2e-docker in shards (decision 205). A change touching only documentation skips the ui and e2e-docker jobs, one touching only the frontend skips e2e-docker, and a push to `main` whose code a pull request's passing run already proved skips both; the traceability report then requires only what ran. A nightly run on `main` runs every stage. | ci |
