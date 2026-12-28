@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 259,
-  "version": "2026.12.28-259",
-  "commit": "153a78f01fb267925031903e33ab706e530b4e8a",
-  "built_at": "2026-12-28T03:39:03Z",
-  "published_at": "2026-12-28T03:40:50Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-153a78f@sha256:dd6c7f9fceb18e0d05c1e207fb81180d5465330b871011d2feb32f630ccfbc34",
+  "number": 260,
+  "version": "2026.12.28-260",
+  "commit": "a6fb4bc4d5ad8a320b6ee9da6a858532e3fdf06d",
+  "built_at": "2026-12-28T04:52:23Z",
+  "published_at": "2026-12-28T04:59:12Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-a6fb4bc@sha256:1d19a2d241cd62c5813037df269cc5347876f38cbe9c8b0b0105280f09529996",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-1d9a98f@sha256:28bc826e26d01883516cd6da2122cbb018a8aea03e85c5ed284aa56794ab1c36",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-4f40f26@sha256:0ccb75294caebd5bb9b1b1b3e31379b170315294334082aa4bb7421692b1a9df",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d9e918e@sha256:614bb4f7ecdfac85edc23eeac2aa4eb741146530af6b301157a14f345ef32fac",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-944e345@sha256:386504c0c5399538bac240f964b1a9b829b04eb273633d34e68dd0ae1bccdfa6",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745",
-    "hub": "ghcr.io/norjms/openprinthq:sha-944e345@sha256:70efa6492acee1d003fdb0eef00736674c2f4e408eb6e550405f7494cf491d9a",
+    "hub": "ghcr.io/norjms/openprinthq:sha-0f6a67d@sha256:eec3b457af0cce7cfcfdbfbbc1395e005ce755351c08d7d7286736dd3ddf44b3",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -33,24 +33,22 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-e955929@sha256:40cb78e553db38723c2d79e0325d646fbc5f117e53699fde428a628b9df3b9bc"
   },
   "changes": [
-    "Security: the system's newest updates in the image",
-    "Printers: an alert that stops no print can clear by itself too",
-    "Security: the system's newest updates in seven images, and chi 5.5.0 in the web server",
-    "Security: the system's newest updates; Bambu Studio 02.09.02.62, Creality Print 7.3.3",
-    "Security: the system's newest updates in the sign-in's image",
-    "GyroidVault v2.5.0, without its open address for AI programs, and libraries with their fixes"
+    "Alerts that clear by themselves: also one that stops no print",
+    "Phone app: save or share a library file (OPHQ-282)",
+    "Phone app: a model from a site goes straight into the library (OPHQ-281)",
+    "Models: the hub doesn't read Printables or MakerWorld anymore (OPHQ-318)"
   ],
   "apps": {
     "android": {
-      "version": "0.18.0",
-      "code": 519559,
-      "commit": "c3dfe03f1cfa62cf1ee4bad2a8b64a71f1f1ba3d",
-      "sha256": "dfb5005391ab70e0f5391f52b0da9f51005287b3ce66f98d541bad01048cde1e"
+      "version": "0.20.0",
+      "code": 520077,
+      "commit": "2137b5f53c8bd2f54b36a8509a47407cbe149fad",
+      "sha256": "531b6ff483aa667aea34e0287a88f96bfc6d08770a6bed43641ff402ea8ff047"
     },
     "ios": {
-      "version": "0.18.0",
-      "build": "2612271919",
-      "commit": "c3dfe03f1cfa62cf1ee4bad2a8b64a71f1f1ba3d"
+      "version": "0.20.0",
+      "build": "2612280453",
+      "commit": "2137b5f53c8bd2f54b36a8509a47407cbe149fad"
     }
   }
 }
