@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-944e345@sha256:70efa6492acee1d003fdb0eef00736674c2f4e408eb6e550405f7494cf491d9a"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-0f6a67d@sha256:eec3b457af0cce7cfcfdbfbbc1395e005ce755351c08d7d7286736dd3ddf44b3"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -50,7 +50,7 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d9e918e@sha256:614bb4f7ecdfac85edc23eeac2aa4eb741146530af6b301157a14f345ef32fac"  # noqa: E501
 OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-944e345@sha256:386504c0c5399538bac240f964b1a9b829b04eb273633d34e68dd0ae1bccdfa6"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-1d9a98f@sha256:28bc826e26d01883516cd6da2122cbb018a8aea03e85c5ed284aa56794ab1c36"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-4f40f26@sha256:0ccb75294caebd5bb9b1b1b3e31379b170315294334082aa4bb7421692b1a9df"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
