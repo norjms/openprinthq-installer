@@ -67,5 +67,26 @@ for (const size of SIZES) {
       await expect(page.getByTestId('stage-heading')).toHaveText('Apps and crafts');
       await expect(page.getByTestId('apps-summary')).toBeVisible();
     });
+
+    test(`the owner gives the hub another name @V2-NAME-01`, async ({ page, request }) => {
+      expect((await request.post(`${FAKE}/__test/scenario/summary`)).ok()).toBeTruthy();
+      await signIn(page);
+      await page.goto('/');
+      await openSection(page, 'Names and certificates');
+      const panel = page.getByTestId('hub-name');
+      await expect(panel.getByRole('button', { name: 'Change the name' })).toBeDisabled();
+      await panel.getByLabel('New name').fill('https://not-there.invalid/');
+      await panel.getByRole('button', { name: 'Change the name' }).click();
+      await expect(panel.getByText("can't find the new name")).toBeVisible({ timeout: 15000 });
+      await fits(page, `hub name at ${size.width}`);
+      await shot(page, 'installer-summary-hub-name', size);
+      await panel.getByRole('button', { name: 'Change it anyway' }).click();
+      await expect(panel.getByRole('link', { name: 'https://not-there.invalid' })).toBeVisible();
+      await expect(async () => {
+        await page.goto('/');
+        await openSection(page, 'Names and certificates');
+        await expect(page.getByTestId('hub-name').locator('b').first()).toHaveText('not-there.invalid', { timeout: 2000 });
+      }).toPass({ timeout: 60000 });
+    });
   });
 }

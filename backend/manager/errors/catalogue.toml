@@ -609,6 +609,14 @@ check = [
 ]
 telemetry = true
 
+[codes.HOSTNAME_NOT_FOUND]
+message = "This machine can't find the new name on your network yet, so the hub was left as it is."
+check = [
+  "Add the name to your DNS (your router, Pi-hole or the domain's own DNS), pointing at the hub, then try again.",
+  "If your devices find it another way, such as a hosts file, choose to change it anyway.",
+]
+telemetry = true
+
 [codes.PROXY_PORTS_BUSY]
 message = "Ports 80 and 443 must be free for the installer to run the proxy, and something already uses them."
 check = [

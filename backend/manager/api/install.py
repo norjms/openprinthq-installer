@@ -237,6 +237,19 @@ def change_signins(body: SigninsIn, request: Request) -> dict[str, Any]:
     return _installer(request).change_signins(body.shared)
 
 
+class HostnameIn(BaseModel):
+    # The hub's new name, such as hub.example.org (OPHQ-69).
+    hostname: str = Field(min_length=1, max_length=253)
+    # Also when this machine can't find the name.
+    anyway: bool = False
+
+
+@router.put("/hostname", status_code=202)
+def change_hostname(body: HostnameIn, request: Request) -> dict[str, Any]:
+    """The hub's name after the install (OPHQ-69): applied again with everything that carries it."""
+    return _installer(request).change_hostname(body.hostname, body.anyway)
+
+
 class DesktopFilesIn(BaseModel):
     # What may move between people's computers and the desktops (V2-APPS-09).
     files: Literal["both", "download", "upload", "off"]

@@ -10,6 +10,7 @@
   import StoreUpdates from './StoreUpdates.svelte';
   import OrcaSlicerUpdate from './OrcaSlicerUpdate.svelte';
   import Backups from './Backups.svelte';
+  import HubName from './HubName.svelte';
   import OrcaDesktops from './OrcaDesktops.svelte';
   import Crafts from './Crafts.svelte';
   import Apps from './Apps.svelte';
@@ -433,7 +434,7 @@
           { id: 'printers', title: 'Printers', show: !!(st.printer_sites?.length || st.printers_page) },
           { id: 'companions', title: 'Companions', show: !!st.companions?.length },
           { id: 'store', title: 'Store', show: !!st.store_updates },
-          { id: 'names', title: 'Names and certificates', show: namesHere || st.tls?.mode === 'lan' },
+          { id: 'names', title: 'Names and certificates', show: true },
           { id: 'backups', title: 'Backups', show: !!st.backup },
         ].filter((x) => x.show),
   );
@@ -1242,6 +1243,7 @@
         <p class="body-2">Starting...</p>
       {/if}
     {:else if st.stage === 'summary' && section === 'names'}
+      <HubName name={st.access.hub_hostname} away={!!st.access.away_from_home} {busy} {call} />
       {#if st.access.away_from_home === false && servedNames.length}
         <section class="panel" aria-labelledby="names-title" data-testid="names-panel">
           <h3 class="panel-title" id="names-title">Make the names reach this machine</h3>

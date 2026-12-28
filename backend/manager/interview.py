@@ -326,16 +326,22 @@ def continue_from_preflight(state: InterviewState) -> None:
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost")
 
 
+def check_hostname(value: str, away_from_home: bool) -> str:
+    """The hub's name as it is kept, or why it can't be one."""
+    host = value.strip().lower().rstrip(".")
+    if not valid_hostname(host) or "." not in host:
+        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"{value!r} is not a full host name")
+    if away_from_home and host.endswith(LOCAL_SUFFIXES):
+        raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    return host
+
+
 def answer_access(state: InterviewState, away_from_home: bool, hub_hostname: str, shop_name: str) -> None:
     _not_applied(state)
     name = shop_name.strip()
     if not 1 <= len(name) <= 120:
         raise InstallerError("INTERVIEW_ANSWER_INVALID", "the shop's name is 1 to 120 characters")
-    host = hub_hostname.strip().lower().rstrip(".")
-    if not valid_hostname(host) or "." not in host:
-        raise InstallerError("INTERVIEW_ANSWER_INVALID", f"{hub_hostname!r} is not a full host name")
-    if away_from_home and host.endswith(LOCAL_SUFFIXES):
-        raise InstallerError("HOSTNAME_NOT_PUBLIC", host)
+    host = check_hostname(hub_hostname, away_from_home)
     state.away_from_home, state.hub_hostname, state.workspace_name = away_from_home, host, name
     _advance(state, Stage.ACCESS)
 
