@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-3c1c647@sha256:d0fb1655730b33687be32bc1e4269b6f0813b6778544469602a6494e2571741d"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-bcaea10@sha256:b011a006a5c210bed2421d77ff74408bb37c374327b585a5a52d523cd0216fd6"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
