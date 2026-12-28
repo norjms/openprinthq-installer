@@ -31,7 +31,7 @@
       await call('PUT', '/hostname', { hostname: next, anyway });
       started = next;
     } catch (e) {
-      error = e;
+      error = /** @type {any} */ (e).error;
     } finally {
       working = false;
     }
