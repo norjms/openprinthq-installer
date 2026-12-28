@@ -70,6 +70,9 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
 LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-944e345@sha256:879e43782b439655267b96379fe7c1f3e0f8cce7fc94ae02bdf6b4ec9eb5f835"  # noqa: E501
+# OpenSCAD for the hub's adjustable models, a program of its own beside the hub: built from openprinthq's
+# openscad/ by openprinthq-deploy build/release.sh openscad.
+OPENSCAD_IMAGE = "ghcr.io/norjms/openprinthq-openscad:sha-7597bb0@sha256:9a48fdd51e4141e6f562244f65c8dc2efa0796b19f28ec5f908ed4b07b19036c"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
 # openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
@@ -1704,6 +1707,13 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # The hub image's check asks the web server on 8080, which the worker does not run. The
                 # hub's own compose file turns it off for the worker too.
                 image_healthcheck=False,
+            ),
+            # It makes a script from the internet into a 3D model, so it gets nothing of the stack's: no
+            # settings, no volume, no port and no capability. The hub finds it by its name.
+            ServiceTemplate(
+                name="openscad",
+                image=OPENSCAD_IMAGE,
+                cap_drop=("ALL",),
             ),
         )
     ),

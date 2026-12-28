@@ -20,6 +20,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b38cb707a38d891cc6bd02f0bb68ab4add8d698a8e0a2c942c7eefcf4bf84afd` | `artisanhub-link-data` at `/data` | none |
 | `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-bcaea10@sha256:b011a006a5c210bed2421d77ff74408bb37c374327b585a5a52d523cd0216fd6` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-bcaea10@sha256:b011a006a5c210bed2421d77ff74408bb37c374327b585a5a52d523cd0216fd6` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-openscad` | `openscad` | `ghcr.io/norjms/openprinthq-openscad:sha-7597bb0@sha256:9a48fdd51e4141e6f562244f65c8dc2efa0796b19f28ec5f908ed4b07b19036c` | none | none |
 | `artisanhub-proxy-caddy` | `caddy` | `ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
 ## In this order
@@ -209,6 +210,10 @@ Command: `python -m app.worker`
 | `HUB_OIDC_CLIENT_SECRET` | <secret: auth.client_secret> |
 | `HUB_SESSION_SECRET` | <secret: hub.session_secret> |
 | `HUB_SETUP_TOKEN` | <secret: hub.setup_token> |
+
+### `artisanhub-hub-openscad`
+
+No settings.
 
 ### `artisanhub-proxy-caddy`
 
