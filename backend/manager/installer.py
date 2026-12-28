@@ -560,6 +560,36 @@ class Installer:
             self.save(state)
         return self.start_apply(background=background)
 
+    def change_hostname(self, name: str, anyway: bool = False, background: bool = True) -> dict[str, Any]:
+        """The hub's name after the install (OPHQ-69): everything that carries it is made again, as after a
+        restore onto a new name, with all data kept. Also after a change that failed, so a wrong name never
+        locks the owner out. ``anyway`` accepts a name this machine cannot find."""
+        with self.lock:
+            self._busy()
+            state = self.load()
+            stuck = state.stage is iv.Stage.APPLY and state.apply_failed and state.installed
+            if not (state.stage is iv.Stage.SUMMARY or stuck) or state.plan is None:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
+            host = iv.check_hostname(name, bool(state.away_from_home))
+            mapping = backups.hostname_changes(state.plan, {"hub": host})
+            if not mapping:
+                return self.view(state)
+            if not anyway and not self._name_taken(host):
+                raise InstallerError("HOSTNAME_NOT_FOUND", host)
+            rerun = {s for s in iv.required_steps(state) if "hostname" in get_step(s).rerun_on}
+            state.plan = backups.rewrite_plan(state.plan, mapping, rerun)
+            state.hub_hostname = host
+            if state.away_from_home:
+                state.hub_name_resolves = self._name_taken(host)
+            for step_id in rerun:
+                state.verifications[step_id] = Verification(status=StepStatus.PENDING)
+            state.rerun = sorted(set(state.rerun) | rerun)
+            state.installed = True
+            state.stage = iv.Stage.APPLY
+            state.apply_failed = False
+            self.save(state)
+        return self.start_apply(background=background)
+
     def change_desktop_files(self, files: str, background: bool = True) -> dict[str, Any]:
         """What the desktops' file panel may do (V2-APPS-09): the shared desktops are made again with it (each
         person's takes it at its next start), so the plan is applied again. The hub is told at the next
