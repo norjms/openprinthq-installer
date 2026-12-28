@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-d9e918e@sha256:07950ff1ac71edd8202ef55d3e9307b132846e7bd68293a4da7dd39322aee4ea"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-944e345@sha256:70efa6492acee1d003fdb0eef00736674c2f4e408eb6e550405f7494cf491d9a"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -30,27 +30,27 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:a7d499f8adf08df7c0df492f506715baf894a4c7589679d66ea5a401d94d76df"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:c4f25bceab987164b75f7dfb0139e020f181ea455802b4eab9e224c46927471d"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
     "valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc"  # noqa: E501
 )
-LLDAP_IMAGE = "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:73a41d95612f89a899dd9b9e15444758fec7bd925bf6d02147aa1dc96bbefadb"  # noqa: E501
+LLDAP_IMAGE = "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:b9de555329cf2fd87f725c977ab14a2174bbe5653407ddd1be74ffc7652899c3"  # noqa: E501
 # The managed proxy (round 29): Caddy with the Cloudflare DNS module, for certificates proven by a DNS record
 # (V2-CF-03). Built in openprinthq (caddy/) with current libraries, since the ready-made image keeps those of
 # its month.
-CADDY_IMAGE = "ghcr.io/norjms/openprinthq-caddy:sha-3c5c5a8@sha256:6748277160612baef92d372e0385d1a92443a8117e59699be0c9d8be1eb2babb"  # noqa: E501
+CADDY_IMAGE = "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790"  # noqa: E501
 # Backups to S3-compatible storage or SFTP go through rclone (round 29).
 RCLONE_IMAGE = "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
-SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:2c3c9d06c9b577d116ab26db399a82ffa33850e2315b359730e99463f1e5de2c"  # noqa: E501
+SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa53c2030d4775502b5144946efb5fec3a330e74b4110a7a9cbaba"  # noqa: E501
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d9e918e@sha256:614bb4f7ecdfac85edc23eeac2aa4eb741146530af6b301157a14f345ef32fac"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-d9e918e@sha256:3409aee82de28689520120aae1089f6e68e6f6bde0202379e1e0461b787b19b3"  # noqa: E501
-OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-5ff7400@sha256:76793d7e474b2e950fdb387768c03ae55f32f1af4fb5f42515645689bf3713d2"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-d9979bb@sha256:4e76257fd591ce31c5d95545fad5ab8c95488106ee1de48c82e2d1194a0a98ad"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-944e345@sha256:386504c0c5399538bac240f964b1a9b829b04eb273633d34e68dd0ae1bccdfa6"  # noqa: E501
+OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-1d9a98f@sha256:28bc826e26d01883516cd6da2122cbb018a8aea03e85c5ed284aa56794ab1c36"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
@@ -61,7 +61,7 @@ OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
-    "ghcr.io/norjms/gyroidhub:2.3.1@sha256:b7036cc3d998c636f60fa3ec456bef86f76fec8908734ea19b367219025a32ac"  # noqa: E501
+    "ghcr.io/norjms/gyroidhub:2.5.0@sha256:b5e64f1cd322591fd4a166f4da0d80db67ed1f311aea64b9e9cf6221675f77fe"  # noqa: E501
 )
 # Link (B33): the Link server, which printer sites connect out to (norjms/openprinthq-link, built by
 # openprinthq-deploy's build/release.sh link-server).
@@ -69,19 +69,19 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-e955929@sha256:b
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
-LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-aa789f5@sha256:accce061f9f28a96b76f43d010c98968678789f9dcc4b9d8d0697281c400d02a"  # noqa: E501
+LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-944e345@sha256:879e43782b439655267b96379fe7c1f3e0f8cce7fc94ae02bdf6b4ec9eb5f835"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
 # openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
 # from.
-BAMBUSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-bambustudio:02.09.01.70-ls180@sha256:f2f09dca217786ccc9ae08d8b2281f6006c428c67e894b11c27d038fefe9af4c"  # noqa: E501
-PRUSASLICER_IMAGE = "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:41425624a3360cb56223cd287c9c4b4cc9b1606b764d93d4fbe9ffefe8d7b8de"  # noqa: E501
-CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.2@sha256:a7bcf8cfb04b98c8bb6d83fb6e290a75335d77c996fee8d3ce439a6f13dbf829"  # noqa: E501
+BAMBUSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-bambustudio:02.09.02.62-ls182@sha256:b6423a381ee5c836910932768a56bc80592ccf26fc1dd85e66f681f01b13dcf4"  # noqa: E501
+PRUSASLICER_IMAGE = "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:55ab4f4d01f4d7cbba9ec691886bc185f80d5ebd79ef060008c3217c4eb1ec3e"  # noqa: E501
+CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.3@sha256:691b31f665ba672b91e016ecf736deec45076715fd3f7a12b27ba03dca545870"  # noqa: E501
 # The Wine apps' images hold Wine, not the vendor's software, which each desktop downloads from the vendor
 # when it first starts (openprinthq-desktops common/wine); the tag is the vendor version that start installs.
-BAMBUSUITE_IMAGE = "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:fe382bc5afe47c3a3f216508d9cb9c0d79612aec086815fefb71e292d9da26d4"  # noqa: E501
-XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:48cce1ba77addf6b64ffe4d9751bf24b9721def60696631f40822cb2769b9a4e"  # noqa: E501
-EUFYMAKESTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:8f66ce9aa990504da154abf8023ca1bcf1c1a4eebdcf281ed6475412f917aeea"  # noqa: E501
+BAMBUSUITE_IMAGE = "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:dedd53e87bbb1846a383764099191ff3b60562935fcc7a449a00c4b8dca4e752"  # noqa: E501
+XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:f869be99c1794028bd6962491d72394d71175250513f222bfd2c7eb59f2b0c1a"  # noqa: E501
+EUFYMAKESTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ce03551b15cad9007663969600639a77e6fb1ce695d451c7492317da4326d0c1"  # noqa: E501
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls61@sha256:d235a7e5c5b95f54d8fa7980e37abb1acb4c3b1bb591c07ae7dc8f7bfdda2233"  # noqa: E501
 
 
@@ -107,7 +107,7 @@ def orcaslicer_slicer_image(plan: Plan | None) -> str:
 
 # The store (V2-STORE-03): WordPress's own image, WP-CLI's matching image, and a MariaDB LTS. That one is its
 # makers' image with the system's updates (openprinthq, outside/), like PostgreSQL, LLDAP and Spoolman above.
-STORE_DB_IMAGE = "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:01f55bf409dafd55bcb6919934690dd03b4705d85eb38c85789d7f051604984b"  # noqa: E501
+STORE_DB_IMAGE = "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a"  # noqa: E501
 WORDPRESS_IMAGE = (
     "wordpress:7.2.0-php8.4-apache@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311"  # noqa: E501
 )
