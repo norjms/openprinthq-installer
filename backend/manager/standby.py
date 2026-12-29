@@ -251,7 +251,9 @@ class Standby:
                 raise InstallerError("BACKUP_NOT_SET_UP")
             self._server()
             # After a take over the look for the other server's note goes on, whatever is chosen here.
-            self._save(role=MAIN, watch=on, seen=record.get("seen") if on else None)
+            # Turned on again within the hour, the first copy is still made at once.
+            copied = record.get("copied_at") if record.get("watch") else None
+            self._save(role=MAIN, watch=on, copied_at=copied, seen=record.get("seen") if on else None)
             self._wake.set()
         return self.view()
 

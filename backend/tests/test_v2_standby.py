@@ -109,6 +109,13 @@ def test_the_main_server_copies_its_databases_every_hour_without_stopping_spoolm
     pair.clock.now += COPY_SECONDS
     pair.main.standby.tick()
     assert len([n for n in pair.a.host_files[FOLDER] if "-hourly-" in n]) == 2
+    # Turned on again, the first copy is made at once.
+    pair.main.standby.watch(True)
+    pair.main.standby.tick()
+    pair.main.standby.watch(False)
+    pair.main.standby.watch(True)
+    pair.main.standby.tick()
+    assert len([n for n in pair.a.host_files[FOLDER] if "-hourly-" in n]) == 4
 
 
 @pytest.mark.req("V2-STBY-02")
