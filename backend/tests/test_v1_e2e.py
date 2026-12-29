@@ -132,8 +132,8 @@ def test_the_hub_reports_ready_and_runs_the_pinned_image(installed):
     assert body["database"] == "ok" and body["migrations"] == "done" and body["setup_complete"] is True
     install_id = installer.load().install_id
     hub_containers = [c for c in driver.list_containers({INSTALL_LABEL: install_id}) if "-hub-" in c.name]
-    assert len(hub_containers) == 2
-    assert {c.image for c in hub_containers} == {comp.HUB_IMAGE}
+    # The hub, its worker and, beside them, the program for adjustable models.
+    assert sorted(c.image for c in hub_containers) == sorted([comp.HUB_IMAGE, comp.HUB_IMAGE, comp.OPENSCAD_IMAGE])
     assert all(c.running for c in hub_containers)
 
 
