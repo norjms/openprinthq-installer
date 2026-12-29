@@ -70,6 +70,9 @@ LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
 LASER_IMAGE = "ghcr.io/norjms/openprinthq-laser:sha-944e345@sha256:879e43782b439655267b96379fe7c1f3e0f8cce7fc94ae02bdf6b4ec9eb5f835"  # noqa: E501
+# OpenSCAD for the hub's adjustable models, a program of its own beside the hub: built from openprinthq's
+# openscad/ by openprinthq-deploy build/release.sh openscad.
+OPENSCAD_IMAGE = "ghcr.io/norjms/openprinthq-openscad:sha-7597bb0@sha256:9a48fdd51e4141e6f562244f65c8dc2efa0796b19f28ec5f908ed4b07b19036c"  # noqa: E501
 LINK_RELEASES_URL = "https://github.com/norjms/openprinthq-link/releases/latest"
 # The desktop apps besides OrcaSlicer (manager.desktop_apps): built from openprinthq-desktops by
 # openprinthq-deploy build/release.sh desktop-<app>, tagged with the linuxserver.io release it is built
@@ -750,6 +753,10 @@ PHONE_APP_ANDROID_CERT = (
 # hub's own data volume, so it is still there after an update. Empty until openprinthq-<version>.apk is put
 # in it.
 HUB_PHONE_APP_DIR = "/data/phone-app"
+# Passes the phone app's notifications on to Apple and Google, which only the app's maker can do. They are
+# sealed on the hub, so the relay can't read them. The hub sends none until a person turns theirs on in the
+# app, and its owner can turn the relay off or name another in Farm, Settings, Phone app notifications.
+PHONE_PUSH_RELAY = "https://push.openprinthq.com"
 
 
 def _hub_env(plan: Plan) -> dict[str, str]:
@@ -758,6 +765,7 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         "HUB_APP_ID": PHONE_APP_ID,
         "HUB_ANDROID_CERT_SHA256": PHONE_APP_ANDROID_CERT,
         "HUB_ANDROID_APK_DIR": HUB_PHONE_APP_DIR,
+        "HUB_PUSH_RELAY_URL": PHONE_PUSH_RELAY,
     }
     settings = mail_settings(plan)
     if settings is not None:
@@ -1704,6 +1712,13 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # The hub image's check asks the web server on 8080, which the worker does not run. The
                 # hub's own compose file turns it off for the worker too.
                 image_healthcheck=False,
+            ),
+            # It makes a script from the internet into a 3D model, so it gets nothing of the stack's: no
+            # settings, no volume, no port and no capability. The hub finds it by its name.
+            ServiceTemplate(
+                name="openscad",
+                image=OPENSCAD_IMAGE,
+                cap_drop=("ALL",),
             ),
         )
     ),

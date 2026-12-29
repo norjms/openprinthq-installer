@@ -59,7 +59,7 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
     # Authelia's session store comes up just before Authelia, in the same component.
-    order = ["database", "spoolman", "directory", "auth", "auth", "hub", "hub", "models", "proxy"]
+    order = ["database", "spoolman", "directory", "auth", "auth", "hub", "hub", "hub", "models", "proxy"]
     assert components == order
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
@@ -234,11 +234,21 @@ def test_the_hub_web_and_worker_run_one_image_pinned_by_digest(tmp_path):
     _ready(installer)
     installer.start_apply(background=False)
     specs = [c.spec for c in driver.containers.values() if c.spec.label_dict()[COMPONENT_LABEL] == "hub"]
-    assert sorted(s.aliases[0] for s in specs) == ["hub", "hub-worker"]
-    assert {s.image for s in specs} == {comp.HUB_IMAGE}
+    assert sorted(s.aliases[0] for s in specs) == ["hub", "hub-worker", "openscad"]
+    assert {s.image for s in specs if s.aliases[0] != "openscad"} == {comp.HUB_IMAGE}
     assert comp.HUB_IMAGE.startswith("ghcr.io/") and "@sha256:" in comp.HUB_IMAGE
     worker = next(s for s in specs if s.aliases[0] == "hub-worker")
     assert worker.command == ("python", "-m", "app.worker")
+
+
+@pytest.mark.req("V2-SCAD-01")
+def test_openscad_runs_beside_the_hub_with_nothing_of_the_stacks(tmp_path):
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    spec = next(c.spec for c in driver.containers.values() if c.spec.aliases[0] == "openscad")
+    assert spec.image == comp.OPENSCAD_IMAGE and "@sha256:" in spec.image
+    assert spec.cap_drop == ("ALL",) and not (spec.mounts or spec.ports or spec.env)
 
 
 @pytest.mark.req("V1-HUB-01")
