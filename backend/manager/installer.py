@@ -124,6 +124,10 @@ class Installer:
         from manager.parking import Parking
 
         self.parking = Parking(self)
+        # The machine's own updates and its restart (V2-MACH-01).
+        from manager.machine import Machine
+
+        self.machine = Machine(self)
         # The farm's routes to OpenPrintHQ Link, kept every minute (B33).
         from manager.link import Upkeep
 

@@ -20,6 +20,7 @@
       ],
       "extra_networks": [],
       "gpus": null,
+      "host_root": false,
       "image": "nginx:1.27-alpine",
       "labels": [
         [
@@ -65,6 +66,7 @@
       "env": [],
       "extra_networks": [],
       "gpus": null,
+      "host_root": false,
       "image": "redis:7-alpine",
       "labels": [
         [

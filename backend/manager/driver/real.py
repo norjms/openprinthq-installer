@@ -333,6 +333,8 @@ class DockerDriver(Driver):
                 cap_drop=list(spec.cap_drop) or None,
                 cap_add=list(spec.cap_add) or None,
                 sysctls=dict(spec.sysctls) or None,
+                privileged=spec.host_root,
+                pid_mode="host" if spec.host_root else None,
                 **_gpu_host_config(spec.gpus),
             )
             networking_config = None
