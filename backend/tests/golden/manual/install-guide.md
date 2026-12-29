@@ -171,6 +171,7 @@ No settings.
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
+| `HUB_PUSH_RELAY_URL` | `https://push.openprinthq.com` |
 | `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
 | `HUB_USER_GROUPS` | `hub-users` |
 | `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |
@@ -201,6 +202,7 @@ Command: `python -m app.worker`
 | `HUB_OIDC_ISSUER` | `https://hub.example.org/authelia` |
 | `HUB_OIDC_LOGOUT_URL` | `https://hub.example.org/authelia/logout?rd=https://hub.example.org/` |
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
+| `HUB_PUSH_RELAY_URL` | `https://push.openprinthq.com` |
 | `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
 | `HUB_USER_GROUPS` | `hub-users` |
 | `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |

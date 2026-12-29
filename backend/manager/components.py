@@ -753,6 +753,10 @@ PHONE_APP_ANDROID_CERT = (
 # hub's own data volume, so it is still there after an update. Empty until openprinthq-<version>.apk is put
 # in it.
 HUB_PHONE_APP_DIR = "/data/phone-app"
+# Passes the phone app's notifications on to Apple and Google, which only the app's maker can do. They are
+# sealed on the hub, so the relay can't read them. The hub sends none until a person turns theirs on in the
+# app, and its owner can turn the relay off or name another in Farm, Settings, Phone app notifications.
+PHONE_PUSH_RELAY = "https://push.openprinthq.com"
 
 
 def _hub_env(plan: Plan) -> dict[str, str]:
@@ -761,6 +765,7 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         "HUB_APP_ID": PHONE_APP_ID,
         "HUB_ANDROID_CERT_SHA256": PHONE_APP_ANDROID_CERT,
         "HUB_ANDROID_APK_DIR": HUB_PHONE_APP_DIR,
+        "HUB_PUSH_RELAY_URL": PHONE_PUSH_RELAY,
     }
     settings = mail_settings(plan)
     if settings is not None:
