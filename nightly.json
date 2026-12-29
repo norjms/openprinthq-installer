@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 271,
-  "version": "2026.12.29-271",
-  "commit": "1d5225d02a2bebc74e8f54bc031d97b9393caf3c",
-  "built_at": "2026-12-29T22:44:58Z",
-  "published_at": "2026-12-29T22:58:44Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-1d5225d@sha256:be74e044540c5546da4205a4f9621ba51737be347267824eb47f534cd86b4995",
+  "number": 272,
+  "version": "2026.12.29-272",
+  "commit": "fb70b8cf0b8c4d3c66fd9ced9220b2af3b5d8ab1",
+  "built_at": "2026-12-29T23:29:43Z",
+  "published_at": "2026-12-29T23:44:54Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-fb70b8c@sha256:2ed4f9d5b1d374cbaec975cf528aa4d13aa5dc20cb62242e158c2e2465525ada",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-869e91d@sha256:780a8c1899b4b721d7b872e68aad0c666a40c3a3aa09826a9d8c089aeecfb80d",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
@@ -34,11 +34,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Chat agent: pictures from the printers' cameras on Discord (OPHQ-116)",
-    "Sensors straight from ESPHome devices (OPHQ-115)",
-    "Farm settings: a bot on Discord, with pictures from the cameras (OPHQ-116)",
-    "Farm: add ONVIF cameras by their own address (OPHQ-118)",
-    "Farm: sensors straight from ESPHome devices (OPHQ-115)"
+    "An optional standby server that takes the hub over with one press (OPHQ-130)"
   ],
   "apps": {
     "android": {
