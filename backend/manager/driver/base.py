@@ -81,6 +81,9 @@ class ContainerSpec:
     # The host's graphics card, by kind ("nvidia"), when the container uses it: the OrcaSlicer desktops with
     # AHI_DESKTOP_GPU set (V2-ORCA-16, manager.gpu).
     gpus: str | None = None
+    # Full rights over the machine, with its process list: only the one-shot helper that asks the machine
+    # about its updates and restarts it (manager.machine), never a service.
+    host_root: bool = False
 
     def spec_hash(self) -> str:
         """A hash of everything that defines the container, so a changed spec means a replaced container."""
@@ -117,6 +120,9 @@ class ContainerSpec:
         if self.gpus is None:
             # Containers without the graphics card keep the hash they had before this existed.
             del body["gpus"]
+        if not self.host_root:
+            # Containers without rights over the machine keep the hash they had before this existed.
+            del body["host_root"]
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
     def with_spec_label(self) -> "ContainerSpec":

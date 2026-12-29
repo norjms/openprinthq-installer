@@ -5,6 +5,7 @@ GET /api/v1/install/backups
 GET /api/v1/install/backups/list
 GET /api/v1/install/ca.crt
 GET /api/v1/install/license
+GET /api/v1/install/machine
 GET /api/v1/install/orcaslicer/shares
 GET /api/v1/install/printers
 GET /api/v1/install/proxy-config/{kind}
@@ -28,6 +29,9 @@ POST /api/v1/install/crafts
 POST /api/v1/install/express
 POST /api/v1/install/license/accept
 POST /api/v1/install/link/pairing-code
+POST /api/v1/install/machine/check
+POST /api/v1/install/machine/restart
+POST /api/v1/install/machine/update
 POST /api/v1/install/orcaslicer/desktops
 POST /api/v1/install/orcaslicer/shares/{slug}/remove
 POST /api/v1/install/orcaslicer/update

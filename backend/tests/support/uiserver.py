@@ -206,6 +206,13 @@ def scenario(app: FastAPI, name: str) -> dict:
         )
         installer.start_apply(background=False)
         app.state.hub = hub
+    elif name == "machine":
+        # Installed on Ubuntu with three updates waiting, which install and then want a restart (V2-MACH-01).
+        from tests.support.machine import FakeMachine
+
+        installer, driver, _ = _installer(root / "m")
+        _to_summary(installer)
+        FakeMachine(driver, looks=2)
     elif name == "orca-desktops":
         # Installed with one OrcaSlicer desktop everyone shares, on a machine that can give each person one
         # (V2-ORCA-09).

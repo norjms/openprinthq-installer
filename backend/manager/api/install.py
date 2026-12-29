@@ -417,6 +417,33 @@ def ca_certificate(request: Request) -> Response:
     )
 
 
+# The machine itself (V2-MACH-01 to V2-MACH-03)
+
+
+@router.get("/machine")
+def machine(request: Request) -> dict[str, Any]:
+    """The machine's system, the updates waiting for it, and whether it needs a restart."""
+    return _installer(request).machine.status()
+
+
+@router.post("/machine/check")
+def check_machine(request: Request) -> dict[str, Any]:
+    """The same, after reading the system's package lists again."""
+    return _installer(request).machine.check()
+
+
+@router.post("/machine/update", status_code=202)
+def update_machine(request: Request) -> dict[str, Any]:
+    """Install the system's updates. Refused while a printer prints."""
+    return _installer(request).machine.update()
+
+
+@router.post("/machine/restart", status_code=202)
+def restart_machine(request: Request) -> dict[str, Any]:
+    """Restart the machine. Refused while a printer prints."""
+    return _installer(request).machine.restart()
+
+
 # Backups and restores (V1-BACK-01 to V1-BACK-07)
 
 
