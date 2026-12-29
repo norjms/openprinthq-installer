@@ -227,6 +227,14 @@ class Standby:
             self._save(server=found)
         return found
 
+    def _name(self) -> str:
+        """What a person calls this machine: its own name, not this container's."""
+        try:
+            found = self.installer.driver().host_info().name
+        except InstallerError:
+            found = ""
+        return found or self.settings.host_address or socket.gethostname()
+
     def _now(self) -> str:
         return iv.now().isoformat()
 
@@ -288,7 +296,7 @@ class Standby:
         self._save(seen=unseal(key, STANDBY_NOTE, texts.get(STANDBY_NOTE, "")), error=None)
 
     def _claim(self, install_id: str, folder: str, secrets: Any, key: bytes, turn: int) -> None:
-        note = {"server": self._server(), "name": socket.gethostname(), "turn": turn, "at": self._now()}
+        note = {"server": self._server(), "name": self._name(), "turn": turn, "at": self._now()}
         write_note(
             self.installer.driver(), install_id, folder, secrets, ACTIVE_NOTE, seal(key, ACTIVE_NOTE, note)
         )
@@ -574,7 +582,7 @@ class Standby:
             return
         note = {
             "server": self._server(),
-            "name": socket.gethostname(),
+            "name": self._name(),
             "at": self._now(),
             "made": (record.get("copy") or {}).get("made"),
             "ready": self._ready(record),

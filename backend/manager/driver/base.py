@@ -175,6 +175,7 @@ class HostInfo:
     engine_id: str = (
         ""  # Docker's own identifier for this engine, part of the installation's fingerprint (B16)
     )
+    name: str = ""  # the machine's name, which a container cannot see for itself
 
 
 @dataclass(frozen=True)

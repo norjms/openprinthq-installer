@@ -43,6 +43,7 @@ DEFAULT_HOST = HostInfo(
     os="Ubuntu 24.04 LTS",
     root_dir="/var/lib/docker",
     memory_bytes=8 * 1000**3,
+    name="workshop-server",
 )
 
 

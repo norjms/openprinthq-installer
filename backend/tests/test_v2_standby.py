@@ -135,6 +135,7 @@ def test_a_standby_follows_the_main_server_and_says_what_it_holds(pair):
     # The main server's page says so.
     seen = pair.main.standby.view()["seen"]
     assert seen["ready"] is True and seen["made"] == held["made"]
+    assert seen["name"] == "workshop-server"
     # The next copy replaces the one before.
     pair.clock.now += COPY_SECONDS
     pair.main.standby.tick()
