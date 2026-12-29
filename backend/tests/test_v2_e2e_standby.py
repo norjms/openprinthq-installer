@@ -12,6 +12,7 @@ Both managers use one Docker here, so after the take over they see the same cont
 
 import io
 import os
+import time
 import uuid
 
 import httpx
@@ -44,6 +45,17 @@ pytestmark = pytest.mark.e2e_docker
 
 def _hub(driver, install_id):
     return next(c for c in driver.list_containers({INSTALL_LABEL: install_id}) if c.name.endswith("-hub-hub"))
+
+
+def _spoolman(method, path, **body):
+    """Spoolman through its API; the full backup and the restore start it again a moment before this."""
+    url = f"http://{comp.SPOOLMAN_HOST}:{comp.SPOOLMAN_PORT}/api/v1{path}"
+    for _ in range(60):
+        try:
+            return httpx.request(method, url, timeout=30, **body).raise_for_status().json()
+        except httpx.TransportError:
+            time.sleep(1)
+    pytest.fail("Spoolman did not answer within a minute")
 
 
 @pytest.mark.req("V2-STBY-02", "V2-STBY-03", "V2-STBY-05", "V2-STBY-06")
@@ -91,8 +103,7 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
 
         # Work goes on, and the hourly copy carries it, Spoolman's too, while everything keeps running.
         api.post("/api/models", json={"name": "After The Full Backup"}).raise_for_status()
-        spoolman = f"http://{comp.SPOOLMAN_HOST}:{comp.SPOOLMAN_PORT}/api/v1/vendor"
-        vendor = httpx.post(spoolman, json={"name": "Later Vendor"}, timeout=30).json()
+        vendor = _spoolman("POST", "/vendor", json={"name": "Later Vendor"})
         started = _hub(docker_driver, install_id).id
         assert started
         main.standby.watch(True)
@@ -125,7 +136,7 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
         assert {"Before The Full Backup", "After The Full Backup"} <= names
         original = session.get(f"https://{hub}/media/{added[0]}/original")
         assert original.status_code == 200 and original.content == picture
-        assert httpx.get(f"{spoolman}/{vendor['id']}", timeout=30).json()["name"] == "Later Vendor"
+        assert _spoolman("GET", f"/vendor/{vendor['id']}")["name"] == "Later Vendor"
 
         # The first one comes back, reads the note and stops the hub; a person's word runs it there again.
         main.standby.on_start()
