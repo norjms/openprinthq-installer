@@ -1830,3 +1830,47 @@ check = [
   "The version before was put back. The detail names the part.",
 ]
 telemetry = true
+
+[codes.MACHINE_UNREADABLE]
+message = "The machine did not say how it stands."
+check = [
+  "Try again in a minute.",
+  "If it stays this way, look after the machine's updates in its own console.",
+]
+telemetry = true
+
+[codes.MACHINE_LISTS_UNREACHABLE]
+message = "The machine could not read its list of updates."
+check = [
+  "Check that the machine reaches the internet.",
+  "Try again in a few minutes. Another program may be using the list right now.",
+]
+telemetry = true
+
+[codes.MACHINE_PRINTING]
+message = "A printer is printing, so the machine stays as it is."
+check = [
+  "Try again when the printers in the detail have finished.",
+]
+telemetry = true
+
+[codes.MACHINE_UPDATE_RUNNING]
+message = "The machine is installing its updates."
+check = [
+  "Wait for it to finish; This machine shows when it has.",
+]
+telemetry = true
+
+[codes.MACHINE_NO_UPDATES]
+message = "This machine's updates cannot be installed from here."
+check = [
+  "Use the machine's own updates page. TrueNAS and Proxmox have one.",
+]
+telemetry = true
+
+[codes.MACHINE_NO_RESTART]
+message = "This machine cannot be restarted from here."
+check = [
+  "Restart it from its own console or its own page.",
+]
+telemetry = true

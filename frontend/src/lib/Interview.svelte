@@ -8,6 +8,7 @@
   import ErrorBox from './ErrorBox.svelte';
   import StepCard from './StepCard.svelte';
   import StoreUpdates from './StoreUpdates.svelte';
+  import Machine from './Machine.svelte';
   import OrcaSlicerUpdate from './OrcaSlicerUpdate.svelte';
   import Backups from './Backups.svelte';
   import HubName from './HubName.svelte';
@@ -436,6 +437,7 @@
           { id: 'store', title: 'Store', show: !!st.store_updates },
           { id: 'names', title: 'Names and certificates', show: true },
           { id: 'backups', title: 'Backups', show: !!st.backup },
+          { id: 'machine', title: 'This machine', show: true },
         ].filter((x) => x.show),
   );
   let section = $state('overview');
@@ -1408,6 +1410,8 @@
       {#if st.store_updates}
         <StoreUpdates updates={st.store_updates} {busy} {act} {call} />
       {/if}
+    {:else if st.stage === 'summary' && section === 'machine'}
+      <Machine {busy} {call} />
     {:else if st.stage === 'summary' && section === 'backups'}
       {#if st.backup}
         <Backups backup={st.backup} {busy} {act} {call} />

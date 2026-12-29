@@ -104,7 +104,9 @@ def test_every_container_gets_a_docker_restart_policy(fake):
 def test_the_manager_never_writes_systemd_units():
     for path in MANAGER.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        assert "/etc/systemd" not in text and "systemctl" not in text, path
+        assert "/etc/systemd" not in text, path
+        # Only the owner's own system updates and restart talk to the machine's systemd (V2-MACH-02).
+        assert "systemctl" not in text or path.name == "machine.py", path
 
 
 @pytest.mark.req("V0-DRV-05")
