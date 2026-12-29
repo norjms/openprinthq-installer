@@ -184,6 +184,7 @@ class DockerDriver(Driver):
             root_dir=str(info.get("DockerRootDir", "")),
             memory_bytes=int(info.get("MemTotal") or 0),
             engine_id=str(info.get("ID") or ""),
+            name=str(info.get("Name") or ""),
         )
 
     def port_free(self, port: int, probe_image: str, labels: dict[str, str]) -> bool:

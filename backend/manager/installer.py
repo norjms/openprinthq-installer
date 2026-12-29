@@ -136,6 +136,10 @@ class Installer:
         from manager.updater import Updater
 
         self.updater = Updater(self)
+        # A second machine that keeps a copy of the hub, or the look for one that took over (V2-STBY-01).
+        from manager.standby import Standby
+
+        self.standby = Standby(self)
 
     # Plumbing
 
@@ -319,6 +323,7 @@ class Installer:
         self._busy()
 
     def _busy(self) -> None:
+        self.standby.guard()  # another server runs this hub now
         self.updater.guard()
         if self._thread is not None and self._thread.is_alive():
             raise InstallerError("APPLY_RUNNING")
@@ -834,7 +839,11 @@ class Installer:
         self.store.save_backup(journal)
 
     def start_backup(
-        self, tier: str = "full", include_library: bool = False, background: bool = True
+        self,
+        tier: str = "full",
+        include_library: bool = False,
+        background: bool = True,
+        hourly: bool = False,
     ) -> dict[str, Any]:
         with self.lock:
             self._busy()
@@ -849,7 +858,7 @@ class Installer:
             journal = self._backup_journal()
             journal["current"] = {"state": "running", "tier": tier, "started": iv.now().isoformat()}
             self._save_backup_journal(journal)
-            args = (state, folder, tier, include_library)
+            args = (state, folder, tier, include_library, hourly)
             # A backup run on the caller's own thread (tonight's, the first, an update's) counts as running
             # too, so nothing else starts beside it.
             self._backup_thread = (
@@ -866,7 +875,24 @@ class Installer:
                 self._backup_thread = None
         return self.backup_view()
 
-    def _run_backup(self, state: iv.InterviewState, folder: str, tier: str, include_library: bool) -> None:
+    def _release(self) -> dict[str, Any]:
+        """The installer build that runs the hub, kept in each backup for a standby server to follow."""
+        me = None
+        if self.settings.self_container:
+            try:
+                me = self.driver().inspect(self.settings.self_container)
+            except InstallerError:
+                pass
+        return {**self.updater.running(), "installer": me.image if me else ""}
+
+    def _run_backup(
+        self,
+        state: iv.InterviewState,
+        folder: str,
+        tier: str,
+        include_library: bool,
+        hourly: bool = False,
+    ) -> None:
         clock = self._apply_overrides.get("clock") or (lambda: iv.now())
         try:
             result = backups.create_backup(
@@ -879,6 +905,8 @@ class Installer:
                 tier=tier,
                 include_library=include_library,
                 clock=clock,
+                release=self._release(),
+                hourly=hourly,
             )
         except Exception as raw:  # noqa: BLE001 - reported with a catalogue code, never raw
             exc = (
@@ -1106,6 +1134,19 @@ class Installer:
         with self.lock:
             self._busy()
             opened = self._open_backup(folder, name, passphrase, credentials)
+            return self.restore_opened(opened, folder, hostnames, confirm, background, credentials)
+
+    def restore_opened(
+        self,
+        opened: backups.Opened,
+        folder: str,
+        hostnames: dict[str, str] | None = None,
+        confirm: bool = False,
+        background: bool = True,
+        credentials: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        """The restore itself, once a backup is open and checked. A standby server's take over starts here."""
+        with self.lock:
             current = self.load()
             ids = {current.install_id, opened.plan.install_id}
             replaces = self._replaces(ids)
@@ -1777,6 +1818,8 @@ class Installer:
             "apply": self.store.load_apply(),
             "rerun": list(state.rerun),
             "backup": self.backup_view() if state.stage is iv.Stage.SUMMARY else None,
+            # A standby server, on either side of it (V2-STBY-01).
+            "standby": self.standby.view(),
             # One OrcaSlicer desktop for everyone or one each (V2-ORCA-09).
             "orcaslicer_desktops": self.desktops_view(state),
             # The desktop apps, on the summary (V2-APPS-04), and when idle ones are parked (V2-APPS-07).

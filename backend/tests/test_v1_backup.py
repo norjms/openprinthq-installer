@@ -184,6 +184,7 @@ def test_a_databases_backup_dumps_each_database_from_a_throwaway_container_and_k
     assert [m["name"] for m in manifest["members"]] == [
         "secrets.json",
         "interview.json",
+        "release.json",
         "data/hub.pgdump",
         "data/authelia.pgdump",
         "data/lldap.pgdump",

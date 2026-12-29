@@ -9,6 +9,7 @@ GET /api/v1/install/machine
 GET /api/v1/install/orcaslicer/shares
 GET /api/v1/install/printers
 GET /api/v1/install/proxy-config/{kind}
+GET /api/v1/install/standby
 GET /api/v1/install/state
 GET /api/v1/install/store-connector
 POST /api/v1/auth/signin
@@ -43,6 +44,12 @@ POST /api/v1/install/release/check
 POST /api/v1/install/release/install
 POST /api/v1/install/restore
 POST /api/v1/install/restore/check
+POST /api/v1/install/standby/check
+POST /api/v1/install/standby/follow
+POST /api/v1/install/standby/leave
+POST /api/v1/install/standby/run-here
+POST /api/v1/install/standby/take-over
+POST /api/v1/install/standby/watch
 POST /api/v1/install/steps/{step_id}/defer
 POST /api/v1/install/steps/{step_id}/verify
 POST /api/v1/install/store/password-link

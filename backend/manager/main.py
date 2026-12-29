@@ -68,6 +68,12 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
         except InstallerError as exc:
             log.error("could not set up the installer's sign-in: %s", exc.code)
         try:
+            # Another server may have taken this hub over while this machine was off (V2-STBY-06).
+            app.state.installer.standby.on_start()
+        except InstallerError as exc:
+            log.error("could not look for another server that runs this hub: %s", exc.code)
+        elsewhere = app.state.installer.standby.stopped()
+        try:
             app.state.installer.rejoin_stack_network()
         except InstallerError:
             pass  # the calls that need the network say so in their own errors
@@ -77,7 +83,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             updating = app.state.installer.updater.on_start()
         except InstallerError as exc:
             log.error("could not carry on with the update: %s", exc.code)
-        if settings.resume_apply and not updating:
+        if settings.resume_apply and not updating and not elsewhere:
             try:
                 app.state.installer.resume_if_interrupted()
             except InstallerError:
@@ -89,11 +95,12 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             pass
         if settings.backup_schedule:
             app.state.installer.start_scheduler()
+            app.state.installer.standby.start_ticker()
         if settings.updates:
             app.state.installer.updater.start_ticker()
         # People's OrcaSlicer desktops: the gate up when they have one each, and idle ones stopped
         # (V2-ORCA-09).
-        for desktops in app.state.installer.all_desktops():
+        for desktops in app.state.installer.all_desktops() if not elsewhere else []:
             try:
                 desktops.reconcile()
             except InstallerError as exc:
@@ -107,6 +114,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             app.state.installer.parking.start()
         yield
         app.state.installer.stop_scheduler()
+        app.state.installer.standby.stop_ticker()
         app.state.installer.updater.stop_ticker()
         for desktops in app.state.installer.all_desktops():
             desktops.stop_ticker()
@@ -155,6 +163,8 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             return None
         if manage.open_until(settings.data_dir) > time.time():
             return None
+        if app.state.installer.standby.stopped():
+            return None  # the hub is stopped here, so its own address leads to another server
         state = app.state.installer.load()
         if state.plan is None or not (state.installed or state.stage is iv.Stage.SUMMARY):
             return None

@@ -114,6 +114,13 @@ document after its change:
 | `POST /restore` | the same, with `"hostnames": {"hub": "...", "auth": "..."}` (optional) and `"confirm": true` | Restores a backup, onto new hostnames if given, then applies it in the background (202). Refused with `RESTORE_CONFIRM_NEEDED`, naming what would be replaced, unless confirmed (V1-BACK-06). |
 | `POST /orcaslicer/update/check` | none | Reads OrcaSlicer's latest release now (the manager also does every 12 hours) and answers `{"orcaslicer_update": ...}`. The first time a newer release is seen, the hub gets an `update_ready` alert (V2-ORCA-17). |
 | `POST /orcaslicer/update` | none | Installs the release on offer: its two images go into the plan and the update is applied (202), replacing the desktop, its router and the farm's slicing service; volumes stay. Once done, the hub's alert closes. `ORCA_UPDATE_NONE` when nothing newer is on offer. |
+| `GET /standby` | none | The `standby` part of the state (V2-STBY-01): `role` (none, `main`, `standby` or `stopped`), `error`, `address`, and by role what the page shows: `watch` and the standby last `seen`; or the `copy` held, `images`, `main` and `ready`; or `taken_at`. |
+| `POST /standby/watch` | `{"on": true}` | On the main server: copy the databases every hour for a standby server, or stop. |
+| `POST /standby/follow` | `{"folder": "...", "passphrase": "...", "credentials": {...}, "confirm": false}` | Makes this machine the standby of the hub whose backups are there. `confirm` only on a server whose hub another one took over: its own copy of the hub is removed. |
+| `POST /standby/check` | none | Looks at the backup place now (202). |
+| `POST /standby/leave` | none | No longer a standby: the copy is removed. |
+| `POST /standby/take-over` | `{"other_is_off": true}` | Runs the hub here from its newest copy (202). `STANDBY_MAIN_ANSWERS` while the main server does. |
+| `POST /standby/run-here` | `{"other_is_off": true}` | On a server whose hub was taken over: runs it here again. |
 | `GET /machine` | none | The machine itself (V2-MACH-01): its `os` and `kernel`, `started_at`, `restart_needed`, the `updates` waiting (`name`, `from`, `to`, `security`), `can_update`, `can_restart`, `appliance`, the last `update`'s state (`none`, `running`, `done` or `failed`), `restarting` and `checked_at`. `MACHINE_UNREADABLE` when the machine does not answer. |
 | `POST /machine/check` | none | The same, after reading the system's package lists again. `MACHINE_LISTS_UNREACHABLE` when that fails. |
 | `POST /machine/update` | none | Installs the system's updates (202, V2-MACH-02); `GET /machine` follows it. `MACHINE_PRINTING`, `MACHINE_UPDATE_RUNNING` or `MACHINE_NO_UPDATES` when it does not. |

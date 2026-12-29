@@ -216,6 +216,23 @@ train and turns automatic updates on or off, and the installer does the work (`m
 | V2-TRAIN-07 | Turning automatic updates off, or choosing another train, stops an automatic update at its next step before the switch, with nothing changed. Once the switch has begun it finishes, or is undone, so the installation is never left between two releases. | unit |
 | V2-TRAIN-08 | After an update the images of the release before last are removed, so updates do not fill the disk. The nightly backup, the store's updates and automatic updates run on the owner's clock: the manager's `TZ` when it is set, else the time zone the hub keeps. | unit |
 
+## STBY: a standby server
+
+A second machine that keeps a current copy of the hub and takes over with one press (`manager.standby`; how to use
+it is in `docs/standby-server.md`). Optional: the install never asks about it, and an installation without one does
+nothing more than before.
+
+| ID | Requirement | Verified by |
+|---|---|---|
+| V2-STBY-01 | A standby server is optional. The install has no step about it, and until someone turns it on nothing of it runs, reads or writes. The settings' Backups section offers it on the main server; the first page of a new installer, and its restore page, lead to it on the second machine. | unit, ui |
+| V2-STBY-02 | Told to keep a standby ready (`POST /standby/watch`), the main server copies its databases to the backup place at once and every hour, beside the nightly full backup, without stopping Spoolman or anything else. These copies are named `hourly`, the newest 24 are kept, and they never count among the nightly backups that retention keeps. | unit, e2e-docker |
+| V2-STBY-03 | On the second machine, `POST /standby/follow` takes the backup place and the passphrase, refused where a hub is installed (`STANDBY_HAS_HUB`), where the main server keeps no standby ready (`STANDBY_NOT_KEPT`) and with a wrong passphrase. It keeps the key made from the passphrase, not the passphrase. Every five minutes it fetches a newer full backup or copy, keeps only the newest of each, and downloads the images the hub runs. Its page says how old its copy is, whether it is ready and whether the main server answers; the main server's Backups section says the same of the standby, read from a note the standby leaves at the backup place. | unit, ui, e2e-docker |
+| V2-STBY-04 | Every part of a fetched copy is opened and checked before the copy counts; a damaged one is thrown away with its error shown, and the copy before stays. Too little disk space is said before anything is fetched (`STANDBY_NO_ROOM`). | unit |
+| V2-STBY-05 | `POST /standby/take-over` runs the hub on the standby: the newest full backup's files with the newest databases, plan and secrets, through the ordinary restore. It never happens by itself. It is refused while the hub's name still answers (`STANDBY_MAIN_ANSWERS`) and until a person confirms the main server is off. It works with the backup place gone too; the note of V2-STBY-06 is then written once that place is back. | unit, ui, e2e-docker |
+| V2-STBY-06 | Whoever takes a hub over leaves a note at the backup place, signed with the backup key and numbered one higher than the last. A server that keeps a standby ready reads it when it starts and every five minutes; on a higher number from another server it stops every part of its hub, keeps Docker from starting them again, and does no backup, update or apply. An unsigned or wrongly signed note does nothing. Its installer then answers on its own port again, since the hub's address leads elsewhere. | unit, e2e-docker |
+| V2-STBY-07 | From there the page offers two ways: run the hub on this machine again (`POST /standby/run-here`, with the same refusals as a take over, stopping the other server the same way), or make this machine the standby (`POST /standby/follow` with `confirm`, which removes its own older copy of the hub first). | unit, ui |
+| V2-STBY-08 | Backups name the installer build that made them, sealed with the rest. A standby on another build switches itself to that one through the update supervisor of V2-TRAIN-05, only ever to this product's own installer image and only when its build number matches; otherwise it says which version is needed (`STANDBY_OTHER_BUILD`). | unit |
+
 ## Out of scope for v2
 
 - Hosting anyone's WordPress (non-goal) and the hosted control plane.
