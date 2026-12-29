@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 265,
-  "version": "2026.12.28-265",
-  "commit": "71593a201f7db1b69a992c52b2e4158b0a619f89",
-  "built_at": "2026-12-28T20:48:40Z",
-  "published_at": "2026-12-28T20:54:32Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-71593a2@sha256:3687ac8b9398bc42d4a3ccb22a4c6635b7e377265e8aba3ce4b8e7afa4ceae17",
+  "number": 266,
+  "version": "2026.12.29-266",
+  "commit": "3f6d85b86c738fbbe686614c118c59b739962344",
+  "built_at": "2026-12-29T12:04:03Z",
+  "published_at": "2026-12-29T13:16:33Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-3f6d85b@sha256:50409fc6e0d3346c324f71204abdbff2a883ad841f72222b027d11a3e17dbfc7",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-b711d77@sha256:7b59acc184b188af68956af6c082804958dade73a56311e09658fa4f3e5d43a5",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d3656b4@sha256:ef7fad9f0b13a59d74efae4ca9358d5266ce46b6bb55f23184e2093cf2beadf6",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-3c1c647@sha256:c59375ef19f8549cdbbd9a680c080d3c3500cc465d3b280a6a7abacfbaaea823",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-3ede789@sha256:9083f0ea0a160c38666d6d154d782dbc0a514a40afdc23132564e456e188edc5",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d4f2f8c@sha256:342a0fca8e82adfbd211611d27cddee8fceef7ff93468914030c5761bd79ff35",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-d4f2f8c@sha256:560757908f61e82fad52e3b0f09c5ac8e25fbed41ed7dfb2aef780711991f2ae",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745",
-    "hub": "ghcr.io/norjms/openprinthq:sha-bcaea10@sha256:b011a006a5c210bed2421d77ff74408bb37c374327b585a5a52d523cd0216fd6",
+    "hub": "ghcr.io/norjms/openprinthq:sha-d4f2f8c@sha256:f2b46273e53ee9de31293ccea02029335d87cc092e28dcff4bc48e80a0955a9b",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -33,7 +33,14 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Admin pages in the app, after the hub's own sign-in (OPHQ-309)"
+    "Camera overlay test: date the cached printer list before the mount",
+    "Klipper: name the macro that resumes a print after a power cut (OPHQ-124)",
+    "Farm: PrusaSlicer sends plates as to a Prusa printer (OPHQ-137)",
+    "After a power cut: say which print stopped, and resume it or print it again (OPHQ-124)",
+    "Help: suggest an idea, report a problem, vote on others' (OPHQ-43)",
+    "Models: adjust an OpenSCAD file before printing (OPHQ-126)",
+    "Reports: what sells, as a heat map by tag, category or color (OPHQ-114)",
+    "Orders: the steps between printing and shipping (OPHQ-106)"
   ],
   "apps": {
     "android": {
