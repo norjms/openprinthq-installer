@@ -2,6 +2,7 @@
   import { base } from '#lib/base.js';
   // The interview, in its order: access, preflight, components, steps, apply, summary (V1-UI-01; B34).
   // Every screen reads the state the manager returns and changes it only through the install API.
+  import { goto } from '$app/navigation';
   import { onDestroy, onMount, tick } from 'svelte';
   import { ApiError, getState, post, call } from './api.js';
   import { shell, tone } from './shell.svelte.js';
@@ -99,7 +100,10 @@
   let timer;
   onMount(() => {
     pageHost = window.location.hostname.replace(/^\[|\]$/g, '');
-    act(getState);
+    act(getState).then(() => {
+      // A standby server, or one whose hub another server runs, has a page of its own (V2-STBY-03).
+      if (['standby', 'stopped'].includes(st?.standby?.role)) goto(`${base}/standby`);
+    });
     timer = setInterval(async () => {
       nowMs = Date.now();
       // Follow until the stage itself moves on. The apply journal reads done a moment before the stage
@@ -546,6 +550,7 @@
     {:else if st.stage === 'access'}
       <p class="lede" data-testid="access-lede">
         {STAGE_LEDES.access} <a href={`${base}/restore`}>Restoring from a backup instead?</a>
+        <a href={`${base}/standby`}>Make this a standby server instead</a>
       </p>
     {:else if showAccounts}
       <p class="lede" data-testid="accounts-lede">
@@ -1414,7 +1419,7 @@
       <Machine {busy} {call} />
     {:else if st.stage === 'summary' && section === 'backups'}
       {#if st.backup}
-        <Backups backup={st.backup} {busy} {act} {call} />
+        <Backups backup={st.backup} standby={st.standby} {busy} {act} {call} />
       {/if}
       <p class="body-2">
         To put this installation back as it was in a backup, or to move it to another machine,

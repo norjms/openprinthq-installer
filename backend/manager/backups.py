@@ -52,6 +52,10 @@ from manager.secrets import SecretStore
 
 EXTENSION = ".ahbackup"
 TIERS = ("databases", "full")
+# In the name of the databases' copy made every hour for a standby server (manager.standby), in place of the
+# tier, so that retention tells it from the nightly backups.
+HOURLY = "hourly"
+KEEP_HOURLY = 24
 FOLDER_TARGET = "/backups"
 BACKUP_KEY = "secret:backup.key"
 BACKUP_SALT = "secret:backup.salt"
@@ -512,12 +516,12 @@ def _move_remote(driver: Driver, install_id: str, old: str, new: str, secrets: S
 
 # Keeping 7 daily and 4 weekly (decision 88)
 
-_STAMP = re.compile(r"^artisanhub-(?P<id>.+)-(?P<when>\d{8}-\d{6})-(?P<tier>[a-z]+)-[0-9a-f]{6}\.ahbackup$")
+NAME = re.compile(r"^artisanhub-(?P<id>.+)-(?P<when>\d{8}-\d{6})-(?P<tier>[a-z]+)-[0-9a-f]{6}\.ahbackup$")
 
 
 def made_at(name: str, install_id: str) -> datetime | None:
     """When a backup of this installation was made, from its name; None for anything else."""
-    match = _STAMP.match(name)
+    match = NAME.match(name)
     if not match or match.group("id") != install_id:
         return None
     return datetime.strptime(match.group("when"), "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
@@ -525,10 +529,13 @@ def made_at(name: str, install_id: str) -> datetime | None:
 
 def to_remove(names: list[str], install_id: str, daily: int = 7, weekly: int = 4) -> list[str]:
     """The backups retention drops. Kept: the newest backup of each of the last ``daily`` days that have
-    one, and the newest of each of the last ``weekly`` weeks. Files of other installations, and anything not
-    named as the installer names backups, are never touched."""
-    dated = sorted(((made_at(n, install_id), n) for n in names if made_at(n, install_id)), reverse=True)
-    keep: set[str] = set()
+    one, and the newest of each of the last ``weekly`` weeks. The hourly copies for a standby server are kept
+    apart, the newest ``KEEP_HOURLY`` of them, so they never push a nightly backup out. Files of other
+    installations, and anything not named as the installer names backups, are never touched."""
+    everything = sorted(((made_at(n, install_id), n) for n in names if made_at(n, install_id)), reverse=True)
+    copies = [n for _, n in everything if NAME.match(n)["tier"] == HOURLY]  # type: ignore[index]
+    dated = [(when, n) for when, n in everything if n not in copies]
+    keep: set[str] = set(copies[:KEEP_HOURLY])
     days: list[object] = []
     weeks: list[object] = []
     for when, name in dated:
@@ -540,7 +547,7 @@ def to_remove(names: list[str], install_id: str, daily: int = 7, weekly: int = 4
         if week not in weeks and len(weeks) < weekly:
             weeks.append(week)
             keep.add(name)
-    return sorted(n for _, n in dated if n not in keep)
+    return sorted(n for _, n in everything if n not in keep)
 
 
 # Making a backup
@@ -612,6 +619,55 @@ def _service_names(plan: Plan, component: str, secrets: SecretStore) -> list[str
     return [c.name for c in stack.containers]
 
 
+# Copies Spoolman's volume while Spoolman runs: its files as they are, and its SQLite database through
+# SQLite's own backup, which gives a whole one whatever is being written.
+_LIVE_COPY = """
+import os, shutil, sqlite3
+for folder, _, files in os.walk("/v"):
+    copied = "/tmp/copy" + folder
+    os.makedirs(copied, exist_ok=True)
+    pairs = [(folder, copied)]
+    for name in files:
+        source, target = os.path.join(folder, name), os.path.join(copied, name)
+        if name.endswith((".db-wal", ".db-shm", ".db-journal")):
+            continue
+        try:
+            if name.endswith(".db"):
+                a, b = sqlite3.connect(source, timeout=30), sqlite3.connect(target)
+                a.backup(b)
+                a.close(), b.close()
+            else:
+                shutil.copyfile(source, target)
+        except FileNotFoundError:
+            continue
+        pairs.append((source, target))
+    for source, target in pairs:
+        was = os.stat(source)
+        os.chown(target, was.st_uid, was.st_gid)
+        os.chmod(target, was.st_mode & 0o777)
+"""
+
+
+def _live_spoolman(
+    driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch: Path, add: Callable
+) -> None:
+    """Spoolman's data without stopping it, for the copy made every hour."""
+    with helper(
+        driver,
+        plan.install_id,
+        "backup-live",
+        image=comp.SPOOLMAN_IMAGE,
+        command=("-c", _LIVE_COPY),
+        mounts=(Mount(volume_name(plan, item), "/v"),),
+        entrypoint=("python",),
+        user="0",
+    ) as name, tempfile.TemporaryFile(dir=scratch) as raw:  # fmt: skip
+        _run(driver, name, "BACKUP_DUMP_FAILED")
+        driver.copy_from(name, "/tmp/copy/v", archive.Steady(raw))  # type: ignore[arg-type]
+        raw.seek(0)
+        add(raw)
+
+
 def _volume(
     driver: Driver, plan: Plan, secrets: SecretStore, item: Item, scratch: Path, add: Callable
 ) -> None:
@@ -662,13 +718,17 @@ def create_backup(
     tier: str = "full",
     include_library: bool = False,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    release: dict[str, Any] | None = None,
+    hourly: bool = False,
 ) -> BackupResult:
+    """``release``: what installer made it, for a standby server to follow. ``hourly``: a copy of the
+    databases for a standby server, named so and made without stopping anything."""
     if not secrets.has(BACKUP_KEY) or not secrets.has(BACKUP_SALT):
         raise InstallerError("BACKUP_NOT_SET_UP")
     key = base64.b64decode(secrets.get(BACKUP_KEY))
     salt = base64.b64decode(secrets.get(BACKUP_SALT))
     when = clock()
-    filename = backup_filename(plan.install_id, tier, when)
+    filename = backup_filename(plan.install_id, HOURLY if hourly else tier, when)
     scratch.mkdir(parents=True, exist_ok=True)
     local = scratch / filename
     writer = archive.Writer(local, key, salt, scratch / "members")
@@ -678,6 +738,7 @@ def create_backup(
             "secrets.json", io.BytesIO(json.dumps(secrets.to_dict()).encode()), kind="secrets"
         )
         writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
+        writer.add_encrypted("release.json", io.BytesIO(json.dumps(release or {}).encode()), kind="release")
         homes: tuple[str, ...] = ()
         shares: tuple[str, ...] = ()
         shared_config = True
@@ -696,6 +757,8 @@ def create_backup(
                 writer.add_encrypted(item.name, source, **about)
 
             collect = {"postgres": _dump, "mysql": _dump_mysql}.get(item.kind, _volume)
+            if hourly and item.component == "spoolman":
+                collect = _live_spoolman
             collect(driver, plan, secrets, item, scratch, add)
         writer.close(
             {
@@ -743,8 +806,8 @@ class Opened:
         return None
 
 
-def open_backup(path: Path, passphrase: str, staging: Path) -> Opened:
-    reader = archive.Reader(path, passphrase)
+def open_backup(path: Path, passphrase: str, staging: Path, key: bytes | None = None) -> Opened:
+    reader = archive.Reader(path, passphrase, key)
     try:
         plan = load_plan(reader.plain(archive.PLAN))
         if staging.exists():
@@ -768,6 +831,20 @@ def open_backup(path: Path, passphrase: str, staging: Path) -> Opened:
     if plan.install_id != reader.manifest.get("install_id"):
         raise InstallerError("BACKUP_CORRUPT", "the plan belongs to another installation")
     return Opened(reader.manifest, plan, secrets, interview, data, members, staging)
+
+
+def combine(full: Opened, newer: Opened, staging: Path) -> Opened:
+    """The files of a full backup with the databases of a newer copy, and that copy's plan, secrets and
+    settings (manager.standby). What was removed from the installation since the full backup stays away."""
+    if full.plan.install_id != newer.plan.install_id:
+        raise InstallerError("BACKUP_CORRUPT", "the two belong to different installations")
+    here = {m["name"] for m in newer.members}
+    managed = {*newer.plan.managed(), "hub", "share"}
+    old = [m for m in full.members if m["name"] not in here and m.get("component") in managed]
+    data = {m["name"]: full.data[m["name"]] for m in old} | newer.data
+    return Opened(
+        newer.manifest, newer.plan, newer.secrets, newer.interview, data, old + newer.members, staging
+    )
 
 
 def _rewrite_url(url: str, mapping: dict[str, str]) -> str:

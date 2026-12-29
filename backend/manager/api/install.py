@@ -116,6 +116,21 @@ class RestoreIn(RestoreSourceIn):
     confirm: bool = False
 
 
+class WatchIn(_Body):
+    on: bool
+
+
+class FollowIn(_Body):
+    folder: str = Field(min_length=1, max_length=1024)
+    passphrase: str = Field(min_length=1, max_length=1024)
+    credentials: Credentials = Field(default_factory=Credentials)
+    confirm: bool = False
+
+
+class OtherOffIn(_Body):
+    other_is_off: bool = False
+
+
 def _installer(request: Request) -> Installer:
     return request.app.state.installer
 
@@ -486,3 +501,47 @@ def restore(body: RestoreIn, request: Request) -> dict[str, Any]:
         body.folder, body.name, body.passphrase, body.hostnames, body.confirm,
         credentials=body.credentials.model_dump(),
     )  # fmt: skip
+
+
+# A standby server (V2-STBY-01 to V2-STBY-08)
+
+
+@router.get("/standby")
+def standby(request: Request) -> dict[str, Any]:
+    return _installer(request).standby.view()
+
+
+@router.post("/standby/watch")
+def standby_watch(body: WatchIn, request: Request) -> dict[str, Any]:
+    """On the main server: keep a standby server ready, or stop."""
+    return _installer(request).standby.watch(body.on)
+
+
+@router.post("/standby/follow")
+def standby_follow(body: FollowIn, request: Request) -> dict[str, Any]:
+    """Makes this machine the standby of the hub whose backups are there."""
+    return _installer(request).standby.follow(
+        body.folder, body.passphrase, body.credentials.model_dump(), body.confirm
+    )
+
+
+@router.post("/standby/check", status_code=202)
+def standby_check(request: Request) -> dict[str, Any]:
+    return _installer(request).standby.check_now()
+
+
+@router.post("/standby/leave")
+def standby_leave(request: Request) -> dict[str, Any]:
+    return _installer(request).standby.leave()
+
+
+@router.post("/standby/take-over", status_code=202)
+def standby_take_over(body: OtherOffIn, request: Request) -> dict[str, Any]:
+    """Runs the hub on this machine from its newest copy. Refused while the main server answers."""
+    return _installer(request).standby.take_over(body.other_is_off)
+
+
+@router.post("/standby/run-here")
+def standby_run_here(body: OtherOffIn, request: Request) -> dict[str, Any]:
+    """Runs the hub on this machine again after another server took it over."""
+    return _installer(request).standby.run_here(body.other_is_off)

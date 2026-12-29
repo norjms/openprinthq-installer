@@ -31,6 +31,7 @@ from manager.config import Settings
 from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.steps.base import StepContext
+from tests.support.backup import put_files
 from tests.support.records import FakeRecordService, attach
 from tests.support.v1 import (
     FakeHub,
@@ -279,6 +280,37 @@ def scenario(app: FastAPI, name: str) -> dict:
         fresh = all_images_present()
         fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
         installer, _, _ = _installer(root / "m", driver=fresh, hub=FakeHub(complete=True, farm="openprinthq"))
+    elif name in ("standby-main", "standby", "standby-stopped"):
+        # The main server with a backup, and a second machine that shares its backup folder (V2-STBY-01): the
+        # screens are the main server's, the second machine's, or the main server's after a take over.
+        source, driver, _ = _installer(root / "main")
+        _to_summary(source)
+        setup = {"folder": BACKUP_FOLDER, "passphrase": BACKUP_PASSPHRASE}
+        source.verify_step("backup.setup", {**setup, "passphrase_again": BACKUP_PASSPHRASE})
+        volume = f"ahi-{source.load().install_id}-spoolman-data"
+        put_files(driver, volume, {"spoolman.db": b"SQLite spools"})
+        source.start_backup("full", background=False)
+        app.state.main_up = True
+        second = all_images_present()
+        second.host_files[BACKUP_FOLDER] = driver.host_files[BACKUP_FOLDER]
+        spare, _, _ = _installer(root / "m", driver=second, hub=FakeHub(complete=True, farm="openprinthq"))
+        for one in (source, spare):
+            one.standby.answers = lambda host: app.state.main_up
+            one.standby.free_bytes = lambda: 10**12
+        spare.standby.start_ticker(1)
+        installer = source
+        if name != "standby-main":
+            source.standby.watch(True)
+            source.standby.tick()
+            installer = spare
+        if name == "standby-stopped":
+            spare.standby.follow(BACKUP_FOLDER, BACKUP_PASSPHRASE)
+            spare.standby.stop_ticker()
+            spare.standby.tick(force=True)
+            app.state.main_up = False
+            spare.standby.take_over(True, background=False)
+            source.standby.on_start()
+            installer = source
     elif name in ("apply-progress", "apply-wait"):
         # Installed, but read as an install under way: the passwords made, then either the third of nine
         # downloads at 42 per cent (B10), or the downloads done and a wait for the hub whose last report says
@@ -397,6 +429,11 @@ def build_app() -> FastAPI:
     def record_service_up() -> dict:
         app.state.records.up = True
         return {"up": True}
+
+    @app.post("/__test/standby/main-off")
+    def main_off() -> dict:
+        app.state.main_up = False
+        return {"ok": True}
 
     @app.post("/__test/signin-code")
     def signin_code() -> dict:

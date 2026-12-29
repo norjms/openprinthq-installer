@@ -7,12 +7,13 @@
   /**
    * @type {{
    *   backup: any,
+   *   standby: any,
    *   busy: boolean,
    *   act: (fn: () => Promise<any>) => Promise<void>,
    *   call: (method: string, path: string, body?: unknown) => Promise<any>,
    * }}
    */
-  let { backup, busy, act, call } = $props();
+  let { backup, standby, busy, act, call } = $props();
 
   let folder = $state('');
   let move = $state('');
@@ -34,6 +35,12 @@
       listError = /** @type {any} */ (e).error;
     }
   }
+
+  const when = (/** @type {string} */ iso) =>
+    new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  // A standby tells of itself every few minutes; silent for three hours, it is said to be gone.
+  const quiet = $derived(standby?.seen && Date.now() - new Date(standby.seen.at).getTime() > 3 * 3600 * 1000);
+  const watch = (/** @type {boolean} */ on) => act(() => withState(call('POST', '/standby/watch', { on })));
 
   const size = (/** @type {number} */ n) =>
     n > 1e9
@@ -117,9 +124,60 @@
   {/if}
 </section>
 
+{#if backup.set_up}
+  <section class="panel standby" aria-labelledby="standby-title" data-testid="standby-main">
+    <h3 class="panel-title" id="standby-title">Standby server</h3>
+    {#if standby?.watch}
+      <p class="body-2">
+        The databases are also copied every hour, so a second machine can run this hub if this one breaks.
+      </p>
+      <p class="last" role="status" data-testid="standby-seen">
+        {#if !standby.seen}
+          <span class="chip">No standby server yet</span>
+          <span
+            >On the second machine, choose "Make this a standby server instead" on the installer's first page.</span
+          >
+        {:else if quiet}
+          <span class="chip bad">Not heard from</span>
+          <span>{standby.seen.name} last looked for a copy on {when(standby.seen.at)}.</span>
+        {:else if standby.seen.ready && !standby.seen.error}
+          <span class="chip ok"><Icon name="check" size={12} />Ready</span>
+          <span>{standby.seen.name} has the copy of {when(standby.seen.made)}.</span>
+        {:else}
+          <span class="chip warn">Not ready</span>
+          <span>{standby.seen.name} is getting its copy. Its own page says how far it is.</span>
+        {/if}
+      </p>
+      {#if standby.error}<ErrorBox error={standby.error} kind="warning" />{/if}
+      <div class="actions">
+        <button type="button" class="ghost sm" disabled={busy} onclick={() => watch(false)}
+          >Stop keeping one ready</button
+        >
+      </div>
+    {:else}
+      <p class="body-2">
+        A second machine can keep a current copy of this hub and take over with one press if this one breaks.
+        You don’t need one. It reaches the same backup place, so that has to be somewhere both machines can
+        use, not a folder on this machine's own disk.
+      </p>
+      <div class="actions">
+        <button type="button" class="secondary sm" disabled={busy} onclick={() => watch(true)}
+          >Keep a standby server ready</button
+        >
+      </div>
+    {/if}
+  </section>
+{/if}
+
 <style>
-  .backups {
+  .backups,
+  .standby {
     flex: none;
+  }
+  .standby {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   .last {
     display: flex;

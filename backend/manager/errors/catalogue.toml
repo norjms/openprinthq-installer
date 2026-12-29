@@ -1874,3 +1874,71 @@ check = [
   "Restart it from its own console or its own page.",
 ]
 telemetry = true
+
+[codes.STANDBY_ELSEWHERE]
+message = "Another server runs this hub now, so it is stopped on this machine."
+check = [
+  "Open the hub under its name: it runs on the other server.",
+  "To run it here again, switch the other server off, then use Run the hub here on this page.",
+]
+telemetry = true
+
+[codes.STANDBY_WRONG_ROLE]
+message = "This server cannot do that now."
+check = [
+  "Reload the page: it shows whether this server runs the hub or stands by.",
+]
+telemetry = true
+
+[codes.STANDBY_HAS_HUB]
+message = "This machine already has a hub, so it cannot be a standby."
+check = [
+  "Use another machine for the standby server, with a new installation of the installer.",
+]
+telemetry = true
+
+[codes.STANDBY_NOT_KEPT]
+message = "The main server does not keep a standby server ready yet."
+check = [
+  "On the main server, open Settings, Backups and turn on Keep a standby server ready.",
+  "Wait a minute for its first copy, then try again here.",
+  "Check this is the same place the main server's backups go.",
+]
+telemetry = true
+
+[codes.STANDBY_NO_BACKUP]
+message = "There is no full backup of the hub there yet."
+check = [
+  "On the main server, open Settings, Backups and press Back up now.",
+  "Check the backup place is the one the main server uses.",
+]
+telemetry = true
+
+[codes.STANDBY_NO_ROOM]
+message = "This machine does not have enough free disk space for the hub's copy."
+check = [
+  "Free some space or give this machine a larger disk. The detail says how much is needed.",
+]
+telemetry = true
+
+[codes.STANDBY_OTHER_BUILD]
+message = "The main server runs another version of the installer, and this one could not switch to it."
+check = [
+  "Install the version in the detail on this machine, or update both servers to the same one.",
+  "Check this machine reaches the internet.",
+]
+telemetry = true
+
+[codes.STANDBY_MAIN_ANSWERS]
+message = "The main server still answers, so nothing was changed."
+check = [
+  "Switch the main server off first. Two running hubs could both send jobs to the same printers.",
+]
+telemetry = true
+
+[codes.STANDBY_CONFIRM_OFF]
+message = "Confirm that the other server is switched off."
+check = [
+  "Switch the other server off, or unplug it from the network, then tick the box.",
+]
+telemetry = false

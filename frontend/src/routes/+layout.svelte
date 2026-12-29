@@ -79,6 +79,7 @@
   });
 
   const restoring = $derived(page.url.pathname.startsWith(`${base}/restore`));
+  const standby = $derived(page.url.pathname.startsWith(`${base}/standby`));
   const signingIn = $derived(page.url.pathname.startsWith(`${base}/signin`));
   const signedOut = $derived(!signingIn && session.status === 'out');
 </script>
@@ -122,7 +123,7 @@
                 ? 'Back to the settings'
                 : 'Back to the installation'}</a
             >
-          {:else if !shell.managing}
+          {:else if !shell.managing && !standby}
             <a class="btn secondary sm" href={`${base}/restore`}
               ><Icon name="restore" size={14} />Restore from a backup</a
             >

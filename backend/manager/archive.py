@@ -232,13 +232,14 @@ class Reader:
     """Opens a backup with its passphrase. Every check that can fail does so before the caller changes
     anything: the manifest, the key, and (through ``verify``) every member's chunks."""
 
-    def __init__(self, path: Path, passphrase: str) -> None:
+    def __init__(self, path: Path, passphrase: str = "", key: bytes | None = None) -> None:
         self.path = path
         self.manifest = read_manifest(path)
         try:
             kdf = self.manifest["kdf"]
             salt = base64.b64decode(kdf["salt"])
-            key = derive_key(passphrase, salt, kdf["n"], kdf["r"], kdf["p"])
+            # A standby server keeps the key itself, never the passphrase (manager.standby).
+            key = key or derive_key(passphrase, salt, kdf["n"], kdf["r"], kdf["p"])
         except (KeyError, TypeError, ValueError) as exc:
             raise InstallerError("BACKUP_CORRUPT", f"bad manifest: {type(exc).__name__}") from None
         if not hmac.compare_digest(key_check(key), str(self.manifest.get("key_check", ""))):

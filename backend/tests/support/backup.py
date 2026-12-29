@@ -65,6 +65,11 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
     if not ("-backup-" in spec.name or "-restore-" in spec.name) or not command:
         return None
     script = command[-1]
+    if spec.name.endswith("-backup-live"):
+        volume = next(m.volume for m in spec.mounts if m.target == "/v")
+        for path, file in driver.volume_files.get(volume, {}).items():
+            driver.write_file(spec.name, f"/tmp/copy/v/{path}", file.data)
+        return 0, ""
     if spec.name.endswith("-backup-move"):
         mounts = {m.target: m.volume for m in spec.mounts}
         old, new = (
@@ -86,6 +91,11 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
                 if name.endswith(".ahbackup") and "/" not in name
             ]
             return 0, "\n".join(lines)
+        if spec.name.endswith("-backup-notes"):
+            # A standby server's notes (V2-STBY-03), read as "<kind> <text>".
+            install_id = spec.name.removeprefix("ahi-").removesuffix("-backup-notes")
+            noted = [(k, files.get(f"artisanhub-{install_id}.{k}")) for k in ("active", "standby")]
+            return 0, "\n".join(f"{k} {f.data.decode() if f else ''}" for k, f in noted)
         writable = not read_only and folder not in driver.read_only_hosts
         if not writable:
             return 1, f"sh: can't create {FOLDER_TARGET}/x: Read-only file system"
@@ -94,6 +104,10 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
             if source not in files:
                 return 1, f"mv: can't rename '{source}': No such file or directory"
             files[target] = files.pop(source)
+            return 0, ""
+        if spec.name.endswith("-backup-note"):
+            words = script.split()
+            files[posixpath.basename(words[-1])] = FakeFile(words[2].strip("'").encode(), 0o644, 0, 0)
             return 0, ""
         if spec.name.endswith("-backup-prune"):
             for path in script.split()[2:]:

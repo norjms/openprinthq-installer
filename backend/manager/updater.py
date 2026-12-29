@@ -746,6 +746,31 @@ class Updater:
             if path.name != JOURNAL_FILE:
                 shutil.copy2(path, saved / path.name)
 
+    def follow(self, number: int, version: str, installer: str) -> None:
+        """A standby server's switch to the installer its main server runs (manager.standby): nothing of a hub
+        is installed here, so only the manager changes, watched and undone by the supervisor as ever."""
+        with self.lock:
+            self.installer.guard_idle()
+            run = {
+                "id": f"standby-{number}",
+                "state": "preparing",
+                "step": "switch",
+                "automatic": False,
+                "train": "",
+                "standby": True,
+                "started": self._now().isoformat(),
+                "since": self.wall(),
+                "from": self.running(),
+                "to": {"number": number, "version": version, "installer": installer},
+            }
+            shutil.rmtree(self.dir, ignore_errors=True)
+            saved = self.dir / STATE_DIR
+            saved.mkdir(parents=True, mode=0o700)
+            for path in self.settings.data_dir.glob("*.json"):
+                shutil.copy2(path, saved / path.name)
+            self._save_run(run)
+            self._launch(run)
+
     def _launch(self, run: dict[str, Any]) -> None:
         """Hands over to the supervisor, which runs from the image this manager runs."""
         driver = self.installer.driver()
@@ -817,6 +842,8 @@ class Updater:
         if number != run["to"]["number"]:
             run["untouched"] = True
             raise InstallerError("UPDATE_CHANNEL_BAD", f"this is release {number}")
+        if run.get("standby"):
+            return
         journal = self.installer.store.load_apply() or {}
         if self.installer.load().stage is iv.Stage.SUMMARY:
             # Nothing is replaced yet, so a print begun since the last look still stops it.
@@ -844,6 +871,8 @@ class Updater:
             raise InstallerError(error.get("code") or "APPLY_INTERNAL_ERROR", error.get("detail") or "")
 
     def _go_back(self, run: dict[str, Any]) -> None:
+        if run.get("standby"):
+            return  # only the manager was replaced
         if run.get("untouched"):
             self.verify(run)
             return
@@ -938,6 +967,8 @@ class Updater:
     def _settle(self) -> None:
         """Keeps the supervisor going, and records an update once it has ended."""
         run = self.run()
+        if run.get("standby"):
+            return  # from before this server had a hub
         state = run.get("state")
         if state in SUPERVISED:
             driver = self.installer.driver()
