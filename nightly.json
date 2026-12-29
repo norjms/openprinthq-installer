@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 266,
-  "version": "2026.12.29-266",
-  "commit": "3f6d85b86c738fbbe686614c118c59b739962344",
-  "built_at": "2026-12-29T12:04:03Z",
-  "published_at": "2026-12-29T13:16:33Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-3f6d85b@sha256:50409fc6e0d3346c324f71204abdbff2a883ad841f72222b027d11a3e17dbfc7",
+  "number": 269,
+  "version": "2026.12.29-269",
+  "commit": "7a63bdedf3774cc0d65392001924028ba439d059",
+  "built_at": "2026-12-29T16:56:09Z",
+  "published_at": "2026-12-29T17:11:17Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-7a63bde@sha256:f35acacf1f15e3d050e1b0c159a258c875ed3ef489dfb326f27eeb41463fa0a1",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-3ede789@sha256:9083f0ea0a160c38666d6d154d782dbc0a514a40afdc23132564e456e188edc5",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-d4f2f8c@sha256:342a0fca8e82adfbd211611d27cddee8fceef7ff93468914030c5761bd79ff35",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-d4f2f8c@sha256:560757908f61e82fad52e3b0f09c5ac8e25fbed41ed7dfb2aef780711991f2ae",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-eb6e340@sha256:f55a44dc70426543a22fc264b96c40b8a54010893f784fc6649540a561a51d2e",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-944e345@sha256:2526b629609ebab8da0f3c088b431a248b0281ad74569a438a89170072cb6745",
-    "hub": "ghcr.io/norjms/openprinthq:sha-d4f2f8c@sha256:f2b46273e53ee9de31293ccea02029335d87cc092e28dcff4bc48e80a0955a9b",
+    "hub": "ghcr.io/norjms/openprinthq:sha-eb6e340@sha256:40efb58c4e760acf195163e52e7cdff6b22fbbd58d19b65b7c013ede1a782687",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
     "spoolman": "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa53c2030d4775502b5144946efb5fec3a330e74b4110a7a9cbaba",
     "lldap": "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:b9de555329cf2fd87f725c977ab14a2174bbe5653407ddd1be74ffc7652899c3",
+    "openscad": "ghcr.io/norjms/openprinthq-openscad:sha-7597bb0@sha256:9a48fdd51e4141e6f562244f65c8dc2efa0796b19f28ec5f908ed4b07b19036c",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-944e345@sha256:879e43782b439655267b96379fe7c1f3e0f8cce7fc94ae02bdf6b4ec9eb5f835",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
     "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls61@sha256:d235a7e5c5b95f54d8fa7980e37abb1acb4c3b1bb591c07ae7dc8f7bfdda2233",
@@ -33,21 +34,16 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Camera overlay test: date the cached printer list before the mount",
-    "Klipper: name the macro that resumes a print after a power cut (OPHQ-124)",
-    "Farm: PrusaSlicer sends plates as to a Prusa printer (OPHQ-137)",
-    "After a power cut: say which print stopped, and resume it or print it again (OPHQ-124)",
-    "Help: suggest an idea, report a problem, vote on others' (OPHQ-43)",
-    "Models: adjust an OpenSCAD file before printing (OPHQ-126)",
-    "Reports: what sells, as a heat map by tag, category or color (OPHQ-114)",
-    "Orders: the steps between printing and shipping (OPHQ-106)"
+    "Lasers and UV printers, and spools from 3D Filament Profiles (OPHQ-132, OPHQ-122)",
+    "OpenSCAD beside the hub, and the phone notification relay for every hub (OPHQ-126, OPHQ-294)",
+    "This machine: see and install its system updates, and restart it, from the page (OPHQ-119)"
   ],
   "apps": {
     "android": {
-      "version": "0.31.0",
-      "code": 521032,
-      "commit": "441074c81e399025bb275242aa21675c3a218dab",
-      "sha256": "0fc42fc5e27eefcedb32c796be6cd51e3da9e13ab9723b71ba47aa61c0c30132"
+      "version": "0.32.0",
+      "code": 522240,
+      "commit": "233d1cf7b8837480f932f05773bd7dfd584a0212",
+      "sha256": "fa0afd689e9ffd79d7c7f6c249643f7e34653fd3ad7d9182c6f1e1168aee94b6"
     },
     "ios": {
       "version": "0.31.0",
