@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 272,
-  "version": "2026.12.29-272",
-  "commit": "fb70b8cf0b8c4d3c66fd9ced9220b2af3b5d8ab1",
-  "built_at": "2026-12-29T23:29:43Z",
-  "published_at": "2026-12-29T23:44:54Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-fb70b8c@sha256:2ed4f9d5b1d374cbaec975cf528aa4d13aa5dc20cb62242e158c2e2465525ada",
+  "number": 273,
+  "version": "2026.12.30-273",
+  "commit": "7f9a4c887617b8591a668f969a463a48ace9af06",
+  "built_at": "2026-12-30T01:21:41Z",
+  "published_at": "2026-12-30T01:27:14Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-7f9a4c8@sha256:a8bb51e9673adcd75e91ec02f145f16ee924e77f73b52875761aa6664829ee4c",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-869e91d@sha256:780a8c1899b4b721d7b872e68aad0c666a40c3a3aa09826a9d8c089aeecfb80d",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
@@ -34,7 +34,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "An optional standby server that takes the hub over with one press (OPHQ-130)"
+    "Standby server: turned on again, the first copy is made at once"
   ],
   "apps": {
     "android": {
@@ -44,9 +44,9 @@
       "sha256": "fb98a1621c2741d7e1653e5377e0bd29a8b8d19b01be2f4ebc78989442762552"
     },
     "ios": {
-      "version": "0.31.0",
-      "build": "2612282049",
-      "commit": "441074c81e399025bb275242aa21675c3a218dab"
+      "version": "0.32.2",
+      "build": "2612300122",
+      "commit": "2218f2df585f9b0a367a521028542c87504601c8"
     }
   }
 }
