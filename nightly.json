@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 273,
-  "version": "2026.12.30-273",
-  "commit": "7f9a4c887617b8591a668f969a463a48ace9af06",
-  "built_at": "2026-12-30T01:21:41Z",
-  "published_at": "2026-12-30T03:42:04Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-7f9a4c8@sha256:a8bb51e9673adcd75e91ec02f145f16ee924e77f73b52875761aa6664829ee4c",
+  "number": 274,
+  "version": "2026.12.30-274",
+  "commit": "85378370839e6917556790a9629cb74101c5ca2d",
+  "built_at": "2026-12-30T11:46:34Z",
+  "published_at": "2026-12-30T11:48:55Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-8537837@sha256:6708e5f834e8d0fb6f542fa31be2cd4bf65d3bd11112e2fc3c6a5b1006719221",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-869e91d@sha256:780a8c1899b4b721d7b872e68aad0c666a40c3a3aa09826a9d8c089aeecfb80d",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
     "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-a0789b6@sha256:e81284b959bc7445630377a39e5a2d55abf898ee591b20d475ccb6194baa07f9",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-0e385f8@sha256:aff8157d27fc50869cdb8a5cdcbc1bd3d3f835146ed6082b8cb83de6327d7608",
+    "hub": "ghcr.io/norjms/openprinthq:sha-d2846a3@sha256:74c8809f254a85262ad0e2f42b115107b8ff525931ca23e117f05be39c9358fe",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -34,7 +34,7 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Standby server: turned on again, the first copy is made at once"
+    "Help: a user guide, starting with installing and the first print (OPHQ-331)"
   ],
   "apps": {
     "android": {
