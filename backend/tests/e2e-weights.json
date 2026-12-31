@@ -16,6 +16,7 @@
   "tests/test_v2_e2e_orca_people.py": 133,
   "tests/test_v2_e2e_orca_shares.py": 2,
   "tests/test_v2_e2e_orcaslicer.py": 150,
+  "tests/test_v2_e2e_hub_name.py": 170,
   "tests/test_v2_e2e_standby.py": 150,
   "tests/test_v2_e2e_store.py": 70,
   "tests/test_v2_e2e_store_updates.py": 83
