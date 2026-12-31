@@ -42,10 +42,10 @@ PAGE = {"Accept": "text/html", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "
 ASKS = {"Accept": "application/json", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
 ENGINE = "/apps/farm/api/engine/api/v1"
 # The parts of the installation and the farm's pages, as someone opens them.
-PARTS = ("/", "/apps/models/", "/apps/laser/")
+PARTS = ("/", "/settings", "/apps/models/", "/apps/laser/")
 FARM = tuple(
     f"/apps/farm/app{p}"
-    for p in ("", "/printers", "/queue", "/filament", "/projects", "/statistics", "/timelapses", "/settings")
+    for p in ("", "/printers", "/queue", "/filament", "/projects", "/statistics", "/timelapses")
 )
 ALPHA, BETA = 1, 2
 TWO_PRINTERS = """

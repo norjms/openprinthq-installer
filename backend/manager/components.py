@@ -767,7 +767,7 @@ PHONE_APP_ANDROID_CERT = (
 HUB_PHONE_APP_DIR = "/data/phone-app"
 # Passes the phone app's notifications on to Apple and Google, which only the app's maker can do. They are
 # sealed on the hub, so the relay can't read them. The hub sends none until a person turns theirs on in the
-# app, and its owner can turn the relay off or name another in Farm, Settings, Phone app notifications.
+# app, and its owner can turn the relay off or name another in Settings, Alerts, Phone app notifications.
 PHONE_PUSH_RELAY = "https://push.openprinthq.com"
 
 
