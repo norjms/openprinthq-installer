@@ -102,6 +102,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-HUB-04 | No hub setting defaults to an address of the current deployment. A fresh hub given only a database, its secrets and its public URL starts cleanly; anything unset is simply not connected. | hub, hub-image |
 | V1-HUB-05 | The hub's health endpoint reports database readiness and whether schema migrations have finished, so apply can wait on it. | hub, e2e-docker |
 | V1-HUB-06 | The farm reports printers and jobs to the hub inside the stack (`HUB_INTERNAL_URL`), so alerts arrive whatever name, certificate or router is in front of the hub. The hub registers this with the farm by itself. | unit, e2e-docker |
+| V1-SLICE-01 | Every installation's hub can slice: the farm's slicing image also runs the hub's slicer service, in a container of its own that only the hub and its worker have the token of, with no volume, no port and no capability. A team may still connect a slicer of its own. | unit, e2e-docker |
 
 ## DB: the hub's database (decision 12)
 

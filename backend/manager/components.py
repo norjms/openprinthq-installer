@@ -60,7 +60,7 @@ OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-ff56a1b@sha256:437167
 # release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
 # together, and a test refuses two versions.
 ORCASLICER_VERSION = "2.6.0"
-OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a"  # noqa: E501
+OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:ab4ec862003b202df7aa4a3af736e8b21a3b1cf0a8cd191de536b3a84895821e"  # noqa: E501
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
@@ -155,6 +155,10 @@ OPHQ_CONTROL_HOST = "openprinthq-control-plane"
 OPHQ_WEB_HOST = "openprinthq-web"
 OPHQ_ROUTER_HOST = "openprinthq-router"
 OPHQ_SLICER_HOST = "openprinthq-slicer"
+# The hub's slicer: the farm's slicing image running its other service, for the hub's Slicing page, a model's
+# Slice button and instant quotes. A container of its own, so a queue in one never holds up the other.
+HUB_SLICER_HOST = "hub-slicer"
+HUB_SLICER_PORT = 8090
 OPHQ_GO2RTC_HOST = "openprinthq-go2rtc"
 OPHQ_ROUTER_PORT = 80
 OPHQ_CONTROL_PORT = 8080
@@ -242,6 +246,8 @@ DATABASE_PASSWORD = "secret:database.password"
 DATABASE_ADMIN_PASSWORD = "secret:database.admin_password"
 HUB_SESSION_SECRET = "secret:hub.session_secret"
 HUB_SETUP_TOKEN = "secret:hub.setup_token"
+# What the hub's own slicer service asks for; only the hub and its worker have it.
+HUB_SLICER_TOKEN = "secret:hub.slicer_token"
 HUB_CONNECTION_KEY_OLD = "secret:hub.connection_key_old"
 # Set once this installation's own passwords are newer than the hole closed in December 2026
 # (_replace_exposed).
@@ -461,7 +467,9 @@ def ensure_generated_secrets(plan: Plan, store: SecretStore) -> list[str]:
     """Create the secrets a managed install needs, once. Existing values are kept, so applying again never
     changes a password a running database already uses. The one exception is _replace_exposed."""
     _replace_exposed(plan, store)
-    wanted = [HUB_SESSION_SECRET, HUB_SETUP_TOKEN, DATABASE_ADMIN_PASSWORD, MANAGE_PROXY_SECRET]
+    wanted = [
+        HUB_SESSION_SECRET, HUB_SETUP_TOKEN, HUB_SLICER_TOKEN, DATABASE_ADMIN_PASSWORD, MANAGE_PROXY_SECRET,
+    ]  # fmt: skip
     if plan.components.get("database") and plan.components["database"].mode is Mode.MANAGED:
         wanted.append(DATABASE_PASSWORD)
     wanted += [
@@ -773,6 +781,8 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         "HUB_ANDROID_CERT_SHA256": PHONE_APP_ANDROID_CERT,
         "HUB_ANDROID_APK_DIR": HUB_PHONE_APP_DIR,
         "HUB_PUSH_RELAY_URL": PHONE_PUSH_RELAY,
+        # The slicer every team uses until it connects its own on Connections (V1-SLICE-01).
+        "HUB_SLICER_URL": f"http://{HUB_SLICER_HOST}:{HUB_SLICER_PORT}",
     }
     settings = mail_settings(plan)
     if settings is not None:
@@ -837,6 +847,7 @@ def _hub_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:
         "HUB_DATABASE_URL": database_url(plan, store),
         "HUB_SESSION_SECRET": store.get(HUB_SESSION_SECRET),
         "HUB_SETUP_TOKEN": store.get(HUB_SETUP_TOKEN),
+        "HUB_SLICER_TOKEN": store.get(HUB_SLICER_TOKEN),
     }
     # The hub locks other services' passwords and keys with a key it makes from its session secret. After
     # _replace_exposed the old one goes along, and the hub locks everything again with the new one when it
@@ -1726,6 +1737,25 @@ CATALOGUE: dict[str, ComponentTemplate] = {
                 # The hub image's check asks the web server on 8080, which the worker does not run. The
                 # hub's own compose file turns it off for the worker too.
                 image_healthcheck=False,
+            ),
+            # It reads model files from anywhere, so all it gets is its own token: no volume, no port and no
+            # capability (V1-SLICE-01).
+            ServiceTemplate(
+                name=HUB_SLICER_HOST,
+                image=OPHQ_SLICER_IMAGE,
+                command=(
+                    "/opt/venv/bin/uvicorn",
+                    "hub.main:app",
+                    "--app-dir",
+                    "/srv",
+                    "--host",
+                    "0.0.0.0",
+                    "--port",
+                    str(HUB_SLICER_PORT),
+                ),  # fmt: skip
+                env=lambda plan: {"PORT": str(HUB_SLICER_PORT)},
+                secret_env=lambda plan, store: {"SLICER_TOKEN": store.get(HUB_SLICER_TOKEN)},
+                cap_drop=("ALL",),
             ),
             # It makes a script from the internet into a 3D model, so it gets nothing of the stack's: no
             # settings, no volume, no port and no capability. The hub finds it by its name.
