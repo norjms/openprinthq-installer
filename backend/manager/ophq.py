@@ -19,6 +19,7 @@ import base64
 import re
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -89,6 +90,11 @@ _NO_IDENTITY = (
 )
 
 
+# A person signed in whom Authelia refuses is told so on the sign-in's own page, as at the proxy (V2-SIGN-03).
+# Only for pages: a 403 that the farm itself answers passes through as it is.
+_REFUSED_PAGE = "        error_page 403 = @denied;\n"
+
+
 def _strip_path(var: str, upstream: str) -> str:
     """Proxy to the control-plane without the farm's path, which it does not know about. The address is set
     before the rewrite: "break" ends the rewrite directives, set among them."""
@@ -150,6 +156,10 @@ def router_template(plan: Plan) -> str:
         "        internal;\n"
         f"        return 302 https://$host{comp.AUTH_PATH}/?rd=https://$host$request_uri;\n"
         "    }\n\n"
+        "    location @denied {\n"
+        "        internal;\n"
+        f"        return 302 https://$host{comp.AUTH_PATH}/denied?app={quote('the print farm')};\n"
+        "    }\n\n"
         "    # For the installer's check: through here to Authelia, which answers without a sign-in.\n"
         f"    location = {path}/__auth_ping {{\n"
         f"        set $authelia_ping {auth}/api/health;\n"
@@ -183,7 +193,7 @@ def router_template(plan: Plan) -> str:
         + _strip_path("ophq_control_ph", control)
         + "    }\n\n"
         f"    location = {path} {{\n        return 301 {path}/;\n    }}\n\n"
-        f"    location {path}/ {{\n" + _SIGNED_IN + _proxy_to("ophq_web", web) + "    }\n\n"
+        f"    location {path}/ {{\n" + _SIGNED_IN + _REFUSED_PAGE + _proxy_to("ophq_web", web) + "    }\n\n"
         "    # Everything else on the hub's name is the hub's, and never sent here.\n"
         "    location / {\n        return 404;\n    }\n"
         "}\n"

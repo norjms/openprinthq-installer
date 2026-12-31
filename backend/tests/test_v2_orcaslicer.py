@@ -120,8 +120,10 @@ def test_the_proxy_asks_authelia_before_the_desktop_and_only_owners_and_its_grou
     )[1]
     assert "default_policy: deny" in rules
     orca = rules.split("^/apps/orcaslicer")[1].split("policy:")[0]
-    subjects = re.findall(r'"group:([a-z-]+)"', orca)
-    assert subjects == ["hub-admins", "openprinthq-owners", "orcaslicer-users"]
+    subjects = orca.split("subject:\n")[1].split()
+    assert " ".join(subjects) == (
+        '- "group:hub-admins" - "group:openprinthq-owners" - ["group:orcaslicer-users", "group:hub-users"]'
+    ), "who has it on People, for as long as they are in the hub"
     # The group is the desktop's alone: it opens nothing else.
     farm_rule = rules.split("^/apps/farm")[1].split("policy:")[0]
     assert "orcaslicer-users" not in farm_rule

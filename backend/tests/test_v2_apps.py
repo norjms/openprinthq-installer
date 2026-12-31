@@ -131,8 +131,10 @@ def test_a_shared_app_desktop_runs_alone_on_its_own_network_behind_the_sign_in(t
     config = authelia.configuration(plan, secrets)
     rule = config[config.index("^/apps/bambustudio") :]
     rule = rule[: rule.index("policy:")]
-    groups = {authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP, BAMBU.group}
-    assert {g for g in groups if f"group:{g}" in rule} == groups and "group:hub-users" not in rule
+    for owners in (authelia.ADMIN_GROUP, authelia.OPHQ_OWNER_GROUP):
+        assert f'        - "group:{owners}"\n' in rule
+    assert f'        - ["group:{BAMBU.group}", "group:hub-users"]\n' in rule, "both, not either"
+    assert rule.count("        - ") == 3, "nobody else"
     hub = next(c.spec for c in driver.containers.values() if c.spec.name.endswith("-hub-hub"))
     assert hub.env_dict()["HUB_ORCASLICER_OUTBOX"] == dm.HUB_OUTBOX
 

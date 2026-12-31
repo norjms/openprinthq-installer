@@ -96,7 +96,8 @@ PHASE_MANUAL: dict[str, str] = {
         "the image turns that off unless you set them; the hub's Settings has the other choices). It has no "
         "sign-in of its own: have your proxy ask Authelia (forward-auth at "
         "/authelia/api/authz/forward-auth) before it, send /apps/orcaslicer to it whole, and never publish "
-        "its port. Authelia lets in hub-admins, openprinthq-owners and orcaslicer-users there; give the hub "
+        "its port. Authelia lets in hub-admins and openprinthq-owners there, and who is in both "
+        "orcaslicer-users and hub-users; give the hub "
         "`HUB_ORCASLICER_GROUP=orcaslicer-users` so its owner can add people to that group from People. "
         "Anyone using it is inside it, so put it on a Docker network of its own, created with `--internal` "
         "(no route to the internet), never on the stack network, and set `SELKIES_MODE=websockets` and "
@@ -112,7 +113,8 @@ PHASE_MANUAL: dict[str, str] = {
         "Only with Laser Crafting: start OpenPrintHQ Laser, `ghcr.io/norjms/openprinthq-laser`, with no "
         "volume. It has no sign-in of its own: have your proxy ask Authelia (forward-auth at "
         "/authelia/api/authz/forward-auth) before it, send /apps/laser to it whole on port 80, and never "
-        "publish its port. Authelia lets in anyone who signs in there. Turn Laser Crafting on in the hub "
+        "publish its port. Authelia lets in hub-admins and hub-users there. "
+        "Turn Laser Crafting on in the hub "
         "(Settings, Crafts). Wait until /apps/laser/healthz answers."
     ),
     "hub": "Start the hub and its worker with the settings below and wait until /healthz reports ready.",
@@ -122,7 +124,7 @@ PHASE_MANUAL: dict[str, str] = {
         "its own at Authelia (redirect `/apps/models/api/auth/oidc/callback` under the hub's name) and the "
         "`AHI_SETTING_OIDC_*` settings for it, have your proxy ask Authelia (forward-auth at "
         "/authelia/api/authz/forward-auth, passing Remote-User on) before it, and send /apps/models to it "
-        "whole. Authelia lets in anyone who signs in there. Wait until "
+        "whole. Authelia lets in hub-admins and hub-users there. Wait until "
         "/apps/models/healthz answers."
     ),
     "hub_setup": (

@@ -71,6 +71,33 @@ def test_the_farms_router_says_when_the_password_was_typed_and_keeps_nothing(tmp
         assert 'proxy_set_header X-ophq-signin-since "";' in block
 
 
+@pytest.mark.req("V2-SIGN-06")
+def test_every_part_opens_for_the_hubs_people_and_not_for_every_login(tmp_path):
+    plan, secrets, _ = _parts(tmp_path)
+    rules = authelia.configuration(plan, secrets).split("access_control:")[1].split("\nsession:")[0]
+    for path in (comp.OPHQ_PATH, comp.MODELS_PATH):  # Laser: test_v2_crafts
+        rule = rules.split(f'"^{path}([/?].*)?$"')[1].split("policy:")[0]
+        assert '- "group:hub-users"\n' in rule and '- "group:hub-admins"\n' in rule, path
+        assert "openprinthq-users" not in rule, "a group nobody is put in"
+    # Only the hub's question about the sign-in itself is answered for any login.
+    without = [r for r in rules.split("    - domain:")[1:] if "subject:" not in r]
+    assert len(without) == 1 and comp.HUB_SESSION_PATH in without[0]
+    manage = rules.split(f'"^{comp.MANAGE_PATH}([/?].*)?$"')[1].split("policy:")[0]
+    assert manage.count('"group:') == 1 and '"group:hub-admins"' in manage
+
+
+@pytest.mark.req("V2-SIGN-06", "V2-SIGN-03")
+def test_someone_the_farm_does_not_let_in_reads_why(tmp_path):
+    plan, _, _ = _parts(tmp_path)
+    text = ophq.router_template(plan)
+    pages = text.split(f"    location {comp.OPHQ_PATH}/ {{\n")[1].split("\n    }\n")[0]
+    assert "error_page 403 = @denied;" in pages
+    denied = text.split("    location @denied {\n")[1].split("\n    }\n")[0]
+    assert "return 302 https://$host/authelia/denied?app=the%20print%20farm;" in denied
+    # A program gets the plain refusal, and what the farm itself refuses is passed on as it is.
+    assert text.count("error_page 403") == 1 and "proxy_intercept_errors" not in text
+
+
 # --- V2-SEC-01
 
 
