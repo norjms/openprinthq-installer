@@ -62,7 +62,7 @@ def test_the_farms_router_says_when_the_password_was_typed_and_keeps_nothing(tmp
     blocks = re.findall(r"    location ([^{]+) \{\n(.*?)\n    \}\n", text, re.S)
     signed = [b for _, b in blocks if "auth_request /__authelia" in b]
     keyed = [b for _, b in blocks if 'X-ophq-gateway ""' in b]
-    assert len(signed) == 2 and len(keyed) == 2
+    assert len(signed) == 2 and len(keyed) == 3
     for block in signed:
         assert "auth_request_set $ah_since $upstream_http_remote_session_since;" in block
         assert "proxy_set_header X-ophq-signin-since $ah_since;" in block

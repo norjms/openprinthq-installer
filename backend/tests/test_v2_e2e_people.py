@@ -231,7 +231,7 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         }
         assert hub.may(hub.owner) >= MAY["olga"][1] | {"whole hub"}
 
-        # Mia's browser extension: its key is asked about by the farm, not by the sign-in, and does what Mia may.
+        # Mia's browser extension: the farm checks its key, not the sign-in, and it does what Mia may.
         key = people["mia"].post(
             hub.url + "/apps/farm/api/access-keys", json={"label": "Mia's browser"}, headers=ASKS
         )

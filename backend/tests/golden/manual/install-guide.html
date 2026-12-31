@@ -189,7 +189,7 @@ pre { flex: none; }
 <h3><code>artisanhub-openprinthq-openprinthq-web</code></h3>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>NODE_ENV</code></td><td><code>production</code></td></tr></tbody></table></div>
 <h3><code>artisanhub-openprinthq-openprinthq-router</code></h3>
-<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ROUTER_CONF</code></td><td><code>4160562cdc138d95</code></td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>OPHQ_ROUTER_CONF</code></td><td><code>2e88be61bce5e21a</code></td></tr><tr><td><code>OPHQ_GATEWAY_SECRET</code></td><td>&lt;secret: openprinthq.gateway_secret&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-link-link-server</code></h3>
 <div class="table"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody><tr><td><code>LINK_PREFIX</code></td><td><code>198.18.0.0/15</code></td></tr><tr><td><code>LINK_ADMIN_TOKEN</code></td><td>&lt;secret: link.admin_token&gt;</td></tr><tr><td><code>LINK_STATUS_TOKEN</code></td><td>&lt;secret: link.status_token&gt;</td></tr></tbody></table></div>
 <h3><code>artisanhub-hub-hub</code></h3>
@@ -333,6 +333,28 @@ server {
         proxy_set_header X-authentik-groups &quot;&quot;;
         proxy_set_header X-ophq-gateway &quot;&quot;;
         proxy_set_header X-ophq-signin-since &quot;&quot;;
+    }
+
+    # For the browser extension, with a key of its own that the farm checks, not the sign-in.
+    location /apps/farm/api/pub/v1/ {
+        proxy_set_header X-authentik-email &quot;&quot;;
+        proxy_set_header X-authentik-name &quot;&quot;;
+        proxy_set_header X-authentik-username &quot;&quot;;
+        proxy_set_header X-authentik-groups &quot;&quot;;
+        proxy_set_header X-ophq-gateway &quot;&quot;;
+        proxy_set_header X-ophq-signin-since &quot;&quot;;
+        set $ophq_control_pub http://openprinthq-control-plane:8080;
+        rewrite ^/apps/farm(/.*)$ $1 break;
+        proxy_pass $ophq_control_pub;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
     }
 
     # Print-host uploads carry their own token, which the farm checks.

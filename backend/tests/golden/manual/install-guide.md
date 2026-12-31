@@ -142,7 +142,7 @@ No settings.
 
 | Setting | Value |
 |---|---|
-| `OPHQ_ROUTER_CONF` | `4160562cdc138d95` |
+| `OPHQ_ROUTER_CONF` | `2e88be61bce5e21a` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
 ### `artisanhub-link-link-server`
@@ -356,6 +356,28 @@ server {
         proxy_set_header X-authentik-groups "";
         proxy_set_header X-ophq-gateway "";
         proxy_set_header X-ophq-signin-since "";
+    }
+
+    # For the browser extension, with a key of its own that the farm checks, not the sign-in.
+    location /apps/farm/api/pub/v1/ {
+        proxy_set_header X-authentik-email "";
+        proxy_set_header X-authentik-name "";
+        proxy_set_header X-authentik-username "";
+        proxy_set_header X-authentik-groups "";
+        proxy_set_header X-ophq-gateway "";
+        proxy_set_header X-ophq-signin-since "";
+        set $ophq_control_pub http://openprinthq-control-plane:8080;
+        rewrite ^/apps/farm(/.*)$ $1 break;
+        proxy_pass $ophq_control_pub;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
     }
 
     # Print-host uploads carry their own token, which the farm checks.
