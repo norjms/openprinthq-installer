@@ -17,7 +17,7 @@ from tests.support.v1 import make_installer
 URL = "https://raw.githubusercontent.com/norjms/openprinthq-legal/main/installer-license.md"
 
 
-def newer(version: str = "6") -> str:
+def newer(version: str = "7") -> str:
     body = lic.bundled().replace(f"Version {lic.LICENSE_VERSION},", f"Version {version},", 1)
     return body + "\n## 11. New terms\n\nSomething new.\n"
 
@@ -33,8 +33,7 @@ class Clock:
 @pytest.mark.req("V2-LIC-01")
 def test_the_agreement_says_who_owns_what_how_it_changes_and_the_new_cap():
     body = lic.bundled()
-    assert lic.LICENSE_VERSION == "5"
-    # Version 5 (decision 210) is version 3 under the product's name, no longer marked as a draft.
+    assert lic.LICENSE_VERSION == "6"
     owner = "James Norman develops and owns the Installer, the OpenPrintHQ hub and OpenPrintHQ Farm"
     assert owner in body
     assert "owning them does not limit what that license lets you do" in body
@@ -43,6 +42,12 @@ def test_the_agreement_says_who_owns_what_how_it_changes_and_the_new_cap():
     assert "fingerprint of this installation" in body
     assert "in a private repository on GitHub" in body
     assert "You can accept only\nwhile the Installer can reach us to record it" in body
+    # Version 6 (decision 257): free for your own installation and to help a friend; no paid work, no service.
+    flat = " ".join(body.split())
+    assert "to help someone set up OpenPrintHQ on hardware they own, if you do it for free" in flat
+    assert "Only we may use the Installer for payment or anything else of value" in flat
+    assert "or as part of any service for others, paid or free" in flat
+    assert "Anyone may still install the OpenPrintHQ hub and OpenPrintHQ Farm by hand" in flat
 
 
 @pytest.mark.req("V2-LIC-02")
@@ -89,19 +94,19 @@ def test_a_new_version_is_asked_again_and_nothing_goes_on_until_it_is_accepted(t
 
     installer.terms = lic.Terms(installer.settings.data_dir, URL, fetch=lambda u: newer(), clock=Clock())
     view = client.get("/api/v1/install/license").json()
-    assert view["version"] == "6" and view["accepted"] is None and view["updated"] is True
+    assert view["version"] == "7" and view["accepted"] is None and view["updated"] is True
     assert view["source"] == "published"
     refused = client.post("/api/v1/install/preflight", json={})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "LICENSE_NOT_ACCEPTED"
-    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "6"}
+    assert client.get("/api/v1/install/state").json()["license"] == {"accepted": False, "version": "7"}
 
     # Accepting the old version is refused; the new one is taken, and both acceptances are kept.
     stale = client.post("/api/v1/install/license/accept", json={"version": lic.LICENSE_VERSION})
     assert stale.status_code == 409 and stale.json()["error"]["code"] == "LICENSE_VERSION_CHANGED"
-    accepted = client.post("/api/v1/install/license/accept", json={"version": "6"}).json()
+    accepted = client.post("/api/v1/install/license/accept", json={"version": "7"}).json()
     assert accepted["accepted"]["sha256"] == lic.fingerprint(newer())
     kept = json.loads((installer.settings.data_dir / "license.json").read_text())["acceptances"]
-    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "6"]
+    assert [r["version"] for r in kept] == [lic.LICENSE_VERSION, "7"]
     assert client.post("/api/v1/install/preflight", json={}).status_code == 200
 
 
@@ -199,3 +204,21 @@ def test_a_text_under_the_title_before_the_rename_is_still_the_agreement():
     assert earlier != lic.bundled()
     assert lic.valid(earlier) and lic.valid(lic.bundled())
     assert not lic.valid("# Some Other Agreement\nVersion 9, 1 January 2027.\n")
+
+
+@pytest.mark.req("V2-LIC-06")
+def test_an_installation_keeps_its_nightly_backup_while_a_new_version_waits(tmp_path):
+    """The agreement holds back what a person asks the installer for, never the installation's own upkeep."""
+    from datetime import UTC, datetime
+
+    from tests.test_v1_backup import _install, _set_up_backups
+
+    installer, *_ = _install(tmp_path)
+    _set_up_backups(installer)
+    installer.terms = lic.Terms(installer.settings.data_dir, URL, fetch=lambda u: newer(), clock=Clock())
+    assert installer.license_view()["accepted"] is None and not installer.license_accepted()
+    client = signed_in(create_app(installer.settings, installer))
+    assert client.post("/api/v1/install/backups", json={"tier": "full"}).status_code == 403
+    assert installer.run_schedule_once(datetime(2027, 1, 1, 3, 1, tzinfo=UTC)) is True
+    assert installer.backup_view()["last"]["state"] == "done"
+    assert not installer.license_accepted()

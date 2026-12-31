@@ -1,6 +1,6 @@
 # OpenPrintHQ Installer License Agreement
 
-Version 5, 22 November 2026.
+Version 6, 31 December 2026.
 
 This agreement is between you and James Norman, who develops and owns OpenPrintHQ ("we", "us"). It covers
 the OpenPrintHQ installer: the manager container, its screens, its API and its documentation (the
@@ -11,9 +11,9 @@ do not use the Installer.
 ## 1. What you may do
 
 We grant you a non-exclusive, non-transferable license to install and run the Installer on computers you
-own or control, to set up, run, back up, restore and update your own OpenPrintHQ installations, for as
-long as this agreement is in force. If you obtained the Installer under a paid plan, the number of
-installations, the term and the fees are those of your plan.
+own or control, to set up, run, back up, restore and update your own OpenPrintHQ installations, and as
+section 2 allows for helping someone else, for as long as this agreement is in force. If you obtained the
+Installer under a paid plan, the number of installations, the term and the fees are those of your plan.
 
 ## 2. What you may not do
 
@@ -23,6 +23,16 @@ Except where the law gives you a right that this agreement cannot take away, you
 - reverse engineer, decompile or disassemble it, or try to recover its source code;
 - remove or change any notice of ownership or license in it;
 - get around any limit on how many installations you may run, or any check of your license.
+
+You may use the Installer to help someone set up OpenPrintHQ on hardware they own, if you do it for free and
+not as part of a service. The owner of that hardware accepts this agreement themselves.
+
+Only we may use the Installer for payment or anything else of value, or as part of any service for others,
+paid or free. That includes installing, hosting, managing, updating and supporting OpenPrintHQ with it.
+
+Your own household, shop or business may use the Installer for its own installation, including to make prints
+you sell. Anyone may still install the OpenPrintHQ hub and OpenPrintHQ Farm by hand, under their own license,
+as section 3 says.
 
 ## 3. Open-source software is not restricted by this agreement
 

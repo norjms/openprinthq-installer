@@ -614,6 +614,21 @@ def test_an_automatic_update_that_could_not_be_prepared_is_tried_again_the_next_
     assert world.run["state"] == "switching"
 
 
+@pytest.mark.req("V2-LIC-06")
+def test_an_automatic_update_goes_on_while_a_new_agreement_waits_to_be_accepted(world):
+    """The update runs to its end, before and after the new manager starts, and accepts nothing by itself."""
+    world.monkeypatch.setattr(Installer, "license_accepted", lambda self: False)
+    world.hub.release_settings["automatic"] = True
+    _set_up_backups(world.manager)
+    before = world.hub_image()
+    world.now = NIGHT
+    world.update(automatic=True)
+    world.supervise()
+    assert world.last()["result"] == "installed", world.run
+    assert world.hub_image() != before
+    assert world.manager.license_accepted() is False
+
+
 @pytest.mark.req("V2-TRAIN-07")
 def test_turning_automatic_updates_off_stops_one_before_the_switch_and_never_halfway(world):
     _set_up_backups(world.manager)
