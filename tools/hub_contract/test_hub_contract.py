@@ -132,12 +132,15 @@ def test_a_fresh_hub_given_only_a_database_its_secrets_and_its_public_url_starts
     assert out["code"] == 200
     assert out["health"]["ok"] is True
     assert (out["health"]["database"], out["health"]["migrations"]) == ("ok", "done")
+    problems = out["status"].pop("problems")
     assert out["status"] == {
         "api_version": 1,
         "setup_complete": False,
         "farm": None,
         "crafts": ["3d_printing"],
     }
+    # Here nothing was given to sign people in with. The hub says so before its setup, and to nobody after it.
+    assert [(p["code"], p["stops"]) for p in problems] == [("no_signin", False)]
     # Anything not given is simply not connected.
     assert out["connections"] == [] and out["seed"] == []
 
@@ -221,6 +224,7 @@ def test_setup_sets_openprinthq_farm_explicitly_and_refuses_any_other_farm(tmp_p
         "setup_complete": True,
         "farm": "openprinthq",
         "crafts": ["3d_printing"],
+        "problems": [],
     }
     assert out["source"] == "setup"
     assert out["own"] == 200
