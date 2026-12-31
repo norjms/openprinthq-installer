@@ -6,6 +6,12 @@ uses), and follows Authelia back. Nothing is short-cut: the hub exchanges the co
 person's groups from the ID token exactly as it would for anyone.
 """
 
+import base64
+import hashlib
+import hmac
+import struct
+import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -61,8 +67,52 @@ def _consent(client: httpx.Client, portal: str) -> str:
     return answer.json()["data"]["redirect_uri"]
 
 
+class AuthenticatorApp:
+    """What a phone does with the key of two-factor sign-in: a new code every half minute. Authelia takes each
+    code once, and the next one too, so this gives one it hasn't given, and waits if it must."""
+
+    def __init__(self, key: str) -> None:
+        self._key = base64.b32decode(key.replace(" ", "") + "=" * (-len(key.replace(" ", "")) % 8))
+        self._last = 0
+
+    def code(self) -> str:
+        while (step := max(self._last + 1, int(time.time()) // 30)) > int(time.time()) // 30 + 1:
+            time.sleep(1)
+        self._last = step
+        mac = hmac.new(self._key, struct.pack(">Q", step), hashlib.sha1).digest()
+        at = mac[-1] & 15
+        return f"{(struct.unpack('>I', mac[at : at + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+def _where(portal: str) -> dict[str, Any]:
+    """What the sign-in page sends along so that Authelia knows where the person was going."""
+    query = {k: v[0] for k, v in parse_qs(urlsplit(portal).query).items()}
+    names = {"rd": "targetURL", "flow_id": "flowID", "flow": "flow", "subflow": "subflow"}
+    return {names[k]: v for k, v in query.items() if k in names}
+
+
+def send_code(client: httpx.Client, portal: str, code: str) -> httpx.Response:
+    """Two-factor sign-in: the code, on the page after the password."""
+    return client.post(f"{_auth_base(portal)}/api/secondfactor/totp", json={"token": code, **_where(portal)})
+
+
+def password_again(client: httpx.Client, portal: str, password: str) -> str:
+    """The password once more, on the page that asks for it before something sensitive."""
+    answer = client.post(
+        f"{_auth_base(portal)}/api/firstfactor/reauthenticate", json={"password": password, **_where(portal)}
+    )
+    assert answer.status_code == 200, answer.text[:300]
+    return answer.json()["data"]["redirect"]
+
+
 def _follow(
-    client: httpx.Client, start: str, username: str, password: str, done: Any, steps: int = 16
+    client: httpx.Client,
+    start: str,
+    username: str,
+    password: str,
+    done: Any,
+    steps: int = 16,
+    code: Callable[[], str] | None = None,
 ) -> httpx.Response:
     location = start
     signed_in = False
@@ -70,6 +120,12 @@ def _follow(
         if _is_portal(location):
             if "consent" in urlsplit(location).path:
                 location = _consent(client, location)
+                continue
+            if signed_in and code:
+                answer = send_code(client, location, code())
+                assert answer.status_code == 200, f"the code was refused: {answer.text[:300]}"
+                code = None
+                location = answer.json()["data"]["redirect"]
                 continue
             if signed_in:
                 raise AssertionError(f"Authelia asked to sign in again: {location}")
@@ -85,8 +141,11 @@ def _follow(
     raise AssertionError(f"sign-in did not finish, last at {location}")
 
 
-def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Client:
-    """Sign in to the hub as this person; returns a client holding the hub's session."""
+def sign_in(
+    hub_url: str, username: str, password: str, verify: Any, code: Callable[[], str] | None = None
+) -> httpx.Client:
+    """Sign in to the hub as this person, with a code when they have two-factor sign-in on; returns a client
+    holding the hub's session."""
     client = httpx.Client(verify=verify, follow_redirects=False, timeout=60)
     hub = urlsplit(hub_url).netloc
 
@@ -100,7 +159,7 @@ def sign_in(hub_url: str, username: str, password: str, verify: Any) -> httpx.Cl
             return True
         return False
 
-    _follow(client, f"{hub_url}/auth/login", username, password, at_callback)
+    _follow(client, f"{hub_url}/auth/login", username, password, at_callback, code=code)
     return client
 
 

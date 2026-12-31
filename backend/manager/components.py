@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-fd624e9@sha256:03044a212ba32a855f3e10c243493a2cda89eb2ba5919326316213bb744d52d7"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-3c535da@sha256:9ce4bb09743047f1b6cb39c51ed15b97de49e0229f175524caee2ab42a87b2e7"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -30,7 +30,7 @@ POSTGRES_MIN_MAJOR = int(POSTGRES_VERSION.split(".", 1)[0])
 # Signing in (round 29): Authelia, the OpenID Connect provider and forward-auth, with LLDAP as its directory.
 # The image is the sign-in (norjms/openprinthq-auth-portal): the Authelia release its tag names, with
 # its web portal converted to the OpenPrintHQ look by a script and nothing else changed (V2-SIGN-01).
-AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:c4f25bceab987164b75f7dfb0139e020f181ea455802b4eab9e224c46927471d"  # noqa: E501
+AUTHELIA_IMAGE = "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:80e0824c17f0bd5523aef655acff12421ceb72627355153cd019badd0ac5ab68"  # noqa: E501
 # Authelia's sessions, kept in Valkey (BSD-3-Clause, the Redis fork) so a restart of Authelia or of the
 # machine no longer ends everyone's sign-in to the desktops and the farm while the hub's own lasts.
 AUTH_SESSIONS_IMAGE = (
