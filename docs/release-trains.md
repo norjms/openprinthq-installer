@@ -95,7 +95,7 @@ Turning automatic updates off stops an automatic update up to step 4. From there
 If step 5 or 6 fails, the new manager does not start within 5 minutes, or nothing moves for 30, the updater goes back:
 the new manager is removed, the manager's files are put back, and the previous one starts under its name. It compares
 each database with how it looked before the update. One whose tables or migrations changed is put back from its copy,
-and the changed tables are kept in the same database under schemas named `set_aside_...` until the next update; one that
+and the changed one is kept as a file in `/data/update/aside` until the next update (`pg_restore` reads it); one that
 did not change keeps everything written since. It then applies what it pins and checks everything again. The release is
 marked as failed here and is not tried again on its own.
 

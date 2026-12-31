@@ -29,7 +29,6 @@ import hashlib
 import json
 import logging
 import os
-import re
 import shutil
 import sys
 import threading
@@ -37,6 +36,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from datetime import time as clock_time
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -102,6 +102,8 @@ DATABASES = {
 # the release says that part stays as it is.
 VOLUME_PARTS = {"spoolman": ("spoolman", "data"), "gyroidhub": ("models", "data")}
 SET_ASIDE = "set_aside_"
+# Where a changed database goes while an update is undone, beside the snapshot (Updater.dir).
+ASIDE_DIR = "aside"
 COLUMNS = (
     "SELECT table_schema, table_name, column_name, data_type, is_nullable, column_default "
     "FROM information_schema.columns WHERE table_schema NOT IN ('pg_catalog', 'information_schema') "
@@ -181,16 +183,17 @@ def _schemas(conn: Any) -> list[str]:
     return sorted(str(row[0]) for row in conn.run(SCHEMAS) or [])
 
 
-def set_aside(conn: Any, stamp: str) -> None:
-    """Moves a database's schemas out of the way, tables and all, under names of their own, and makes an empty
-    ``public``. Nothing is deleted: they are there until the next update, should anyone need them."""
+def emptied(conn: Any) -> None:
+    """Makes a database empty, for its copy to be loaded. What was in it is in a file by then: kept in the
+    database itself, under schemas of other names, a program that looks a table up by its name alone found
+    two of each and did not start."""
     for name in _schemas(conn):
-        if not name.startswith(SET_ASIDE):
-            conn.run(f'ALTER SCHEMA "{name}" RENAME TO "{SET_ASIDE}{stamp}_{name}"')
+        conn.run(f'DROP SCHEMA "{name}" CASCADE')
     conn.run('CREATE SCHEMA "public"')
 
 
 def drop_set_aside(conn: Any) -> None:
+    """What release 2026.12.31-280 and older ones left in a database when they went back."""
     for name in _schemas(conn):
         if name.startswith(SET_ASIDE):
             conn.run(f'DROP SCHEMA "{name}" CASCADE')
@@ -198,13 +201,14 @@ def drop_set_aside(conn: Any) -> None:
 
 class Rewind(backups.Restorer):
     """Used by the old manager's apply while going back: in the database step, once Postgres answers and
-    before anything that uses it is started, the databases the newer release changed are set aside and loaded
-    from the copies taken just before the switch. One it did not change keeps what was written since."""
+    before anything that uses it is started, the databases the newer release changed are copied to a file in
+    ``aside``, emptied, and loaded from the copies taken just before the switch. One it did not change keeps
+    what was written since."""
 
-    def __init__(self, opened: backups.Opened, record: Any, before: dict[str, str], stamp: str) -> None:
+    def __init__(self, opened: backups.Opened, record: Any, before: dict[str, str], aside: Path) -> None:
         super().__init__(opened, record)
         self.before = before
-        self.stamp = stamp
+        self.aside = aside
         self.restored: list[str] = []
 
     def _stop(self, plan: Plan, env: Any, component: str) -> None:
@@ -212,15 +216,37 @@ class Rewind(backups.Restorer):
             if found.running and found.labels.get(COMPONENT_LABEL) == component:
                 env.driver.stop(found.name)
 
+    def _keep(self, plan: Plan, env: Any, component: str) -> None:
+        """The database as the newer release left it, in a file until the next update, should anyone need it.
+        One that cannot be copied does not stop the way back: the hub runs again first."""
+        kept = self.aside / f"{component}.pgdump"
+        if kept.exists():
+            return  # copied before this was cut off, when it was still whole
+        self.aside.mkdir(parents=True, mode=0o700, exist_ok=True)
+        part = kept.with_suffix(".part")
+
+        def add(source: Any) -> None:
+            with part.open("wb") as out:
+                shutil.copyfileobj(source, out, 1 << 20)
+
+        item = backups.Item(kept.name, "postgres", component)
+        try:
+            backups._dump(env.driver, plan, env.secrets, item, self.aside, add)  # noqa: SLF001
+            part.replace(kept)
+        except (InstallerError, OSError) as exc:
+            log.warning("could not keep the %s database of the newer release: %s", component, exc)
+
     def databases(self, plan: Plan, env: Any) -> None:
         for component, was in self.before.items():
             if f"checked:{component}" not in self._done():
                 with _connected(plan, env.secrets, component, env.pg) as conn:
                     changed = fingerprint(conn) != was
-                    if changed:
-                        self._stop(plan, env, DATABASES[component])
-                        set_aside(conn, self.stamp)
-                if not changed:
+                if changed:
+                    self._stop(plan, env, DATABASES[component])
+                    self._keep(plan, env, component)
+                    with _connected(plan, env.secrets, component, env.pg) as conn:
+                        emptied(conn)
+                else:
                     self._mark(component)  # nothing to load
                 self._mark(f"checked:{component}")
             if component not in self._done():
@@ -709,7 +735,7 @@ class Updater:
         installer, driver = self.installer, self.installer.driver()
         plan, secrets = installer.load().plan, installer.store.load_secrets()
         connect = installer.apply_env().pg
-        for old in ("snapshot", STATE_DIR):
+        for old in ("snapshot", ASIDE_DIR, STATE_DIR):
             shutil.rmtree(self.dir / old, ignore_errors=True)
         for name in (VERDICT_FILE, HEARTBEAT_FILE):
             (self.dir / name).unlink(missing_ok=True)
@@ -882,8 +908,7 @@ class Updater:
         folder = self.dir / "snapshot"
         data = {m["name"]: folder / m["name"].replace("/", "_") for m in run["members"]}
         opened = backups.Opened({}, None, SecretStore(), {}, data, run["members"], folder)  # type: ignore[arg-type]
-        stamp = re.sub(r"[^0-9]", "_", run["id"])
-        rewind = Rewind(opened, folder / "loaded.json", run["databases"], stamp)
+        rewind = Rewind(opened, folder / "loaded.json", run["databases"], self.dir / ASIDE_DIR)
         for attempt in (1, 2):
             self.beat()
             state = self.installer.load()
