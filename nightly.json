@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 280,
-  "version": "2026.12.31-280",
-  "commit": "29dd2b5910fdf3c1974f886f4842b837bb3233d7",
-  "built_at": "2026-12-31T05:32:03Z",
-  "published_at": "2026-12-31T05:33:07Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-29dd2b5@sha256:6271b2f8f76505b6731cf3e6dbd45c2cdb5c70cc593c68a15fe45932deb9e728",
+  "number": 282,
+  "version": "2026.12.31-282",
+  "commit": "5caadb2a47b21fa48d8d81b9d6d9ceedd55168ef",
+  "built_at": "2026-12-31T07:02:03Z",
+  "published_at": "2026-12-31T07:09:12Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-5caadb2@sha256:fe0f72086e6d5efda123a9f507db947ddd8c5fbba57a40897c58c1ca79548e74",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-967708c@sha256:cba2096966831a545c6847a78c7bdde3d33969ed160f1cd293cabf516b585cc2",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
@@ -34,21 +34,20 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "xTool Studio: its window opens instead of staying white (OPHQ-156)",
-    "Backups hold the model files, and say so (OPHQ-335)",
-    "A restore keeps what the backup cannot bring back (OPHQ-335)"
+    "A first install that goes wrong can be finished (OPHQ-333)",
+    "Follow a restore whose first answer is lost"
   ],
   "apps": {
     "android": {
-      "version": "0.33.0",
-      "code": 524274,
-      "commit": "115e1f7670f5ef5627c12625364b7e7f893312dc",
-      "sha256": "5fecc59c26b3648ea5dc90abc15f643c4b92b4d2002df30862bdba2eea47ffb1"
+      "version": "0.34.3",
+      "code": 524571,
+      "commit": "ec557e4f2878866bb0e508fa900ef63eb91d552c",
+      "sha256": "bafb7d9874ac428ab9e5760543a2a3fa718827b552ab19bd2c58a2502e6e2f3a"
     },
     "ios": {
-      "version": "0.33.0",
-      "build": "2612310246",
-      "commit": "115e1f7670f5ef5627c12625364b7e7f893312dc"
+      "version": "0.34.3",
+      "build": "2612310703",
+      "commit": "ec557e4f2878866bb0e508fa900ef63eb91d552c"
     }
   }
 }
