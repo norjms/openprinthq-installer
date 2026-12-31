@@ -1,6 +1,7 @@
 # openprinthq-installer
 
-The OpenPrintHQ installer and control plane. **Source-available, not open source, paid.** The code is public to read (since 2026-12-07) but carries no
+The OpenPrintHQ installer and control plane. **Free to use, source-available, not open source.** Installing with it costs nothing,
+and it needs no license key and no account with us. The code is public to read (since 2026-12-07) but carries no
 open-source licence. A few files in it do have one, because of where they come from: the farm's printer catalog
 (AGPL-3.0) and the files that run inside WordPress (GPL-2.0 or later). They are listed in
 [third-party-notices.md](backend/manager/legal/third-party-notices.md), and the installer's own terms do not apply to

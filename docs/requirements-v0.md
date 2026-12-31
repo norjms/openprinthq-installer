@@ -123,8 +123,8 @@ Decision numbers are given where a requirement implements one.
 
 These are not requirements. Where they touch v0 code they are marked TBD rather than decided.
 
-- **Installer gating and entitlement** (decision 73). v0 has no licence check; the manager's startup has
-  a marked hook where one would go.
+- **Installer gating and entitlement** (decision 73). Settled for the general release: the installer is free
+  (decision 255). The manager's startup has a marked hook where a check would go.
 - **Product naming** for the installer and manager UI. v0 uses the working name "OpenPrintHQ installer"
   from a single config constant.
 - **App entitlement, managed WordPress openness, public issues.** No v0 code touches these.
