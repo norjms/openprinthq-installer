@@ -291,6 +291,11 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         back = sign_in(hub.url, "vic", THEIRS, trusting)
         assert back.post(f"{hub.url}/api/invites/{again['link'].rsplit('/', 1)[1]}/accept").status_code == 200
         assert hub.opens(back, *PARTS, *FARM) == dict.fromkeys((*PARTS, *FARM), 200)
+        _until(
+            "the farm knows Vic again",
+            lambda: back.get(hub.url + ENGINE + "/printers/", headers=ASKS).status_code,
+            200,
+        )
         assert hub.sees(back) == []
         assert set(hub.members()) == {LOGIN["email"].split("@")[0], *MAY}
     finally:
