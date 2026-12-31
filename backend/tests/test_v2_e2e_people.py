@@ -129,7 +129,8 @@ class Hub:
         steps = {
             "queue": ("PATCH", f"{ENGINE}/queue/99999", {}),
             "control": ("POST", f"{ENGINE}/printers/{ALPHA}/print/pause", None),
-            "add printers": ("DELETE", f"{ENGINE}/printers/99999", None),
+            "delete a printer": ("DELETE", f"{ENGINE}/printers/99999", None),
+            "farm keys": ("POST", f"{ENGINE}/api-keys/", {}),
             "models": ("PATCH", "/api/models/99999", {}),
             "settings": ("PUT", "/api/connections/nothing", {}),
             "invite": ("POST", "/api/team/invites", {"email": "", "role": "viewer"}),
@@ -148,12 +149,12 @@ class Hub:
         return out
 
 
-MEMBER = {"queue", "control", "models"}
+MEMBER = {"queue", "control", "delete a printer", "models"}
 MAY = {
     "vic": ("viewer", set()),
     "mia": ("member", MEMBER),
     "adam": ("admin", MEMBER | {"settings"}),
-    "olga": ("owner", MEMBER | {"settings", "invite", "add printers"}),
+    "olga": ("owner", MEMBER | {"settings", "invite", "farm keys"}),
 }
 
 
@@ -221,8 +222,10 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
             hub.printers_for(who, [str(ALPHA)])
         for who in ("vic", "mia", "adam"):
             _until(f"{who}'s printers", lambda w=who: hub.sees(people[w]), ["Alpha"])
-            other = people[who].get(f"{hub.url}{ENGINE}/printers/{BETA}/status", headers=ASKS)
-            assert other.status_code == 404, who
+            other = f"{hub.url}{ENGINE}/printers/{BETA}"
+            assert people[who].get(other + "/status", headers=ASKS).status_code == 404, who
+            assert people[who].delete(other, headers=ASKS).status_code in (403, 404), who
+        assert hub.sees(hub.owner) == ["Alpha", "Beta"]
         assert {who: hub.may(person) for who, person in people.items()} == {
             w: may for w, (_, may) in MAY.items()
         }
