@@ -38,7 +38,7 @@ test('the store is asked with its own name and settings, and shows on the review
     .check();
   const store = page.locator('fieldset[data-component="store"]');
   await store.getByRole('radio', { name: 'Skip it' }).check();
-  await expect(store.getByText('Shopify and Etsy stay the way to sell')).toBeVisible();
+  await expect(store.getByText('Shopify and Etsy shops you already have can be connected')).toBeVisible();
   await store.getByRole('radio', { name: /Install it for me/ }).check();
   const fields = page.getByTestId('store-fields');
   await expect(fields).toBeVisible();

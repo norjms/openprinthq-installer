@@ -143,11 +143,10 @@ def test_amd64_and_64_bit_arm_are_supported(arch, ok, detail, warning):
     "memory, status, error, warning",
     [
         (8 * GB, StepStatus.PASSED, None, None),
-        (int(1.95 * GB), StepStatus.PASSED, None, None),
-        (int(1.8 * GB), StepStatus.PASSED, None, "PRE_MEMORY_BELOW_RECOMMENDED"),
-        # What a machine sold as 1 GB reports.
-        (int(0.96 * GB), StepStatus.PASSED, None, "PRE_MEMORY_BELOW_RECOMMENDED"),
-        (int(0.5 * GB), StepStatus.FAILED, "PRE_MEMORY_TOO_SMALL", None),
+        (int(3.9 * GB), StepStatus.PASSED, None, None),
+        # What a machine sold as 2 GB reports.
+        (int(1.95 * GB), StepStatus.PASSED, None, "PRE_MEMORY_BELOW_RECOMMENDED"),
+        (int(0.96 * GB), StepStatus.FAILED, "PRE_MEMORY_TOO_SMALL", None),
         (0, StepStatus.PASSED, None, None),  # not reported
     ],
 )
@@ -263,7 +262,9 @@ def test_checks_are_shown_in_a_fixed_order_with_what_each_needs(tmp_path):
     assert needs["preflight.docker_engine"] == "needs 24.0 or newer"
     assert needs["preflight.compose"] == "needs 2.20 or newer"
     assert needs["preflight.arch"] == "needs amd64 (x86_64) or arm64 (aarch64)"
-    assert needs["preflight.memory"] == "needs 1 GB, 2 GB recommended with the store or the farm"
+    assert needs["preflight.memory"] == (
+        "needs 2 GB, 4 GB or more recommended, and 1.5 GB for each desktop app open"
+    )
     assert needs["preflight.disk"] == "needs 20 GB, 50 GB or more recommended"
     assert "reverse proxy" in needs["preflight.port_443"]
     assert needs["preflight.printer"] is None

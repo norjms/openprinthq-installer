@@ -268,12 +268,14 @@ class HostnameIn(BaseModel):
     hostname: str = Field(min_length=1, max_length=253)
     # Also when this machine can't find the name.
     anyway: bool = False
+    # Where the hub is used, corrected with its name while the first installation has not finished.
+    away_from_home: bool | None = None
 
 
 @router.put("/hostname", status_code=202)
 def change_hostname(body: HostnameIn, request: Request) -> dict[str, Any]:
     """The hub's name after the install (OPHQ-69): applied again with everything that carries it."""
-    return _installer(request).change_hostname(body.hostname, body.anyway)
+    return _installer(request).change_hostname(body.hostname, body.anyway, body.away_from_home)
 
 
 class DesktopFilesIn(BaseModel):

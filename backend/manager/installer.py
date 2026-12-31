@@ -341,6 +341,7 @@ class Installer:
             state = self.load()
             plan = iv.start_apply(state, self.proxy_settings())
             self.save(state)
+            self._journal_running()
             view = self.view(state)
         if background:
             self._first_backup = True
@@ -350,6 +351,20 @@ class Installer:
             self._run(plan)
             view = self.view()
         return view
+
+    def _journal_running(self) -> None:
+        """The attempt before this one failed: its journal says that no more from the first answer on, since a
+        page that still reads "failed" stops following and looks as if Try again did nothing (V1-UI-06)."""
+        journal = self.store.load_apply()
+        if not journal or journal.get("state") != "failed":
+            return
+        journal["state"] = "running"
+        journal.pop("error", None)
+        for phase in journal.get("phases", []):
+            if phase.get("status") == "failed":
+                phase["status"] = "pending"
+                phase.pop("error", None)
+        self.store.save_apply(journal)
 
     def _run(self, plan: Any) -> None:
         try:
@@ -569,21 +584,37 @@ class Installer:
             self.save(state)
         return self.start_apply(background=background)
 
-    def change_hostname(self, name: str, anyway: bool = False, background: bool = True) -> dict[str, Any]:
+    def change_hostname(
+        self,
+        name: str,
+        anyway: bool = False,
+        away_from_home: bool | None = None,
+        background: bool = True,
+    ) -> dict[str, Any]:
         """The hub's name after the install (OPHQ-69): everything that carries it is made again, as after a
         restore onto a new name, with all data kept. Also after a change that failed, so a wrong name never
-        locks the owner out. ``anyway`` accepts a name this machine cannot find."""
+        locks the owner out. ``anyway`` accepts a name this machine cannot find. While the first installation
+        has not finished, ``away_from_home`` corrects where the hub is used as well (V2-NAME-02)."""
         with self.lock:
             self._busy()
             state = self.load()
             if not iv.name_open(state) or state.plan is None:
                 raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
-            host = iv.check_hostname(name, bool(state.away_from_home))
+            first = not state.installed and state.stage is not iv.Stage.SUMMARY
+            away = bool(state.away_from_home) if away_from_home is None else away_from_home
+            if away != bool(state.away_from_home) and not first:
+                raise InstallerError("INTERVIEW_WRONG_STAGE", "where the hub is used is fixed once installed")
+            host = iv.check_hostname(name, away)
             mapping = backups.hostname_changes(state.plan, {"hub": host})
-            if not mapping:
+            if not mapping and away == bool(state.away_from_home):
                 return self.view(state)
-            if not anyway and not self._name_taken(host):
+            made_here = self._move_dns(state, host, away)
+            # A home's own names are only looked up by its devices, so a first installation goes on without.
+            if not anyway and not made_here and not (first and not away) and not self._name_taken(host):
                 raise InstallerError("HOSTNAME_NOT_FOUND", host)
+            if first:
+                self._correct_first_install(state, host, away)
+                return self._applied_again(state, background)
             rerun = {s for s in iv.required_steps(state) if "hostname" in get_step(s).rerun_on}
             state.plan = backups.rewrite_plan(state.plan, mapping, rerun)
             state.hub_hostname = host
@@ -593,10 +624,50 @@ class Installer:
                 state.verifications[step_id] = Verification(status=StepStatus.PENDING)
             state.rerun = sorted(set(state.rerun) | rerun)
             state.installed = state.installed or state.stage is iv.Stage.SUMMARY
-            state.stage = iv.Stage.APPLY
-            state.apply_failed = False
-            self.save(state)
+            return self._applied_again(state, background)
+
+    def _applied_again(self, state: iv.InterviewState, background: bool) -> dict[str, Any]:
+        state.stage = iv.Stage.APPLY
+        state.apply_failed = False
+        self.save(state)
         return self.start_apply(background=background)
+
+    def _move_dns(self, state: iv.InterviewState, host: str, away: bool) -> bool:
+        """The hub's new name in the DNS the installer keeps at Cloudflare (V2-CF-02): its zone, found with
+        the token given before, takes the old name's place in the plan. Whether the installer makes the
+        record itself, so that nobody has to first."""
+        dns = state.plan.components.get("dns") if state.plan is not None else None
+        if state.plan is None or dns is None or dns.options.get("provider") != "cloudflare":
+            return False
+        old = state.plan.hostnames["hub"]
+        zones = dict(pair.split("=", 1) for pair in dns.options.get("zones", "").split(";") if "=" in pair)
+        zones.pop(old, None)
+        if away:
+            from manager import cloudflare as cf
+
+            api = (self._apply_overrides.get("cloudflare") or cf.Cloudflare)(
+                self.store.load_secrets().get(comp.CLOUDFLARE_TOKEN)
+            )
+            zones = {host: api.zone_for(host)[0], **zones}
+        kept = ";".join(f"{name}={zone}" for name, zone in zones.items())
+        components = dict(state.plan.components)
+        components["dns"] = dns.model_copy(update={"options": {**dns.options, "zones": kept}})
+        state.plan = state.plan.model_copy(update={"components": components})
+        if "dns.cloudflare" in state.outputs:
+            state.outputs["dns.cloudflare"] = {**state.outputs["dns.cloudflare"], "zones": kept}
+        return away
+
+    def _correct_first_install(self, state: iv.InterviewState, host: str, away: bool) -> None:
+        """The first installation's name, and where the hub is used, corrected after the hub was set up
+        (V2-NAME-02): the plan is made again from the answers, since nothing else has changed it yet."""
+        state.hub_hostname, state.away_from_home = host, away
+        state.hub_name_resolves = self._name_taken(host) if away else None
+        needed = iv.required_steps(state)
+        for step_id in ("dns.cloudflare", "reach.outside"):
+            if step_id not in needed:
+                state.verifications.pop(step_id, None)
+                state.outputs.pop(step_id, None)
+        state.plan = iv.build_plan(state, self.proxy_settings())
 
     def change_desktop_files(self, files: str, background: bool = True) -> dict[str, Any]:
         """What the desktops' file panel may do (V2-APPS-09): the shared desktops are made again with it (each
@@ -1946,6 +2017,8 @@ class Installer:
             # still be corrected.
             "answers_open": iv.answers_open(state),
             "name_open": iv.name_open(state),
+            # The install has finished once. Until then where the hub is used can be corrected with its name.
+            "installed": state.installed or state.stage is iv.Stage.SUMMARY,
             "preflight": {
                 "printer_address": state.printer_address,
                 "checks": [
