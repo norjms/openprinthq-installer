@@ -20,5 +20,6 @@
   "tests/test_v2_e2e_people.py": 220,
   "tests/test_v2_e2e_standby.py": 150,
   "tests/test_v2_e2e_store.py": 70,
-  "tests/test_v2_e2e_store_updates.py": 83
+  "tests/test_v2_e2e_store_updates.py": 83,
+  "tests/test_v2_e2e_two_factor.py": 200
 }
