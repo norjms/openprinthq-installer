@@ -41,9 +41,11 @@ BASE_DN = "dc=artisanhub,dc=local"
 # The hub's admin and user groups (the hub's own defaults), the farm's owner and user groups (the second opens
 # nothing since the hub's people all open the farm; it stays for installations that have it), and the
 # people besides the owners who may open OrcaSlicer in the browser (the hub's owner turns it on per person
-# on People).
+# on People). OWNERS_GROUP is for the installer: the hub keeps everyone in it whose role on People is Owner
+# (V2-MANAGE-05).
 ADMIN_GROUP = "hub-admins"
 USER_GROUP = "hub-users"
+OWNERS_GROUP = "hub-owners"
 OPHQ_OWNER_GROUP = "openprinthq-owners"
 OPHQ_USER_GROUP = "openprinthq-users"
 ORCASLICER_GROUP = "orcaslicer-users"
@@ -141,8 +143,9 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         f"        - {_q('^' + comp.HUB_SESSION_PATH + '$')}\n"
         "      policy: one_factor"
     )
-    # The installer under the hub's name (B45): the hub's admins only.
-    rules.append(_rule(hub, comp.MANAGE_PATH, (_group(ADMIN_GROUP),)))
+    # The installer under the hub's name (B45): the first owner, and the owners added on People, about whom
+    # the manager asks the hub again (V2-MANAGE-05).
+    rules.append(_rule(hub, comp.MANAGE_PATH, (_group(ADMIN_GROUP), _group(OWNERS_GROUP, USER_GROUP))))
     access = "\n".join(rules)
     # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop and OpenPrintHQ Laser, by the
     # proxy. With neither,

@@ -2,6 +2,7 @@
 only."""
 
 import ipaddress
+import time
 
 import httpx
 import pytest
@@ -43,7 +44,8 @@ def test_the_proxy_sends_manage_to_the_installer_after_authelia_lets_a_hub_admin
     assert proxy.env_dict()["AHI_MANAGE_SECRET"] == secret
     config = authelia.configuration(plan, secrets)
     rule = config.split("^/manage([/?].*)?$", 1)[1].split("policy:", 1)[0]
-    assert f"group:{authelia.ADMIN_GROUP}" in rule and "hub-users" not in rule
+    who = [line.strip() for line in rule.split("subject:", 1)[1].strip().splitlines()]
+    assert who == ['- "group:hub-admins"', '- ["group:hub-owners", "group:hub-users"]']  # not hub-users alone
     assert installer.view()["manage_url"] == "https://beta-hub.example.test/manage/"
 
 
@@ -112,6 +114,88 @@ def test_the_manager_joins_the_stack_network_under_its_name(tmp_path):
     env.self_container = "the-manager"
     join_network(plan, env)
     assert calls == [(network_name(plan), "the-manager", (comp.MANAGER_ALIAS,))]
+
+
+# Owners added on People (V2-MANAGE-05)
+
+
+class HubSays:
+    """The hub, asked whether someone is an owner now."""
+
+    def __init__(self, *owners):
+        self.owners, self.down, self.asked = set(owners), False, []
+
+    def __call__(self, request):
+        assert request.url.path == "/api/setup/v1/installer-access"
+        assert request.headers["authorization"].startswith("Bearer ")
+        if self.down:
+            raise httpx.ConnectError("updating")
+        self.asked.append(request.url.params["login"])
+        return httpx.Response(200, json={"allowed": request.url.params["login"] in self.owners})
+
+
+def _with_added(tmp_path, monkeypatch, *owners):
+    from manager import main
+
+    monkeypatch.setattr(main, "OWNER_SECONDS", 0)
+    installer, _ = _installed(tmp_path)
+    app = create_app(installer.settings, installer)
+    hub = HubSays(*owners)
+    app.state.hub_transport = httpx.MockTransport(hub)
+    secret = installer.store.load_secrets().get(comp.MANAGE_PROXY_SECRET)
+
+    def as_(login, groups="hub-users,hub-owners"):
+        return {caddy.MANAGE_HEADER: secret, "Remote-User": login, "Remote-Groups": groups}
+
+    return TestClient(app, client=AWAY), hub, as_
+
+
+STATE = "/manage/api/v1/install/state"
+
+
+@pytest.mark.req("V2-MANAGE-05")
+def test_an_owner_added_on_people_gets_in_for_as_long_as_the_hub_says_so(tmp_path, monkeypatch):
+    client, hub, as_ = _with_added(tmp_path, monkeypatch, "olga")
+    assert client.get(STATE, headers=as_("olga")).status_code == 200
+    # Authelia still names the group for a minute after the role changed. The hub's answer counts.
+    hub.owners.clear()
+    refused = client.get(STATE, headers=as_("olga"))
+    assert refused.status_code == 401 and refused.headers["x-installer-signin"] == "hub"
+    page = client.get("/manage/", headers=as_("olga"), follow_redirects=False)
+    assert page.status_code == 302 and "/authelia/denied?app=" in page.headers["location"]
+    # In the middle of an update the hub does not answer, and the owner who started it still sees it through.
+    hub.down = True
+    assert client.get(STATE, headers=as_("olga")).status_code == 200
+    # Neither the group's name from anywhere else nor another group opens it.
+    for headers in (as_("adam", "hub-users"), {**as_("olga"), caddy.MANAGE_HEADER: "a guess"}):
+        assert client.get(STATE, headers=headers).status_code == 403
+
+
+@pytest.mark.req("V2-MANAGE-05")
+def test_the_first_owner_is_never_asked_about(tmp_path, monkeypatch):
+    client, hub, as_ = _with_added(tmp_path, monkeypatch)
+    assert client.get(STATE, headers=as_("norjms", "hub-admins,hub-users,hub-owners")).status_code == 200
+    assert hub.asked == []
+
+
+@pytest.mark.req("V2-MANAGE-05")
+@pytest.mark.parametrize("path", ["auth/password-link", "store/password-link", "addons/phone/key"])
+def test_what_is_the_first_owners_own_stays_theirs(tmp_path, monkeypatch, path):
+    client, _, as_ = _with_added(tmp_path, monkeypatch, "olga")
+    url, screens = f"/manage/api/v1/install/{path}", {"X-Installer": "1"}
+    refused = client.post(url, headers={**as_("olga"), **screens})
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "FIRST_OWNER_ONLY"
+    first = client.post(url, headers={**as_("norjms", "hub-admins,hub-users"), **screens})
+    assert first.json().get("error", {}).get("code") != "FIRST_OWNER_ONLY"
+
+
+@pytest.mark.req("V2-MANAGE-05")
+def test_a_hub_that_does_not_know_the_question_lets_no_added_owner_in(tmp_path, monkeypatch):
+    client, _, as_ = _with_added(tmp_path, monkeypatch, "olga")
+    odd = (httpx.Response(404), httpx.Response(200, json=["olga"]), httpx.Response(403), httpx.Response(200))
+    for answer in odd:
+        client.app.state.hub_transport = httpx.MockTransport(lambda request, a=answer: a)
+        assert client.get(STATE, headers=as_("olga")).status_code == 401
 
 
 # Behind a reverse proxy the user already runs (V2-MANAGE-04)
@@ -183,6 +267,18 @@ def test_behind_the_users_own_proxy_nobody_else_does(tmp_path):
     # At another name, as from the network, the port stays closed and nobody is asked.
     moved = client.get("/manage/api/v1/install/state", headers={**claims, "Host": "203.0.113.9:18367"})
     assert moved.json()["error"]["code"] == "INSTALLER_MOVED" and len(asked) == seen
+
+
+@pytest.mark.req("V2-MANAGE-05")
+def test_behind_the_users_own_proxy_an_added_owner_gets_in_too(tmp_path):
+    groups = {"Remote-User": "olga", "Remote-Groups": "hub-owners,hub-users"}
+    client, _ = _behind_own_proxy(tmp_path, lambda request: httpx.Response(200, headers=groups))
+    client.app.state.hub_transport = httpx.MockTransport(HubSays("olga"))
+    assert client.get(STATE).status_code == 200
+    client.app.state.hub_transport = httpx.MockTransport(HubSays())
+    time.sleep(2.1)  # the hub's yes is used for two seconds
+    page = client.get("/manage/", follow_redirects=False)
+    assert page.status_code == 302 and "/authelia/denied?app=" in page.headers["location"]
 
 
 @pytest.mark.req("V2-MANAGE-04")

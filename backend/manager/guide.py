@@ -53,7 +53,8 @@ PHASE_MANUAL: dict[str, str] = {
     "auth": (
         "Start LLDAP with the settings below. Signed in to its web page on the stack network as admin, "
         "create "
-        "the groups hub-admins, hub-users, openprinthq-owners, openprinthq-users and orcaslicer-users; the "
+        "the groups hub-admins, hub-users, hub-owners, openprinthq-owners, openprinthq-users and "
+        "orcaslicer-users; the "
         "user hub, in "
         "lldap_admin, and the user authelia, in lldap_strict_readonly, each with the password you generated; "
         f"and the owner's user, owner, with the address admin@{EXAMPLE_HUB}, in hub-admins and hub-users "
@@ -145,8 +146,8 @@ PHASE_MANUAL: dict[str, str] = {
         f"the path {comp.AUTH_PATH} to Authelia, {comp.MODELS_PATH} to the model library and, with "
         f"OpenPrintHQ Farm, {comp.OPHQ_PATH} to the farm's router, each whole, and allows uploads of any "
         f"size. It also sends {comp.MANAGE_PATH} to the installer on the stack network, port "
-        f"{comp.MANAGER_PORT}, after asking Authelia (hub-admins only), with the header X-Ahi-Manage set "
-        "to a secret you generated and gave the installer."
+        f"{comp.MANAGER_PORT}, after asking Authelia (hub-admins, and whoever is in both hub-owners and "
+        "hub-users), with the header X-Ahi-Manage set to a secret you generated and gave the installer."
     ),
     "proxy_host": (
         "Open the hub's /healthz and Authelia's /api/health at the hub's name, through the proxy, and check "

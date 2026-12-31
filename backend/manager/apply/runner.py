@@ -633,6 +633,8 @@ def _auth(plan: Plan, env: ApplyEnv) -> None:
         groups = [
             authelia.ADMIN_GROUP,
             authelia.USER_GROUP,
+            # Made on every apply too; the hub decides who is in it (V2-MANAGE-05).
+            authelia.OWNERS_GROUP,
             authelia.OPHQ_OWNER_GROUP,
             authelia.OPHQ_USER_GROUP,
             # Made on every apply, so an installation from before it gets it too (V2-ORCA-05).

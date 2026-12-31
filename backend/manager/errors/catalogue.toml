@@ -1780,8 +1780,16 @@ telemetry = true
 [codes.INSTALLER_MOVED]
 message = "This installation is run from the hub now, not from the installer's own port."
 check = [
-  "Open the address in the detail and sign in to the hub as one of its admins.",
+  "Open the address in the detail and sign in to the hub as one of its owners.",
   "If the hub cannot be reached, on this machine run: docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct. It opens this port for 30 minutes and prints a sign-in link.",
+]
+telemetry = false
+
+[codes.FIRST_OWNER_ONLY]
+message = "Only the hub's first owner, who installed it, can do this."
+check = [
+  "Ask them to do it: it is about their own login, or a key that belongs to the installation.",
+  "For a key of your own, open Settings in the hub and make it there.",
 ]
 telemetry = false
 
