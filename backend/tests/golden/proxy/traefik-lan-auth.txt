@@ -2,6 +2,7 @@
 # The hub listens at http://127.0.0.1:8080. If your proxy runs on another machine, use this
 # machine's address there instead of 127.0.0.1.
 # Authelia, for signing in: https://hub.example.lan/authelia, listening at http://127.0.0.1:9091.
+# This installation's settings: https://hub.example.lan/manage, listening at http://127.0.0.1:18367.
 # Each app's path goes to it whole; everything else goes to the hub.
 # A file for Traefik's file provider. Traefik sets no limit on upload size unless a buffering
 # middleware is added, so add none to these routers.
@@ -13,6 +14,11 @@ http:
       entryPoints: [websecure]
       service: artisanhub-auth
       tls: {}  # serves the certificate you give Traefik for this name
+    openprinthq-manage:
+      rule: "Host(`hub.example.lan`) && PathPrefix(`/manage`)"
+      entryPoints: [websecure]
+      service: openprinthq-manage
+      tls: {}  # serves the certificate you give Traefik for this name
     artisanhub:
       rule: "Host(`hub.example.lan`)"
       entryPoints: [websecure]
@@ -23,6 +29,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://127.0.0.1:9091"
+    openprinthq-manage:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18367"
     artisanhub:
       loadBalancer:
         servers:

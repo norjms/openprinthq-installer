@@ -65,6 +65,10 @@ def adopt(ctx: StepContext, values: dict[str, str]) -> StepResult:
         )
     if status.get("via_proxy") is False:
         return StepResult.fail("PROXY_NOT_FORWARDING", "the request reached the hub without passing a proxy")
+    # A setup made before /manage was in it still passes, and says what it lacks (V2-MANAGE-04).
+    settings, _, _ = _through_proxy(ctx, f"{comp.manage_url(ctx.plan)}health")  # type: ignore[arg-type]
+    if settings is None or "artisanhub-manager" not in settings.text:
+        warning = "PROXY_MANAGE_MISSING"
     return StepResult.passed(detail=f"https://{ctx.plan.hostnames['hub']} reaches this hub", warning=warning)  # type: ignore[union-attr]
 
 

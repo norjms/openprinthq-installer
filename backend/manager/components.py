@@ -765,6 +765,9 @@ PHONE_PUSH_RELAY = "https://push.openprinthq.com"
 def _hub_env(plan: Plan) -> dict[str, str]:
     env = {
         "HUB_PUBLIC_URL": f"https://{plan.hostnames['hub']}",
+        # The farm beside it reports printers and jobs there: it does not trust the certificate of a hub used
+        # only at home, and may not reach the public name of one behind a router (V1-HUB-06).
+        "HUB_INTERNAL_URL": f"http://{HUB_HOST}:{HUB_PORT}",
         "HUB_APP_ID": PHONE_APP_ID,
         "HUB_ANDROID_CERT_SHA256": PHONE_APP_ANDROID_CERT,
         "HUB_ANDROID_APK_DIR": HUB_PHONE_APP_DIR,
@@ -778,6 +781,10 @@ def _hub_env(plan: Plan) -> dict[str, str]:
             HUB_SMTP_USER=settings["user"],
             HUB_SMTP_FROM=settings["from"],
         )
+    if proxy_mode(plan) is not Mode.MANAGED:
+        # The user's own proxy may have a certificate the hub does not know, or be out of reach from inside:
+        # the hub's own part of a sign-in stays on the stack network (V1-PROXY-10).
+        env["HUB_OIDC_INTERNAL_URL"] = auth_internal_url()
     from manager import authelia
 
     env.update(
@@ -1347,7 +1354,7 @@ def _models_env(plan: Plan) -> dict[str, str]:
     (norjms/gyroidhub), so sign-in and features are the installer's, not left to its settings page."""
     from manager import authelia
 
-    return {
+    env = {
         "AHI_BASE_PATH": MODELS_PATH,
         # Signed in through Authelia straight away: no second sign-in screen after the hub's.
         "AHI_SSO": "1",
@@ -1371,6 +1378,9 @@ def _models_env(plan: Plan) -> dict[str, str]:
         "AHI_SETTING_ENABLE_SHARING": "false",
         "AHI_SETTING_DEFAULT_THEME": "glass",
     }
+    if proxy_mode(plan) is not Mode.MANAGED:
+        env["AHI_OIDC_INTERNAL_URL"] = auth_internal_url()  # as the hub (V1-PROXY-10)
+    return env
 
 
 def _models_secret_env(plan: Plan, store: SecretStore) -> dict[str, str]:

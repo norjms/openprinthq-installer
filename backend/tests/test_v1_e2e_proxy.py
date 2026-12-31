@@ -240,5 +240,5 @@ def test_the_generated_configuration_works_in_caddy_nginx_and_traefik(
         docker_driver.remove_volume(volume)
     for kind, result in results.items():
         assert result["status"] == "passed", (kind, result)
-        # Each test proxy uses a certificate this machine does not trust, which the check reports.
-        assert result["warning"]["code"] == "PROXY_TLS_UNTRUSTED", (kind, result)
+        # No manager listens beside the proxies here, so the check says that /manage leads nowhere.
+        assert result["warning"]["code"] == "PROXY_MANAGE_MISSING", (kind, result)

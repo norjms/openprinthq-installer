@@ -147,6 +147,12 @@ def test_a_pairing_code_comes_with_the_hubs_address_and_the_docker_command(tmp_p
     command = got["command"]
     assert "--network host" in command and f"LINK_HUB=https://{HUB}" in command
     assert "LINK_PAIR_CODE=KX7P-29QD-MV4A" in command and command.endswith(comp.LINK_SITE_IMAGE)
+    ways = {w["id"]: w for w in got["commands"]}
+    assert list(ways) == ["windows", "mac", "docker"] and ways["docker"]["command"] == command
+    assert ways["mac"]["command"] == f"sudo openprinthq-link connect https://{HUB} KX7P-29QD-MV4A"
+    # Link's service on Windows reads these two from its settings file, and pairs again without site.json.
+    for part in (f"'hub=https://{HUB}'", "'code=KX7P-29QD-MV4A'", "site.json", "Restart-Service"):
+        assert part in ways["windows"]["command"]
     view = installer.view()
     assert [s["id"] for s in view["printer_sites"]] == ["link.site"]  # offered on the summary, optional
     assert "link.site" not in view["pending"]["later"]

@@ -669,6 +669,14 @@ check = [
 ]
 telemetry = true
 
+[codes.PROXY_MANAGE_MISSING]
+message = "Your proxy does not lead to this installation's settings yet, at /manage under the hub's name."
+check = [
+  "Add the part for /manage from the configuration shown here to your proxy, then check again.",
+  "Until then the settings open on this machine only, or for 30 minutes after the signin-link --direct command.",
+]
+telemetry = true
+
 [codes.PROXY_NOT_FORWARDING]
 message = "The request reached the hub directly, not through a proxy."
 check = [

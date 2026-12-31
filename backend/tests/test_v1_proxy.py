@@ -3,6 +3,7 @@ Caddy (V1-PROXY-03), its certificates (V1-PROXY-04, V1-PROXY-05), uploads (V1-PR
 outside (V1-PROXY-07). Unit level, against fakes; the e2e suite runs the real proxies."""
 
 import json
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -175,14 +176,18 @@ def _adopted(tmp_path):
     return installer, hub
 
 
-@pytest.mark.req("V1-PROXY-02")
-def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp_path, monkeypatch):
+@pytest.mark.req("V1-PROXY-02", "V2-MANAGE-04")
+@pytest.mark.parametrize("manage", [True, False])
+def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp_path, monkeypatch, manage):
     installer, hub = _adopted(tmp_path)
 
     def through_proxy(request):
         if request.url.path == "/authelia/api/health":
             assert request.url.host == "hub.example.lan"
             return httpx.Response(200)
+        if request.url.path == "/manage/health":
+            there = {"service": "artisanhub-manager"}
+            return httpx.Response(200, json=there) if manage else httpx.Response(404)
         assert request.url.host == "hub.example.lan"
         hub.hit(request.url.path.rsplit("/", 1)[-1], via_proxy=True)
         return httpx.Response(200, json={"ok": True})
@@ -192,6 +197,8 @@ def test_the_adopted_proxy_is_verified_by_a_one_time_token_reaching_this_hub(tmp
     result = view["steps"][1]["result"]
     assert result["status"] == "passed", result
     assert view["pending"]["later"] == ["auth.signin", "backup.setup"]
+    # A setup from before /manage was part of it passes, and says what is missing (V2-MANAGE-04).
+    assert (result.get("warning") or {}).get("code") == (None if manage else "PROXY_MANAGE_MISSING")
 
 
 @pytest.mark.req("V1-PROXY-02")
@@ -225,7 +232,7 @@ def test_an_untrusted_certificate_passes_with_a_warning(tmp_path, monkeypatch):
 
     def handler(request):
         hub.hit(request.url.path.rsplit("/", 1)[-1])
-        return httpx.Response(200)
+        return httpx.Response(200, json={"service": "artisanhub-manager"})
 
     def https(verify):
         if verify:
@@ -250,6 +257,21 @@ def _patch_https(installer, monkeypatch, https):
         return made
 
     monkeypatch.setattr(installer, "_ctx", ctx)
+
+
+@pytest.mark.req("V1-PROXY-10")
+@pytest.mark.parametrize("own", [True, False])
+def test_behind_the_users_own_proxy_the_apps_ask_authelia_inside(tmp_path, own):
+    """Only the user's devices may know its certificate, and then no sign-in through it worked."""
+    installer, driver, *_ = make_installer(tmp_path)
+    _answer(installer, proxy=ComponentChoice(choice="have" if own else "need"))
+    installer.start_apply(background=False)
+    specs = {c.spec.aliases[0]: c.spec.env_dict() for c in driver.containers.values() if c.spec.aliases}
+    inside = "http://authelia:9091/authelia" if own else None
+    assert specs["hub"].get("HUB_OIDC_INTERNAL_URL") == inside
+    assert specs["hub"]["HUB_OIDC_ISSUER"] == "https://hub.example.lan/authelia"
+    if "models" in specs:
+        assert specs["models"].get("AHI_OIDC_INTERNAL_URL") == inside
 
 
 @pytest.mark.req("V1-PROXY-02")
@@ -453,6 +475,44 @@ def test_the_hub_certificate_is_reissued_only_when_its_names_change(tmp_path):
 )
 def test_the_authority_covers_only_this_installs_names(host, root):
     assert tls._domain_root(host) == root
+
+
+@pytest.mark.req("V1-PROXY-09")
+def test_the_home_certificate_renews_itself_at_night_in_its_last_30_days(tmp_path):
+    installer, driver, *_ = make_installer(tmp_path)
+    _answer(installer)
+    installer.start_apply(background=False)
+    before = installer.store.load_secrets()
+    ends = tls.describe(before.get(tls.HUB_CERT)).not_after
+    night = ends.replace(hour=3, minute=10)
+    assert installer.renew_certificate_once(night - timedelta(days=40)) is False
+    assert installer.renew_certificate_once((night - timedelta(days=20)).replace(hour=14)) is False  # by day
+    real, tls._now = tls._now, lambda: night - timedelta(days=20)
+    try:
+        assert installer.renew_certificate_once(night - timedelta(days=20)) is True
+    finally:
+        tls._now = real
+    after = installer.store.load_secrets()
+    assert after.get(tls.CA_CERT) == before.get(tls.CA_CERT)  # every device still trusts it
+    renewed = tls.describe(after.get(tls.HUB_CERT))
+    assert renewed.not_after > ends + timedelta(days=300) and renewed.names == ("hub.example.lan",)
+    assert seeded(driver, "proxy-config")["lan.crt"].startswith(after.get(tls.HUB_CERT))
+    assert installer.renew_certificate_once(night - timedelta(days=19)) is False  # a fresh one is left alone
+
+
+@pytest.mark.req("V1-PROXY-09")
+def test_a_home_certificate_about_to_end_does_not_wait_for_the_night(tmp_path):
+    installer, *_ = make_installer(tmp_path)
+    _answer(installer)
+    installer.start_apply(background=False)
+    ends = tls.describe(installer.store.load_secrets().get(tls.HUB_CERT)).not_after
+    noon = (ends - timedelta(days=2)).replace(hour=12)
+    assert installer.certificate_due(noon) and not installer.certificate_due(noon - timedelta(days=5))
+    # A public certificate is the proxy's own to renew.
+    other, *_ = make_installer(tmp_path / "public")
+    _answer(other, away=True, host="hub.example.org")
+    other.start_apply(background=False)
+    assert not other.certificate_due(noon)
 
 
 # V1-PROXY-07

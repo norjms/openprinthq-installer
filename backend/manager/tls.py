@@ -27,9 +27,10 @@ HUB_KEY = "secret:tls.hub_key"
 HUB_CERT = "secret:tls.hub_cert"
 
 CA_DAYS = 3650
-# Apple devices refuse certificates valid for more than 398 days, so the hub's stays under that and is
-# renewed by applying again.
+# Apple devices refuse certificates valid for more than 398 days, so the hub's stays under that. In its
+# last 30 days it is issued again by any apply, and by the manager itself at night (V1-PROXY-09).
 LEAF_DAYS = 397
+RENEW_BEFORE = dt.timedelta(days=30)
 
 
 def _now() -> dt.datetime:
@@ -153,6 +154,13 @@ def lan_hostnames(plan: Plan) -> list[str]:
     return sorted(set(plan.hostnames.values()), key=lambda h: (h != plan.hostnames["hub"], h))
 
 
+def home_names(plan: Plan) -> list[str]:
+    """The names with no public certificate, which get one from the installation's own authority."""
+    from manager import components as comp
+
+    return [name for name in lan_hostnames(plan) if name not in comp.acme_names(plan)]
+
+
 def authority_covers(ca_cert_pem: str, hostnames: list[str]) -> bool:
     """Whether the authority's name constraint allows every name, as after a restore onto a new domain."""
     cert = x509.load_pem_x509_certificate(ca_cert_pem.encode("ascii"))
@@ -181,7 +189,7 @@ def ensure_lan_certificates(plan: Plan, store: SecretStore, names: list[str] | N
             changed = renewed = True
         current = None if renewed or not store.has(HUB_CERT) else describe(store.get(HUB_CERT))
         stale = current is None or set(current.names) != set(names)
-        stale = stale or current.not_after - _now() < dt.timedelta(days=30)
+        stale = stale or current.not_after - _now() < RENEW_BEFORE
         if stale:
             cert, key = issue(store.get(CA_CERT), store.get(CA_KEY), names)
             store.put(HUB_CERT, cert)
