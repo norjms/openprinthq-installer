@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 275,
-  "version": "2026.12.31-275",
-  "commit": "1ca4166d1a51c12e5797d68cd05c56c27c7215b6",
-  "built_at": "2026-12-31T01:40:19Z",
-  "published_at": "2026-12-31T01:46:04Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-1ca4166@sha256:151e44dbff240d4b7e2621a11843660eb8dd30437265d70cf849f195a2376680",
+  "number": 277,
+  "version": "2026.12.31-277",
+  "commit": "cfc0e29f2ff080ee500fbdbceeb5ce6d7fe54b1b",
+  "built_at": "2026-12-31T02:45:55Z",
+  "published_at": "2026-12-31T02:53:21Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-cfc0e29@sha256:6fc4d0d8c98bd3dc89792a757cb1e5e195497d58821162e5e3afc87f4d6f4981",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-2435d8c@sha256:58c801e3be7bd1ec7e4f52eb8e34b437e7287e211fc5e283f8e85640d8f86486",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-967708c@sha256:cba2096966831a545c6847a78c7bdde3d33969ed160f1cd293cabf516b585cc2",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-4a68510@sha256:59bf31198bed92e92fe4f3d9af8e6e014469ffe106387fb604eea8b6bd42417d",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-c473cde@sha256:2b68ef902aa024bd0e7d3b94d3d8c91a553bf4a9648b215a5c3170a81600e767",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-4a68510@sha256:5929bd84588304131101e1bc0dc97098e3b6585dccbcd2621a70e00d63cb185b",
+    "hub": "ghcr.io/norjms/openprinthq:sha-c473cde@sha256:f10f0601a6a72ba1020562a305e4b515352db2a4de632ca6eff31ba6e0952f13",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -34,22 +34,20 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Charge every toolhead's spool, name generic spools from their tag, and install on a Snapmaker U1's toolheads",
-    "Alerts: the phone app first, the rest under \"Other ways\" (OPHQ-374)",
-    "A tag of your own can stand for a place, and a spool is known by any of its tags",
-    "linuxserver.io OrcaSlicer v2.5.5-ls62"
+    "Test of the small printer cards waits for the plate button",
+    "Filament: storage locations of your own, with labels"
   ],
   "apps": {
     "android": {
       "version": "0.33.0",
-      "code": 524192,
-      "commit": "14f838a9a068435c3a3bfc268902b5fff038f1b9",
-      "sha256": "3b47e6a4c79f63ba030aa1fbd811befb963b3f3952d02e15518506cd0d1a20c0"
+      "code": 524274,
+      "commit": "115e1f7670f5ef5627c12625364b7e7f893312dc",
+      "sha256": "5fecc59c26b3648ea5dc90abc15f643c4b92b4d2002df30862bdba2eea47ffb1"
     },
     "ios": {
       "version": "0.33.0",
-      "build": "2612310141",
-      "commit": "14f838a9a068435c3a3bfc268902b5fff038f1b9"
+      "build": "2612310246",
+      "commit": "115e1f7670f5ef5627c12625364b7e7f893312dc"
     }
   }
 }
