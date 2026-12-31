@@ -230,7 +230,8 @@
           <span class="dot" aria-hidden="true"></span>
         </div>
         <p class="body-2">
-          This machine follows the other server from now on. Its own older copy of the hub is removed.
+          This machine follows the other server from now on. Its own older copy of the hub is removed. Its
+          model files stay.
         </p>
       </div>
       <div class="choice">
@@ -320,7 +321,7 @@
         <div class="option">
           <input type="checkbox" class="toggle" id="standby-replace" bind:checked={replace} required />
           <label for="standby-replace"
-            >Remove this machine's own copy of the hub. This cannot be undone.</label
+            >Remove this machine's own copy of the hub, except its model files. This cannot be undone.</label
           >
         </div>
       {/if}

@@ -22,6 +22,9 @@ Restore checks the whole backup, including every encrypted chunk, before it chan
 writes the secrets and the interview state, refills the data volumes, and runs a normal apply in which the
 database phase loads the dumps into empty databases before anything that uses them first starts. A new
 hostname is written through the plan, and the steps that depend on it are marked to run again (decision 38).
+
+On a machine that already runs the hub, a restore removes only what the backup can put back. A volume the
+backup does not hold, the model files above all, stays as it is (``kept_volumes``, V1-BACK-08).
 """
 
 import base64
@@ -32,7 +35,7 @@ import re
 import shutil
 import tarfile
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -147,6 +150,47 @@ def items(
 
 def volume_name(plan: Plan, item: Item) -> str:
     return f"{prefix(plan)}-{item.component}-{item.volume}"
+
+
+# Volumes whose contents the installer writes itself at every apply, from the plan and the secrets. Left from
+# before a restore they would hold the old secrets, so a restore always starts them empty.
+_WRITTEN_BY_APPLY = (
+    ("auth", "config"),
+    ("auth", "sessions"),
+    ("directory", "data"),
+    ("openprinthq", "router"),
+    ("proxy", "config"),
+)
+LIBRARY = ("hub", "library")  # the model files
+
+
+def library_volume(install_id: str) -> str:
+    return f"ahi-{install_id}-{LIBRARY[0]}-{LIBRARY[1]}"
+
+
+def kept_volumes(
+    driver: Driver, install_id: str, plan: Plan | None = None, members: Iterable[Any] = ()
+) -> list[str]:
+    """The volumes on this machine that putting a backup back must leave alone, because the backup cannot fill
+    them again (V1-BACK-08). ``members``: what that backup holds, as items or the manifest's entries. Without
+    a ``plan`` the backup is of another installation: nothing of this one comes back, and only its model
+    files stay."""
+    here = [v.name for v in driver.list_volumes(install_labels(install_id))]
+    if plan is None:
+        return [name for name in here if name == library_volume(install_id)]
+    base = prefix(plan)
+    refilled = {f"{base}-{component}-{suffix}" for component, suffix in _WRITTEN_BY_APPLY}
+    for member in members:
+        about = member if isinstance(member, dict) else vars(member)
+        kind, component = about.get("kind"), about.get("component")
+        if kind == "volume":
+            refilled.add(f"{base}-{component}-{about.get('volume', '')}")
+        elif kind == "postgres":
+            # The one Postgres holds every database, under either name (round 29).
+            refilled |= {f"{base}-database-data", f"{base}-stackdb-data"}
+        elif kind == "mysql":
+            refilled.add(f"{base}-store-db")
+    return [name for name in here if name not in refilled]
 
 
 @dataclass(frozen=True)
@@ -694,6 +738,22 @@ def _volume(
             driver.start(name)
 
 
+def items_here(driver: Driver, plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
+    """``items`` for this machine as it is now, with the desktops and shared folders people have on it."""
+    homes: tuple[str, ...] = ()
+    shares: tuple[str, ...] = ()
+    shared_config = True
+    if tier == "full" and comp.per_person(plan):
+        from manager import desktops
+
+        homes = tuple(desktops.homes(plan, driver))
+        shares = tuple(desktops.share_volumes(plan, driver))
+        shared_config = desktops.shared_config_volume(plan) in {
+            v.name for v in driver.list_volumes(install_labels(plan.install_id))
+        }
+    return items(plan, tier, include_library, homes, shared_config, shares)
+
+
 def backup_filename(install_id: str, tier: str, when: datetime) -> str:
     """Sorts by time; the random end keeps two backups in the same second apart."""
     return f"artisanhub-{install_id}-{when.strftime('%Y%m%d-%H%M%S')}-{tier}-{token_hex(3)}{EXTENSION}"
@@ -739,18 +799,7 @@ def create_backup(
         )
         writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
         writer.add_encrypted("release.json", io.BytesIO(json.dumps(release or {}).encode()), kind="release")
-        homes: tuple[str, ...] = ()
-        shares: tuple[str, ...] = ()
-        shared_config = True
-        if tier == "full" and comp.per_person(plan):
-            from manager import desktops
-
-            homes = tuple(desktops.homes(plan, driver))
-            shares = tuple(desktops.share_volumes(plan, driver))
-            shared_config = desktops.shared_config_volume(plan) in {
-                v.name for v in driver.list_volumes(install_labels(plan.install_id))
-            }
-        for item in items(plan, tier, include_library, homes, shared_config, shares):
+        for item in items_here(driver, plan, tier, include_library):
             about = {"kind": item.kind, "component": item.component, "volume": item.volume}
 
             def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:

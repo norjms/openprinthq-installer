@@ -416,7 +416,12 @@ class Standby:
 
         installer = self.installer
         me = self.settings.self_container
-        teardown(install_id, installer.driver(), remove_data=True, detach=(me,) if me else ())
+        driver, plan = installer.driver(), installer.load().plan
+        # What no full backup holds, the model files above all, is on this machine alone: it stays, and is
+        # there again if this server takes the hub over later (V1-BACK-08).
+        held = backups.items_here(driver, plan, "full") if plan is not None else []
+        keep = backups.kept_volumes(driver, install_id, plan, held)
+        teardown(install_id, driver, remove_data=True, detach=(me,) if me else (), keep=keep)
         installer.store.save_apply({})
         installer.store.save_backup({})
         installer.save(iv.load_state(None))

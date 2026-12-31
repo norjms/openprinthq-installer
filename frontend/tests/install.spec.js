@@ -212,6 +212,8 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   expect(names[0]).toBe("The hub's name");
   // A fresh manager replaces nothing.
   await expect(page.getByTestId('replaces')).toHaveCount(0);
+  // Nor has it any model files, and this backup does not bring them (V1-BACK-08).
+  await expect(checked.getByTestId('model-files')).toContainText('It does not hold the model files');
   await checked.getByLabel("The hub's name").fill('hub.newshop.lan');
   await accessible(page, 'restore checked');
   await checked.getByRole('button', { name: 'Restore' }).click();
@@ -227,6 +229,9 @@ test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1
   await page.getByRole('button', { name: 'Check the backup' }).click();
   const replaces = page.getByTestId('replaces');
   await expect(replaces).toContainText('-hub-hub');
+  // What the backup cannot bring back stays, and the page says so first (V1-BACK-08).
+  await expect(replaces.getByTestId('keeps')).toContainText('-hub-library');
+  await expect(page.getByTestId('model-files')).toContainText('stay as they are');
   const restore = page.getByTestId('restore-check').getByRole('button', { name: 'Restore' });
   await expect(restore).toBeDisabled();
   await replaces.getByLabel('Replace everything listed above').check();

@@ -1087,7 +1087,7 @@ class Installer:
         finally:
             local.unlink(missing_ok=True)
 
-    def _replaces(self, install_ids: set[str]) -> list[str]:
+    def _replaces(self, install_ids: set[str], keeps: list[str]) -> list[str]:
         from manager.driver.base import INSTALL_LABEL
 
         driver = self.driver()
@@ -1095,7 +1095,15 @@ class Installer:
         for install_id in sorted(install_ids):
             selector = {INSTALL_LABEL: install_id}
             found += [f"container {c.name}" for c in driver.list_containers(selector)]
-            found += [f"volume {v.name}" for v in driver.list_volumes(selector)]
+            found += [f"volume {v.name}" for v in driver.list_volumes(selector) if v.name not in keeps]
+        return found
+
+    def _keeps(self, install_ids: set[str], opened: backups.Opened) -> list[str]:
+        """The volumes here that restoring this backup leaves alone: it cannot refill them (V1-BACK-08)."""
+        driver, found = self.driver(), []
+        for install_id in sorted(install_ids):
+            plan = opened.plan if install_id == opened.plan.install_id else None
+            found += backups.kept_volumes(driver, install_id, plan, opened.members)
         return found
 
     def restore_check(
@@ -1106,7 +1114,9 @@ class Installer:
             self._busy()
             opened = self._open_backup(folder, name, passphrase, credentials)
             current = self.load()
-            replaces = self._replaces({current.install_id, opened.plan.install_id})
+            ids = {current.install_id, opened.plan.install_id}
+            keeps = self._keeps(ids, opened)
+            replaces = self._replaces(ids, keeps)
             shutil.rmtree(self._restore_dir(), ignore_errors=True)
         manifest = opened.manifest
         return {
@@ -1117,6 +1127,15 @@ class Installer:
             "hostnames": dict(opened.plan.hostnames),
             "components": {k: v.mode.value for k, v in opened.plan.components.items()},
             "replaces": replaces,
+            "keeps": keeps,
+            # Where the models' files come from: this backup, this machine, or nowhere.
+            "model_files": (
+                "restored"
+                if opened.item(backups.LIBRARY[0], "volume", backups.LIBRARY[1])
+                else "kept"
+                if backups.library_volume(opened.plan.install_id) in keeps
+                else "missing"
+            ),
         }
 
     def restore(
@@ -1149,7 +1168,8 @@ class Installer:
         with self.lock:
             current = self.load()
             ids = {current.install_id, opened.plan.install_id}
-            replaces = self._replaces(ids)
+            keeps = self._keeps(ids, opened)
+            replaces = self._replaces(ids, keeps)
             if replaces and not confirm:
                 shutil.rmtree(self._restore_dir(), ignore_errors=True)
                 raise InstallerError("RESTORE_CONFIRM_NEEDED", "; ".join(replaces))
@@ -1174,7 +1194,7 @@ class Installer:
             driver = self.driver()
             detach = (self.settings.self_container,) if self.settings.self_container else ()
             for install_id in sorted(ids):
-                teardown(install_id, driver, remove_data=True, detach=detach)
+                teardown(install_id, driver, remove_data=True, detach=detach, keep=keeps)
             # Credentials given for the bucket or server the backup came from stay, for the nightly backups.
             given = self._with_credentials(credentials)
             from manager import remote

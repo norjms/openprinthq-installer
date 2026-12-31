@@ -116,7 +116,7 @@ document after its change:
 | `POST /orcaslicer/update` | none | Installs the release on offer: its two images go into the plan and the update is applied (202), replacing the desktop, its router and the farm's slicing service; volumes stay. Once done, the hub's alert closes. `ORCA_UPDATE_NONE` when nothing newer is on offer. |
 | `GET /standby` | none | The `standby` part of the state (V2-STBY-01): `role` (none, `main`, `standby` or `stopped`), `error`, `address`, and by role what the page shows: `watch` and the standby last `seen`; or the `copy` held, `images`, `main` and `ready`; or `taken_at`. |
 | `POST /standby/watch` | `{"on": true}` | On the main server: copy the databases every hour for a standby server, or stop. |
-| `POST /standby/follow` | `{"folder": "...", "passphrase": "...", "credentials": {...}, "confirm": false}` | Makes this machine the standby of the hub whose backups are there. `confirm` only on a server whose hub another one took over: its own copy of the hub is removed. |
+| `POST /standby/follow` | `{"folder": "...", "passphrase": "...", "credentials": {...}, "confirm": false}` | Makes this machine the standby of the hub whose backups are there. `confirm` only on a server whose hub another one took over: its own copy of the hub is removed, except what no backup holds, such as the model files. |
 | `POST /standby/check` | none | Looks at the backup place now (202). |
 | `POST /standby/leave` | none | No longer a standby: the copy is removed. |
 | `POST /standby/take-over` | `{"other_is_off": true}` | Runs the hub here from its newest copy (202). `STANDBY_MAIN_ANSWERS` while the main server does. |

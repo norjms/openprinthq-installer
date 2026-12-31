@@ -284,7 +284,10 @@ def test_the_old_main_server_becomes_the_standby_after_a_yes(pair):
     pair.main.standby.tick(force=True)
     view = pair.main.standby.view()
     assert view["role"] == "standby" and view["ready"], view
-    assert pair.a.list_volumes({INSTALL_LABEL: pair.plan.install_id}) == []
+    # Its own older copy is gone, except the model files, which no backup holds (V1-BACK-08).
+    kept = [v.name for v in pair.a.list_volumes({INSTALL_LABEL: pair.plan.install_id})]
+    assert kept == [f"ahi-{pair.plan.install_id}-hub-library"]
+    assert pair.a.volume_files[kept[0]]
 
 
 @pytest.mark.req("V2-STBY-06")

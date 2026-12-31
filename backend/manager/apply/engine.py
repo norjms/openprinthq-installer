@@ -9,7 +9,7 @@ production components (they arrive in v1), so the tests supply a small demo cata
 """
 
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from manager import gpu
@@ -353,9 +353,14 @@ def _create(driver: Driver, spec: ContainerSpec, selector: dict[str, str]) -> No
 
 
 def teardown(
-    install_id: str, driver: Driver, remove_data: bool = False, detach: tuple[str, ...] = ()
+    install_id: str,
+    driver: Driver,
+    remove_data: bool = False,
+    detach: tuple[str, ...] = (),
+    keep: Collection[str] = (),
 ) -> list[str]:
-    """Remove everything labelled with this install ID; volumes only when ``remove_data`` is set.
+    """Remove everything labelled with this install ID; volumes only when ``remove_data`` is set, and never
+    those named in ``keep`` (manager.backups.kept_volumes).
 
     ``detach`` names containers the installer did not create but joined to the stack network, such as the
     manager itself, which are detached rather than removed.
@@ -372,6 +377,8 @@ def teardown(
         removed.append(f"network {network.name}")
     if remove_data:
         for volume in driver.list_volumes(selector):
+            if volume.name in keep:
+                continue
             driver.remove_volume(volume.name)
             removed.append(f"volume {volume.name}")
     return removed

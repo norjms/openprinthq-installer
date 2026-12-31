@@ -321,7 +321,9 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     listing = target.list_backups(FOLDER)
     assert [b["name"] for b in listing["backups"]] == [name]
     check = target.restore_check(FOLDER, name, PASS)
-    assert check["install_id"] == plan.install_id and check["replaces"] == []
+    assert check["install_id"] == plan.install_id and check["replaces"] == [] and check["keeps"] == []
+    # A new machine has no model files, and this backup does not bring them: the page says so.
+    assert check["model_files"] == "missing"
     assert check["hostnames"] == {"hub": "hub.workshop.lan"}
     view = target.restore(FOLDER, name, PASS, {"hub": "hub.newshop.lan"}, background=False)
     assert view["apply"]["state"] == "done", view["apply"]
@@ -443,6 +445,74 @@ def test_a_restore_over_a_running_stack_needs_confirming_and_says_what_it_replac
     assert view["rerun"] == []
     assert all(s["rerun_note"] == "" for s in view["steps"])
     assert {c.labels[INSTALL_LABEL] for c in driver.list_containers({})} == {plan.install_id}
+
+
+def _drop_databases_with_their_volume(driver, pg):
+    """Docker's Postgres keeps every database in its volume; the fake one is told when that goes."""
+    original = driver.remove_volume
+
+    def remove_volume(volume):
+        original(volume)
+        if volume.endswith("-database-data"):
+            for database in ("hub", "authelia", "lldap"):
+                pg.tables.pop(database, None)
+
+    driver.remove_volume = remove_volume
+
+
+def _volume(driver, plan, suffix):
+    return {k: f.data for k, f in driver.volume_files.get(f"ahi-{plan.install_id}-{suffix}", {}).items()}
+
+
+@pytest.mark.req("V1-BACK-08")
+@pytest.mark.parametrize("tier", ["full", "databases"])
+def test_a_restore_on_the_same_machine_keeps_every_file_the_backup_cannot_bring_back(tmp_path, tier):
+    installer, driver, hub, pg = _install(tmp_path)
+    plan = _with_data(installer, driver, pg)
+    prefix = f"ahi-{plan.install_id}"
+    _set_up_backups(installer)
+    name = _backup(installer, tier)
+    put_files(driver, f"{prefix}-hub-data", {"uploads/later.3mf": b"made after the backup"})
+    models = _volume(driver, plan, "hub-library")
+    assert models
+    check = installer.restore_check(FOLDER, name, PASS)
+    # Said before anything is touched: what goes, and what stays because this backup does not hold it.
+    assert f"volume {prefix}-database-data" in check["replaces"]
+    assert f"volume {prefix}-hub-library" not in check["replaces"]
+    assert f"{prefix}-hub-library" in check["keeps"]
+    assert check["model_files"] == "kept"
+    assert (f"{prefix}-hub-data" in check["keeps"]) is (tier == "databases")
+    pg.tables["hub"]["products"].append("made after the backup")
+    _drop_databases_with_their_volume(driver, pg)
+    hub.reach.clear()
+    view = installer.restore(FOLDER, name, PASS, confirm=True, background=False)
+    assert view["apply"]["state"] == "done", view["apply"]
+    assert pg.tables["hub"] == {"products": ["benchy", "planter"]}
+    assert _volume(driver, plan, "hub-library") == models
+    # The hub's own files are the backup's where it holds them, and left alone where it does not.
+    later = any("later" in path for path in _volume(driver, plan, "hub-data"))
+    assert later is (tier == "databases")
+
+
+@pytest.mark.req("V1-BACK-08")
+def test_a_restore_keeps_the_model_files_of_a_different_installation_too(tmp_path):
+    installer, driver, hub, pg = _install(tmp_path)
+    _with_data(installer, driver, pg)
+    _set_up_backups(installer)
+    name = _backup(installer, "full")
+    here, d2, hub2, pg2 = _install(tmp_path, "two", hostname="hub.other.lan")
+    other = _with_data(here, d2, pg2)
+    d2.host_files[FOLDER] = driver.host_files[FOLDER]
+    check = here.restore_check(FOLDER, name, PASS)
+    assert check["keeps"] == [f"ahi-{other.install_id}-hub-library"]
+    # The files that stay are the other hub's: this backup's own models come back without theirs.
+    assert check["model_files"] == "missing"
+    _drop_databases_with_their_volume(d2, pg2)
+    hub2.reach.clear()
+    view = here.restore(FOLDER, name, PASS, confirm=True, background=False)
+    assert view["apply"]["state"] == "done", view["apply"]
+    assert _volume(d2, other, "hub-library")
+    assert f"ahi-{other.install_id}-hub-data" not in d2.volumes
 
 
 @pytest.mark.req("V1-BACK-04")

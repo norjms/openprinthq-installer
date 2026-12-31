@@ -166,7 +166,19 @@
     <section class="panel" aria-labelledby="checked-title" data-testid="restore-check">
       <h3 class="panel-title" id="checked-title">This backup</h3>
       <p class="body-2">
-        Made {made(checked.created)}, {checked.tier === 'full' ? "with the hub's files" : 'databases only'}.
+        Made {made(checked.created)}, {checked.tier === 'full'
+          ? "with the hub's databases, pictures, timelapses and settings"
+          : 'databases only'}.
+      </p>
+      <p class="body-2" data-testid="model-files">
+        {#if checked.model_files === 'restored'}
+          It also holds the model files (STL, 3MF and the like), which come back too.
+        {:else if checked.model_files === 'kept'}
+          It does not hold the model files (STL, 3MF and the like). The ones on this machine stay as they are.
+        {:else}
+          <strong>It does not hold the model files</strong> (STL, 3MF and the like). Every model will be listed,
+          but its files can't be opened, downloaded or sliced until you add them again.
+        {/if}
       </p>
       <form
         onsubmit={(e) => {
@@ -191,12 +203,18 @@
             <Icon name="warning" size={22} />
             <div class="warning-body">
               <p>
-                Restoring replaces this installation on this machine. Its data is removed and cannot be
-                recovered:
+                Restoring puts this installation back as it was when the backup was made. What was added since
+                is lost and cannot be recovered. This is removed and made again from the backup:
               </p>
               <ul class="plain">
                 {#each checked.replaces as item (item)}<li><code>{item}</code></li>{/each}
               </ul>
+              {#if checked.keeps?.length}
+                <p>This stays as it is, because the backup does not hold it:</p>
+                <ul class="plain" data-testid="keeps">
+                  {#each checked.keeps as item (item)}<li><code>volume {item}</code></li>{/each}
+                </ul>
+              {/if}
               <div class="option">
                 <input type="checkbox" class="toggle" id="confirm" bind:checked={confirm} required />
                 <label for="confirm">Replace everything listed above</label>

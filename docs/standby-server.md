@@ -41,7 +41,8 @@ It finds a signed note at the backup place, stops its hub within a minute or so,
 page (`http://ADDRESS:18367/manage/`). If it can't reach the backup place, it can't know: keep it off the network until
 the share, bucket or SFTP server is back. On its page you choose:
 
-- **Make this the standby server.** It removes its own older copy of the hub and follows the other server.
+- **Make this the standby server.** It removes its own older copy of the hub, except
+  the model files, and follows the other server.
 - **Run the hub here.** Switch the other server off first. The hub starts from the data still on this machine; what
   happened on the other server meanwhile is not in it. To bring that along, make this machine the standby first, then
   take over.
