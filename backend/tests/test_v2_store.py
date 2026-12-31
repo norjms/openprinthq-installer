@@ -213,6 +213,11 @@ def test_the_installer_runs_and_sets_up_the_store_and_gives_the_hub_its_connecti
     assert env["AHI_HOOK_URL"] == "http://hub:8080/hooks/woo"
     assert "define('ARTISAN_HUB_API', 'http://hub:8080');" in env["AHI_CONNECTOR"]
     assert "define('ARTISAN_HUB_HOST', 'hub.workshop.lan');" in env["AHI_CONNECTOR"]
+    # The quote form, from the hub's own repository; its name sorts after the connector's, which it builds on.
+    assert "add_shortcode('artisan_quote'" in env["AHI_QUOTES_PLUGIN"]
+    assert f"wp-content/mu-plugins/{store.QUOTES_FILE}" in store.SETUP_SCRIPT
+    assert store.QUOTES_FILE > store.CONNECTOR_FILE
+    assert "php_value upload_max_filesize 52M" in env["AHI_UPLOADS"]
     assert "BEGIN CERTIFICATE" in env["AHI_CA"]  # a hub used at home: WordPress trusts its authority
     assert env["AHI_HUB_KEY"] == secrets.get(comp.STORE_HUB_KEY)
     # The setup never deactivates or removes a plugin the owner added (V2-STORE-10).

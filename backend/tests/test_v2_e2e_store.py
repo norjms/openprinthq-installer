@@ -108,6 +108,14 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
             refused = http.get(base + "/wp-json/wc/v3/system_status", auth=("ck_wrong", "cs_wrong"))
             assert refused.status_code == 401
 
+            # Customers' models may be larger than PHP's 2 MB, and the store answers with that in .htaccess.
+            assert http.get(base + "/").status_code == 200
+        limits = store.wp_cli(installer.load().plan, docker_driver)(
+            "cd /var/www/html && grep -c upload_max_filesize .htaccess; grep -c 'BEGIN WordPress' .htaccess",
+            {},
+        )
+        assert limits.output.split()[:2] == ["1", "1"], limits.output
+
         # The owner's one-time link opens WordPress's own page for choosing the password.
         api = signed_in(create_app(installer.settings, installer))
         answer = api.post("/api/v1/install/store/password-link")
@@ -122,11 +130,12 @@ def test_the_installer_runs_a_woocommerce_store_connected_to_the_hub(docker_driv
         # The connector WordPress loaded is this installation's.
         cli = store.wp_cli(installer.load().plan, docker_driver)
         result = cli(
-            "cd /var/www/html && wp eval 'echo ARTISAN_HUB_API, \"|\", ARTISAN_HUB_HOST;'",
+            'cd /var/www/html && wp eval \'echo ARTISAN_HUB_API, "|", ARTISAN_HUB_HOST,'
+            ' "|", (int) shortcode_exists("artisan_quote");\'',
             {"WORDPRESS_DB_PASSWORD": secrets.get(comp.STORE_DB_PASSWORD)},
         )
         assert result.code == 0, result.output
-        assert f"http://hub:8080|hub.{e2e_install_id}.example.test" in result.output
+        assert f"http://hub:8080|hub.{e2e_install_id}.example.test|1" in result.output
 
         # The store's administrator is the person's own login, with their password (V2-OWNER-01).
         from tests.support.v1 import LOGIN

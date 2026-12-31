@@ -1,0 +1,7 @@
+# BEGIN OpenPrintHQ uploads (a customer's own model: PHP alone stops at 2 MB)
+<IfModule mod_php.c>
+php_value upload_max_filesize 52M
+php_value post_max_size 56M
+php_value memory_limit 256M
+</IfModule>
+# END OpenPrintHQ uploads
