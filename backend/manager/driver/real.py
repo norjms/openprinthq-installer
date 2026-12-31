@@ -6,6 +6,8 @@ codes so the rest of the installer never sees a Docker exception.
 """
 
 import contextlib
+import logging
+import time
 import uuid
 from typing import BinaryIO
 
@@ -27,6 +29,11 @@ from manager.driver.base import (
     VolumeState,
 )
 from manager.errors import InstallerError
+
+log = logging.getLogger("manager.driver")
+
+# How long to wait before each further try of a download.
+PULL_RETRY_SECONDS = (5, 10, 20)
 
 
 def _label_filter(labels: dict[str, str]) -> dict[str, list[str]]:
@@ -214,6 +221,17 @@ class DockerDriver(Driver):
 
     # Images
     def pull(self, image: str, progress: PullProgress | None = None) -> None:
+        # A registry can fail for a moment, even with "not found" for a layer it has (ghcr.io, Dec 31, 2026).
+        # Docker keeps the layers it already has, so another try only fetches the rest.
+        for wait in PULL_RETRY_SECONDS:
+            try:
+                return self._pull(image, progress)
+            except InstallerError as exc:
+                log.warning("pulling %s failed, trying again in %s s: %s", image, wait, exc.detail)
+                time.sleep(wait)
+        self._pull(image, progress)
+
+    def _pull(self, image: str, progress: PullProgress | None = None) -> None:
         repo, tag = _split_image(image)
         try:
             if progress is None:
