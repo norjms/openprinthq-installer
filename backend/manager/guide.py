@@ -1,6 +1,6 @@
 """The manual install guide for v1, generated from the installer's own definitions (decision 73, V1-DOC-01).
 
-The installer is paid and the hub is open, so everything the installer does has to be possible by hand.
+The installer is closed and the hub is open, so everything the installer does has to be possible by hand.
 This guide is made from the same definitions the installer runs: the components and their pinned images,
 settings and volumes, the order apply brings them up in, and every guide-and-verify step. A change to any
 of them changes the guide, and the golden file shows it.

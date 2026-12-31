@@ -1,6 +1,6 @@
 """Manual documentation generated from the step definitions (decision 73, V0-STEP-05).
 
-The paid installer automates these steps. The open hub must remain complete without it, so the same
+The installer automates these steps. The open hub must remain complete without it, so the same
 step objects that drive the interview also produce the manual guide. One source, two outputs, no drift.
 """
 
