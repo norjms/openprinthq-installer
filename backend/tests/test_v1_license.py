@@ -48,6 +48,57 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
     assert state["license"] == {"accepted": False, "version": lic.LICENSE_VERSION}
 
 
+# The line of the software list each pinned image is under, by the last part of the image's name.
+LISTED = {
+    "openprinthq": "OpenPrintHQ",
+    "openprinthq-postgres": "PostgreSQL",
+    "openprinthq-auth-portal": "Authelia",
+    "valkey": "Valkey",
+    "openprinthq-lldap": "LLDAP",
+    "openprinthq-caddy": "Caddy",
+    "restic": "restic",
+    "rclone": "rclone",
+    "openprinthq-spoolman": "Spoolman",
+    "openprinthq-farm-control-plane": "OpenPrintHQ Farm",
+    "openprinthq-farm-web": "OpenPrintHQ Farm",
+    "openprinthq-farm-router": "OpenPrintHQ Farm",
+    "openprinthq-engine": "OpenPrintHQ engine",
+    "openprinthq-farm-slicer": "Orca Slicer API",
+    "gyroidhub": "gyroidhub (GyroidVault)",
+    "openprinthq-link-server": "OpenPrintHQ Link",
+    "openprinthq-link": "OpenPrintHQ Link",
+    "openprinthq-laser": "OpenPrintHQ Laser",
+    "openprinthq-openscad": "OpenSCAD",
+    "openprinthq-orcaslicer": "OrcaSlicer",
+    "openprinthq-bambustudio": "Bambu Studio",
+    "openprinthq-prusaslicer": "PrusaSlicer",
+    "openprinthq-crealityprint": "Creality Print",
+    "openprinthq-bambusuite": "Bambu Suite",
+    "openprinthq-xtoolstudio": "xTool Studio",
+    "openprinthq-eufymakestudio": "eufyMake Studio",
+    "openprinthq-mariadb": "MariaDB",
+    "wordpress": "WordPress",
+    "cloudflared": "cloudflared",
+    "go2rtc": "go2rtc",
+    "busybox": "BusyBox",
+}
+
+
+@pytest.mark.req("V1-LIC-01")
+def test_the_software_list_names_every_image_the_build_pins():
+    from manager import components as comp
+    from manager import preflight
+
+    pinned = {v for k, v in vars(comp).items() if k.endswith("_IMAGE") and isinstance(v, str)}
+    pinned.add(preflight.PROBE_IMAGE)
+    names = {c.name for c in lic.COMPONENTS}
+    for image in sorted(pinned):
+        name = image.split("@", 1)[0].rsplit("/", 1)[-1].split(":", 1)[0]
+        assert name in LISTED, f"{name}: add it to manager.license.COMPONENTS and here"
+        assert LISTED[name] in names, name
+    assert len(names) == len(lic.COMPONENTS)
+
+
 @pytest.mark.req("V1-LIC-02")
 @pytest.mark.parametrize(
     "path, body",

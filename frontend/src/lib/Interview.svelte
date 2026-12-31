@@ -96,6 +96,9 @@
   // machine's address on the network, but the browser just reached it.
   let pageHost = $state('');
 
+  // The installation finished while this page followed it, and the page may no longer ask (B45).
+  let finished = $state(false);
+
   /** @type {ReturnType<typeof setInterval> | undefined} */
   let timer;
   onMount(() => {
@@ -110,7 +113,7 @@
       // becomes the summary, and stopping on that alone left the screen on Install for good.
       const applying = st?.stage === 'apply' && st?.apply?.state !== 'failed';
       const backingUp = st?.backup?.running;
-      if ((applying || backingUp) && !busy) {
+      if ((applying || backingUp) && !busy && !finished) {
         try {
           const before = st.stage;
           st = await getState();
@@ -118,8 +121,13 @@
             await tick();
             heading?.focus();
           }
-        } catch {
-          /* the next tick tries again */
+        } catch (e) {
+          // Finished: once the hub runs, this port closes to other computers (B45), so the page would stand
+          // still at the last phase. Anything else, the next tick tries again.
+          if (applying && e instanceof ApiError && e.error.code === 'INSTALLER_MOVED') {
+            finished = true;
+            for (const phase of st.apply?.phases ?? []) phase.status = 'done';
+          }
         }
       }
     }, 1000);
@@ -1206,6 +1214,26 @@
         </p>
       </section>
     {:else if st.stage === 'apply'}
+      {#if finished}
+        <section class="panel stack-sm" role="status" aria-labelledby="finished-title" data-testid="finished">
+          <h3 class="panel-title" id="finished-title">OpenPrintHQ is installed</h3>
+          <p>
+            Open <a href={`https://${st.access.hub_hostname}`}>https://{st.access.hub_hostname}</a> and sign
+            in with the login you chose. From now on the installation's settings are at
+            <a href={`https://${st.access.hub_hostname}/manage/`}>https://{st.access.hub_hostname}/manage</a>.
+          </p>
+          {#if !st.access.away_from_home}
+            <p class="body-2">
+              Used only at home, each device must first find this name and trust the hub's certificate. Run
+              this on the machine you installed on, and open the link it prints: for 30 minutes, Names and
+              certificates there has both.
+            </p>
+            <pre class="command"><code
+                >sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct</code
+              ></pre>
+          {/if}
+        </section>
+      {/if}
       {#if st.apply}
         <div class="panel">
           <div class={['bar', { attention: st.apply.state === 'failed' }]} aria-hidden="true">
@@ -1249,7 +1277,14 @@
         </div>
         {#if st.apply.state === 'failed' && st.name_open}
           <!-- A name with a typo would otherwise lock the owner out: Try again only repeats it. -->
-          <HubName name={st.access.hub_hostname} away={!!st.access.away_from_home} {busy} {call} />
+          <HubName
+            name={st.access.hub_hostname}
+            away={!!st.access.away_from_home}
+            first={!st.installed}
+            {busy}
+            {act}
+            {call}
+          />
         {/if}
       {:else}
         <p class="body-2">Starting...</p>

@@ -73,7 +73,8 @@ class Component:
 
 
 # What the installer can set up, as the person sees it on the first screen. Only first-party and third-party
-# software the installer pulls is listed; none of it is redistributed (decision 51).
+# software the installer pulls is listed; none of it is redistributed (decision 51). Every image the build
+# pins has its line: tests/test_v1_license.py refuses one without.
 COMPONENTS: tuple[Component, ...] = (
     Component(
         "OpenPrintHQ",
@@ -112,10 +113,88 @@ COMPONENTS: tuple[Component, ...] = (
         "https://github.com/linuxserver/docker-orcaslicer",
     ),
     Component(
-        "openprinthq-orcaslicer",
-        "linuxserver.io's OrcaSlicer image in the OpenPrintHQ look, when you install it",
+        "openprinthq-desktops",
+        "The desktop apps' images in the OpenPrintHQ look, for each one you install",
         "GNU GPL-3.0",
-        "https://github.com/norjms/openprinthq-orcaslicer",
+        "https://github.com/norjms/openprinthq-desktops",
+    ),
+    Component(
+        "Selkies",
+        "Shows a desktop app in your browser",
+        "MPL-2.0",
+        "https://github.com/selkies-project/selkies",
+    ),
+    Component(
+        "Bambu Studio",
+        "Bambu Lab's slicer in your browser, when you install it",
+        "GNU AGPL-3.0",
+        "https://github.com/bambulab/BambuStudio",
+    ),
+    Component(
+        "PrusaSlicer",
+        "Prusa Research's slicer in your browser, when you install it",
+        "GNU AGPL-3.0",
+        "https://github.com/prusa3d/PrusaSlicer",
+    ),
+    Component(
+        "Creality Print",
+        "Creality's slicer in your browser, when you install it",
+        "GNU AGPL-3.0",
+        "https://github.com/CrealityOfficial/CrealityPrint",
+    ),
+    Component(
+        "Wine",
+        "Runs the three Windows apps below, when you install one",
+        "GNU LGPL-2.1 or later",
+        "https://www.winehq.org",
+    ),
+    Component(
+        "Bambu Suite",
+        "Laser and cutting. Downloaded from Bambu Lab when you first open it",
+        "Bambu Lab's own terms, not open source",
+        "https://bambulab.com/download/suite",
+    ),
+    Component(
+        "xTool Studio",
+        "Laser. Downloaded from xTool when you first open it",
+        "xTool's own terms, not open source",
+        "https://www.xtool.com/pages/software",
+    ),
+    Component(
+        "eufyMake Studio",
+        "UV printing. Downloaded from eufyMake when you first open it",
+        "eufyMake's own terms, not open source",
+        "https://www.eufymake.com/eufymake-studio",
+    ),
+    Component(
+        "OpenPrintHQ Laser",
+        "Laser Crafting's tools, when you choose that craft",
+        "GNU AGPL-3.0",
+        "https://github.com/norjms/openprinthq/tree/main/laser",
+    ),
+    Component(
+        "OpenPrintHQ Link",
+        "Reaches printers on another network, with the farm",
+        "GNU AGPL-3.0",
+        "https://github.com/norjms/openprinthq-link",
+    ),
+    Component(
+        "gyroidhub (GyroidVault)",
+        "The model library",
+        "GNU AGPL-3.0",
+        "https://github.com/norjms/gyroidhub",
+    ),
+    Component(
+        "OpenSCAD",
+        "Makes adjustable models",
+        "GNU GPL-2.0 or later",
+        "https://github.com/openscad/openscad",
+    ),
+    Component(
+        "BOSL2",
+        "The library many adjustable models are written with",
+        "BSD-2-Clause",
+        "https://github.com/BelfrySCAD/BOSL2",
     ),
     Component("go2rtc", "Printer cameras for the farm", "MIT", "https://github.com/AlexxIT/go2rtc"),
     Component(
@@ -143,6 +222,42 @@ COMPONENTS: tuple[Component, ...] = (
         "The stack's databases: the hub's, the logins' and the farm's",
         "PostgreSQL License",
         "https://www.postgresql.org",
+    ),
+    Component(
+        "WordPress",
+        "The store, when you install it",
+        "GNU GPL-2.0 or later",
+        "https://wordpress.org",
+    ),
+    Component(
+        "WooCommerce",
+        "The store's shop, when you install it",
+        "GNU GPL-3.0",
+        "https://github.com/woocommerce/woocommerce",
+    ),
+    Component(
+        "WP-CLI",
+        "Sets the store up and updates it",
+        "MIT",
+        "https://github.com/wp-cli/wp-cli",
+    ),
+    Component(
+        "MariaDB",
+        "The store's database",
+        "GNU GPL-2.0",
+        "https://github.com/MariaDB/server",
+    ),
+    Component(
+        "cloudflared",
+        "Reaches the store through a Cloudflare Tunnel, when you choose one",
+        "Apache-2.0",
+        "https://github.com/cloudflare/cloudflared",
+    ),
+    Component(
+        "BusyBox",
+        "Checks ports and prepares files during the install",
+        "GNU GPL-2.0",
+        "https://busybox.net",
     ),
 )
 

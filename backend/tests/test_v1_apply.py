@@ -290,3 +290,17 @@ def test_a_container_that_keeps_its_images_health_check_keeps_its_spec_hash():
     plain = ContainerSpec(name="x", image="y")
     assert plain.spec_hash() == replace(plain, no_healthcheck=False).spec_hash()
     assert plain.spec_hash() != replace(plain, no_healthcheck=True).spec_hash()
+
+
+@pytest.mark.req("V1-UI-06")
+def test_trying_again_reads_as_under_way_from_the_first_answer(tmp_path, monkeypatch):
+    """The page follows only an apply under way: "failed" in this answer would leave it standing still."""
+    installer, _, hub, _ = make_installer(tmp_path)
+    _ready(installer)
+    hub.fail_status_once = True
+    assert installer.start_apply(background=False)["apply"]["state"] == "failed"
+    monkeypatch.setattr(installer, "_run", lambda plan: None)
+    view = installer.start_apply()
+    assert view["apply"]["state"] == "running" and "error" not in view["apply"]
+    assert "failed" not in {p["status"] for p in view["apply"]["phases"]}
+    assert not any("error" in p for p in view["apply"]["phases"])

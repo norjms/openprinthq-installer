@@ -128,7 +128,7 @@
     </div>
 
     <div class="panel">
-      <h3 class="panel-title" id="components-title">Open-source software the installer can set up</h3>
+      <h3 class="panel-title" id="components-title">Software the installer can set up</h3>
       <p class="muted">
         Each is licensed to you by its own authors under its own license, not under the agreement above, and
         is pulled from its publisher only when your installation needs it.

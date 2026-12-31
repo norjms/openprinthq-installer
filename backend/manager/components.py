@@ -353,8 +353,9 @@ COMPONENTS: dict[str, ComponentInfo] = {
         choices=("have", "need", "skip"),
         skip_consequence=(
             "Without a store the hub keeps no shop: products are not published anywhere and orders do not "
-            "reach the print queue. Shopify and Etsy stay the way to sell without a site of your own. You "
-            "can add a store later."
+            "reach the print queue. The installer can set its own store up only now, not later. "
+            "WooCommerce, Shopify and Etsy shops you already have can be connected in the hub at any time, "
+            "under Connections."
         ),
     ),
     "orcaslicer": ComponentInfo(
@@ -388,8 +389,8 @@ COMPONENTS: dict[str, ComponentInfo] = {
         title="Email, for the hub's alerts and invitations and the store's orders",
         choices=("need", "have", "skip"),
         skip_consequence=(
-            "Without email the hub cannot send alerts or invitations by email, and the store's order emails "
-            "may not arrive. You can set it up later."
+            "Without email the hub cannot send alerts, invitations or a forgotten password's link by email, "
+            "and the store's order emails may not arrive. The installer can set email up only now, not later."
         ),
         labels=(("need", "Send with Resend"), ("have", "My own mail server"), ("skip", "Not yet")),
         # Why Resend (B30, round 39). Resend's free plan as resend.com/pricing gave it on 2026-11-12:

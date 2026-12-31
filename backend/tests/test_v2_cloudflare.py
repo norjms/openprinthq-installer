@@ -9,6 +9,7 @@ import pytest
 
 from manager import cloudflare as cf
 from manager import components as comp
+from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from tests.support.v1 import make_installer, seeded
 from tests.test_v2_store import SHOP, FakeWpCli, shop
@@ -299,3 +300,33 @@ def test_a_tunnel_cloudflare_calls_healthy_is_connected_whatever_its_log_shows(t
     driver.containers[f"ahi-{plan.install_id}-tunnel-cloudflared"].logs = "ERR Request failed\n" * 300
     fake.tunnels["tun1"]["status"] = "healthy"
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
+
+
+@pytest.mark.req("V2-NAME-02")
+@pytest.mark.parametrize("installed", [False, True])
+def test_a_corrected_name_gets_its_record_and_needs_nobody_to_make_it_first(tmp_path, installed):
+    from manager import interview as iv
+
+    fake = FakeCloudflare()
+    installer, *_ = _installer(tmp_path, fake)
+    installer._name_taken = lambda name: False  # noqa: SLF001
+    _answer(installer, ComponentChoice(choice="skip"))
+    installer.verify_step("dns.cloudflare", {"token": TOKEN})
+    installer.start_apply(background=False)
+    state = installer.load()
+    state.stage, state.apply_failed = iv.Stage.APPLY, True
+    state.installed, state.hub_setup_done = installed, True
+    installer.save(state)
+    installer.change_hostname("print.workshop.example", background=False)
+    plan = installer.load().plan
+    zones = plan.components["dns"].options["zones"]
+    assert zones.startswith("print.workshop.example=") and "hub.workshop.example" not in zones
+    assert any(r["name"] == "print.workshop.example" and r["type"] == "A" for r in fake.records.values())
+    # A domain the token cannot see is said, and nothing changes.
+    state = installer.load()
+    state.stage, state.apply_failed = iv.Stage.APPLY, True
+    installer.save(state)
+    with pytest.raises(InstallerError) as caught:
+        installer.change_hostname("print.elsewhere.example", background=False)
+    assert caught.value.code == "CF_ZONE_NOT_FOUND"
+    assert installer.load().hub_hostname == "print.workshop.example"

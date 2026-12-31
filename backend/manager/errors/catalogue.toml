@@ -329,17 +329,17 @@ telemetry = true
 retired = true
 
 [codes.PRE_MEMORY_TOO_SMALL]
-message = "This machine has less than 1 GB of memory, too little for the hub."
+message = "This machine has less than 2 GB of memory, too little for the hub and its farm."
 check = [
-  "Give the machine or virtual machine at least 1 GB of memory, 2 GB with the store or the farm.",
+  "Give the machine or virtual machine at least 2 GB of memory; 4 GB or more is recommended.",
 ]
 telemetry = true
 
 [codes.PRE_MEMORY_BELOW_RECOMMENDED]
-message = "This machine has less than 2 GB of memory: enough for the hub, tight with the store or the farm."
+message = "This machine has less than 4 GB of memory: enough to run the hub, tight while it slices a model."
 check = [
-  "The hub alone runs in 1 GB.",
-  "With the store or OpenPrintHQ Farm, give it 2 GB, or add swap.",
+  "Give the machine 4 GB, or add swap: slicing takes 1 GB or more for a moment, on top of what the hub uses.",
+  "Leave the store and the desktop apps out on this machine: each desktop app open takes about 1.5 GB more.",
 ]
 telemetry = true
 
@@ -648,7 +648,8 @@ message = "The proxy could not get a public certificate for the hub's name."
 check = [
   "Check the name points at your home's public address (a DNS A record), and the change has had time to spread.",
   "Check port 80 on your router forwards to this machine: the certificate authority checks it from outside.",
-  "Run the installation again once that is fixed; it carries on from this step.",
+  "If the name has a typo, or the hub is only used at home, correct that under The hub's name on this page.",
+  "Otherwise run the installation again once that is fixed; it carries on from this step.",
 ]
 telemetry = true
 
@@ -1112,8 +1113,8 @@ message = "The hub's name has no DNS record, so Let's Encrypt cannot check it."
 check = [
   "Add a DNS A record for the hub's name pointing at your home's public address, then wait for it to spread.",
   "Check port 80 on your router forwards to this machine: Let's Encrypt checks the name from outside.",
-  "If the hub is only used at home, go back and choose that instead: the installer then makes its own certificate and needs no public DNS.",
-  "Run the installation again once that is fixed; it carries on from this step.",
+  "If the name has a typo, or the hub is only used at home, correct that under The hub's name on this page: a hub for home gets a certificate of its own and needs no public DNS.",
+  "Otherwise run the installation again once the record is there; it carries on from this step.",
 ]
 telemetry = true
 
