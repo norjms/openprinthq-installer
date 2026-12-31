@@ -96,7 +96,8 @@
   // machine's address on the network, but the browser just reached it.
   let pageHost = $state('');
 
-  // The installation finished while this page followed it, and the page may no longer ask (B45).
+  // The installation finished while this page followed it, and the page may no longer ask (B45). It then says
+  // so in place of the phases, which would keep it out of sight.
   let finished = $state(false);
 
   /** @type {ReturnType<typeof setInterval> | undefined} */
@@ -126,7 +127,8 @@
           // still at the last phase. Anything else, the next tick tries again.
           if (applying && e instanceof ApiError && e.error.code === 'INSTALLER_MOVED') {
             finished = true;
-            for (const phase of st.apply?.phases ?? []) phase.status = 'done';
+            await tick();
+            heading?.focus();
           }
         }
       }
@@ -581,6 +583,8 @@
       </p>
     {:else if st.stage === 'summary'}
       <p class="lede">{SECTION_LEDES[section] ?? ''}</p>
+    {:else if finished}
+      <p class="lede">Everything is in place. This page has done its work and can be closed.</p>
     {:else if STAGE_LEDES[st.stage]}
       <p class="lede">{STAGE_LEDES[st.stage]}</p>
     {/if}
@@ -1225,16 +1229,15 @@
           {#if !st.access.away_from_home}
             <p class="body-2">
               Used only at home, each device must first find this name and trust the hub's certificate. Run
-              this on the machine you installed on, and open the link it prints: for 30 minutes, Names and
-              certificates there has both.
+              this on the machine you installed on and open the link it prints. The page shows how, under
+              Names and certificates, for 30 minutes.
             </p>
             <pre class="command"><code
                 >sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct</code
               ></pre>
           {/if}
         </section>
-      {/if}
-      {#if st.apply}
+      {:else if st.apply}
         <div class="panel">
           <div class={['bar', { attention: st.apply.state === 'failed' }]} aria-hidden="true">
             <span style:width={`${(100 * overall) / Math.max(st.apply.phases.length, 1)}%`}></span>

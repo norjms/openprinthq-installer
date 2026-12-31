@@ -74,39 +74,50 @@
       {#if first}
         <fieldset class="stack-sm">
           <legend class="label">Where will people use the hub?</legend>
-          <label class="choice"
-            ><input
-              type="radio"
-              name="place"
-              value="home"
-              checked={!wantsAway}
-              onchange={() => (place = 'home')}
-              disabled={busy || working}
-            /> Only at home or in the workshop</label
-          >
-          <label class="choice"
-            ><input
-              type="radio"
-              name="place"
-              value="away"
-              checked={wantsAway}
-              onchange={() => (place = 'away')}
-              disabled={busy || working}
-            /> Away from home too, over the internet</label
-          >
+          <div class="choices">
+            <div class="choice">
+              <input
+                type="radio"
+                id="place-home"
+                name="place"
+                checked={!wantsAway}
+                onchange={() => (place = 'home')}
+                disabled={busy || working}
+              />
+              <div class="choice-head">
+                <label for="place-home">Only at home or in the workshop</label>
+                <span class="dot" aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="choice">
+              <input
+                type="radio"
+                id="place-away"
+                name="place"
+                checked={wantsAway}
+                onchange={() => (place = 'away')}
+                disabled={busy || working}
+              />
+              <div class="choice-head">
+                <label for="place-away">Away from home too, over the internet</label>
+                <span class="dot" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
         </fieldset>
       {/if}
-      <label
-        >{first ? 'The right name, if it changes' : 'New name'}
+      <div class="field">
+        <label for="hub-name-new">{first ? 'The right name, if it changes' : 'New name'}</label>
         <input
+          id="hub-name-new"
           bind:value={wanted}
           placeholder={first ? name : away ? 'hub.example.org' : 'hub.lan'}
           autocapitalize="none"
           autocomplete="off"
           spellcheck="false"
           disabled={busy || working}
-        /></label
-      >
+        />
+      </div>
       <p class="body-2">
         {#if wantsAway}
           First point the name at your home's public address in the domain's DNS: Let's Encrypt checks it
@@ -146,3 +157,11 @@
     </form>
   {/if}
 </section>
+
+<style>
+  .stack-sm {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+</style>
