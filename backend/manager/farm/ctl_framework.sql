@@ -1,4 +1,4 @@
--- Copied by tools/farm_catalog.py from norjms/openprinthq 0e9189a1cd140ed913d577cb01cb8013fc26730d, farm/db/control-framework/ctl_framework.sql. Do not edit here. License: GNU AGPL-3.0 (legal/third-party-notices.md).
+-- Copied by tools/farm_catalog.py from norjms/openprinthq 6dd495bf9502366d3d539fb0e125f586bc723031, farm/db/control-framework/ctl_framework.sql. Do not edit here. License: GNU AGPL-3.0 (legal/third-party-notices.md).
 -- OpenPrintHQ control-command framework (analysis-driven; OrcaSlicer nightly v2.5.0-dev)
 -- Idempotent. Reference/catalog tables (identical across tenants).
 BEGIN;
@@ -352,6 +352,7 @@ INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab P1P','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,FALSE,FALSE,1,'high','MQTT');
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab P1S','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,TRUE,FALSE,1,'high','aux-fan; MQTT');
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab P2S','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,FALSE,FALSE,1,'high','MQTT');
+INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab P3C','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,FALSE,FALSE,1,'high','MQTT');
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab X1','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,FALSE,FALSE,1,'high','MQTT');
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab X1 Carbon','bambu_mqtt','bambu_mqtt','marlin',1,FALSE,TRUE,FALSE,1,'high','aux-fan; MQTT');
 INSERT INTO ctl_printer_type(vendor,model,dialect_key,mechanism_key,gcode_flavor,nozzle_count,has_chamber_heater,has_aux_fan,is_multi_nozzle,popularity_rank,difficulty,notes) VALUES ('BBL','Bambu Lab X1E','bambu_mqtt','bambu_mqtt','marlin',1,TRUE,TRUE,FALSE,1,'high','aux-fan; MQTT');
