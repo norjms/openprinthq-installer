@@ -149,8 +149,9 @@ CATALOG: dict[str, DesktopApp] = {
             about=(
                 "xTool's software for its lasers, its Windows version run under Wine. The first time a "
                 "desktop opens it downloads xTool Studio from xTool, then asks the person's country and for "
-                "their agreement to xTool's terms, as xTool Studio does; sign in to your xTool account in it "
-                "to send jobs to your lasers."
+                "their agreement to xTool's terms, as xTool Studio does. It can't reach a laser on your "
+                "own network: design in it, save the project to Files and send it from xTool Studio on a "
+                "computer."
             ),
         ),
         DesktopApp(

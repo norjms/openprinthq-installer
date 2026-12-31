@@ -414,7 +414,16 @@ def _hub_apps(plan: Plan, env: ApplyEnv) -> None:
     """The desktop apps the plan installs, told to the hub at every apply, the list replacing the one before
     (V2-APPS-05): the hub lists each in its craft's sidebar group and gives it per person on People."""
     apps = [
-        {"id": a.id, "title": a.title, "craft": a.craft, "path": a.path, "experimental": a.experimental}
+        {
+            "id": a.id,
+            "title": a.title,
+            "craft": a.craft,
+            "path": a.path,
+            "experimental": a.experimental,
+            # Whether everyone uses one desktop: the hub says so on the app's page, and which apps open the
+            # shared folders.
+            "shared": not comp.app_per_person(plan, a.id),
+        }
         for a in comp.installed_apps(plan)
     ]
     env.hub.set_apps(env.secrets.get(comp.HUB_API_KEY), apps)

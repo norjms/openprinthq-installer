@@ -1010,8 +1010,8 @@ def guarded_paths(plan: Plan) -> set[str]:
 CRAFTS: dict[str, tuple[str, str]] = {
     "laser": (
         "Laser Crafting",
-        "Convert laser projects between Bambu Suite, xTool Studio, Falcon Design Space and SVG. Installs "
-        "OpenPrintHQ Laser at /apps/laser.",
+        "Convert laser projects between Bambu Suite, xTool Studio, Falcon Design Space (crystal projects "
+        "only) and SVG. Installs OpenPrintHQ Laser at /apps/laser.",
     ),
     "sublimation": (
         "Sublimation",
