@@ -262,6 +262,26 @@ test('a restore says that the model files come back too @V1-BACK-09', async ({ p
   await accessible(page, 'restore with model files');
 });
 
+test('a restore that cuts the connection on its way still shows its progress @V1-BACK-06', async ({
+  page,
+  request,
+}) => {
+  // Taking the hub's network away ends every open connection to the manager, while the restore goes on.
+  await scenario(request, 'restore');
+  await page.goto('/restore');
+  await page.getByLabel('Where the backup is').fill(FOLDER);
+  await page.getByRole('button', { name: 'List the backups there' }).click();
+  await page.getByRole('group', { name: 'Backups in the folder' }).getByRole('radio').first().check();
+  await page.getByLabel('Backup passphrase').fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Check the backup' }).click();
+  await page.route('**/api/v1/install/restore', async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await page.getByTestId('restore-check').getByRole('button', { name: 'Restore' }).click();
+  await expect(heading(page)).toHaveText('Overview', { timeout: 30000 });
+});
+
 test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1-UI-04', async ({
   page,
   request,

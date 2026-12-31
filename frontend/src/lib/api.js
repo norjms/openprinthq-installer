@@ -76,6 +76,35 @@ async function request(method, url, body) {
  */
 export const call = (method, path, body) => request(method, `${BASE}${path}`, body);
 
+/**
+ * A call that takes this machine's hub apart and starts it again, such as a restore. Taking the hub's
+ * network away cuts the browser's connection to the manager while the work goes on, so a lost answer is not
+ * a failure: what the manager says next is.
+ * @param {string} path
+ * @param {unknown} body
+ */
+export async function callAndReapply(path, body) {
+  const before = JSON.stringify((await getState()).apply ?? null);
+  try {
+    return await call('POST', path, body);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.error.code !== UNREACHABLE.code) throw e;
+    for (let tries = 0; tries < 30; tries++) {
+      await new Promise((done) => setTimeout(done, 2000));
+      let state;
+      try {
+        state = await getState();
+      } catch (again) {
+        if (again instanceof ApiError && again.error.code === UNREACHABLE.code) continue;
+        throw again;
+      }
+      if (state.stage === 'apply' || JSON.stringify(state.apply ?? null) !== before) return state;
+      break;
+    }
+    throw e;
+  }
+}
+
 // Signing in to the installer itself, not to the hub (that is Authelia's).
 /** @returns {Promise<{ signed_in: boolean }>} */
 export const authStatus = () => request('GET', `${AUTH}/status`);

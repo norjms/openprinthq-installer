@@ -4,7 +4,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { base } from '#lib/base.js';
-  import { ApiError, call } from './api.js';
+  import { ApiError, call, callAndReapply } from './api.js';
   import ErrorBox from './ErrorBox.svelte';
   import Icon from './Icon.svelte';
 
@@ -78,7 +78,7 @@
     });
   const takeOver = () =>
     act(async () => {
-      await call('POST', '/standby/take-over', { other_is_off: otherOff });
+      await callAndReapply('/standby/take-over', { other_is_off: otherOff });
       await goto(`${base}/`);
     });
   const runHere = () =>

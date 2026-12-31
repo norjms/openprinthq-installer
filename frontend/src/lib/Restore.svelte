@@ -3,7 +3,7 @@
   // Restoring a backup: choose it, check it, change the names if the hub moves, and confirm anything it
   // would replace (V1-BACK-04, V1-BACK-06). The progress then shows on the installation page.
   import { goto } from '$app/navigation';
-  import { ApiError, call } from './api.js';
+  import { ApiError, call, callAndReapply } from './api.js';
   import ErrorBox from './ErrorBox.svelte';
   import Icon from './Icon.svelte';
 
@@ -80,7 +80,7 @@
         if (value && value !== checked.hostnames[role]) changed[role] = value;
       }
       const body = { folder, name, passphrase, hostnames: changed, confirm, credentials };
-      await call('POST', '/restore', { ...body, without_models: withoutModels });
+      await callAndReapply('/restore', { ...body, without_models: withoutModels });
       passphrase = '';
       await goto(`${base}/`);
     });
