@@ -5,6 +5,11 @@ OpenPrintHQ, and pulls everything else it needs (V1-MGR-01, invariant 8).
 
 ## Start it
 
+The machine needs Linux and Docker with its Compose plugin. If `docker compose version` does not answer, follow
+[Docker's instructions](https://docs.docker.com/engine/install/) for your system first. The installer checks
+the rest itself, before it changes anything. A guide in plain steps, from an empty machine to a working hub, is
+[Install OpenPrintHQ](https://github.com/norjms/openprinthq/blob/main/docs/guide-install.md).
+
 ```sh
 docker run -d --name artisanhub-manager --restart unless-stopped \
   -p 18367:18367 \
@@ -30,7 +35,7 @@ docker logs artisanhub-manager 2>&1 | grep "Sign in" | tail -1
 ```
 
 ```text
-Sign in to the installer: open http://192.0.2.20:18367/signin#... (the link works once, within 24 hours)
+Sign in to the installer: open http://192.0.2.20:18367/manage/signin#... (the link works once, within 24 hours)
 ```
 
 The address is the one the start command passed in `AHI_HOST_ADDRESS`. A manager started without it prints

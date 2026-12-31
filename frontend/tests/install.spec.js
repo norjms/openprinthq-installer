@@ -250,6 +250,48 @@ test('a first installation that failed lets the answers be changed @V2-NAME-01',
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 });
 
+test('a first installation stopped by its name is corrected where it stopped @V2-NAME-02', async ({
+  page,
+  request,
+}) => {
+  await scenario(request, 'first-name-failed');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  // The answers are kept from here on: the hub has its first account. The name and the place are not.
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+  const name = page.getByTestId('hub-name');
+  await expect(name).toContainText('The installation then carries on');
+  const correct = name.getByRole('button', { name: 'Correct it and carry on' });
+  await expect(correct).toBeDisabled();
+  await name.getByLabel('The right name, if it changes').fill('print.lan');
+  await name.getByLabel('Only at home or in the workshop').check();
+  await accessible(page, 'a first installation stopped by its name');
+  await correct.click();
+  await expect(page.getByTestId('installed')).toContainText('https://print.lan', { timeout: 30000 });
+});
+
+test('the page says so when the installation finishes and its address closes @V1-UI-06', async ({
+  page,
+  request,
+}) => {
+  await scenario(request, 'apply-progress');
+  await page.goto('/');
+  await expect(heading(page)).toHaveText('Install');
+  // What the manager answers another computer once the hub is up: its own port is closed to it (B45).
+  await page.route('**/api/v1/install/state', (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'INSTALLER_MOVED', message: 'The installer has moved.', check: [], detail: '' },
+      }),
+    }),
+  );
+  const finished = page.getByTestId('finished');
+  await expect(finished).toContainText('OpenPrintHQ is installed', { timeout: 15000 });
+  await accessible(page, 'finished');
+});
+
 test('a restore says that the model files come back too @V1-BACK-09', async ({ page, request }) => {
   await scenario(request, 'restore');
   await page.goto('/restore');

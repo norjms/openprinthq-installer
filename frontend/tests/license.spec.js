@@ -18,9 +18,9 @@ test('the license agreement comes first, its accept bar in view, and is asked on
   const heading = page.getByTestId('stage-heading');
   await expect(heading).toHaveText('License agreement');
   await expect(page.getByTestId('license-text')).toContainText('What you may do');
-  await expect(
-    page.getByRole('table', { name: 'Open-source software the installer can set up' }),
-  ).toContainText('GNU AGPL-3.0');
+  await expect(page.getByRole('table', { name: 'Software the installer can set up' })).toContainText(
+    'GNU AGPL-3.0',
+  );
   const bad = (await new AxeBuilder({ page }).analyze()).violations.filter((v) =>
     ['serious', 'critical'].includes(v.impact ?? ''),
   );

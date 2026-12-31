@@ -320,14 +320,16 @@ def scenario(app: FastAPI, name: str) -> dict:
             spare.standby.take_over(True, background=False)
             source.standby.on_start()
             installer = source
-    elif name in ("name-failed", "install-failed"):
-        # A change of the hub's name that failed, or a first installation that did, before the hub was set up.
+    elif name in ("name-failed", "install-failed", "first-name-failed"):
+        # A change of the hub's name that failed, or a first installation that did: before the hub was set up,
+        # or at the name's certificate, after it.
         installer, _, _ = _installer(root / "m")
         _to_summary(installer)
         installer._name_taken = lambda host: True  # noqa: SLF001
         state = installer.load()
         state.stage, state.apply_failed = iv.Stage.APPLY, True
-        state.installed = state.hub_setup_done = name == "name-failed"
+        state.installed = name == "name-failed"
+        state.hub_setup_done = name != "install-failed"
         installer.save(state)
         journal = installer.store.load_apply()
         journal["state"] = "failed"

@@ -92,7 +92,18 @@
 <div class="shell">
   <aside class="card rail">
     <header class="brand">
-      <span class="tile" aria-hidden="true">AH</span>
+      <!-- OpenPrintHQ's mark, as on the hub (openprinthq, frontend/static/favicon.svg). -->
+      <svg class="tile" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <path
+          d="M32 6 L54 18.5 V45.5 L32 58 L10 45.5 V18.5 Z"
+          stroke="#8fd3ff"
+          stroke-width="3"
+          stroke-linejoin="round"
+        />
+        <rect x="20" y="39" width="24" height="5" rx="2" fill="#ffb38a" />
+        <rect x="23" y="30.5" width="18" height="5" rx="2" fill="#8fd3ff" />
+        <rect x="26" y="22" width="12" height="5" rx="2" fill="#8fd3ff" opacity="0.75" />
+      </svg>
       <div>
         <h1>{PRODUCT_NAME}</h1>
         <p class="muted">
@@ -182,13 +193,6 @@
     flex: none;
     width: 40px;
     height: 40px;
-    border-radius: 13px;
-    display: grid;
-    place-items: center;
-    font-weight: 600;
-    font-size: 15px;
-    background: var(--accent);
-    color: var(--on-accent);
   }
   h1 {
     font-family: var(--font-display);

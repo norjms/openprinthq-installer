@@ -96,6 +96,10 @@
   // machine's address on the network, but the browser just reached it.
   let pageHost = $state('');
 
+  // The installation finished while this page followed it, and the page may no longer ask (B45). It then says
+  // so in place of the phases, which would keep it out of sight.
+  let finished = $state(false);
+
   /** @type {ReturnType<typeof setInterval> | undefined} */
   let timer;
   onMount(() => {
@@ -110,7 +114,7 @@
       // becomes the summary, and stopping on that alone left the screen on Install for good.
       const applying = st?.stage === 'apply' && st?.apply?.state !== 'failed';
       const backingUp = st?.backup?.running;
-      if ((applying || backingUp) && !busy) {
+      if ((applying || backingUp) && !busy && !finished) {
         try {
           const before = st.stage;
           st = await getState();
@@ -118,8 +122,14 @@
             await tick();
             heading?.focus();
           }
-        } catch {
-          /* the next tick tries again */
+        } catch (e) {
+          // Finished: once the hub runs, this port closes to other computers (B45), so the page would stand
+          // still at the last phase. Anything else, the next tick tries again.
+          if (applying && e instanceof ApiError && e.error.code === 'INSTALLER_MOVED') {
+            finished = true;
+            await tick();
+            heading?.focus();
+          }
         }
       }
     }, 1000);
@@ -573,6 +583,8 @@
       </p>
     {:else if st.stage === 'summary'}
       <p class="lede">{SECTION_LEDES[section] ?? ''}</p>
+    {:else if finished}
+      <p class="lede">Everything is in place. This page has done its work and can be closed.</p>
     {:else if STAGE_LEDES[st.stage]}
       <p class="lede">{STAGE_LEDES[st.stage]}</p>
     {/if}
@@ -1206,7 +1218,26 @@
         </p>
       </section>
     {:else if st.stage === 'apply'}
-      {#if st.apply}
+      {#if finished}
+        <section class="panel stack-sm" role="status" aria-labelledby="finished-title" data-testid="finished">
+          <h3 class="panel-title" id="finished-title">OpenPrintHQ is installed</h3>
+          <p>
+            Open <a href={`https://${st.access.hub_hostname}`}>https://{st.access.hub_hostname}</a> and sign
+            in with the login you chose. From now on the installation's settings are at
+            <a href={`https://${st.access.hub_hostname}/manage/`}>https://{st.access.hub_hostname}/manage</a>.
+          </p>
+          {#if !st.access.away_from_home}
+            <p class="body-2">
+              Used only at home, each device must first find this name and trust the hub's certificate. Run
+              this on the machine you installed on and open the link it prints. The page shows how, under
+              Names and certificates, for 30 minutes.
+            </p>
+            <pre class="command"><code
+                >sudo docker exec artisanhub-manager /app/artisanhub-manager signin-link --direct</code
+              ></pre>
+          {/if}
+        </section>
+      {:else if st.apply}
         <div class="panel">
           <div class={['bar', { attention: st.apply.state === 'failed' }]} aria-hidden="true">
             <span style:width={`${(100 * overall) / Math.max(st.apply.phases.length, 1)}%`}></span>
@@ -1249,7 +1280,14 @@
         </div>
         {#if st.apply.state === 'failed' && st.name_open}
           <!-- A name with a typo would otherwise lock the owner out: Try again only repeats it. -->
-          <HubName name={st.access.hub_hostname} away={!!st.access.away_from_home} {busy} {call} />
+          <HubName
+            name={st.access.hub_hostname}
+            away={!!st.access.away_from_home}
+            first={!st.installed}
+            {busy}
+            {act}
+            {call}
+          />
         {/if}
       {:else}
         <p class="body-2">Starting...</p>

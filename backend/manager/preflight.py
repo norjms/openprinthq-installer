@@ -30,10 +30,12 @@ ARM_ARCH = {"aarch64", "arm64"}
 GB = 1000**3
 DISK_FLOOR = 20 * GB
 DISK_RECOMMENDED = 50 * GB
-# Memory the host reports (round 29): the hub alone fits in 1 GB, the store or the farm want 2 GB. A machine
-# sold as 1 GB reports a little less, so the floor sits below it.
-MEMORY_FLOOR = 900 * 1000**2
-MEMORY_RECOMMENDED = 1900 * 1000**2
+# Memory the host reports, measured on 2026-12-31 (OPHQ-333): the hub with its farm, without a store or a
+# desktop app, takes 1.3 GB with nobody using it, and slicing one small model 1 GB more for a moment. So 2 GB
+# is the least it runs in and 4 GB is recommended. A machine sold as 2 or 4 GB reports a little less, so both
+# sit below that.
+MEMORY_FLOOR = 1700 * 1000**2
+MEMORY_RECOMMENDED = 3600 * 1000**2
 PROXY_PORTS = (80, 443)
 DEFAULT_PRINTER_PORT = 80
 # When the printer is not one manager.printers recognises, these ports show whether anything answers at all
@@ -70,7 +72,7 @@ CHECK_REQUIREMENTS = {
     "preflight.compose": f"needs {COMPOSE_FLOOR[0]}.{COMPOSE_FLOOR[1]} or newer",
     "preflight.arch": "needs amd64 (x86_64) or arm64 (aarch64)",
     "preflight.disk": f"needs {DISK_FLOOR // GB} GB, {DISK_RECOMMENDED // GB} GB or more recommended",
-    "preflight.memory": "needs 1 GB, 2 GB recommended with the store or the farm",
+    "preflight.memory": "needs 2 GB, 4 GB or more recommended, and 1.5 GB for each desktop app open",
     **{
         f"preflight.port_{port}": "needed only if the installer runs the reverse proxy"
         for port in PROXY_PORTS
