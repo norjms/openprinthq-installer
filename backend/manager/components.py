@@ -83,7 +83,7 @@ CREALITYPRINT_IMAGE = "ghcr.io/norjms/openprinthq-crealityprint:7.3.3@sha256:297
 # The Wine apps' images hold Wine, not the vendor's software, which each desktop downloads from the vendor
 # when it first starts (openprinthq-desktops common/wine); the tag is the vendor version that start installs.
 BAMBUSUITE_IMAGE = "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:77d302fb0dc6c8c7564cccea424a61ebd74ef1ae6bb1dc74992ef98d6e142e92"  # noqa: E501
-XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:aae39ff280c0748c719310a55cb866d8c002358600f431208f05bd1a5d3fe2e9"  # noqa: E501
+XTOOLSTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:3dab4d6521aab343165a46ac1024af2454e4464b36e19d9716ce1acb4b7ddf21"  # noqa: E501
 EUFYMAKESTUDIO_IMAGE = "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ead5e45b1061350f9bced54309aebb70405dca4168678284e850fd687f84e88c"  # noqa: E501
 ORCASLICER_DESKTOP_IMAGE = f"ghcr.io/norjms/openprinthq-orcaslicer:{ORCASLICER_VERSION}-ls62@sha256:5572e0e24b93f0240bd0fccae3aabb8de1411f8e2225e1705569853548a89d52"  # noqa: E501
 
