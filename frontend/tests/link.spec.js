@@ -18,13 +18,16 @@ test('the Link step makes a pairing code with the Docker command and passes on i
   await openSection(page, 'Printers');
   const step = page.getByTestId('printer-sites').locator('section[data-step="link.site"]');
   await expect(step.getByRole('heading', { name: 'Connect printers on another network' })).toBeVisible();
-  await expect(step.getByRole('link', { name: 'Download OpenPrintHQ Link for Windows' })).toHaveAttribute(
-    'href',
-    'https://github.com/norjms/openprinthq-link/releases/latest',
-  );
+  await expect(
+    step.getByRole('link', { name: 'Download OpenPrintHQ Link for Windows or Mac' }),
+  ).toHaveAttribute('href', 'https://github.com/norjms/openprinthq-link/releases/latest');
   await step.getByRole('button', { name: 'Make a pairing code' }).click();
   await expect(step.getByLabel('The pairing code, shown this once')).toHaveValue('KX7P-29QD-MV4A');
-  const command = step.getByLabel(/Or run this on a Linux machine with Docker/);
+  await expect(step.getByLabel('Windows', { exact: true })).toHaveValue(/Restart-Service OpenPrintHQLink$/);
+  await expect(step.getByLabel('Mac', { exact: true })).toHaveValue(
+    'sudo openprinthq-link connect https://hub.workshop.lan KX7P-29QD-MV4A',
+  );
+  const command = step.getByLabel('Linux with Docker');
   await expect(command).toHaveValue(/docker run -d --name artisanhub-link .*--network host/);
   await expect(command).toHaveValue(/LINK_HUB=https:\/\/hub\.workshop\.lan -e LINK_PAIR_CODE=KX7P-29QD-MV4A/);
   // Checked on its own every 15 seconds, and lists the address to add the printer by.

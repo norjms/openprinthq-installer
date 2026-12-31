@@ -241,6 +241,16 @@ def test_the_hub_web_and_worker_run_one_image_pinned_by_digest(tmp_path):
     assert worker.command == ("python", "-m", "app.worker")
 
 
+@pytest.mark.req("V1-HUB-06")
+def test_the_farm_reports_to_the_hub_inside_the_stack(tmp_path):
+    """Its own certificate is unknown to the farm on a hub used only at home, so no alert would arrive."""
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    specs = {c.spec.aliases[0]: dict(c.spec.env) for c in driver.containers.values()}
+    assert specs["hub"]["HUB_INTERNAL_URL"] == specs["hub-worker"]["HUB_INTERNAL_URL"] == "http://hub:8080"
+
+
 @pytest.mark.req("V2-SCAD-01")
 def test_openscad_runs_beside_the_hub_with_nothing_of_the_stacks(tmp_path):
     installer, driver, hub, pg = make_installer(tmp_path)

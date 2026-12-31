@@ -14,7 +14,7 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from manager import backups, library, pages, proxyconf, reach, remote, tls
@@ -22,7 +22,7 @@ from manager import components as comp
 from manager import interview as iv
 from manager import license as lic
 from manager.apply.engine import teardown
-from manager.apply.runner import ApplyEnv, join_network, run_apply
+from manager.apply.runner import ApplyEnv, join_network, renew_certificate, run_apply
 from manager.config import Settings
 from manager.driver.base import Driver
 from manager.errors import InstallerError, lookup
@@ -97,6 +97,7 @@ class Installer:
         self._name_taken = name_taken or name_exists
         self._thread: threading.Thread | None = None
         self._backup_thread: threading.Thread | None = None
+        self._certificate_tried: str | None = None  # the day the home certificate's renewal last ran
         # Whether a finished install starts the first backup: an install run in the background, as the screens
         # run it (V2-OWNER-03).
         self._first_backup = False
@@ -1190,6 +1191,50 @@ class Installer:
             self.tell_backup()
         return True
 
+    # The certificate of a hub used at home, renewed on its own (V1-PROXY-09)
+
+    def certificate_due(self, now: Any) -> bool:
+        """Whether tonight is the night: the certificate is in its last 30 days, it is night here (or fewer
+        than three days are left, when it cannot wait for one), and it was not tried yet today."""
+        state = self.load()
+        if state.stage is not iv.Stage.SUMMARY or state.plan is None or self.updater.active():
+            return False
+        if comp.proxy_mode(state.plan) is not Mode.MANAGED:
+            return False
+        if self._certificate_tried == now.date().isoformat():
+            return False
+        secrets = self.store.load_secrets()
+        if not tls.home_names(state.plan) or not secrets.has(tls.HUB_CERT):
+            return False
+        left = tls.describe(secrets.get(tls.HUB_CERT)).not_after - now
+        night = self.settings.backup_hour <= now.hour < self.settings.backup_hour + 3
+        return left < tls.RENEW_BEFORE and (night or left < timedelta(days=3))
+
+    def renew_certificate_once(self, now: Any = None) -> bool:
+        """Issues it again from the installation's own authority, which every device trusts already, and gives
+        it to the proxy, which is away for a few seconds."""
+        now = now or self.local_now()
+        with self.lock:
+            if not self.certificate_due(now):
+                return False
+            try:
+                self._busy()
+            except InstallerError:
+                return False  # an apply or a backup is running: at a later minute
+            self._certificate_tried = now.date().isoformat()
+            plan, env = self.load().plan, self.apply_env()
+            self._thread = threading.Thread(target=self._renew_certificate, args=(plan, env), daemon=True)
+            self._thread.start()
+        self._thread.join()
+        return True
+
+    def _renew_certificate(self, plan: Any, env: ApplyEnv) -> None:
+        try:
+            renew_certificate(plan, env)
+            log.info("the hub's certificate for home use was renewed")
+        except InstallerError as exc:
+            log.error("the hub's certificate for home use was not renewed: %s", exc.code)
+
     def start_scheduler(self, interval: float = 60) -> threading.Thread:
         def loop() -> None:
             while not self._stop.wait(interval):
@@ -1197,6 +1242,7 @@ class Installer:
                     self.tell_backup()
                     self.run_schedule_once()
                     self.run_store_updates_once()
+                    self.renew_certificate_once()
                     self.check_orcaslicer()
                     self.sync_desktop_files()
                 except Exception:  # noqa: BLE001 - the schedule must outlive any one failure
@@ -1581,8 +1627,8 @@ class Installer:
 
     def link_pairing_code(self) -> dict[str, Any]:
         """A one-time code for a printer site to pair with OpenPrintHQ Link (B33), with the hub's address and
-        the Docker command that uses both. Handed back only; the Link server keeps its hash. The step's own
-        result is cleared, so it checks again for the new site."""
+        the command for each kind of computer that uses both. Handed back only; the Link server keeps its
+        hash. The step's own result is cleared, so it checks again for the new site."""
         from manager import link
 
         with self.lock:
@@ -1604,6 +1650,7 @@ class Installer:
             "key_label": "The pairing code, shown this once",
             "hub": hub,
             "command": link.docker_command(hub, code),
+            "commands": link.commands(hub, code),
             "expires_in_minutes": link.CODE_MINUTES,
         }
 

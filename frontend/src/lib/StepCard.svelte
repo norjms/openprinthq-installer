@@ -78,6 +78,16 @@
       commandCopied = false;
     }
   }
+  // One command for each kind of computer (V2-LINK-04).
+  let wayCopied = $state('');
+  async function copyWay(/** @type {{ id: string, command: string }} */ way) {
+    try {
+      await navigator.clipboard.writeText(way.command);
+      wayCopied = way.id;
+    } catch {
+      wayCopied = '';
+    }
+  }
   // A companion's step passes on its own: once its key is shown, it is checked every 15 seconds until the
   // hub reports the key's first use (V2-ADD-02).
   $effect(() => {
@@ -245,7 +255,24 @@
           {#if actionResult.hub}<p class="help">The hub's address: <code>{actionResult.hub}</code></p>{/if}
         </div>
       {/if}
-      {#if actionResult?.command}
+      {#each actionResult?.commands ?? [] as way (way.id)}
+        <div class="field" data-testid={`step-command-${way.id}`}>
+          <label for={id(`command-${way.id}`)}>{way.label}</label>
+          <p class="help">{way.first}</p>
+          <div class="link-line">
+            <input
+              id={id(`command-${way.id}`)}
+              readonly
+              value={way.command}
+              onfocus={(e) => e.currentTarget.select()}
+            />
+            <button type="button" class="ghost sm" onclick={() => copyWay(way)}
+              >{wayCopied === way.id ? 'Copied' : 'Copy command'}</button
+            >
+          </div>
+        </div>
+      {/each}
+      {#if actionResult?.command && !actionResult.commands}
         <div class="field" data-testid="step-action-command">
           <label for={id('action-command')}
             >Or run this on a Linux machine with Docker at the printer site</label

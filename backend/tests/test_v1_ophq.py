@@ -174,7 +174,7 @@ def test_authelia_guards_the_farm_and_the_owners_login_owns_it(tmp_path):
     assert "beta-hub.example.test" in rules and '"group:openprinthq-owners"' in rules
 
 
-@pytest.mark.req("V1-OPHQ-03")
+@pytest.mark.req("V1-OPHQ-03", "V1-OPHQ-08")
 def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_path):
     installer, *_ = _install(tmp_path)
     text = ophq.router_template(installer.load().plan)
@@ -208,6 +208,10 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     assert api_block.index("set $ophq_control ") < api_block.index("rewrite ^/apps/farm(/.*)$ $1 break;")
     ph_block = text.split("    location /apps/farm/printhost/ {")[1].split("\n    }\n")[0]
     assert "rewrite ^/apps/farm(/.*)$ $1 break;" in ph_block and "auth_request" not in ph_block
+    # Dashboards and the browser extension bring a token of their own (V1-OPHQ-08), and no person's name.
+    pub = text.split("    location ~ ^/apps/farm/api/pub/(summary|metrics|v1/.+)$ {")[1].split("\n    }\n")[0]
+    assert "auth_request" not in pub and 'proxy_set_header X-authentik-email "";' in pub
+    assert 'proxy_set_header X-ophq-gateway "";' in pub and "rewrite ^/apps/farm(/.*)$ $1 break;" in pub
     assert "location = /apps/farm {\n        return 301 /apps/farm/;" in text
     assert text.rstrip().endswith("location / {\n        return 404;\n    }\n}"), "the rest is the hub's"
 
@@ -275,6 +279,7 @@ def test_an_existing_proxy_gets_openprinthq_in_its_configuration(tmp_path):
     assert plan.components["proxy"].options["ophq_port"] == "9088"
     assert [(name, path) for name, _, path, _ in proxyconf.apps(plan)] == [
         ("artisanhub-auth", "/authelia"),
+        ("openprinthq-manage", "/manage"),
         ("artisanhub-farm", "/apps/farm"),
         ("artisanhub-models", "/apps/models"),
         ("artisanhub-link", "/link"),

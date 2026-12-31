@@ -157,6 +157,13 @@ def router_template(plan: Plan) -> str:
         "    }\n\n"
         "    # Only ever called between the farm's own containers.\n"
         f"    location {path}/api/internal/ {{\n        return 404;\n    }}\n\n"
+        # Only these: the farm's other open pages under /api/pub, such as asking for an account, stay behind
+        # the sign-in.
+        "    # Dashboards and the browser extension carry a token of their own, which the farm checks.\n"
+        f"    location ~ ^{path}/api/pub/(summary|metrics|v1/.+)$ {{\n"
+        + _NO_IDENTITY
+        + _strip_path("ophq_control_pub", control)
+        + "    }\n\n"
         f"    location {path}/api/ {{\n"
         f"        if ($ophq_key) {{\n            rewrite ^{path}(/.*)$ /__ophq_key$1 last;\n        }}\n"
         + _SIGNED_IN

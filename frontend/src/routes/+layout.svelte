@@ -148,6 +148,8 @@
           >
         </div>
       {/if}
+      <a class="muted" href="https://openprinthq.com/privacy" target="_blank" rel="noopener">Privacy policy</a
+      >
     </footer>
   </aside>
   <main id="content" class="card main">

@@ -754,6 +754,10 @@
                   <label for="away-true">Away from home too, over the internet</label>
                   <span class="dot" aria-hidden="true"></span>
                 </div>
+                <p class="help">
+                  Your router has to send port 443 to this machine, so you need a public address. Mobile and
+                  shared connections often have none.
+                </p>
               </div>
             </div>
           </fieldset>

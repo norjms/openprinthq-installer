@@ -59,7 +59,11 @@ async function request(method, url, body) {
     throw new ApiError({ ...UNREACHABLE, detail: `HTTP ${response.status}` });
   }
   if (!response.ok) {
-    if (payload?.error?.code === 'AUTH_REQUIRED') session.status = 'out';
+    if (payload?.error?.code === 'AUTH_REQUIRED') {
+      // Through the hub's own name, signing in is the hub's: loading the page again leads there and back.
+      if (response.headers.get('x-installer-signin') === 'hub') window.location.reload();
+      else session.status = 'out';
+    }
     // The terms changed while this browser was on another screen (B14): show the agreement again.
     if (payload?.error?.code === 'LICENSE_NOT_ACCEPTED') session.licenseStale = true;
     throw new ApiError(payload?.error ?? { ...UNREACHABLE, detail: `HTTP ${response.status}` });

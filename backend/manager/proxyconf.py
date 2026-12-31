@@ -60,12 +60,21 @@ def link_upstream(plan: Plan) -> str | None:
     return f"http://127.0.0.1:{port}"
 
 
+def manage_upstream(plan: Plan) -> str:
+    """Where the proxy reaches the installer itself, which asks Authelia who is there (V2-MANAGE-04)."""
+    explicit = comp.proxy_option(plan, "manage_upstream")
+    return explicit.rstrip("/") if explicit else f"http://127.0.0.1:{comp.MANAGER_PORT}"
+
+
 def apps(plan: Plan) -> list[tuple[str, str, str, str]]:
     """(router name, title, path, upstream) for each app under the hub's name, in the order of the plan."""
     out = []
     auth = auth_upstream(plan)
     if auth:
         out.append(("artisanhub-auth", "Authelia, for signing in", comp.AUTH_PATH, auth))
+    out.append(
+        ("openprinthq-manage", "This installation's settings", comp.MANAGE_PATH, manage_upstream(plan))
+    )
     farm = farm_upstream(plan)
     if farm:
         out.append(("artisanhub-farm", "OpenPrintHQ Farm, the print farm", comp.OPHQ_PATH, farm))
