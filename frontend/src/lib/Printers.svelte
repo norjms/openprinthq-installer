@@ -241,13 +241,20 @@
       <div class="field">
         <label for="printer-kind">Kind of printer</label>
         <select id="printer-kind" bind:value={form.family}>
-          {#each view.kinds as k (k.family)}<option value={k.family}>{k.title}</option>{/each}
+          {#each view.kinds as k (k.family)}<option value={k.family}
+              >{k.title}{k.not_tested && k.family !== 'moonraker' ? ', not tested yet' : ''}</option
+            >{/each}
         </select>
       </div>
       <div class="field">
         <label for="printer-address">Its address</label>
         <input id="printer-address" bind:value={form.address} placeholder="192.0.2.40" required />
       </div>
+    {/if}
+    {#if kind?.not_tested && !/\bU1\b/i.test(form.model)}
+      <p class="help" data-testid="not-tested">
+        {kind.not_tested} Stay beside the printer for the first print.
+      </p>
     {/if}
     <div class="field">
       <label for="printer-name">Its name in the farm</label>

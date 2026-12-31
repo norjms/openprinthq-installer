@@ -114,7 +114,7 @@ def test_the_store_is_asked_with_three_answers_and_left_unanswered_there_is_none
     view = installer.view()
     question = next(q for q in view["components"]["questions"] if q["name"] == "store")
     assert question["choices"] == ["have", "need", "skip"]
-    assert "Shopify and Etsy" in question["skip_consequence"]
+    assert "Shopify or Etsy shop, as a preview" in question["skip_consequence"]
     # Answered as v1 did, without the store: no store.
     view = installer.answer_components(
         {"database": NEED, "proxy": NEED, "spoolman": ComponentChoice(choice="need")}
