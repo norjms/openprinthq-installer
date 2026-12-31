@@ -7,7 +7,7 @@ server, and nothing else of each other:
 - the main server puts its nightly full backup there as always and, once told to keep a standby ready, a copy
   of its databases every hour;
 - the standby, another machine with this installer and no hub of its own, fetches each new one, checks it,
-  and downloads the programs the hub runs;
+  puts the model files' newest copy in place, and downloads the programs the hub runs;
 - each leaves a signed note there: the standby's says what it holds, and whoever runs the hub after a take
   over says so in the other.
 
@@ -38,7 +38,7 @@ from typing import Any
 
 import httpx
 
-from manager import archive, backups, remote, trains
+from manager import archive, backups, library, remote, trains
 from manager import components as comp
 from manager import interview as iv
 from manager.apply.engine import desired_stack
@@ -402,6 +402,7 @@ class Standby:
                 release=None,
                 error=None,
                 images=None,
+                models=None,
                 main_answered=None,
                 taken=None,
                 were_running=None,
@@ -431,6 +432,12 @@ class Standby:
         with self.lock:
             if self.role() != STANDBY:
                 raise InstallerError("STANDBY_WRONG_ROLE", "this server is not a standby")
+            record = self.load()
+            if (record.get("models") or {}).get("made_here"):
+                # The library this standby filled goes too; one that was here before it stays.
+                driver, name = self.installer.driver(), backups.library_volume(record["install_id"])
+                if library.here(driver, record["install_id"]):
+                    driver.remove_volume(name)
             self._forget()
             secrets = self.installer.store.load_secrets()
             for ref in (backups.BACKUP_KEY, backups.BACKUP_SALT):
@@ -518,6 +525,7 @@ class Standby:
                 return
             if not record.get("images"):
                 self._images(record, key)
+            self._models(self.load(), key, secrets)
             self._save(error=None)
         except InstallerError as exc:
             log.warning("the standby's copy is not up to date: %s", exc.code)
@@ -575,6 +583,37 @@ class Standby:
                 driver.pull(image)
         self._save(images={"done": len(images), "of": len(images), "ready": True})
 
+    def _models(self, record: dict[str, Any], key: bytes, secrets: Any) -> None:
+        """Brings the library here up to the newest copy of the model files (V1-BACK-09), so a take over has
+        them without the backup place."""
+        driver, install_id, folder = self.installer.driver(), record["install_id"], record["folder"]
+        held = record.get("models") or {}
+        found = library.copies(driver, install_id, folder, secrets, key)
+        if not found:
+            self._save(models={"state": "none"})  # turned off on the main server, or not copied yet
+            return
+        newest_copy = found[-1]
+        if held.get("copy") == newest_copy.id and held.get("state") == "done":
+            return
+        made_here = bool(held.get("made_here")) or not library.here(driver, install_id)
+        need = newest_copy.size - library.size_here(driver, install_id)
+        if need > 0 and self.free_bytes() < need + 2 * 1000**3:
+            raise InstallerError("STANDBY_NO_ROOM", f"{need / 1e9:.0f} GB more needed for the model files")
+        about = {**newest_copy.view(), "copy": newest_copy.id, "made_here": made_here}
+        # What is held already counts until the newer copy is in: only a first one makes this server unready.
+        state = "updating" if held.get("state") in ("done", "updating") else "copying"
+        shown = -1
+
+        def progress(done: float) -> None:
+            nonlocal shown
+            if int(done * 100) != shown:
+                shown = int(done * 100)
+                self._save(models={**about, "state": state, "percent": shown})
+
+        progress(0.0)
+        library.restore(driver, install_id, folder, secrets, newest_copy.id, "if-changed", progress, key)
+        self._save(models={**about, "state": "done"})
+
     def _look_at_main(self) -> None:
         record = self.load()
         if record.get("role") == STANDBY and record.get("hub"):
@@ -605,7 +644,12 @@ class Standby:
 
     @staticmethod
     def _ready(record: dict[str, Any]) -> bool:
-        return bool(record.get("copy")) and bool((record.get("images") or {}).get("ready"))
+        models = (record.get("models") or {}).get("state")
+        return (
+            bool(record.get("copy"))
+            and bool((record.get("images") or {}).get("ready"))
+            and models in ("done", "updating", "none")
+        )
 
     def _refuse_while_answering(self, plan: Any = None) -> None:
         hub = plan.hostnames.get("hub") if plan is not None else self.load().get("hub")
@@ -651,9 +695,13 @@ class Standby:
             self._save(role=MAIN, turn=turn, unsaid=unsaid, watch=True, copied_at=self.wall(), seen=None,
                        took_over={"at": self._now(), "made": copy.get("made")})  # fmt: skip
             try:
+                # The model files are in place already, from the newest copy: nothing is fetched now, when the
+                # backup place may be down with the main server.
                 view = installer.restore_opened(
-                    opened, folder, credentials=self._credentials(secrets), background=background
-                )
+                    opened, folder, credentials=self._credentials(secrets), background=background,
+                    without_models=(record.get("models") or {}).get("state") in ("done", "updating", "none")
+                    or unsaid,
+                )  # fmt: skip
             except InstallerError:
                 if installer.load().plan is None:
                     self._save(role=STANDBY)  # nothing was put in place: it can be tried again
@@ -750,6 +798,7 @@ class Standby:
                 folder=record.get("folder"),
                 copy=record.get("copy"),
                 images=record.get("images"),
+                models=record.get("models"),
                 main=record.get("main"),
                 main_answered=record.get("main_answered"),
                 ready=self._ready(record),

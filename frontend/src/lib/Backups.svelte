@@ -1,6 +1,6 @@
 <script>
-  // Backups on the summary: where they go, the last one, a backup now, and changing the folder after
-  // install, moving the backups or leaving them (V1-BACK-03, V1-BACK-07).
+  // Backups on the summary: where they go, what they hold, the last one, a backup now, and changing the place
+  // after install, moving the backups or leaving them (V1-BACK-03, V1-BACK-07, V1-BACK-09).
   import ErrorBox from './ErrorBox.svelte';
   import Icon from './Icon.svelte';
 
@@ -17,6 +17,22 @@
 
   let folder = $state('');
   let move = $state('');
+  let credentials = $state({ access_key: '', secret_key: '', password: '' });
+  const kind = $derived(
+    folder.trim().toLowerCase().startsWith('s3://')
+      ? 's3'
+      : folder.trim().toLowerCase().startsWith('sftp://')
+        ? 'sftp'
+        : 'folder',
+  );
+  const models = $derived(backup.models);
+  const setModels = (/** @type {boolean} */ on) =>
+    act(() => withState(call('POST', '/backups/models', { on })));
+  const copied = (/** @type {{ files: number, size: number, at: string }} */ m) =>
+    `${m.files.toLocaleString()} ${m.files === 1 ? 'file' : 'files'}, ${size(m.size)}, copied ${when(m.at)}.`;
+  // "OrcaSlicer, Bambu Studio and LightBurn"
+  const listed = (/** @type {string[]} */ names) =>
+    names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   /** @type {any[] | null} */
   let listing = $state(null);
   /** @type {any} */
@@ -54,13 +70,50 @@
   <h3 class="panel-title" id="backups-title">Backups</h3>
   {#if !backup.set_up}
     <p class="body-2">
-      Backups start once you choose a folder and passphrase above, in "Choose where backups go".
+      Nothing is backed up yet. Backups start once you choose where they go and a passphrase, in "Choose where
+      backups go" on the <a href="#overview">Overview</a>.
     </p>
   {:else}
     <p class="body-2">
       Every night after {backup.schedule.hour}:00 to <code data-testid="backup-folder">{backup.folder}</code>,
       keeping the last {backup.schedule.keep_daily} days and {backup.schedule.keep_weekly} weeks.
     </p>
+    <div class="holds" data-testid="backup-holds">
+      <h4>What a backup holds</h4>
+      <ul class="rows">
+        <li>
+          <span class="what"
+            ><b>The hub itself</b><span class="body-2"
+              >Its databases, sign-ins, keys, pictures and timelapses{#if backup.apps.length}, and the
+                settings of
+                {listed(backup.apps)}{/if}.</span
+            ></span
+          >
+          <span class="chip ok"><Icon name="check" size={12} />Always</span>
+        </li>
+        <li data-testid="backup-models">
+          <span class="what"
+            ><label for="backup-models-on"><b>Model files</b></label><span class="body-2"
+              >{#if !models.on}Not backed up. If this machine's disk breaks, every model is still listed, but
+                its STL, 3MF and G-code files are gone.{:else if backup.running?.models != null}Copying: {backup
+                  .running.models}% done.{:else if models.last_success}{copied(
+                  models.last_success,
+                )}{:else}STL, 3MF and G-code. The next backup makes the first copy, which takes longest. After
+                that only new and changed files are copied.{/if}</span
+            ></span
+          >
+          <input
+            type="checkbox"
+            class="toggle"
+            id="backup-models-on"
+            checked={models.on}
+            disabled={busy || !!backup.running}
+            onchange={(e) => setModels(e.currentTarget.checked)}
+          />
+        </li>
+      </ul>
+      {#if models.on && models.last?.error}<ErrorBox error={models.last.error} />{/if}
+    </div>
     {#if backup.running}
       <p role="status"><span class="chip live">A backup is running.</span></p>
     {:else if backup.last}
@@ -96,20 +149,46 @@
       class="change"
       onsubmit={(e) => {
         e.preventDefault();
-        act(() => withState(call('POST', '/backups/folder', { folder, move: move === 'move' })));
+        act(() => withState(call('POST', '/backups/folder', { folder, move: move === 'move', credentials })));
       }}
     >
-      <h4>Change the backup folder</h4>
+      <h4>Change where backups go</h4>
       <div class="field">
-        <label for="new-folder">New folder on this machine</label>
+        <label for="new-folder">New place</label>
         <input id="new-folder" bind:value={folder} required placeholder="/mnt/nas/openprinthq-backups" />
+        <p class="help">
+          A folder on this machine, an S3-compatible bucket such as s3://my-bucket/openprinthq, or an SFTP
+          server such as sftp://user@backup.example.com:22/openprinthq.
+        </p>
       </div>
+      {#if kind === 's3'}
+        <div class="fields" data-testid="folder-s3">
+          <div class="field">
+            <label for="new-access">S3 access key</label>
+            <input id="new-access" type="password" autocomplete="off" bind:value={credentials.access_key} />
+          </div>
+          <div class="field">
+            <label for="new-secret">S3 secret key</label>
+            <input id="new-secret" type="password" autocomplete="off" bind:value={credentials.secret_key} />
+          </div>
+        </div>
+      {:else if kind === 'sftp'}
+        <div class="fields" data-testid="folder-sftp">
+          <div class="field">
+            <label for="new-password">SFTP password</label>
+            <input id="new-password" type="password" autocomplete="off" bind:value={credentials.password} />
+          </div>
+        </div>
+      {/if}
+      {#if kind !== 'folder'}
+        <p class="help">Leave the keys empty to use the ones the backups use now.</p>
+      {/if}
       <fieldset>
         <legend class="label">The backups already made</legend>
         <div class="options">
           <div class="option">
             <input type="radio" id="move-yes" name="move" value="move" bind:group={move} required />
-            <label for="move-yes">Move them to the new folder</label>
+            <label for="move-yes">Move them to the new place, which can take a while</label>
           </div>
           <div class="option">
             <input type="radio" id="move-no" name="move" value="leave" bind:group={move} />
@@ -118,7 +197,9 @@
         </div>
       </fieldset>
       <div class="actions">
-        <button type="submit" class="secondary sm" disabled={busy}>Change folder</button>
+        <button type="submit" class="secondary sm" disabled={busy}
+          >{busy ? 'Working...' : 'Change place'}</button
+        >
       </div>
     </form>
   {/if}
@@ -188,6 +269,34 @@
   }
   .listing {
     font-size: 13px;
+  }
+  .holds {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 14px 0;
+  }
+  .holds li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+  }
+  .holds .chip,
+  .holds input {
+    flex: none;
+  }
+  .what {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px 16px;
   }
   .listing li {
     padding: 6px 0;

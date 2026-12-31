@@ -881,6 +881,66 @@ check = [
 ]
 telemetry = true
 
+[codes.BACKUP_NO_ROOM]
+message = "There is not enough free disk space for the backup."
+check = [
+  "Free some space, or give that disk more. The detail says how much is needed and where.",
+  "On this machine, old container images are often the largest thing to remove: docker image prune.",
+]
+telemetry = true
+
+[codes.BACKUP_KEYS_MISSING]
+message = "That place needs its keys."
+check = [
+  "For a bucket, fill in the access key and the secret key. For an SFTP server, fill in the password.",
+]
+telemetry = false
+
+[codes.BACKUP_MODELS_FAILED]
+message = "The model files could not be backed up."
+check = [
+  "Check the backup place is reachable and has free space.",
+  "Press Back up now to try again. What was already copied is not copied twice.",
+]
+telemetry = true
+
+[codes.BACKUP_MODELS_GONE]
+message = "The copies of your model files are no longer at the backup place."
+check = [
+  "Check the backup disk or network share is mounted on this machine.",
+  "If you removed them yourself, turn the model files off and on again in Backups to start a new copy.",
+]
+telemetry = true
+
+[codes.BACKUP_MODELS_KEY]
+message = "The copies of the model files at that place were made with another passphrase."
+check = [
+  "Choose another folder for the backups, or move the folder with the old copies away.",
+]
+telemetry = true
+
+[codes.RESTORE_MODELS_FAILED]
+message = "The model files could not be brought back from the backup."
+check = [
+  "Check the backup place is reachable, then press Try again. It carries on where it stopped.",
+]
+telemetry = true
+
+[codes.RESTORE_NO_ROOM]
+message = "This machine does not have enough free disk space for the model files."
+check = [
+  "Free some space or give this machine a larger disk. The detail says how much is needed.",
+]
+telemetry = true
+
+[codes.RESTORE_NEWER_BACKUP]
+message = "This backup was made by a newer version of OpenPrintHQ than this installer."
+check = [
+  "Get the newest installer, as described on openprinthq.com, and restore with that.",
+  "Or choose a backup from before the update.",
+]
+telemetry = true
+
 [codes.BACKUP_PRUNE_FAILED]
 message = "The backup worked, but older backups could not be removed."
 check = [

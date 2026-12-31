@@ -7,8 +7,10 @@ What a backup holds, by tier (decision 37):
   logins), and, when the installer runs OpenPrintHQ, its two, the control-plane's and the engine's; Spoolman's
   data volume when the installer runs Spoolman; the store's MariaDB when it runs the store.
 - full: the above, plus the hub's data volume, the store's files, when the installer runs OpenPrintHQ the
-  engine's files (uploads, archives, timelapses), and the OrcaSlicer desktop's settings when it runs that.
-  The model library only when asked for.
+  engine's files (uploads, archives, timelapses), and the desktop apps' settings when it runs those.
+
+The model files are not in it. They are copied beside the backups, only what changed each night
+(manager.library, V1-BACK-09).
 
 Every backup also holds the plan (plain), and the secrets and interview state (encrypted). The file format
 is in ``manager.archive``.
@@ -64,6 +66,7 @@ BACKUP_KEY = "secret:backup.key"
 BACKUP_SALT = "secret:backup.salt"
 MIN_PASSPHRASE = 12
 DUMP_TIMEOUT = 3600
+MOVE_TIMEOUT = 24 * 3600  # the model files can be hundreds of gigabytes
 _FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.ahbackup$")
 # Host folders a backup folder may not be, or sit under: the system's own, and Docker's.
 _SYSTEM = ("/proc", "/sys", "/dev", "/etc", "/boot", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/run",
@@ -86,14 +89,15 @@ class Item:
 def items(
     plan: Plan,
     tier: str,
-    include_library: bool = False,
     homes: tuple[str, ...] = (),
     shared_config: bool = True,
     shares: tuple[str, ...] = (),
+    apps: tuple[tuple[str, str], ...] = (),
 ) -> list[Item]:
     """``homes``: the logins with a desktop of their own (V2-ORCA-10), whose files the full tier holds.
     ``shared_config``: whether the shared desktop's settings are still here to back up; with a desktop per
-    person they go once a full backup holds the owner's copy."""
+    person they go once a full backup holds the owner's copy. ``apps``: the same of every other desktop app,
+    as (app, volume)."""
     if tier not in TIERS:
         raise InstallerError("BACKUP_TIER_UNSUPPORTED", tier)
     managed = set(plan.managed())
@@ -143,8 +147,8 @@ def items(
         if "orcaslicer" in managed:
             # Files sent to the hub that it has not taken in yet, and those it refused (V2-ORCA-08).
             out.append(Item("data/orcaslicer-outbox.tar", "volume", "orcaslicer", "outbox"))
-    if include_library:
-        out.append(Item("data/hub-library.tar", "volume", "hub", "library"))
+        for app, volume in apps:
+            out.append(Item(f"data/{app}-{volume}.tar", "volume", app, volume))
     return out
 
 
@@ -517,15 +521,26 @@ def remove_from_folder(
 
 
 def move_folder(
-    driver: Driver, install_id: str, old: str, new: str, secrets: SecretStore | None = None
+    driver: Driver,
+    install_id: str,
+    old: str,
+    new: str,
+    secrets: SecretStore | None = None,
+    new_secrets: SecretStore | None = None,
 ) -> None:
-    """Move every backup from one folder to another (V1-BACK-07). Across disks, mv copies then removes. When
-    either is a bucket or an SFTP server, rclone moves them, only this installation's backups."""
+    """Move every backup from one folder to another (V1-BACK-07), with the model files' copies. Across disks,
+    mv copies then removes. When either is a bucket or an SFTP server, rclone moves them, only this
+    installation's backups. ``new_secrets``: the new place's keys, when it has its own."""
     old, new = check_folder_path(old), check_folder_path(new)
+    models = f"openprinthq-{install_id}-models"
     if remote.is_remote(old) or remote.is_remote(new):
-        _move_remote(driver, install_id, old, new, secrets or SecretStore())
+        secrets = secrets or SecretStore()
+        _move_remote(driver, install_id, old, new, secrets, new_secrets or secrets, models)
         return
-    script = f'for f in /old/*{EXTENSION}; do [ -f "$f" ] || continue; mv "$f" /new/ || exit 1; done'
+    script = (
+        f'for f in /old/*{EXTENSION}; do [ -f "$f" ] || continue; mv "$f" /new/ || exit 1; done; '
+        f'if [ -d "/old/{models}" ]; then [ ! -e "/new/{models}" ] && mv "/old/{models}" /new/ || exit 1; fi'
+    )
     with helper(
         driver,
         install_id,
@@ -533,29 +548,45 @@ def move_folder(
         command=("sh", "-c", script),
         mounts=(Mount(old, "/old", bind=True), Mount(new, "/new", bind=True)),
     ) as name:
-        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=DUMP_TIMEOUT)
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=MOVE_TIMEOUT)
 
 
-def _move_remote(driver: Driver, install_id: str, old: str, new: str, secrets: SecretStore) -> None:
+def _move_remote(
+    driver: Driver,
+    install_id: str,
+    old: str,
+    new: str,
+    secrets: SecretStore,
+    new_secrets: SecretStore,
+    models: str,
+) -> None:
     env: dict[str, str] = {}
     mounts: list[Mount] = []
     script = ""
     ends = []
-    for name, where in (("OLD", old), ("NEW", new)):
+    folders = []
+    for name, where, keys in (("OLD", old, secrets), ("NEW", new, new_secrets)):
         if remote.is_remote(where):
             target = remote.parse(where)
-            env.update(remote.env(target, secrets, name))
+            env.update(remote.env(target, keys, name))
             script += remote.prelude(target, name)
             ends.append(remote.quote(remote.path(target, name)))
+            folders.append(remote.quote(remote.path(target, name, models)))
         else:
             mounts.append(Mount(where, f"/{name.lower()}", bind=True))
             ends.append(f"/{name.lower()}")
-    script += f"rclone move --include {remote.quote('*' + EXTENSION)} --max-depth 1 {ends[0]} {ends[1]}"
+            folders.append(f"/{name.lower()}/{models}")
+    script += (
+        f"rclone move --include {remote.quote('*' + EXTENSION)} --max-depth 1 {ends[0]} {ends[1]} && "
+        # rclone's 3: no such folder, so there are no copies of the model files to move.
+        f"{{ rclone move --delete-empty-src-dirs {folders[0]} {folders[1]}; s=$?; "
+        '[ "$s" = 0 ] || [ "$s" = 3 ]; }'
+    )
     with helper(
         driver, install_id, "backup-move", image=remote.RCLONE_IMAGE, command=("-c", script), env=env,
         mounts=tuple(mounts), entrypoint=("sh",),
     ) as name:  # fmt: skip
-        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=DUMP_TIMEOUT)
+        _run(driver, name, "BACKUP_FOLDER_NOT_WRITABLE", timeout=MOVE_TIMEOUT)
 
 
 # Keeping 7 daily and 4 weekly (decision 88)
@@ -738,20 +769,47 @@ def _volume(
             driver.start(name)
 
 
-def items_here(driver: Driver, plan: Plan, tier: str, include_library: bool = False) -> list[Item]:
+def items_here(driver: Driver, plan: Plan, tier: str) -> list[Item]:
     """``items`` for this machine as it is now, with the desktops and shared folders people have on it."""
     homes: tuple[str, ...] = ()
     shares: tuple[str, ...] = ()
     shared_config = True
-    if tier == "full" and comp.per_person(plan):
+    apps: list[tuple[str, str]] = []
+    if tier == "full":
         from manager import desktops
 
-        homes = tuple(desktops.homes(plan, driver))
-        shares = tuple(desktops.share_volumes(plan, driver))
-        shared_config = desktops.shared_config_volume(plan) in {
-            v.name for v in driver.list_volumes(install_labels(plan.install_id))
-        }
-    return items(plan, tier, include_library, homes, shared_config, shares)
+        present = {v.name for v in driver.list_volumes(install_labels(plan.install_id))}
+        if comp.per_person(plan):
+            homes = tuple(desktops.homes(plan, driver))
+            shares = tuple(desktops.share_volumes(plan, driver))
+            shared_config = desktops.shared_config_volume(plan) in present
+        for app in comp.installed_apps(plan):
+            if app.id == "orcaslicer":
+                continue
+            volumes = ["config", *(f"home-{uid}" for uid in desktops.homes(plan, driver, app))]
+            apps += [(app.id, v) for v in volumes if f"{prefix(plan)}-{app.id}-{v}" in present]
+    return items(plan, tier, homes, shared_config, shares, tuple(apps))
+
+
+def room_needed(driver: Driver, plan: Plan, tier: str, remote_place: bool, last: int = 0) -> int:
+    """How much free space making a backup takes on this machine's own disk for a while (V1-BACK-10): the
+    file itself, a volume's copy plain and encrypted beside it, and the file once more on its way to a bucket
+    or a server. ``last``: the size of the last one, which stands for the databases too."""
+    here = {v.name for v in driver.list_volumes(install_labels(plan.install_id))}
+    names = [volume_name(plan, i) for i in items_here(driver, plan, tier) if i.kind == "volume"]
+    mounts = tuple(
+        Mount(name, f"/v/{n}", read_only=True) for n, name in enumerate(n for n in names if n in here)
+    )
+    sizes = [0]
+    if mounts:
+        with helper(
+            driver, plan.install_id, "backup-room", command=("sh", "-c", "du -sk /v/*"), mounts=mounts
+        ) as name:
+            _run(driver, name, "BACKUP_DUMP_FAILED", timeout=900)
+            words = (line.split() for line in driver.logs(name, tail=1000).splitlines())
+            sizes += [int(w[0]) * 1024 for w in words if w and w[0].isdigit()]
+    whole = max(sum(sizes), last)
+    return whole + max(2 * max(sizes), whole if remote_place else 0) + 1000**3
 
 
 def backup_filename(install_id: str, tier: str, when: datetime) -> str:
@@ -776,7 +834,6 @@ def create_backup(
     folder: str,
     scratch: Path,
     tier: str = "full",
-    include_library: bool = False,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     release: dict[str, Any] | None = None,
     hourly: bool = False,
@@ -799,7 +856,7 @@ def create_backup(
         )
         writer.add_encrypted("interview.json", io.BytesIO(json.dumps(interview).encode()), kind="interview")
         writer.add_encrypted("release.json", io.BytesIO(json.dumps(release or {}).encode()), kind="release")
-        for item in items_here(driver, plan, tier, include_library):
+        for item in items_here(driver, plan, tier):
             about = {"kind": item.kind, "component": item.component, "volume": item.volume}
 
             def add(source: BinaryIO, item: Item = item, about: dict = about) -> None:
@@ -815,7 +872,6 @@ def create_backup(
                 "install_id": plan.install_id,
                 "created": when.isoformat(),
                 "hostnames": dict(plan.hostnames),
-                "include_library": include_library,
             }
         )
     except BaseException:
@@ -843,6 +899,8 @@ class Opened:
     data: dict[str, Path]
     members: list[dict[str, Any]]
     staging: Path
+    # The installer build that made it: its number, version and image.
+    release: dict[str, Any] = field(default_factory=dict)
 
     def item(self, component: str, kind: str, volume: str = "") -> Path | None:
         for member in self.members:
@@ -864,6 +922,7 @@ def open_backup(path: Path, passphrase: str, staging: Path, key: bytes | None = 
         staging.mkdir(parents=True)
         secrets = SecretStore(json.loads(reader.decrypt("secrets.json")))
         interview = json.loads(reader.decrypt("interview.json"))
+        release = json.loads(reader.decrypt("release.json")) if "release.json" in reader.names() else {}
         data: dict[str, Path] = {}
         members = [
             m for m in reader.manifest.get("members", []) if m.get("kind") in ("postgres", "mysql", "volume")
@@ -879,7 +938,7 @@ def open_backup(path: Path, passphrase: str, staging: Path, key: bytes | None = 
         reader.close()
     if plan.install_id != reader.manifest.get("install_id"):
         raise InstallerError("BACKUP_CORRUPT", "the plan belongs to another installation")
-    return Opened(reader.manifest, plan, secrets, interview, data, members, staging)
+    return Opened(reader.manifest, plan, secrets, interview, data, members, staging, release)
 
 
 def combine(full: Opened, newer: Opened, staging: Path) -> Opened:
@@ -892,8 +951,9 @@ def combine(full: Opened, newer: Opened, staging: Path) -> Opened:
     old = [m for m in full.members if m["name"] not in here and m.get("component") in managed]
     data = {m["name"]: full.data[m["name"]] for m in old} | newer.data
     return Opened(
-        newer.manifest, newer.plan, newer.secrets, newer.interview, data, old + newer.members, staging
-    )
+        newer.manifest, newer.plan, newer.secrets, newer.interview, data, old + newer.members, staging,
+        newer.release,
+    )  # fmt: skip
 
 
 def _rewrite_url(url: str, mapping: dict[str, str]) -> str:
@@ -966,9 +1026,13 @@ class Restorer:
     before anything that uses them first starts. Each load is recorded, so a resumed apply does not load
     twice."""
 
-    def __init__(self, opened: Opened, record: Path) -> None:
+    # What to do about the model files (manager.library.plan_restore); None: leave the library alone.
+    from_copies: dict[str, Any] | None = None
+
+    def __init__(self, opened: Opened, record: Path, from_copies: dict[str, Any] | None = None) -> None:
         self.opened = opened
         self.record = record
+        self.from_copies = from_copies
 
     def describe(self) -> dict[str, Any]:
         """What a resumed manager needs to carry on: the dumps' places, never the secrets."""
@@ -976,13 +1040,14 @@ class Restorer:
             "members": self.opened.members,
             "data": {k: str(v) for k, v in self.opened.data.items()},
             "staging": str(self.opened.staging),
+            "models": self.from_copies,
         }
 
     @classmethod
     def load(cls, saved: dict[str, Any], record: Path) -> "Restorer":
         data = {k: Path(v) for k, v in saved["data"].items()}
         opened = Opened({}, None, SecretStore(), {}, data, saved["members"], Path(saved["staging"]))  # type: ignore[arg-type]
-        return cls(opened, record)
+        return cls(opened, record, saved.get("models"))
 
     def _done(self) -> set[str]:
         try:
@@ -1044,6 +1109,24 @@ class Restorer:
             if component in ("openprinthq", OPHQ_ENGINE) and comp.ophq_mode(plan) is not Mode.MANAGED:
                 continue
             self._load(plan, env, component)
+
+    def models(self, plan: Plan, env: Any) -> None:
+        """The model files, before the hub first starts, from the copy that goes with this backup."""
+        found = self.from_copies
+        if not found or "models" in self._done():
+            return
+        from manager import library
+
+        size = f"{found['size'] / 1e9:.1f} GB" if found.get("size") else "them"
+
+        def progress(done: float) -> None:
+            env.report(done, f"Bringing back the model files: {done:.0%} of {size}")
+
+        env.report(0.0, f"Bringing back the model files, {size}")
+        library.restore(
+            env.driver, plan.install_id, found["folder"], env.secrets, found["copy"], found["how"], progress
+        )
+        self._mark("models")
 
     def store_db(self, plan: Plan, env: Any) -> None:
         """Start the store's MariaDB alone and load its dump, before WordPress first starts. Its files came

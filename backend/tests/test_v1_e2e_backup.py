@@ -23,6 +23,7 @@ import httpx
 import pytest
 
 from manager import components as comp
+from manager import library
 from manager.apply.engine import teardown
 from manager.backups import FOLDER_TARGET, helper
 from manager.config import Settings
@@ -76,12 +77,28 @@ def _trusting(installer) -> ssl.SSLContext:
     return ssl.create_default_context(cadata=installer.ca_certificate())
 
 
+def _in_library(driver, install_id, script) -> str:
+    """Runs a shell line on the hub's library volume, at /library."""
+    mounts = (Mount(f"ahi-{install_id}-hub-library", "/library"),)
+    with helper(driver, install_id, "test-library", command=("sh", "-c", script), mounts=mounts) as name:
+        driver.start(name)
+        assert driver.wait(name, timeout=60) == 0
+        return driver.logs(name, tail=100)
+
+
 def _step(view, step_id):
     return next(s for s in view["steps"] if s["id"] == step_id)["result"]
 
 
 @pytest.mark.req(
-    "V1-BACK-05", "V1-BACK-01", "V1-BACK-02", "V1-BACK-03", "V1-BACK-04", "V1-BACK-07", "V1-BACK-08"
+    "V1-BACK-05",
+    "V1-BACK-01",
+    "V1-BACK-02",
+    "V1-BACK-03",
+    "V1-BACK-04",
+    "V1-BACK-07",
+    "V1-BACK-08",
+    "V1-BACK-09",
 )
 def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_data(docker_driver, tmp_path):
     run = os.environ.get("AHI_E2E_RUN", "local").lower()
@@ -148,14 +165,19 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         first.start_backup("full", background=False)
         last = first.backup_view()["last"]
         assert last["state"] == "done", last
+        assert last["models"]["state"] == "done" and last["models"]["files"] >= 1, last
         name = last["name"]
 
-        # Back to that backup on the same machine: what came after it is gone, and the model's file, which
-        # the backup does not hold, is still there and can be downloaded (V1-BACK-08).
+        # Back to that backup on the same machine, with the model's file lost there and another one added
+        # since: the first comes back from its copy, and nothing removes the second (V1-BACK-08, V1-BACK-09).
         api.post("/api/models", json={"name": "Made After The Backup"}).raise_for_status()
+        _in_library(
+            docker_driver, install_id, "find /library -type f -delete; echo later > /library/later.stl"
+        )
+        assert api.get(f"/api/files/{stored[0]}/download").status_code != 200
         check = first.restore_check(folder, name, PASS)
-        library = f"ahi-{install_id}-hub-library"
-        assert library in check["keeps"] and f"volume {library}" not in check["replaces"]
+        assert check["model_files"] == "restored" and check["models"]["files"] == last["models"]["files"]
+        assert f"volume ahi-{install_id}-hub-library" not in check["replaces"]
         view = first.restore(folder, name, PASS, confirm=True, background=False)
         if view["apply"]["state"] != "done":
             _fail_with_logs(view, docker_driver, install_id)
@@ -164,6 +186,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert "Restore Benchy" in names and "Made After The Backup" not in names
         got = api.get(f"/api/files/{stored[0]}/download")
         assert got.status_code == 200 and got.content == solid
+        assert _in_library(docker_driver, install_id, "cat /library/later.stl").strip() == "later"
 
         # Destroy everything.
         teardown(install_id, docker_driver, remove_data=True, detach=(ME,))
@@ -175,7 +198,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert [b["name"] for b in listed] == [name]
         check = second.restore_check(folder, name, PASS)
         assert check["install_id"] == install_id and check["replaces"] == []
-        assert check["model_files"] == "missing"
+        assert check["model_files"] == "restored"
         view = second.restore(folder, name, PASS, {"hub": new_hub}, background=False)
         if view["apply"]["state"] != "done":
             _fail_with_logs(view, docker_driver, install_id)
@@ -198,6 +221,8 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert "Restore Benchy" in listed_names
         original = session.get(f"https://{new_hub}/media/{added[0]}/original")
         assert original.status_code == 200 and original.content == picture
+        got = session.get(f"https://{new_hub}/api/files/{stored[0]}/download")
+        assert got.status_code == 200 and got.content == solid
         got = httpx.get(
             f"http://{comp.SPOOLMAN_HOST}:{comp.SPOOLMAN_PORT}/api/v1/vendor/{vendor['id']}", timeout=30
         )
@@ -217,6 +242,9 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         moved = second.list_backups(moved_to)["backups"]
         assert [b["name"] for b in moved] == [second.backup_view()["last"]["name"]]
         assert moved[0]["modified"].startswith(str(datetime.now(UTC).year))
+        # The model files' copies moved too.
+        assert library.copies(docker_driver, install_id, folder, restored) == []
+        assert len(library.copies(docker_driver, install_id, moved_to, restored)) == 1
     finally:
         teardown(install_id, docker_driver, remove_data=True, detach=(ME,))
         with helper(

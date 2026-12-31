@@ -693,7 +693,10 @@ class Updater:
         if last.get("tier") == "full" and at and self._now() - at < timedelta(seconds=FRESH_BACKUP_SECONDS):
             run["backup"] = last.get("name")
             return
-        self.installer.start_backup("full", background=False)
+        # The model files only when that is a matter of what changed: a first copy can take hours, and an
+        # update does not touch them.
+        copied = (self.installer.store.load_backup().get("models") or {}).get("last_success")
+        self.installer.start_backup("full", models=None if copied else False, background=False)
         last = self.installer.store.load_backup().get("last") or {}
         if last.get("state") != "done":
             error = last.get("error") or {}

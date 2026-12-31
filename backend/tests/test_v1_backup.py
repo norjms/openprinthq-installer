@@ -64,8 +64,8 @@ def _set_up_backups(installer):
     return view
 
 
-def _backup(installer, tier="full", include_library=False):
-    installer.start_backup(tier, include_library, background=False)
+def _backup(installer, tier="full", models=None):
+    installer.start_backup(tier, models, background=False)
     view = installer.backup_view()
     assert view["last"]["state"] == "done", view["last"]
     return view["last"]["name"]
@@ -133,10 +133,10 @@ def test_a_wrong_passphrase_is_told_apart_from_a_damaged_file(tmp_path):
 
 
 @pytest.mark.req("V1-BACK-01", "V1-BACK-02")
-def test_the_tiers_hold_the_databases_then_the_files_and_the_library_only_when_asked(tmp_path):
+def test_the_tiers_hold_the_databases_then_the_files_and_never_the_library(tmp_path):
     installer, driver, hub, pg = _install(tmp_path)
     plan = installer.load().plan
-    names = lambda tier, lib=False: [i.name for i in backups.items(plan, tier, lib)]  # noqa: E731
+    names = lambda tier: [i.name for i in backups.items(plan, tier)]  # noqa: E731
     assert names("databases") == [
         "data/hub.pgdump",
         "data/authelia.pgdump",
@@ -150,7 +150,6 @@ def test_the_tiers_hold_the_databases_then_the_files_and_the_library_only_when_a
         "data/proxy-data.tar",
         "data/models-data.tar",
     ]
-    assert names("full", True)[-1] == "data/hub-library.tar"
     connected = plan.model_copy(
         update={
             "components": {
@@ -210,7 +209,7 @@ def test_a_databases_backup_dumps_each_database_from_a_throwaway_container_and_k
 
 
 @pytest.mark.req("V1-BACK-02")
-def test_a_full_backup_adds_the_hubs_files_but_never_the_library_unless_asked(tmp_path):
+def test_a_full_backup_adds_the_hubs_files_and_keeps_the_library_out_of_the_file(tmp_path):
     installer, driver, hub, pg = _install(tmp_path)
     _with_data(installer, driver, pg)
     _set_up_backups(installer)
@@ -219,9 +218,7 @@ def test_a_full_backup_adds_the_hubs_files_but_never_the_library_unless_asked(tm
     assert "data/hub-data.tar" in held
     assert "data/hub-library.tar" not in held
     installer._apply_overrides["clock"] = lambda: FIXED_TIME + timedelta(minutes=5)  # noqa: SLF001
-    latest = _backup(installer, "full", include_library=True)
-    manifest, _, _ = _members(driver, latest)
-    assert "data/hub-library.tar" in [m["name"] for m in manifest["members"]]
+    latest = _backup(installer, "full")
     # Both were made the same day, so retention keeps only the newer one (decision 88).
     listing = installer.list_backups()
     assert listing["folder"] == FOLDER and [b["name"] for b in listing["backups"]] == [latest]
@@ -322,8 +319,8 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     assert [b["name"] for b in listing["backups"]] == [name]
     check = target.restore_check(FOLDER, name, PASS)
     assert check["install_id"] == plan.install_id and check["replaces"] == [] and check["keeps"] == []
-    # A new machine has no model files, and this backup does not bring them: the page says so.
-    assert check["model_files"] == "missing"
+    # A new machine has no model files; the copy made with this backup brings them (V1-BACK-09).
+    assert check["model_files"] == "restored" and check["models"]["files"] == 1
     assert check["hostnames"] == {"hub": "hub.workshop.lan"}
     view = target.restore(FOLDER, name, PASS, {"hub": "hub.newshop.lan"}, background=False)
     assert view["apply"]["state"] == "done", view["apply"]
@@ -338,12 +335,14 @@ def test_a_restore_onto_a_new_machine_and_name_brings_the_data_back_and_reruns_w
     assert len(restores) == 3 and max(restores) < starts.index(hub_name)
     assert max(restores) < starts.index(f"ahi-{plan.install_id}-directory-lldap")
     assert max(restores) < starts.index(f"ahi-{plan.install_id}-auth-authelia")
-    # Files are back with their owners, and the library was not in this backup.
+    # Files are back with their owners, the model files among them, before the hub first starts.
     prefix = f"ahi-{plan.install_id}"
     spools = d2.volume_files[f"{prefix}-spoolman-data"]["spoolman.db"]
     assert (spools.data, spools.uid, spools.mode) == (b"SQLite spools", 1000, 0o640)
     assert d2.volume_files[f"{prefix}-hub-data"]["uploads/benchy.3mf"].data == b"model bytes"
-    assert not d2.volume_files.get(f"{prefix}-hub-library")
+    assert _volume(d2, plan, "hub-library") == {"library/huge.stl": b"x" * 64}
+    models = next(i for i, n in enumerate(starts) if n.endswith("-restore-models"))
+    assert models < starts.index(hub_name)
     # The new name is everywhere it matters.
     hub_env = d2.containers[hub_name].spec.env_dict()
     assert hub_env["HUB_PUBLIC_URL"] == "https://hub.newshop.lan"
@@ -471,6 +470,7 @@ def test_a_restore_on_the_same_machine_keeps_every_file_the_backup_cannot_bring_
     plan = _with_data(installer, driver, pg)
     prefix = f"ahi-{plan.install_id}"
     _set_up_backups(installer)
+    installer.set_backup_models(False)
     name = _backup(installer, tier)
     put_files(driver, f"{prefix}-hub-data", {"uploads/later.3mf": b"made after the backup"})
     models = _volume(driver, plan, "hub-library")
@@ -499,7 +499,7 @@ def test_a_restore_keeps_the_model_files_of_a_different_installation_too(tmp_pat
     installer, driver, hub, pg = _install(tmp_path)
     _with_data(installer, driver, pg)
     _set_up_backups(installer)
-    name = _backup(installer, "full")
+    name = _backup(installer, "full", models=False)
     here, d2, hub2, pg2 = _install(tmp_path, "two", hostname="hub.other.lan")
     other = _with_data(here, d2, pg2)
     d2.host_files[FOLDER] = driver.host_files[FOLDER]

@@ -380,6 +380,8 @@ def _spoolman(plan: Plan, env: ApplyEnv) -> None:
 
 
 def _hub(plan: Plan, env: ApplyEnv) -> None:
+    if env.restore is not None:
+        env.restore.models(plan, env)
     apply_plan(plan, env.driver, comp.CATALOGUE, env.secrets, scope=frozenset({"hub"}))
     _wait(env, "hub", lambda: env.hub.health())
 

@@ -17,7 +17,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import UTC, datetime
 from typing import Any
 
-from manager import backups, pages, proxyconf, reach, tls
+from manager import backups, library, pages, proxyconf, reach, remote, tls
 from manager import components as comp
 from manager import interview as iv
 from manager import license as lic
@@ -576,8 +576,7 @@ class Installer:
         with self.lock:
             self._busy()
             state = self.load()
-            stuck = state.stage is iv.Stage.APPLY and state.apply_failed and state.installed
-            if not (state.stage is iv.Stage.SUMMARY or stuck) or state.plan is None:
+            if not iv.name_open(state) or state.plan is None:
                 raise InstallerError("INTERVIEW_WRONG_STAGE", "change this once the install has finished")
             host = iv.check_hostname(name, bool(state.away_from_home))
             mapping = backups.hostname_changes(state.plan, {"hub": host})
@@ -593,7 +592,7 @@ class Installer:
             for step_id in rerun:
                 state.verifications[step_id] = Verification(status=StepStatus.PENDING)
             state.rerun = sorted(set(state.rerun) | rerun)
-            state.installed = True
+            state.installed = state.installed or state.stage is iv.Stage.SUMMARY
             state.stage = iv.Stage.APPLY
             state.apply_failed = False
             self.save(state)
@@ -802,6 +801,7 @@ class Installer:
                 "finished": iv.now().isoformat(),
                 "error": InstallerError("BACKUP_INTERRUPTED").to_dict(),
             }
+            journal["tell"] = self._backup_notice(journal)
             self._save_backup_journal(journal)
         scratch = self.settings.data_dir / "scratch"
         if scratch.is_dir():
@@ -841,10 +841,12 @@ class Installer:
     def start_backup(
         self,
         tier: str = "full",
-        include_library: bool = False,
+        models: bool | None = None,
         background: bool = True,
         hourly: bool = False,
     ) -> dict[str, Any]:
+        """``models``: whether the model files are copied too; None: as chosen for the nightly backups. The
+        hourly copy for a standby server brings them as well, so that has the newest models."""
         with self.lock:
             self._busy()
             state = self.load()
@@ -858,7 +860,9 @@ class Installer:
             journal = self._backup_journal()
             journal["current"] = {"state": "running", "tier": tier, "started": iv.now().isoformat()}
             self._save_backup_journal(journal)
-            args = (state, folder, tier, include_library, hourly)
+            if models is None:
+                models = self.backup_models(state) and (tier == "full" or hourly)
+            args = (state, folder, tier, models, hourly)
             # A backup run on the caller's own thread (tonight's, the first, an update's) counts as running
             # too, so nothing else starts beside it.
             self._backup_thread = (
@@ -890,11 +894,18 @@ class Installer:
         state: iv.InterviewState,
         folder: str,
         tier: str,
-        include_library: bool,
+        models: bool,
         hourly: bool = False,
     ) -> None:
         clock = self._apply_overrides.get("clock") or (lambda: iv.now())
         try:
+            if not hourly:
+                before = self._backup_journal().get("last_success") or {}
+                last = int(before.get("size") or 0) if before.get("tier") == tier else 0
+                need = backups.room_needed(
+                    self.driver(), state.plan, tier, remote.is_remote(folder), last  # type: ignore[arg-type]
+                )  # fmt: skip
+                library.scratch_room(self._scratch(), need, self._free_bytes)
             result = backups.create_backup(
                 self.driver(),
                 state.plan,  # type: ignore[arg-type]
@@ -903,7 +914,6 @@ class Installer:
                 folder,
                 self._scratch(),
                 tier=tier,
-                include_library=include_library,
                 clock=clock,
                 release=self._release(),
                 hourly=hourly,
@@ -918,8 +928,12 @@ class Installer:
             log.warning("backup failed with %s", exc.code)
         else:
             outcome = {"state": "done", "tier": tier, "name": result.name, "size": result.size}
+        # Also after a failed backup file: the two do not depend on each other.
+        if models and library.here(self.driver(), state.install_id):
+            outcome["models"] = self._copy_models(state, folder)
+        if outcome["state"] == "done":
             try:
-                outcome["removed"] = self._prune(state.install_id, folder)
+                outcome["removed"] = self._prune(state.install_id, folder, models_too=not hourly)
             except InstallerError as exc:
                 # The backup itself worked; failing to tidy up is shown as a warning.
                 outcome["warning"] = InstallerError(
@@ -933,7 +947,10 @@ class Installer:
             journal["last"] = {**outcome, "started": started}
             if outcome["state"] == "done":
                 journal["last_success"] = journal["last"]
+            if not hourly:
+                journal["tell"] = self._backup_notice(journal)
             self._save_backup_journal(journal)
+        self.tell_backup()
         if outcome["state"] == "done":
             for desktops in self.all_desktops():
                 try:
@@ -941,12 +958,129 @@ class Installer:
                 except InstallerError as exc:
                     log.warning("the shared desktop's settings were kept after the backup: %s", exc.code)
 
-    def _prune(self, install_id: str, folder: str) -> list[str]:
+    def _prune(self, install_id: str, folder: str, models_too: bool = False) -> list[str]:
         secrets = self.store.load_secrets()
         names = [b["name"] for b in backups.list_folder(self.driver(), install_id, folder, secrets)]
         drop = backups.to_remove(names, install_id)
         backups.remove_from_folder(self.driver(), install_id, folder, drop, secrets)
+        if models_too and (self._backup_journal().get("models") or {}).get("place") == folder:
+            # Also with the model files turned off since: their copies go with the backups they belong to.
+            kept = [at for n in names if n not in drop and (at := backups.made_at(n, install_id))]
+            library.prune(self.driver(), install_id, folder, secrets, kept)
         return drop
+
+    # The model files (V1-BACK-09)
+
+    def backup_models(self, state: iv.InterviewState) -> bool:
+        """Whether the backups copy the model files: on unless the owner turned it off."""
+        return state.outputs.get("backup.setup", {}).get("models") != "off"
+
+    def set_backup_models(self, on: bool) -> dict[str, Any]:
+        with self.lock:
+            self._busy()
+            state = self.load()
+            if self.backup_folder(state) is None:
+                raise InstallerError("BACKUP_NOT_SET_UP")
+            if on and not self.backup_models(state):
+                # Turned on again: a first copy may be made there, whatever became of the ones before.
+                journal = self._backup_journal()
+                journal["models"] = {**(journal.get("models") or {}), "place": None}
+                self._save_backup_journal(journal)
+            setup = {**state.outputs.get("backup.setup", {}), "models": "on" if on else "off"}
+            state.outputs["backup.setup"] = setup
+            self.save(state)
+        return self.backup_view()
+
+    def _copy_models(self, state: iv.InterviewState, folder: str) -> dict[str, Any]:
+        """Copies the model files, and writes down how it went."""
+        shown = -1
+
+        def progress(done: float) -> None:
+            nonlocal shown
+            if int(done * 100) != shown:
+                shown = int(done * 100)
+                with self.lock:
+                    journal = self._backup_journal()
+                    if journal.get("current"):
+                        journal["current"]["models"] = shown
+                        self._save_backup_journal(journal)
+
+        known = self._backup_journal().get("models") or {}
+        try:
+            progress(0.0)
+            copied = library.copy(
+                self.driver(), state.install_id, folder, self.store.load_secrets(),
+                first=known.get("place") != folder, progress=progress,
+            )  # fmt: skip
+        except Exception as raw:  # noqa: BLE001 - reported with a catalogue code, never raw
+            exc = (
+                raw
+                if isinstance(raw, InstallerError)
+                else InstallerError("BACKUP_MODELS_FAILED", type(raw).__name__)
+            )
+            log.warning("the model files were not copied: %s", exc.code)
+            result: dict[str, Any] = {"state": "failed", "error": exc.to_dict()}
+        else:
+            result = {"state": "done", **copied}
+        result["at"] = iv.now().isoformat()
+        with self.lock:
+            journal = self._backup_journal()
+            record = {**(journal.get("models") or {}), "last": result}
+            if result["state"] == "done":
+                record.update(last_success=result, place=folder)
+            journal["models"] = record
+            self._save_backup_journal(journal)
+        return result
+
+    # A backup that failed reaches the owner (V1-BACK-11)
+
+    def _backup_notice(self, journal: dict[str, Any]) -> dict[str, Any]:
+        """What the hub is told of the backup that just ended: that it failed, and why, or that all is well,
+        which closes the alert."""
+        last = journal.get("last") or {}
+        models = last.get("models") or {}
+        broken = last.get("error") or models.get("error") or last.get("warning")
+        if not broken:
+            return {"ok": True, "title": "Backups work again", "message": ""}
+        entry = _error_view(broken.get("code"))
+        good = (journal.get("last_success") or {}).get("finished")
+        if last.get("error"):
+            title = "The hub's backup failed"
+            kept = f" The last good one is from {good[:10]}." if good else " There is no good one yet."
+        elif models.get("error"):
+            title, kept = "The model files were not backed up", " The rest of the backup is fine."
+        else:
+            title, kept = "Old backups were not removed", " The backup itself is fine."
+        detail = str(broken.get("detail") or "")
+        if broken.get("code") not in ("BACKUP_NO_ROOM",):
+            detail = ""  # only plain sentences of ours go into an alert
+        message = " ".join(t for t in (entry["message"], detail) if t) + kept
+        return {"ok": False, "title": title, "message": message}
+
+    def tell_backup(self) -> bool:
+        """Tells the hub how the last backup went. One that does not answer is told at a later round."""
+        notice = self._backup_journal().get("tell")
+        if not notice:
+            return False
+        secrets = self.store.load_secrets()
+        if not secrets.has(comp.HUB_API_KEY):
+            return False
+        hub = self._hub or HubClient(comp.hub_url())
+        try:
+            hub.backup_notice(secrets.get(comp.HUB_API_KEY), **notice)
+        except InstallerError as exc:
+            log.info("the hub was not told about the backup yet: %s", exc.code)
+            return False
+        with self.lock:
+            journal = self._backup_journal()
+            if journal.get("tell") == notice:
+                journal["tell"] = None
+                self._save_backup_journal(journal)
+        return True
+
+    def _free_bytes(self, path: Any) -> int:
+        override = self._apply_overrides.get("free_bytes")
+        return override(path) if override else shutil.disk_usage(path).free
 
     # The nightly schedule (decision 88, V1-BACK-03)
 
@@ -980,13 +1114,16 @@ class Installer:
                     "error": exc.to_dict(),
                     "finished": iv.now().isoformat(),
                 }
+                journal["tell"] = self._backup_notice(journal)
                 self._save_backup_journal(journal)
+            self.tell_backup()
         return True
 
     def start_scheduler(self, interval: float = 60) -> threading.Thread:
         def loop() -> None:
             while not self._stop.wait(interval):
                 try:
+                    self.tell_backup()
                     self.run_schedule_once()
                     self.run_store_updates_once()
                     self.check_orcaslicer()
@@ -1001,26 +1138,38 @@ class Installer:
     def stop_scheduler(self) -> None:
         self._stop.set()
 
-    def change_backup_folder(self, folder: str, move: bool) -> dict[str, Any]:
-        """Point backups at another folder, checked by writing to it, moving the existing backups there or
-        leaving them where they are, as chosen; the choice is recorded (V1-BACK-07)."""
+    def change_backup_folder(
+        self, folder: str, move: bool, credentials: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Point backups at another folder, bucket or server, checked by writing to it, moving the existing
+        backups there or leaving them where they are, as chosen; the choice is recorded (V1-BACK-07).
+        ``credentials``: a bucket's or a server's keys, when it is not the one used until now."""
         with self.lock:
             self._busy()
             state = self.load()
             old = self.backup_folder(state)
             if old is None:
                 raise InstallerError("BACKUP_NOT_SET_UP")
-            secrets = self.store.load_secrets()
-            new = backups.check_folder(self.driver(), state.install_id, folder, secrets)
+            secrets, keys = self.store.load_secrets(), self._with_credentials(credentials)
+            if remote.is_remote(folder):
+                needed = remote.needs(remote.parse(folder))
+                missing = [ref.rsplit(".", 1)[-1] for ref in needed if not keys.has(ref)]
+                if missing:
+                    raise InstallerError("BACKUP_KEYS_MISSING", ", ".join(missing).replace("_", " "))
+            new = backups.check_folder(self.driver(), state.install_id, folder, keys)
             moved = False
             if move and new != old:
-                backups.move_folder(self.driver(), state.install_id, old, new, secrets)
+                backups.move_folder(self.driver(), state.install_id, old, new, secrets, keys)
                 moved = True
+            self.store.save_secrets(keys)
             state.outputs["backup.setup"] = {**state.outputs.get("backup.setup", {}), "folder": new}
             self.save(state)
             journal = self._backup_journal()
             changes = journal.setdefault("folder_changes", [])
             changes.append({"from": old, "to": new, "moved": moved, "at": iv.now().isoformat()})
+            models = journal.get("models") or {}
+            if moved and models.get("place") == old:
+                journal["models"] = {**models, "place": new}
             self._save_backup_journal(journal)
         return self.backup_view()
 
@@ -1036,6 +1185,11 @@ class Installer:
             last = {**last, "error": _error_view(last["error"].get("code"))}
         if last and last.get("warning"):
             last = {**last, "warning": _error_view(last["warning"].get("code"))}
+        copies = journal.get("models") or {}
+        copied = copies.get("last")
+        if copied and copied.get("error"):
+            found = copied["error"]
+            copied = {**copied, "error": {**_error_view(found.get("code")), "detail": found.get("detail")}}
         return {
             "folder": self.backup_folder(state),
             "set_up": self.backup_folder(state) is not None
@@ -1044,14 +1198,20 @@ class Installer:
             "running": journal.get("current"),
             "last": last,
             "last_success": journal.get("last_success"),
+            # The model files' copies beside the backups (V1-BACK-09).
+            "models": {
+                "on": self.backup_models(state),
+                "last": copied,
+                "last_success": copies.get("last_success"),
+            },
+            # Whose settings the backups hold, for the page to name them.
+            "apps": [a.title for a in comp.installed_apps(state.plan)] if state.plan else [],
             "schedule": {"hour": self.settings.backup_hour, "keep_daily": 7, "keep_weekly": 4},
             "folder_changes": journal.get("folder_changes", []),
         }
 
     def _with_credentials(self, credentials: dict[str, str] | None) -> Any:
         """The secret store, with credentials given for a bucket or an SFTP server (round 29) on top."""
-        from manager import remote
-
         secrets = self.store.load_secrets()
         names = {"access_key": remote.S3_ACCESS_KEY, "secret_key": remote.S3_SECRET_KEY,
                  "password": remote.SFTP_PASSWORD}  # fmt: skip
@@ -1106,6 +1266,33 @@ class Installer:
             found += backups.kept_volumes(driver, install_id, plan, opened.members)
         return found
 
+    def _models_to_restore(
+        self, opened: backups.Opened, folder: str, credentials: dict[str, str] | None
+    ) -> dict[str, Any] | None:
+        """Which copy of the model files goes with a backup, or None when there is none beside it. A backup
+        from before those copies may hold the library itself."""
+        if opened.item(backups.LIBRARY[0], "volume", backups.LIBRARY[1]) is not None:
+            return None
+        return library.plan_restore(
+            self.driver(),
+            opened.plan.install_id,
+            folder,
+            self._with_credentials(credentials),
+            library.key_of(opened.secrets),
+            library.parse_made(opened.manifest.get("created")),
+            self._free_bytes(self.settings.data_dir),
+        )
+
+    def _refuse_newer(self, opened: backups.Opened) -> None:
+        """A backup of a newer version does not go under this one, where its databases do not fit."""
+        here, there = self.updater.running()["number"], opened.release.get("number")
+        if here is not None and isinstance(there, int) and there > here:
+            raise InstallerError(
+                "RESTORE_NEWER_BACKUP",
+                f"The backup was made by version {opened.release.get('version') or there}; "
+                f"this installer is version {self.updater.running()['version'] or here}.",
+            )
+
     def restore_check(
         self, folder: str, name: str, passphrase: str, credentials: dict[str, str] | None = None
     ) -> dict[str, Any]:
@@ -1118,7 +1305,17 @@ class Installer:
             keeps = self._keeps(ids, opened)
             replaces = self._replaces(ids, keeps)
             shutil.rmtree(self._restore_dir(), ignore_errors=True)
+            self._refuse_newer(opened)
+            found, unread = None, None
+            try:
+                found = self._models_to_restore(opened, folder, credentials)
+            except InstallerError as exc:
+                if exc.code == "RESTORE_NO_ROOM":
+                    raise
+                unread = {**_error_view(exc.code), "detail": exc.detail}
         manifest = opened.manifest
+        own = backups.library_volume(opened.plan.install_id)
+        restored = found is not None or opened.item(backups.LIBRARY[0], "volume", backups.LIBRARY[1])
         return {
             "name": name,
             "created": manifest.get("created"),
@@ -1127,15 +1324,11 @@ class Installer:
             "hostnames": dict(opened.plan.hostnames),
             "components": {k: v.mode.value for k, v in opened.plan.components.items()},
             "replaces": replaces,
-            "keeps": keeps,
+            "keeps": [name for name in keeps if not (restored and name == own)],
             # Where the models' files come from: this backup, this machine, or nowhere.
-            "model_files": (
-                "restored"
-                if opened.item(backups.LIBRARY[0], "volume", backups.LIBRARY[1])
-                else "kept"
-                if backups.library_volume(opened.plan.install_id) in keeps
-                else "missing"
-            ),
+            "model_files": "restored" if restored else "kept" if own in keeps else "missing",
+            "models": {k: found[k] for k in ("at", "files", "size")} if found else None,
+            "models_error": unread,
         }
 
     def restore(
@@ -1147,13 +1340,16 @@ class Installer:
         confirm: bool = False,
         background: bool = True,
         credentials: dict[str, str] | None = None,
+        without_models: bool = False,
     ) -> dict[str, Any]:
         """Restore a backup, onto new hostnames if given (V1-BACK-04). Refuses to replace anything that
         exists unless confirmed (V1-BACK-06)."""
         with self.lock:
             self._busy()
             opened = self._open_backup(folder, name, passphrase, credentials)
-            return self.restore_opened(opened, folder, hostnames, confirm, background, credentials)
+            return self.restore_opened(
+                opened, folder, hostnames, confirm, background, credentials, without_models
+            )
 
     def restore_opened(
         self,
@@ -1163,8 +1359,10 @@ class Installer:
         confirm: bool = False,
         background: bool = True,
         credentials: dict[str, str] | None = None,
+        without_models: bool = False,
     ) -> dict[str, Any]:
-        """The restore itself, once a backup is open and checked. A standby server's take over starts here."""
+        """The restore itself, once a backup is open and checked. A standby server's take over starts here.
+        ``without_models``: leave the model files as they are on this machine."""
         with self.lock:
             current = self.load()
             ids = {current.install_id, opened.plan.install_id}
@@ -1177,6 +1375,12 @@ class Installer:
             if state.plan is None or not state.hub_setup_done:
                 raise InstallerError("BACKUP_CORRUPT", "the backup is of an installation that never finished")
             mapping = backups.hostname_changes(state.plan, hostnames or {})
+            try:
+                self._refuse_newer(opened)
+                found = None if without_models else self._models_to_restore(opened, folder, credentials)
+            except InstallerError:
+                shutil.rmtree(self._restore_dir(), ignore_errors=True)
+                raise
             rerun = set()
             if mapping:
                 rerun = {s for s in iv.required_steps(state) if "hostname" in get_step(s).rerun_on}
@@ -1197,8 +1401,6 @@ class Installer:
                 teardown(install_id, driver, remove_data=True, detach=detach, keep=keeps)
             # Credentials given for the bucket or server the backup came from stay, for the nightly backups.
             given = self._with_credentials(credentials)
-            from manager import remote
-
             for ref in (remote.S3_ACCESS_KEY, remote.S3_SECRET_KEY, remote.SFTP_PASSWORD):
                 if (credentials or {}) and given.has(ref) and any(credentials.values()):
                     opened.secrets.put(ref, given.get(ref))
@@ -1206,7 +1408,7 @@ class Installer:
             self.save(state)
             self.store.save_apply({})
             backups.restore_volumes(driver, state.plan, opened)
-            self._restorer = backups.Restorer(opened, self._restore_dir() / "loaded.json")
+            self._restorer = backups.Restorer(opened, self._restore_dir() / "loaded.json", found)
             write_atomic(self._restore_dir() / "pending.json", json.dumps(self._restorer.describe()))
         return self.start_apply(background=background)
 
@@ -1740,6 +1942,10 @@ class Installer:
             "license": {"accepted": self.license_accepted(), "version": lic.version_of(self.terms.current())},
             "stage": state.stage.value,
             "stages": [s.value for s in iv.ORDER],
+            # After an installation or a change that failed: whether the answers, or the hub's name alone, can
+            # still be corrected.
+            "answers_open": iv.answers_open(state),
+            "name_open": iv.name_open(state),
             "preflight": {
                 "printer_address": state.printer_address,
                 "checks": [

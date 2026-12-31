@@ -96,6 +96,11 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
             f"/api/models/{before['id']}/images",
             files={"files": ("benchy.png", io.BytesIO(picture), "image/png")},
         ).json()["added"]
+        solid = b"solid spare\n" + os.urandom(100_000)
+        stored = api.post(
+            f"/api/models/{before['id']}/files",
+            files={"files": ("spare.stl", io.BytesIO(solid), "model/stl")},
+        ).json()["added"]
         values = {"folder": folder, "passphrase": PASS, "passphrase_again": PASS}
         assert _step(main.verify_step("backup.setup", values), "backup.setup")["status"] == "passed"
         main.start_backup("full", background=False)
@@ -117,6 +122,7 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
         spare.standby.tick(force=True)
         seen = spare.standby.view()
         assert seen["error"] is None and seen["ready"], seen
+        assert seen["models"]["state"] == "done" and seen["models"]["files"] >= 1, seen["models"]
         assert seen["hub"] == hub and seen["main"]["answers"] is True
         with pytest.raises(InstallerError) as refused:
             spare.standby.take_over(True, background=False)
@@ -124,8 +130,12 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
         main.standby.look()
         assert main.standby.view()["seen"]["ready"] is True
 
-        # The first machine is lost.
+        # The first machine is lost, and its model files with it: the standby's own copy is its Docker's
+        # volume, which both managers share here, so it is filled again as on a machine of its own.
         teardown(install_id, docker_driver, remove_data=True, detach=(ME,))
+        spare.standby._save(models=None)  # noqa: SLF001
+        spare.standby.tick(force=True)
+        assert spare.standby.view()["models"]["state"] == "done"
         view = spare.standby.take_over(True, background=False)
         if view["apply"]["state"] != "done":
             _fail_with_logs(view, docker_driver, install_id)
@@ -136,6 +146,8 @@ def test_a_standby_takes_the_hub_over_and_the_old_server_stays_stopped(docker_dr
         assert {"Before The Full Backup", "After The Full Backup"} <= names
         original = session.get(f"https://{hub}/media/{added[0]}/original")
         assert original.status_code == 200 and original.content == picture
+        got = session.get(f"https://{hub}/api/files/{stored[0]}/download")
+        assert got.status_code == 200 and got.content == solid
         assert _spoolman("GET", f"/vendor/{vendor['id']}")["name"] == "Later Vendor"
 
         # The first one comes back, reads the note and stops the hub; a person's word runs it there again.

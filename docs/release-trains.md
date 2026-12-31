@@ -13,6 +13,9 @@ by hand has neither, and is never updated without its owner's press.
 
 ## The trains
 
+The hub answers which train is followed. While its owner has not chosen one, that is Stable, or Beta as long as nothing
+at all has been published on Stable, so that a new installation gets updates from the first day.
+
 | Train | Moves when |
 |---|---|
 | `nightly` | The daily run built something new, and every build and test passed. |

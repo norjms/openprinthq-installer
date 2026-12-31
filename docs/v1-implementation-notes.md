@@ -272,7 +272,8 @@ name and renamed when complete.
 - Databases: the hub's PostgreSQL, whether the installer runs it or not, dumped with `pg_dump` from a
   helper on the stack network; Authentik's database when the installer runs it; Spoolman's data volume,
   copied with Spoolman briefly stopped because it is a SQLite file.
-- Full: also the hub's data volume and Authentik's data volume. The model library only when asked.
+- Full: also the hub's data volume and Authentik's data volume. The model files are
+  not in this file but in copies beside it (see "The model files" below).
 
 The proxy's data is not backed up: apply rebuilds the proxy host and its certificate from the plan.
 
@@ -295,10 +296,26 @@ devices have to trust the new one. The folder the backup came from becomes this 
 
 A thread in the manager checks every minute whether tonight's backup is due: backups set up, the
 installation finished, past `AHI_BACKUP_HOUR` (03:00 by default, in the manager's `TZ`), and not yet run
-today. It runs the full tier without the library, then applies retention. A failed backup is recorded with
+today. It runs the full tier, copies the model files, then applies retention. A failed backup is recorded with
 its catalogue code and shown on the summary; a backup that worked but could not remove older ones shows the
 warning `BACKUP_PRUNE_FAILED`. Retention reads the date from each file's name, so it only ever touches
 backups the installer named for this installation.
+
+### The model files
+
+The hub's library (STL, 3MF, G-code) is often far larger than everything else, and hardly changes from one night to
+the next, so it is not in the backup file. restic copies it to `openprinthq-<install id>-models` at the backup place:
+whole the first time, after that only what is new or changed (V1-BACK-09). It runs in its own image for a folder, and
+inside rclone's container for a bucket or an SFTP server, so both use the settings the backups use. Its password is made
+from the backup key, so the passphrase opens both. On until the owner turns it off.
+
+Each backup goes with the first copy made after it, or the last one before it, and a copy goes when the last backup it
+belongs to does. A restore brings the copy back in the apply, before the hub starts. Files on the machine that the copy
+does not hold always stay; one that is on both sides becomes the copy's only when the copy was made in the same night's
+run as the backup. A first copy is only ever made at a new place: when earlier copies are missing there, the disk is most
+likely not mounted, and it says so instead of starting again.
+
+A backup from before this could hold the library itself; restoring one still works.
 
 ### Changing the backup folder
 

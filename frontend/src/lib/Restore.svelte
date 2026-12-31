@@ -38,6 +38,10 @@
   const hubFirst = (/** @type {string} */ a, /** @type {string} */ b) =>
     (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
   let confirm = $state(false);
+  // The copies of the model files cannot be read: going on without them is a choice of its own (V1-BACK-09).
+  let withoutModels = $state(false);
+  const size = (/** @type {number} */ n) =>
+    n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
   /** @type {any} */
   let error = $state(null);
   let busy = $state(false);
@@ -65,6 +69,7 @@
       checked = await call('POST', '/restore/check', { folder, name, passphrase, credentials });
       hostnames = { ...checked.hostnames };
       confirm = false;
+      withoutModels = false;
     });
 
   const restore = () =>
@@ -74,7 +79,8 @@
       for (const [role, value] of Object.entries(hostnames)) {
         if (value && value !== checked.hostnames[role]) changed[role] = value;
       }
-      await call('POST', '/restore', { folder, name, passphrase, hostnames: changed, confirm, credentials });
+      const body = { folder, name, passphrase, hostnames: changed, confirm, credentials };
+      await call('POST', '/restore', { ...body, without_models: withoutModels });
       passphrase = '';
       await goto(`${base}/`);
     });
@@ -159,6 +165,9 @@
     </div>
     <div class="actions">
       <button type="submit" disabled={busy}>Check the backup</button>
+      {#if busy}<span class="body-2" role="status"
+          >Working. A large backup takes several minutes to open.</span
+        >{/if}
     </div>
   </form>
 
@@ -171,7 +180,11 @@
           : 'databases only'}.
       </p>
       <p class="body-2" data-testid="model-files">
-        {#if checked.model_files === 'restored'}
+        {#if checked.models}
+          The model files (STL, 3MF, G-code) come back too: {checked.models.files.toLocaleString()} files,
+          {size(checked.models.size)}, from the copy of {made(checked.models.at)}. Files added here since
+          stay.
+        {:else if checked.model_files === 'restored'}
           It also holds the model files (STL, 3MF and the like), which come back too.
         {:else if checked.model_files === 'kept'}
           It does not hold the model files (STL, 3MF and the like). The ones on this machine stay as they are.
@@ -180,6 +193,13 @@
           but its files can't be opened, downloaded or sliced until you add them again.
         {/if}
       </p>
+      {#if checked.models_error}
+        <ErrorBox error={checked.models_error} />
+        <div class="option">
+          <input type="checkbox" class="toggle" id="without-models" bind:checked={withoutModels} />
+          <label for="without-models">Restore without bringing the model files back</label>
+        </div>
+      {/if}
       <form
         onsubmit={(e) => {
           e.preventDefault();
@@ -226,7 +246,9 @@
           <button
             type="submit"
             class={checked.replaces.length ? 'danger' : ''}
-            disabled={busy || (checked.replaces.length > 0 && !confirm)}>Restore</button
+            disabled={busy ||
+              (checked.replaces.length > 0 && !confirm) ||
+              (checked.models_error && !withoutModels)}>Restore</button
           >
         </div>
       </form>
