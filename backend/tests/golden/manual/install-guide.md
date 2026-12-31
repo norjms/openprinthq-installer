@@ -11,7 +11,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-directory-lldap` | `lldap` | `ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:b9de555329cf2fd87f725c977ab14a2174bbe5653407ddd1be74ffc7652899c3` | `artisanhub-directory-data` at `/data` | none |
 | `artisanhub-auth-authelia-sessions` | `authelia-sessions` | `valkey/valkey:9.1.5-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc` | `artisanhub-auth-sessions` at `/data` | none |
 | `artisanhub-auth-authelia` | `authelia` | `ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:c4f25bceab987164b75f7dfb0139e020f181ea455802b4eab9e224c46927471d` | `artisanhub-auth-config` at `/config` | none |
-| `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
+| `artisanhub-openprinthq-openprinthq-slicer` | `openprinthq-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:ab4ec862003b202df7aa4a3af736e8b21a3b1cf0a8cd191de536b3a84895821e` | `artisanhub-openprinthq-slicer` at `/app/data` | none |
 | `artisanhub-openprinthq-openprinthq-engine` | `openprinthq-engine` | `ghcr.io/norjms/openprinthq-engine:sha-ff56a1b@sha256:43716784e398a098189864f4605486b754ada03ab4fa2dee48e987335589270f` | `artisanhub-openprinthq-engine-data` at `/app/data`, `artisanhub-openprinthq-engine-logs` at `/app/logs` | none |
 | `artisanhub-openprinthq-openprinthq-go2rtc` | `openprinthq-go2rtc` | `alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81` | `artisanhub-openprinthq-go2rtc` at `/config` | none |
 | `artisanhub-openprinthq-openprinthq-control-plane` | `openprinthq-control-plane` | `ghcr.io/norjms/openprinthq-farm-control-plane:sha-7adbf05@sha256:cfe65d13f275574b0547ee4bffbdd4ac9728ac3822ca30103d75e306e1824d6f` | none | none |
@@ -20,6 +20,7 @@ Generated from the OpenPrintHQ installer's own definitions: the same components,
 | `artisanhub-link-link-server` | `link-server` | `ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b38cb707a38d891cc6bd02f0bb68ab4add8d698a8e0a2c942c7eefcf4bf84afd` | `artisanhub-link-data` at `/data` | none |
 | `artisanhub-hub-hub` | `hub` | `ghcr.io/norjms/openprinthq:sha-7adbf05@sha256:ac4a934bee00bef01f217ad00ceeb1c777fb565d7496ff16c12d5a9ae39504d2` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
 | `artisanhub-hub-hub-worker` | `hub-worker` | `ghcr.io/norjms/openprinthq:sha-7adbf05@sha256:ac4a934bee00bef01f217ad00ceeb1c777fb565d7496ff16c12d5a9ae39504d2` | `artisanhub-hub-data` at `/data`, `artisanhub-hub-library` at `/srv/library` | none |
+| `artisanhub-hub-hub-slicer` | `hub-slicer` | `ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:ab4ec862003b202df7aa4a3af736e8b21a3b1cf0a8cd191de536b3a84895821e` | none | none |
 | `artisanhub-hub-openscad` | `openscad` | `ghcr.io/norjms/openprinthq-openscad:sha-0e385f8@sha256:e96983cf9a34f351ad174534487a5a0c1701a50667d2473a652ab0aace3f5ab3` | none | none |
 | `artisanhub-proxy-caddy` | `caddy` | `ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790` | `artisanhub-proxy-config` at `/etc/caddy`, `artisanhub-proxy-data` at `/data` | 80, 443 |
 
@@ -174,6 +175,7 @@ No settings.
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
 | `HUB_PUSH_RELAY_URL` | `https://push.openprinthq.com` |
 | `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
+| `HUB_SLICER_URL` | `http://hub-slicer:8090` |
 | `HUB_USER_GROUPS` | `hub-users` |
 | `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |
 | `HUB_DATABASE_URL` | postgresql://hub:<secret: database.password>@postgres:5432/hub |
@@ -182,6 +184,7 @@ No settings.
 | `HUB_OIDC_CLIENT_SECRET` | <secret: auth.client_secret> |
 | `HUB_SESSION_SECRET` | <secret: hub.session_secret> |
 | `HUB_SETUP_TOKEN` | <secret: hub.setup_token> |
+| `HUB_SLICER_TOKEN` | <secret: hub.slicer_token> |
 
 ### `artisanhub-hub-hub-worker`
 
@@ -206,6 +209,7 @@ Command: `python -m app.worker`
 | `HUB_PUBLIC_URL` | `https://hub.example.org` |
 | `HUB_PUSH_RELAY_URL` | `https://push.openprinthq.com` |
 | `HUB_SIGNIN_URL` | `http://authelia:9091/authelia` |
+| `HUB_SLICER_URL` | `http://hub-slicer:8090` |
 | `HUB_USER_GROUPS` | `hub-users` |
 | `HUB_CONNECTION_KEY_OLD` | <secret: hub.connection_key_old> |
 | `HUB_DATABASE_URL` | postgresql://hub:<secret: database.password>@postgres:5432/hub |
@@ -214,6 +218,16 @@ Command: `python -m app.worker`
 | `HUB_OIDC_CLIENT_SECRET` | <secret: auth.client_secret> |
 | `HUB_SESSION_SECRET` | <secret: hub.session_secret> |
 | `HUB_SETUP_TOKEN` | <secret: hub.setup_token> |
+| `HUB_SLICER_TOKEN` | <secret: hub.slicer_token> |
+
+### `artisanhub-hub-hub-slicer`
+
+Command: `/opt/venv/bin/uvicorn hub.main:app --app-dir /srv --host 0.0.0.0 --port 8090`
+
+| Setting | Value |
+|---|---|
+| `PORT` | `8090` |
+| `SLICER_TOKEN` | <secret: hub.slicer_token> |
 
 ### `artisanhub-hub-openscad`
 

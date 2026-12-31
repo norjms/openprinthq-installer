@@ -59,7 +59,8 @@ def test_the_stack_comes_up_in_order_database_spoolman_hub(tmp_path):
     started = [name for op, name in driver.calls if op == "start" and name in driver.containers]
     components = [driver.containers[n].spec.label_dict()[COMPONENT_LABEL] for n in started]
     # Authelia's session store comes up just before Authelia, in the same component.
-    order = ["database", "spoolman", "directory", "auth", "auth", "hub", "hub", "hub", "models", "proxy"]
+    order = ["database", "spoolman", "directory", "auth", "auth"]
+    order += ["hub", "hub", "hub", "hub", "models", "proxy"]
     assert components == order
     assert hub.initialize_calls == 1
     assert hub.farm == "openprinthq"
@@ -234,8 +235,8 @@ def test_the_hub_web_and_worker_run_one_image_pinned_by_digest(tmp_path):
     _ready(installer)
     installer.start_apply(background=False)
     specs = [c.spec for c in driver.containers.values() if c.spec.label_dict()[COMPONENT_LABEL] == "hub"]
-    assert sorted(s.aliases[0] for s in specs) == ["hub", "hub-worker", "openscad"]
-    assert {s.image for s in specs if s.aliases[0] != "openscad"} == {comp.HUB_IMAGE}
+    assert sorted(s.aliases[0] for s in specs) == ["hub", "hub-slicer", "hub-worker", "openscad"]
+    assert {s.image for s in specs if s.aliases[0] in ("hub", "hub-worker")} == {comp.HUB_IMAGE}
     assert comp.HUB_IMAGE.startswith("ghcr.io/") and "@sha256:" in comp.HUB_IMAGE
     worker = next(s for s in specs if s.aliases[0] == "hub-worker")
     assert worker.command == ("python", "-m", "app.worker")
@@ -249,6 +250,23 @@ def test_the_farm_reports_to_the_hub_inside_the_stack(tmp_path):
     installer.start_apply(background=False)
     specs = {c.spec.aliases[0]: dict(c.spec.env) for c in driver.containers.values()}
     assert specs["hub"]["HUB_INTERNAL_URL"] == specs["hub-worker"]["HUB_INTERNAL_URL"] == "http://hub:8080"
+
+
+@pytest.mark.req("V1-SLICE-01")
+def test_every_new_hub_can_slice(tmp_path):
+    """The hub's Slicing page, a model's Slice button and quotes ask this service, which only the hub may."""
+    installer, driver, hub, pg = make_installer(tmp_path)
+    _ready(installer)
+    installer.start_apply(background=False)
+    specs = {c.spec.aliases[0]: c.spec for c in driver.containers.values()}
+    slicer = specs["hub-slicer"]
+    token = installer.store.load_secrets().get(comp.HUB_SLICER_TOKEN)
+    assert slicer.image == comp.OPHQ_SLICER_IMAGE and "hub.main:app" in slicer.command
+    assert dict(slicer.env) == {"PORT": "8090", "SLICER_TOKEN": token}
+    assert slicer.cap_drop == ("ALL",) and not (slicer.mounts or slicer.ports)
+    for name in ("hub", "hub-worker"):
+        env = dict(specs[name].env)
+        assert env["HUB_SLICER_URL"] == "http://hub-slicer:8090" and env["HUB_SLICER_TOKEN"] == token
 
 
 @pytest.mark.req("V2-SCAD-01")
