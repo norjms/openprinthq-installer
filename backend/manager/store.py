@@ -39,6 +39,8 @@ LINK_MINUTES = 60 * 24  # WordPress's own lifetime for a password reset key
 CONNECTOR_FILE = "artisanhub-connector.php"
 MAIL_FILE = "artisanhub-mail.php"
 SSO_FILE = "artisanhub-sign-in.php"
+# The instant quotes form. Its page stays a draft in WordPress until the owner publishes it.
+QUOTES_FILE = "openprinthq-quotes.php"
 CA_BUNDLE_FILE = "artisanhub-ca-bundle.crt"
 COUNTRY_RE = r"^[A-Z]{2}(:[A-Z0-9]{1,3})?$"
 CURRENCY_RE = r"^[A-Z]{3}$"
@@ -110,6 +112,9 @@ RESET_PHP = _data("reset.php").removeprefix("<?php\n")
 
 HTACCESS = _data("htaccess")
 
+# Put before the rest of .htaccess, once; the owner may change the numbers there afterwards.
+UPLOADS = _data("uploads.htaccess")
+
 # Each line is idempotent: running the whole script again changes nothing that is already right.
 SETUP_SCRIPT = (
     _data("setup.sh")
@@ -117,6 +122,7 @@ SETUP_SCRIPT = (
     .replace("__CA_BUNDLE__", CA_BUNDLE_FILE)
     .replace("__MAIL__", MAIL_FILE)
     .replace("__SSO__", SSO_FILE)
+    .replace("__QUOTES__", QUOTES_FILE)
 )
 
 # Sends the store's email through the installation's mail service, from the container's environment.
@@ -124,6 +130,8 @@ MAIL_PLUGIN = _data("mail.php")
 
 # The administrator signs in with their OpenPrintHQ login (B36), from the container's environment.
 SSO_PLUGIN = _data("sso.php")
+
+QUOTES_PLUGIN = _data("quotes.php")
 
 READY_SCRIPT = _data("ready.sh")
 
@@ -231,9 +239,11 @@ def setup(plan: Plan, cli: WpCli, store: Any, hub_key: str) -> list[str]:
         "AHI_DIMENSION_UNIT": option(plan, "dimension_unit", "cm"),
         "AHI_TAXES": "yes" if option(plan, "taxes") == "true" else "no",
         "AHI_HTACCESS": HTACCESS,
+        "AHI_UPLOADS": UPLOADS,
         "AHI_CONNECTOR": connector(plan.hostnames["hub"], comp.hub_url()),
         "AHI_MAIL_PLUGIN": MAIL_PLUGIN,
         "AHI_SSO_PLUGIN": SSO_PLUGIN,
+        "AHI_QUOTES_PLUGIN": QUOTES_PLUGIN,
         # A hub used only at home: WordPress trusts the installation's authority for it.
         "AHI_CA": store.get(tls.CA_CERT)
         if comp.proxy_option(plan, "tls") == "lan" and store.has(tls.CA_CERT)

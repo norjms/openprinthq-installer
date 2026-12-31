@@ -34,7 +34,8 @@ publishes a traceability report. Implementation choices are in
 How to start and sign in to the manager: [docs/running-the-manager.md](docs/running-the-manager.md). The install
 API: [docs/install-api.md](docs/install-api.md). Release trains and how an update is installed and undone:
 [docs/release-trains.md](docs/release-trains.md). A second machine that can take over:
-[docs/standby-server.md](docs/standby-server.md). Names that keep the product's old name:
+[docs/standby-server.md](docs/standby-server.md). Taking it off a machine again:
+[docs/removing.md](docs/removing.md). Names that keep the product's old name:
 [docs/legacy-names.md](docs/legacy-names.md).
 
 ## Layout
