@@ -42,8 +42,9 @@ LLDAP_IMAGE = "ghcr.io/norjms/openprinthq-lldap:0.6.4@sha256:b9de555329cf2fd87f7
 # its month.
 CADDY_IMAGE = "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790"  # noqa: E501
 # Backups to S3-compatible storage or SFTP go through rclone (round 29).
-# The model files' copies beside the backups are restic's (manager.library).
-RESTIC_IMAGE = "restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a"
+# The model files' copies beside the backups are restic's (manager.library): its makers' release with the
+# system's updates and the current Go, built in openprinthq (outside/restic).
+RESTIC_IMAGE = "ghcr.io/norjms/openprinthq-restic:sha-1ba28e3@sha256:fd3eb3185b2efae7db3e299c2f0563c4d1f08615f0b99d0a01e8e9ef730be61f"  # noqa: E501
 RCLONE_IMAGE = "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134"
 SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa53c2030d4775502b5144946efb5fec3a330e74b4110a7a9cbaba"  # noqa: E501
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant

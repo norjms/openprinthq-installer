@@ -56,7 +56,7 @@ LISTED = {
     "valkey": "Valkey",
     "openprinthq-lldap": "LLDAP",
     "openprinthq-caddy": "Caddy",
-    "restic": "restic",
+    "openprinthq-restic": "restic",
     "rclone": "rclone",
     "openprinthq-spoolman": "Spoolman",
     "openprinthq-farm-control-plane": "OpenPrintHQ Farm",
