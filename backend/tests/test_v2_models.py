@@ -144,8 +144,8 @@ def test_a_full_backup_keeps_its_data_and_the_models_stay_the_hubs(tmp_path):
     names = [i.name for i in backups.items(plan, "full")]
     assert "data/models-data.tar" in names
     assert "data/models-data.tar" not in [i.name for i in backups.items(plan, "databases")]
-    # The models themselves are the hub's library, kept when the library is asked for.
-    assert [i.name for i in backups.items(plan, "full", True)][-1] == "data/hub-library.tar"
+    # The models themselves are the hub's library, copied beside the backups (V1-BACK-09).
+    assert not any("library" in name for name in names)
 
 
 @pytest.mark.req("V2-MODELS-02")

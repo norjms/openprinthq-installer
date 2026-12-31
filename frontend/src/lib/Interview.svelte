@@ -298,7 +298,8 @@
   const stageIndex = $derived(st ? st.stages.indexOf(st.stage) : 0);
   // Before any key: the outside accounts the choices need, made first (V2-OWNER-02).
   const showAccounts = $derived(st?.stage === 'steps' && st.accounts && !st.accounts.seen);
-  const canGoBack = $derived(st ? !['apply', 'summary'].includes(st.stage) : false);
+  // Also from an installation that failed, until the hub is set up: a wrong answer can be corrected.
+  const canGoBack = $derived(!!st?.answers_open);
   const beforeApply = $derived(st ? st.steps.filter((/** @type {any} */ s) => !s.after_apply) : []);
   const later = $derived(
     st ? st.steps.filter((/** @type {any} */ s) => st.pending.later.includes(s.id)) : [],
@@ -1246,6 +1247,10 @@
             {/each}
           </ol>
         </div>
+        {#if st.apply.state === 'failed' && st.name_open}
+          <!-- A name with a typo would otherwise lock the owner out: Try again only repeats it. -->
+          <HubName name={st.access.hub_hostname} away={!!st.access.away_from_home} {busy} {call} />
+        {/if}
       {:else}
         <p class="body-2">Starting...</p>
       {/if}

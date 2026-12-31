@@ -240,6 +240,19 @@ class HubClient:
         if response.status_code != 200:
             raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
 
+    def backup_notice(self, api_key: str, ok: bool, title: str, message: str) -> None:
+        """Tell the hub a backup failed, for an alert to its owner, or that backups work again, which closes
+        it (V1-BACK-11). A hub without the call yet has nowhere to show it."""
+        path = "/api/setup/v1/backups"
+        response = self._request(
+            "POST",
+            path,
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"ok": ok, "title": title, "message": message},
+        )
+        if response.status_code not in (200, 404, 405):
+            raise InstallerError("HUB_BAD_RESPONSE", f"{path} answered {response.status_code}")
+
     def release(self, api_key: str) -> dict[str, Any] | None:
         """The owner's answers in Settings, Updates (V2-TRAIN-02): the train, whether updates are installed
         automatically, the time zone, and a request not yet done. None from a hub without them."""

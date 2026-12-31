@@ -64,6 +64,31 @@ def test_after_a_change_that_failed_the_name_can_be_changed_back(tmp_path):
 
 
 @pytest.mark.req("V2-NAME-01")
+def test_a_wrong_name_at_the_first_installation_can_be_corrected(tmp_path):
+    from manager import interview as iv
+
+    installer, *_ = _install(tmp_path)
+    installer._name_taken = lambda name: True  # noqa: SLF001
+    state = installer.load()
+    # Failed before the hub was set up: the earlier screens are open again, as they are before installing.
+    state.stage, state.apply_failed, state.installed, state.hub_setup_done = (
+        iv.Stage.APPLY,
+        True,
+        False,
+        False,
+    )
+    view = installer.view(state)
+    assert (view["answers_open"], view["name_open"]) == (True, False)
+    # Failed after that, at the certificate, say: the name alone can change, in place.
+    state.hub_setup_done = True
+    installer.save(state)
+    view = installer.view()
+    assert (view["answers_open"], view["name_open"]) == (False, True)
+    assert installer.change_hostname(NEW, background=False)["apply"]["state"] == "done"
+    assert installer.load().plan.hostnames["hub"] == NEW
+
+
+@pytest.mark.req("V2-NAME-01")
 def test_the_owner_changes_it_on_the_page(tmp_path):
     from manager.main import create_app
 

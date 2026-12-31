@@ -5,9 +5,12 @@ The fake runs no shell. It recognises the installer's own commands and does what
 the way they would: a database host nobody answers to, a folder that is read-only, a dump that is missing.
 """
 
+import hashlib
 import json
 import posixpath
+from datetime import UTC, datetime, timedelta
 
+from manager import backups, library
 from manager import components as comp
 from manager.backups import FOLDER_TARGET
 from manager.driver.fake import FakeDriver, FakeFile
@@ -20,6 +23,54 @@ def _arg(command: tuple[str, ...], flag: str) -> str:
 def _folder(spec) -> tuple[str, bool]:
     mount = next(m for m in spec.mounts if m.target == FOLDER_TARGET)
     return mount.volume, mount.read_only
+
+
+def _models(spec, driver: FakeDriver) -> tuple[int, str]:
+    """restic on the model files (manager.library): its folder of copies in the backup folder, each with every
+    file of that moment. A copy is made a minute after the newest backup there, as in a night's run."""
+    env, mounts = spec.env_dict(), {m.target: m for m in spec.mounts}
+    install_id = spec.name.removeprefix("ahi-").rsplit("-", 2)[0]
+    files = driver.host_files.setdefault(mounts[FOLDER_TARGET].volume, {})
+    start = library.place(install_id) + "/"
+    ours = {n.removeprefix(start): f for n, f in files.items() if n.startswith(start)}
+    if "config" in ours and ours["config"].data.decode() != env["RESTIC_PASSWORD"]:
+        return 12, '{"message_type":"exit_error","code":12,"message":"wrong password or no key found"}'
+    if spec.name.endswith("-backup-models"):
+        if mounts[FOLDER_TARGET].volume in driver.read_only_hosts:
+            return 1, '{"message_type":"exit_error","code":1,"message":"Fatal: read-only file system"}'
+        if "config" not in ours:
+            if env["AHI_FIRST"] != "yes":
+                return library.NOT_THERE, ""
+            files[start + "config"] = FakeFile(env["RESTIC_PASSWORD"].encode())
+        held = driver.volume_files.get(mounts[library.LIBRARY].volume, {})
+        dates = [at for n in files if (at := backups.made_at(n, install_id))]
+        when = max(dates, default=datetime(2026, 11, 10, tzinfo=UTC)) + timedelta(minutes=1)
+        body = {"time": when.isoformat(), "files": {n: f.data.hex() for n, f in held.items()}}
+        copy_id = hashlib.sha256(f"{when}{len(ours)}".encode()).hexdigest()
+        files[f"{start}snapshots/{copy_id}"] = FakeFile(json.dumps(body).encode())
+        size = sum(len(f.data) for f in held.values())
+        said = {"message_type": "summary", "files_new": len(held), "files_changed": 0, "data_added": size}
+        said |= {"total_files_processed": len(held), "total_bytes_processed": size}
+        return 0, '{"message_type":"status","percent_done":0.5}\n' + json.dumps(said)
+    if "config" not in ours:
+        return library.NOT_THERE, "Fatal: repository does not exist"
+    copies = {n.split("/")[1]: json.loads(f.data) for n, f in ours.items() if n.startswith("snapshots/")}
+    if spec.name.endswith("-models-list"):
+        rows = []
+        for copy_id, body in copies.items():
+            size = sum(len(data) // 2 for data in body["files"].values())
+            summary = {"total_files_processed": len(body["files"]), "total_bytes_processed": size}
+            rows.append({"id": copy_id, "time": body["time"], "summary": summary})
+        return 0, json.dumps(rows)
+    if spec.name.endswith("-models-prune"):
+        for copy_id in env["AHI_COPIES"].split():
+            del files[f"{start}snapshots/{copy_id}"]
+        return 0, ""
+    table = driver.volume_files.setdefault(mounts["/to/library"].volume, {})
+    for name, data in copies[env["AHI_COPY"]]["files"].items():
+        if env["AHI_HOW"] != "never" or name not in table:
+            table[name] = FakeFile(bytes.fromhex(data), 0o640, 1000, 1000)
+    return 0, '{"message_type":"summary"}'
 
 
 def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
@@ -62,6 +113,14 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
         tables.update(loaded)
         pg.restored.append("store")
         return 0, ""
+    if spec.name.endswith(("-backup-models", "-models-list", "-models-prune", "-restore-models")):
+        return _models(spec, driver)
+    if spec.name.endswith(("-models-size", "-backup-room")):
+        sizes = [
+            (sum(len(f.data) for f in driver.volume_files.get(m.volume, {}).values()) + 1023) // 1024
+            for m in spec.mounts
+        ]
+        return 0, "\n".join(str(s) for s in sizes)
     if not ("-backup-" in spec.name or "-restore-" in spec.name) or not command:
         return None
     script = command[-1]
@@ -78,7 +137,7 @@ def simulate(spec, driver: FakeDriver, pg) -> tuple[int, str] | None:
         )
         if mounts["/new"] in driver.read_only_hosts or mounts["/old"] in driver.read_only_hosts:
             return 1, "mv: can't remove: Read-only file system"
-        for name in [n for n in old if n.endswith(".ahbackup") and "/" not in n]:
+        for name in [n for n in old if n.endswith(".ahbackup") and "/" not in n or "-models/" in n]:
             new[name] = old.pop(name)
         return 0, ""
     if FOLDER_TARGET in [m.target for m in spec.mounts]:

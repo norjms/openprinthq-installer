@@ -140,6 +140,15 @@
           <dt>Size</dt>
           <dd>{view.copy ? size(view.copy.size) : 'None yet'}</dd>
         </div>
+        <div data-testid="standby-models">
+          <dt>Model files</dt>
+          <dd>
+            {#if view.models?.state === 'none'}Not backed up on the main server
+            {:else if view.models?.state === 'done'}{size(view.models.size)}, from {when(view.models.at)}
+            {:else if view.models}Copying, {view.models.percent ?? 0}% of {size(view.models.size)}
+            {:else}Not here yet{/if}
+          </dd>
+        </div>
         <div>
           <dt>Programs</dt>
           <dd>
@@ -182,6 +191,8 @@
       <p class="body-2">
         The hub then runs here with the copy above. What happened on the main server after
         {copyMade ? when(copyMade) : 'the last copy'} is not in it.
+        {#if view.models?.state === 'none'}<b>Neither are the model files</b>, which the main server does not
+          back up: the models are listed, but their files are missing.{/if}
         {#if view.address}Afterwards, point <b>{view.hub}</b> at <code>{view.address}</code> in your router or DNS.
           A Cloudflare tunnel moves by itself.{/if}
       </p>

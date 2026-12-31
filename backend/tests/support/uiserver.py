@@ -12,7 +12,8 @@ OrcaSlicer desktop everyone shares), ``summary`` (installed, with steps pending;
 ``POST /__test/use-app-keys`` then marks the companions' keys used), ``link`` (installed with
 OpenPrintHQ Farm, whose the Link server reports a connected site with one printer, B33), ``restore`` (a fresh
 manager on a machine holding a backup), ``apply-progress`` (an install under way, B10), ``apply-wait`` (an
-install waiting on the hub, whose report stays at 4 seconds, B20) and ``apply-gap`` (installed, read first
+install waiting on the hub, whose report stays at 4 seconds, B20), ``name-failed`` and ``install-failed`` (an
+apply that failed) and ``apply-gap`` (installed, read first
 as an apply just done). It is never part of the manager itself.
 
 The installer's sign-in is the real one (V1-MGR-06): the server starts signed out, and the test route
@@ -27,7 +28,9 @@ from pathlib import Path
 import httpx
 from fastapi import FastAPI
 
+from manager import interview as iv
 from manager.config import Settings
+from manager.errors import InstallerError
 from manager.interview import ComponentChoice
 from manager.main import create_app
 from manager.steps.base import StepContext
@@ -268,14 +271,20 @@ def scenario(app: FastAPI, name: str) -> dict:
             share("old-jigs", "Old jigs", True),
             share("spare", "Spare", True),
         ]
-    elif name == "restore":
-        # A machine whose backup folder holds a backup of another installation, and a manager that is new.
+    elif name in ("restore", "restore-no-models"):
+        # A machine whose backup folder holds a backup of another installation, with its model files or
+        # without, and a manager that is new.
         source, driver, hub = _installer(root / "old")
         _to_summary(source)
         source.verify_step(
             "backup.setup",
             {"folder": BACKUP_FOLDER, "passphrase": BACKUP_PASSPHRASE, "passphrase_again": BACKUP_PASSPHRASE},
         )
+        put_files(
+            driver, f"ahi-{source.load().install_id}-hub-library", {"cube.3mf": b"a model", "cube.stl": b"b"}
+        )
+        if name == "restore-no-models":
+            source.set_backup_models(False)
         source.start_backup("full", background=False)
         fresh = all_images_present()
         fresh.host_files[BACKUP_FOLDER] = dict(driver.host_files[BACKUP_FOLDER])
@@ -311,6 +320,21 @@ def scenario(app: FastAPI, name: str) -> dict:
             spare.standby.take_over(True, background=False)
             source.standby.on_start()
             installer = source
+    elif name in ("name-failed", "install-failed"):
+        # A change of the hub's name that failed, or a first installation that did, before the hub was set up.
+        installer, _, _ = _installer(root / "m")
+        _to_summary(installer)
+        installer._name_taken = lambda host: True  # noqa: SLF001
+        state = installer.load()
+        state.stage, state.apply_failed = iv.Stage.APPLY, True
+        state.installed = state.hub_setup_done = name == "name-failed"
+        installer.save(state)
+        journal = installer.store.load_apply()
+        journal["state"] = "failed"
+        journal["phases"][-1].update(
+            status="failed", error=InstallerError("HOSTNAME_NOT_FOUND", "hub.exmaple.org").to_dict()
+        )
+        installer.store.save_apply(journal)
     elif name in ("apply-progress", "apply-wait"):
         # Installed, but read as an install under way: the passwords made, then either the third of nine
         # downloads at 42 per cent (B10), or the downloads done and a wait for the hub whose last report says

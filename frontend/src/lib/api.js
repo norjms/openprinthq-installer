@@ -64,6 +64,8 @@ async function request(method, url, body) {
     if (payload?.error?.code === 'LICENSE_NOT_ACCEPTED') session.licenseStale = true;
     throw new ApiError(payload?.error ?? { ...UNREACHABLE, detail: `HTTP ${response.status}` });
   }
+  // An answer that took long started before its end was known: a refusal then comes inside it.
+  if (payload?.failed) throw new ApiError(payload.failed);
   return payload;
 }
 

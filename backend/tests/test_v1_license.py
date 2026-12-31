@@ -39,6 +39,7 @@ def test_the_agreement_and_the_open_source_parts_are_readable_before_anything_is
         "Spoolman",
         "Caddy",
         "rclone",
+        "restic",
         "PostgreSQL",
     } <= names
     assert all(c["license"] and c["url"].startswith("https://") for c in body["components"])

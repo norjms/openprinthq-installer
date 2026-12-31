@@ -279,6 +279,26 @@ def _not_applied(state: InterviewState) -> None:
         raise InstallerError("INTERVIEW_WRONG_STAGE", "the installation has started; answers are fixed")
 
 
+def answers_open(state: InterviewState) -> bool:
+    """Whether the earlier screens can still be changed: until the hub is set up, also after an installation
+    that failed."""
+    try:
+        _not_applied(state)
+    except InstallerError:
+        return False
+    return True
+
+
+def name_open(state: InterviewState) -> bool:
+    """Whether the hub's name can be changed in place (V2-NAME-01): once installed, and also after an apply
+    that failed once the hub was set up, so a wrong name never locks the owner out."""
+    if state.plan is None:
+        return False
+    if state.stage is Stage.SUMMARY:
+        return True
+    return state.stage is Stage.APPLY and state.apply_failed and (state.installed or state.hub_setup_done)
+
+
 def _at_least(state: InterviewState, stage: Stage) -> None:
     if ORDER.index(state.stage) < ORDER.index(stage):
         raise InstallerError("INTERVIEW_WRONG_STAGE", f"answer {state.stage.value} first")

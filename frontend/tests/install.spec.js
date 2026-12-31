@@ -174,12 +174,12 @@ test('the backup folder can change, moving the backups or leaving them @V1-BACK-
   await page.getByRole('button', { name: 'Back up now' }).click();
   await expect(page.getByTestId('backup-last')).toContainText('Last backup', { timeout: 15000 });
   const panel = page.getByTestId('backups');
-  await panel.getByLabel('New folder on this machine').fill('/mnt/nas/backups');
+  await panel.getByRole('textbox', { name: 'New place' }).fill('/mnt/nas/backups');
   // The choice about existing backups has to be made.
-  await panel.getByRole('button', { name: 'Change folder' }).click();
+  await panel.getByRole('button', { name: 'Change place' }).click();
   await expect(page.getByTestId('backup-folder')).toHaveText(FOLDER);
-  await panel.getByLabel('Move them to the new folder').check();
-  await panel.getByRole('button', { name: 'Change folder' }).click();
+  await panel.getByLabel('Move them to the new place').check();
+  await panel.getByRole('button', { name: 'Change place' }).click();
   await expect(page.getByTestId('backup-folder')).toHaveText('/mnt/nas/backups');
   await panel.getByRole('button', { name: 'Show backups' }).click();
   await expect(panel.getByRole('list', { name: 'Backups in the folder' }).getByRole('listitem')).toHaveCount(
@@ -187,11 +187,86 @@ test('the backup folder can change, moving the backups or leaving them @V1-BACK-
   );
 });
 
+test('the backups page says what a backup holds, and the model files have a switch @V1-BACK-09 @V1-BACK-07', async ({
+  page,
+  request,
+}) => {
+  await scenario(request, 'summary');
+  await page.goto('/');
+  // Not set up yet: it says where to do that.
+  await openSection(page, 'Backups');
+  const panel = page.getByTestId('backups');
+  await expect(panel).toContainText('Nothing is backed up yet');
+  await panel.getByRole('link', { name: 'Overview' }).click();
+  const backup = page.locator('[data-step="backup.setup"]');
+  await backup.getByLabel('Where backups go').fill(FOLDER);
+  await backup.getByLabel('Backup passphrase', { exact: true }).fill(PASSPHRASE);
+  await backup.getByLabel('Backup passphrase again').fill(PASSPHRASE);
+  await backup.getByRole('button', { name: 'Verify' }).click();
+  await openSection(page, 'Backups');
+  await expect(panel.getByTestId('backup-models')).toContainText('The next backup makes the first copy');
+  await panel.getByRole('button', { name: 'Back up now' }).click();
+  await expect(page.getByTestId('backup-last')).toContainText('Last backup', { timeout: 15000 });
+  const models = panel.getByTestId('backup-models');
+  await expect(models).toContainText(/files, .* copied /);
+  await expect(models.getByLabel('Model files')).toBeChecked();
+  await accessible(page, 'what a backup holds');
+  if (process.env.AHI_SHOTS) await page.screenshot({ path: `${process.env.AHI_SHOTS}/backups-holds.png` });
+  await models.getByLabel('Model files').click();
+  await expect(models).toContainText('Not backed up');
+  await expect(models.getByLabel('Model files')).not.toBeChecked();
+  await models.getByLabel('Model files').click();
+  await expect(models.getByLabel('Model files')).toBeChecked();
+  // A bucket or a server asks for its keys here too.
+  await panel.getByRole('textbox', { name: 'New place' }).fill('s3://my-bucket/openprinthq');
+  await expect(panel.getByLabel('S3 secret key')).toBeVisible();
+  await panel.getByLabel('Leave them where they are').check();
+  await panel.getByRole('button', { name: 'Change place' }).click();
+  await expect(page.getByRole('alert')).toHaveAttribute('data-code', 'BACKUP_KEYS_MISSING');
+  await panel.getByRole('textbox', { name: 'New place' }).fill('sftp://me@backup.example.com:22/openprinthq');
+  await expect(panel.getByLabel('SFTP password')).toBeVisible();
+});
+
+test('a wrong name can be corrected after an apply that failed @V2-NAME-01', async ({ page, request }) => {
+  await scenario(request, 'name-failed');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  const name = page.getByTestId('hub-name');
+  await name.getByLabel('New name').fill('print.lan');
+  await accessible(page, 'a failed change of the name');
+  await name.getByRole('button', { name: 'Change the name' }).click();
+  await expect(name).toContainText('The hub is moving to print.lan');
+});
+
+test('a first installation that failed lets the answers be changed @V2-NAME-01', async ({
+  page,
+  request,
+}) => {
+  await scenario(request, 'install-failed');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('hub-name')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('a restore says that the model files come back too @V1-BACK-09', async ({ page, request }) => {
+  await scenario(request, 'restore');
+  await page.goto('/restore');
+  await page.getByLabel('Where the backup is').fill(FOLDER);
+  await page.getByRole('button', { name: 'List the backups there' }).click();
+  await page.getByRole('group', { name: 'Backups in the folder' }).getByRole('radio').first().check();
+  await page.getByLabel('Backup passphrase').fill(PASSPHRASE);
+  await page.getByRole('button', { name: 'Check the backup' }).click();
+  await expect(page.getByTestId('model-files')).toContainText('come back too: 2 files');
+  await accessible(page, 'restore with model files');
+});
+
 test('a restore shows what it would replace and needs confirming @V1-BACK-06 @V1-UI-04', async ({
   page,
   request,
 }) => {
-  await scenario(request, 'restore');
+  await scenario(request, 'restore-no-models');
   await page.goto('/');
   await page.getByRole('link', { name: 'Restoring from a backup instead?' }).click();
   await expect(page.getByRole('heading', { name: 'Restore from a backup' })).toBeVisible();

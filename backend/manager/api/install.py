@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from manager.api.patient import patiently
 from manager.errors import InstallerError
 from manager.installer import Installer
 from manager.interview import ComponentChoice, ExpressAnswers, Stage
@@ -71,12 +72,14 @@ class BackIn(_Body):
 
 class BackupIn(_Body):
     tier: str = Field(default="full", max_length=20)
-    include_library: bool = False
+    # Whether this backup copies the model files too; None: as chosen for the nightly ones.
+    models: bool | None = None
+    # The word for the same before 2026.12.31, when a backup could hold the whole library itself.
+    include_library: bool | None = None
 
 
-class BackupFolderIn(_Body):
-    folder: str = Field(min_length=1, max_length=1024)
-    move: bool
+class ModelsIn(_Body):
+    on: bool
 
 
 class Credentials(_Body):
@@ -85,6 +88,12 @@ class Credentials(_Body):
     access_key: str = Field(default="", max_length=1024)
     secret_key: str = Field(default="", max_length=1024)
     password: str = Field(default="", max_length=1024)
+
+
+class BackupFolderIn(_Body):
+    folder: str = Field(min_length=1, max_length=1024)
+    move: bool
+    credentials: Credentials = Field(default_factory=Credentials)
 
 
 class ListIn(_Body):
@@ -114,6 +123,8 @@ class ShareRemoveIn(BaseModel):
 class RestoreIn(RestoreSourceIn):
     hostnames: dict[str, str] = Field(default_factory=dict)
     confirm: bool = False
+    # Go on although the copies of the model files cannot be read (V1-BACK-09).
+    without_models: bool = False
 
 
 class WatchIn(_Body):
@@ -480,26 +491,37 @@ def list_backups_at(body: ListIn, request: Request) -> dict[str, Any]:
 
 @router.post("/backups", status_code=202)
 def start_backup(body: BackupIn, request: Request) -> dict[str, Any]:
-    return _installer(request).start_backup(body.tier, body.include_library)
-
-
-@router.post("/backups/folder")
-def change_backup_folder(body: BackupFolderIn, request: Request) -> dict[str, Any]:
-    return _installer(request).change_backup_folder(body.folder, body.move)
-
-
-@router.post("/restore/check")
-def restore_check(body: RestoreSourceIn, request: Request) -> dict[str, Any]:
-    return _installer(request).restore_check(
-        body.folder, body.name, body.passphrase, body.credentials.model_dump()
+    return _installer(request).start_backup(
+        body.tier, body.include_library if body.models is None else body.models
     )
 
 
+@router.post("/backups/models")
+def backup_models(body: ModelsIn, request: Request) -> dict[str, Any]:
+    """Whether the nightly backup copies the model files (V1-BACK-09)."""
+    return _installer(request).set_backup_models(body.on)
+
+
+@router.post("/backups/folder")
+def change_backup_folder(body: BackupFolderIn, request: Request) -> Any:
+    change = _installer(request).change_backup_folder
+    return patiently(lambda: change(body.folder, body.move, body.credentials.model_dump()))
+
+
+@router.post("/restore/check")
+def restore_check(body: RestoreSourceIn, request: Request) -> Any:
+    check = _installer(request).restore_check
+    return patiently(lambda: check(body.folder, body.name, body.passphrase, body.credentials.model_dump()))
+
+
 @router.post("/restore", status_code=202)
-def restore(body: RestoreIn, request: Request) -> dict[str, Any]:
-    return _installer(request).restore(
-        body.folder, body.name, body.passphrase, body.hostnames, body.confirm,
-        credentials=body.credentials.model_dump(),
+def restore(body: RestoreIn, request: Request) -> Any:
+    start = _installer(request).restore
+    return patiently(
+        lambda: start(
+            body.folder, body.name, body.passphrase, body.hostnames, body.confirm,
+            credentials=body.credentials.model_dump(), without_models=body.without_models,
+        )
     )  # fmt: skip
 
 
@@ -518,10 +540,11 @@ def standby_watch(body: WatchIn, request: Request) -> dict[str, Any]:
 
 
 @router.post("/standby/follow")
-def standby_follow(body: FollowIn, request: Request) -> dict[str, Any]:
+def standby_follow(body: FollowIn, request: Request) -> Any:
     """Makes this machine the standby of the hub whose backups are there."""
-    return _installer(request).standby.follow(
-        body.folder, body.passphrase, body.credentials.model_dump(), body.confirm
+    follow = _installer(request).standby.follow
+    return patiently(
+        lambda: follow(body.folder, body.passphrase, body.credentials.model_dump(), body.confirm)
     )
 
 
@@ -536,9 +559,10 @@ def standby_leave(request: Request) -> dict[str, Any]:
 
 
 @router.post("/standby/take-over", status_code=202)
-def standby_take_over(body: OtherOffIn, request: Request) -> dict[str, Any]:
+def standby_take_over(body: OtherOffIn, request: Request) -> Any:
     """Runs the hub on this machine from its newest copy. Refused while the main server answers."""
-    return _installer(request).standby.take_over(body.other_is_off)
+    take_over = _installer(request).standby.take_over
+    return patiently(lambda: take_over(body.other_is_off))
 
 
 @router.post("/standby/run-here")

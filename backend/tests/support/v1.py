@@ -143,6 +143,9 @@ class FakeHub:
     key: str = "ahk_fake_installer_key_0123456789"
     # Update notices the installer sent (V2-ORCA-17): (part, version, ready).
     notices: list[tuple[str, str, bool]] = field(default_factory=list)
+    # What it was told about the backups (V1-BACK-11), and whether it answers that call.
+    backup_notices: list[tuple[bool, str, str]] = field(default_factory=list)
+    deaf: bool = False
     # The optional crafts the hub has on (V2-CRAFT-02), and each change the installer made to them.
     crafts_on: list[str] = field(default_factory=list)
     # The desktop apps the installer told it about (V2-APPS-05), and each list it sent.
@@ -290,6 +293,12 @@ class FakeHub:
             raise InstallerError(self.shares_error, "DELETE /api/platform/shares: ConnectError")
         self.forgotten.append(slug)
         self.share_list = [s for s in self.share_list if s.get("slug") != slug]
+
+    def backup_notice(self, api_key: str, ok: bool, title: str, message: str) -> None:
+        assert api_key == self.key
+        if self.deaf:
+            raise InstallerError("HUB_UNREACHABLE", "POST /api/setup/v1/backups: ConnectError")
+        self.backup_notices.append((ok, title, message))
 
     def update_notice(
         self, api_key: str, part: str, version: str, title: str, message: str, ready: bool

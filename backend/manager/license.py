@@ -134,6 +134,7 @@ COMPONENTS: tuple[Component, ...] = (
     Component(
         "Caddy", "The reverse proxy and certificates", "Apache-2.0", "https://github.com/caddyserver/caddy"
     ),
+    Component("restic", "Backups of the model files", "BSD-2-Clause", "https://github.com/restic/restic"),
     Component(
         "rclone", "Backups to S3-compatible storage and SFTP", "MIT", "https://github.com/rclone/rclone"
     ),

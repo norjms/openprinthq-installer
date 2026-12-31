@@ -54,7 +54,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `backup.setup`
 
-Every night the installer backs up the hub's database, Spoolman, the logins and the hub's files, keeping the last 7 days and 4 weeks. Choose where they go: a folder on this machine, ideally on another disk or a network share mounted here, an S3-compatible bucket, or an SFTP server; and a passphrase. Backups are encrypted with the passphrase, and nobody can restore one without it, including us: keep it somewhere safe.
+Every night the installer backs up everything the hub needs to be rebuilt: its databases, the logins, the pictures and timelapses, and your model files, keeping the last 7 days and 4 weeks. The model files (STL, 3MF, G-code) are copied whole the first time and after that only what changed. Choose where they go: a folder on this machine, ideally on another disk or a network share mounted here, an S3-compatible bucket, or an SFTP server; and a passphrase. Backups are encrypted with the passphrase, and nobody can restore one without it, including us: keep it somewhere safe.
 
 **You will need:**
 

@@ -160,13 +160,18 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | ID | Requirement | Verified by |
 |---|---|---|
 | V1-BACK-01 | The databases tier: the hub's Postgres dumped from a throwaway container on the stack network, plus Spoolman's data and Authelia's and LLDAP's databases when they are managed (round 29). | e2e-docker |
-| V1-BACK-02 | The full tier adds the hub's data volume, and the managed proxy's certificates and ACME account (B44), so a restore does not ask the certificate authority again. The model library is left out unless chosen (decision 37). | unit, e2e-docker |
+| V1-BACK-02 | The full tier adds the hub's data volume, and the managed proxy's certificates and ACME account (B44), so a restore does not ask the certificate authority again. The model files are not in this file but beside it (V1-BACK-09). | unit, e2e-docker |
 | V1-BACK-03 | Scheduled backups (decision 88): nightly, keeping 7 daily and 4 weekly, to a host folder, an S3-compatible bucket or an SFTP server chosen at install (round 29). Failures appear in the UI with a catalogue code. | unit, e2e-docker |
 | V1-BACK-04 | Restore asks what changed. A new hostname updates the hub's public URL, the proxy configuration and certificates, and Authentik's redirect URIs, and re-runs those verifications. | e2e-docker |
 | V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, the proxy and signing in), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
 | V1-BACK-06 | Restore refuses to overwrite a running stack unless the user confirms in the UI, and says what will be replaced. | unit, ui |
 | V1-BACK-07 | The backup folder can be changed after install from the manager (decision 88). The new folder is checked by writing to it, the schedule continues there, and existing backups are moved or left where they are, as the user chooses, with the choice recorded. | unit, ui, e2e-docker |
 | V1-BACK-08 | A restore on a machine that already runs the hub removes only what the backup can put back. The model files, and anything else the backup does not hold, stay as they are, and the restore page says so before anything changes. Making an old main server the standby keeps them too (V2-STBY-07). | unit, ui, e2e-docker |
+| V1-BACK-09 | The model files are backed up with every nightly backup unless the owner turns them off: copied beside the backups by restic, encrypted with a key made from the backup key, whole the first time and after that only what is new or changed. The copies go with the backups they belong to. A restore brings back the copy that goes with the backup, in the apply and before the hub starts, and leaves files that are not in it. The Backups and Restore pages say what a backup holds, and a restore says so when it cannot read the copies. A standby server keeps the newest copy in place. | unit, ui, e2e-docker |
+| V1-BACK-10 | Free space is checked before a backup, for this machine's own disk and for the first copy of the model files, and before a restore: a backup never fills the disk the hub runs on. | unit |
+| V1-BACK-11 | A backup that fails, or model files that were not copied, reach the hub's owner as an alert, once the hub answers, and the next good one closes it. | unit |
+| V1-BACK-12 | A backup made by a newer version than the installer's is refused before anything changes. | unit |
+| V1-BACK-13 | Checking a backup, restoring one and moving the backups to another place can take many minutes: the answer keeps its connection alive meanwhile, so no browser or proxy gives up on work that goes on. | unit |
 
 ## DOC: documentation and errors
 
