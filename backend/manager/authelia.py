@@ -38,7 +38,8 @@ HEADER_BYTES = 32 * 1024  # the longest request and answer headers Authelia take
 ASSET_DIR = "assets"
 INSTALL_FILE = f"{ASSET_DIR}/locales/en/install.json"
 BASE_DN = "dc=artisanhub,dc=local"
-# The hub's admin and user groups (the hub's own defaults), the farm's owner and user groups, and the
+# The hub's admin and user groups (the hub's own defaults), the farm's owner and user groups (the second opens
+# nothing since the hub's people all open the farm; it stays for installations that have it), and the
 # people besides the owners who may open OrcaSlicer in the browser (the hub's owner turns it on per person
 # on People).
 ADMIN_GROUP = "hub-admins"
@@ -83,70 +84,55 @@ def _block(text: str, indent: int) -> str:
     return "\n".join(pad + line for line in text.strip().splitlines())
 
 
+def _group(*names: str) -> str:
+    """Who an access rule lets in: everyone in this group, or in all of these."""
+    groups = [_q("group:" + name) for name in names]
+    return groups[0] if len(groups) == 1 else "[" + ", ".join(groups) + "]"
+
+
+def _rule(hub: str, path: str, subjects: tuple[str, ...]) -> str:
+    """An access rule for a path of the hub's name and what is under it: any one of the subjects gets in."""
+    return (
+        "    - domain: " + _q(hub) + "\n"
+        "      resources:\n"
+        f"        - {_q('^' + path + '([/?].*)?$')}\n"
+        "      subject:\n" + "".join(f"        - {s}\n" for s in subjects) + "      policy: one_factor"
+    )
+
+
 def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None = None) -> str:
     """Authelia's configuration for this installation."""
     hub = plan.hostnames["hub"]
     auth = public_url(plan)
     farm = comp.ophq_mode(plan) is Mode.MANAGED
     redirect = f"https://{hub}/auth/callback"
+    # Everyone who works in the hub is in USER_GROUP: the hub puts them there when they are invited and takes
+    # them out when they leave. A login outlives that, so "signed in" alone opens nothing but the hub's own
+    # question.
+    people = (_group(ADMIN_GROUP), _group(USER_GROUP))
     rules = []
     if farm:
-        # OpenPrintHQ Farm's router asks for every page of the farm; only its owners and users get in.
-        rules.append(
-            "    - domain: " + _q(hub) + "\n"
-            "      resources:\n"
-            f"        - {_q('^' + comp.OPHQ_PATH + '([/?].*)?$')}\n"
-            "      subject:\n"
-            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
-            f"        - {_q('group:' + OPHQ_USER_GROUP)}\n"
-            "      policy: one_factor"
-        )
-    if comp.orcaslicer_mode(plan) is Mode.MANAGED:
-        # The OrcaSlicer desktop (round 30), which the proxy asks about: the owners always, and the people
-        # the hub's owner gives it on People (its own group, not the hub's or the farm's users). It is one
-        # desktop, with one set of profiles, and can reach everything on the stack network.
-        rules.append(
-            "    - domain: " + _q(hub) + "\n"
-            "      resources:\n"
-            f"        - {_q('^' + comp.ORCASLICER_PATH + '([/?].*)?$')}\n"
-            "      subject:\n"
-            f"        - {_q('group:' + ADMIN_GROUP)}\n"
-            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
-            f"        - {_q('group:' + ORCASLICER_GROUP)}\n"
-            "      policy: one_factor"
-        )
-    for app in comp.installed_apps(plan):
-        if app.id == "orcaslicer":
-            continue
-        # Every other desktop app (manager.desktop_apps), as OrcaSlicer: the owners and the app's own group.
-        rules.append(
-            "    - domain: " + _q(hub) + "\n"
-            "      resources:\n"
-            f"        - {_q('^' + app.path + '([/?].*)?$')}\n"
-            "      subject:\n"
-            f"        - {_q('group:' + ADMIN_GROUP)}\n"
-            f"        - {_q('group:' + OPHQ_OWNER_GROUP)}\n"
-            f"        - {_q('group:' + app.group)}\n"
-            "      policy: one_factor"
-        )
+        # OpenPrintHQ Farm's router asks for every page of the farm. Who sees and does what there is the hub's
+        # list, which it hands the farm: someone who is not in the team gets nothing there.
+        rules.append(_rule(hub, comp.OPHQ_PATH, (*people, _group(OPHQ_OWNER_GROUP))))
+    # The desktop apps (round 30, manager.desktop_apps), which the proxy asks about: the owners always, and
+    # the people the hub's owner gives one on People, through the app's own group, for as long as they are in
+    # the hub. A desktop can reach everything on the stack network.
+    desktops = (
+        [(comp.ORCASLICER_PATH, ORCASLICER_GROUP)] if comp.orcaslicer_mode(plan) is Mode.MANAGED else []
+    )
+    desktops += [(app.path, app.group) for app in comp.installed_apps(plan) if app.id != "orcaslicer"]
+    for path, group in desktops:
+        owners = (_group(ADMIN_GROUP), _group(OPHQ_OWNER_GROUP))
+        rules.append(_rule(hub, path, (*owners, _group(group, USER_GROUP))))
     if comp.laser_mode(plan) is Mode.MANAGED:
-        # OpenPrintHQ Laser (crafts, V2-CRAFT-03), which the proxy asks about: anyone who signs in to the hub.
-        # It converts files in the person's browser and keeps nothing, so there is nothing to keep apart.
-        rules.append(
-            "    - domain: " + _q(hub) + "\n"
-            "      resources:\n"
-            f"        - {_q('^' + comp.LASER_PATH + '([/?].*)?$')}\n"
-            "      policy: one_factor"
-        )
+        # OpenPrintHQ Laser (crafts, V2-CRAFT-03), which the proxy asks about. It converts files in the
+        # person's browser and keeps nothing, so there is nothing to keep apart.
+        rules.append(_rule(hub, comp.LASER_PATH, people))
     if comp.models_mode(plan) is Mode.MANAGED:
-        # The model library, which the proxy asks about too: anyone who signs in to the hub. What each person
-        # may do in it follows from their groups, which it reads when they sign in.
-        rules.append(
-            "    - domain: " + _q(hub) + "\n"
-            "      resources:\n"
-            f"        - {_q('^' + comp.MODELS_PATH + '([/?].*)?$')}\n"
-            "      policy: one_factor"
-        )
+        # The model library, which the proxy asks about too. What each person may do in it follows from their
+        # groups, which it reads when they sign in.
+        rules.append(_rule(hub, comp.MODELS_PATH, people))
     # The hub itself asks about every request that comes with a sign-in (V2-SIGN-05, the hub's
     # docs/sign-in.md), always about this one path: anyone signed in. Who may do what in the hub is the hub's.
     rules.append(
@@ -156,14 +142,7 @@ def configuration(plan: Plan, secrets: SecretStore, smtp: dict[str, str] | None 
         "      policy: one_factor"
     )
     # The installer under the hub's name (B45): the hub's admins only.
-    rules.append(
-        "    - domain: " + _q(hub) + "\n"
-        "      resources:\n"
-        f"        - {_q('^' + comp.MANAGE_PATH + '([/?].*)?$')}\n"
-        "      subject:\n"
-        f"        - {_q('group:' + ADMIN_GROUP)}\n"
-        "      policy: one_factor"
-    )
+    rules.append(_rule(hub, comp.MANAGE_PATH, (_group(ADMIN_GROUP),)))
     access = "\n".join(rules)
     # Forward-auth is asked by the farm's router and, for the OrcaSlicer desktop and OpenPrintHQ Laser, by the
     # proxy. With neither,

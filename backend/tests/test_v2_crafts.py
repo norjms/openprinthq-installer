@@ -111,10 +111,12 @@ def test_laser_crafting_installs_openprinthq_laser_pinned_behind_the_proxys_sign
     assert "forward_auth authelia:9091" in block
     assert block.index("forward_auth") < block.index("reverse_proxy laser:80")
     assert "handle_path" not in block and "strip_prefix" not in block, "the path goes to it whole"
-    # Anyone who signs in to the hub may use it; the rule names the path, so the deny default does not apply.
+    # The hub's people may use it, and no other login (V2-SIGN-06).
     rules = authelia.configuration(plan, installer.store.load_secrets()).split("access_control:")[1]
     laser = rules.split('"^/apps/laser([/?].*)?$"')[1].split("    - domain:")[0]
-    assert "policy: one_factor" in laser and "subject" not in laser
+    assert laser.split() == [
+        "subject:", "-", '"group:hub-admins"', "-", '"group:hub-users"', "policy:", "one_factor"
+    ]  # fmt: skip
 
 
 @pytest.mark.req("V2-CRAFT-02")
