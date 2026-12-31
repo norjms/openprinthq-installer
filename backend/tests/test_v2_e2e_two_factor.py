@@ -167,10 +167,13 @@ def test_a_person_with_two_factor_sign_in_is_asked_for_a_code_everywhere(
         fresh = sign_in(hub.url, "riley", THEIRS, trusting, app.code)
         _until("everything opens with the code", lambda: hub.opens(fresh), list(PLACES))
 
-        # Before something sensitive, the password again and not the code.
+        # Before something sensitive, the password again and not the code. Authelia counts in whole seconds: a
+        # password typed in this very second would still do.
+        time.sleep(2)
         again = fresh.get(hub.url + f"/auth/login?again=1&next={MINE}")
         while again.is_redirect and "/consent/" not in urlsplit(again.headers["location"]).path:
             again = fresh.get(urljoin(str(again.url), again.headers["location"]))
+        assert again.is_redirect, f"the password was not asked for again: {again.url}"
         back = password_again(fresh, urljoin(hub.url, again.headers["location"]), THEIRS)
         while back.startswith(hub.url + "/auth") or "/api/oidc/" in back:
             answer = fresh.get(back)
