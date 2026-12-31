@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 302,
-  "version": "2026.12.31-302",
-  "commit": "3fec6e3ef6b03fae8ac87e769491fa1490113064",
-  "built_at": "2026-12-31T19:13:40Z",
-  "published_at": "2026-12-31T19:14:59Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-3fec6e3@sha256:6fc689c3d60ed00c75cec88b768e161e8091276f0e13e2d4b6f7379e01355cf6",
+  "number": 303,
+  "version": "2026.12.31-303",
+  "commit": "be52e98df37c8ddd2605917e504ddf727558cda1",
+  "built_at": "2026-12-31T20:13:51Z",
+  "published_at": "2026-12-31T20:20:21Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-be52e98@sha256:5501e4f47d8225a3d06dd2bff580463e7018adbcacac7ba2139f0265cb72e280",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-edea400@sha256:af243420a9efaf4d94d7f20218cd1982210b05638f484e22acec31be400a6725",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-7adbf05@sha256:cfe65d13f275574b0547ee4bffbdd4ac9728ac3822ca30103d75e306e1824d6f",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-d96375f@sha256:483680c59486f7dfe90e5de94bddc9392765d5f33d494cd594c4eef2240d0991",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4c99fa9@sha256:04a7d8864e6c57df5e06d7777f5bd8c364aa534c748bd4e144125fd807105d9d",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-4c99fa9@sha256:a0fc4e4d880db8d6280da9605899d57e96a9138b3645516bf9a32f593764aa52",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-c1b465c@sha256:d9732ac8c13f158db6c1b0593eb89c5681982cae66a632b02ff58f1c69de8193",
+    "hub": "ghcr.io/norjms/openprinthq:sha-4c99fa9@sha256:650df79efa7425b96874e2235be07243e3ff3f5f9d5991a12ac5d9fd80c8c43e",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -35,29 +35,22 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Count prints started again at the printer (OPHQ-377)",
-    "Shopify and Etsy are a preview, and untried printer brands are marked (OPHQ-376)",
-    "An owner added on People may change the installation too (OPHQ-336)",
-    "Two-factor sign-in on the hub: a page to turn it on, recovery codes, and People shows who has it",
-    "Two-factor sign-in, for each person who turns it on",
-    "The farm's settings are on the hub's Settings page (OPHQ-382)",
-    "The installer opens for every owner of the hub (V2-MANAGE-05)",
-    "Try a failed download again (V0-DRV-03)",
-    "New hubs come with two-factor sign-in (V2-SIGN-07)",
-    "Shopify and Etsy are a preview, and untried kinds of printers say so (OPHQ-376)",
-    "The installer is free for the general release (OPHQ-333)"
+    "One Settings page for the hub and the print farm (OPHQ-382)",
+    "Pages do what they promise, or promise what they do (OPHQ-384)",
+    "Other ways to get alerts knows the hub's own link again",
+    "User guide: six new chapters, and the filament chapter brought up to date"
   ],
   "apps": {
     "android": {
       "version": "0.35.1",
-      "code": 524869,
-      "commit": "23c8eabf145718bef9056d4fd2dbcbe5173fbf46",
-      "sha256": "e191e1c426620e89e145d0ff6d6d282b36a4740dd78cae5529d44f5b5806d223"
+      "code": 525321,
+      "commit": "b419797468839d8cd9dc9a6d6b1213efe6efbe14",
+      "sha256": "db6f8eff32ee4e40235eb89e74336e74a55eafb009005f244d3b747eadbacfe9"
     },
     "ios": {
       "version": "0.35.1",
-      "build": "2612311155",
-      "commit": "23c8eabf145718bef9056d4fd2dbcbe5173fbf46"
+      "build": "2612312014",
+      "commit": "b419797468839d8cd9dc9a6d6b1213efe6efbe14"
     }
   }
 }
