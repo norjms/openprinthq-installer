@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-7adbf05@sha256:ac4a934bee00bef01f217ad00ceeb1c777fb565d7496ff16c12d5a9ae39504d2"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-fd624e9@sha256:03044a212ba32a855f3e10c243493a2cda89eb2ba5919326316213bb744d52d7"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -51,7 +51,7 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
 OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-7adbf05@sha256:cfe65d13f275574b0547ee4bffbdd4ac9728ac3822ca30103d75e306e1824d6f"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-7adbf05@sha256:dc68ea7c71acd2c07228f7f91f683fa4061acf532fc057fbfa0720b993bbe971"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-fd624e9@sha256:c7a130d4873d9c80dffdcbdb8b7f9c0716aa190edc300b3a0049faa22b7f71db"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a"  # noqa: E501
 OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-ff56a1b@sha256:43716784e398a098189864f4605486b754ada03ab4fa2dee48e987335589270f"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
@@ -60,7 +60,7 @@ OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-ff56a1b@sha256:437167
 # release it is built from; the retheme). tools/orcaslicer_bump.py moves the version and both digests
 # together, and a test refuses two versions.
 ORCASLICER_VERSION = "2.6.0"
-OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:ab4ec862003b202df7aa4a3af736e8b21a3b1cf0a8cd191de536b3a84895821e"  # noqa: E501
+OPHQ_SLICER_IMAGE = f"ghcr.io/norjms/openprinthq-farm-slicer:{ORCASLICER_VERSION}@sha256:6d2c1854c4f8e23f9c3e2c8c4cbf3baece7b36d8393e41a063ca9fa6ddeec5f4"  # noqa: E501
 # The model library (round 34): gyroidhub, GyroidVault's latest release converted for OpenPrintHQ by a script
 # (norjms/gyroidhub), built from its release tag by openprinthq-deploy's build/release.sh.
 GYROIDHUB_IMAGE = (
