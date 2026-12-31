@@ -80,6 +80,14 @@ Tests mark the requirements they prove with `@pytest.mark.req("V0-DRV-01")`; Pla
 Golden files live in `backend/tests/golden/`. After an intended change, regenerate with
 `AHI_UPDATE_GOLDEN=1` and review the diff before committing.
 
+### The user guide
+
+**Every change works out what the user guide needs, in the same work.** The guide's chapters are `docs/guide*.md` in
+[openprinthq](https://github.com/norjms/openprinthq), shown under Help in the hub and at
+[openprinthq.com/guide](https://openprinthq.com/guide/). When people can see a change (a page, a button, a word on screen, a step in installing or updating), update the chapter about installing, updating or settings
+and its picture there with a pull request of its own, and link it under "User guide" in this one. When the guide needs
+nothing, say why there.
+
 ## CI
 
 Every pull request and every push to `main` runs on GitHub's own machines (decision 218): lint, secret
