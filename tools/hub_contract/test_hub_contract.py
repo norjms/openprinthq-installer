@@ -274,7 +274,7 @@ def test_the_installers_key_tells_the_hub_its_desktop_apps(tmp_path):
 
         token = {"Authorization": "Bearer %s"}
         bambu = {"id": "bambustudio", "title": "Bambu Studio", "craft": "3d_printing",
-                 "path": "/apps/bambustudio", "experimental": False}
+                 "path": "/apps/bambustudio", "experimental": False, "shared": True}
         with TestClient(app) as client:
             made = client.post("/api/setup/v1/initialize", headers=token,
                                json={"team_name": "Contract workshop"})

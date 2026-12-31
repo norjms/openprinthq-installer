@@ -237,9 +237,9 @@ def test_the_hub_is_told_the_apps_at_every_apply(tmp_path):
     assert installer.start_apply(background=False)["apply"]["state"] == "done"
     assert hub.apps == [
         {"id": "orcaslicer", "title": "OrcaSlicer", "craft": "3d_printing", "path": "/apps/orcaslicer",
-         "experimental": False},
+         "experimental": False, "shared": True},
         {"id": "bambustudio", "title": "Bambu Studio", "craft": "3d_printing", "path": "/apps/bambustudio",
-         "experimental": False},
+         "experimental": False, "shared": True},
     ]  # fmt: skip
     installer.change_apps({"orcaslicer": "shared"}, background=False)
     assert hub.app_changes[-1] == ["orcaslicer"]
@@ -271,3 +271,5 @@ def test_the_summary_says_when_an_apps_craft_is_not_turned_on(tmp_path):
     assert apps["eufymakestudio"]["craft_on"] is True and apps["bambusuite"]["craft_on"] is False
     assert {CATALOG[a].kind for a in ("bambusuite", "xtoolstudio", "eufymakestudio")} == {"wine"}
     assert apps["xtoolstudio"]["craft"] == "laser" and apps["xtoolstudio"]["experimental"] is True
+    # Desktops reach public addresses only (V2-ORCA-13), and xTool's machines answer on the local network.
+    assert "can't reach a laser on your own network" in apps["xtoolstudio"]["about"]
