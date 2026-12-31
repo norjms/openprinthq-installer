@@ -361,8 +361,8 @@ COMPONENTS: dict[str, ComponentInfo] = {
         skip_consequence=(
             "Without a store the hub keeps no shop: products are not published anywhere and orders do not "
             "reach the print queue. The installer can set its own store up only now, not later. "
-            "WooCommerce, Shopify and Etsy shops you already have can be connected in the hub at any time, "
-            "under Connections."
+            "A WooCommerce shop you already have can be connected in the hub at any time, under Connections. "
+            "So can a Shopify or Etsy shop, as a preview: both were only tried with pretend shops so far."
         ),
     ),
     "orcaslicer": ComponentInfo(

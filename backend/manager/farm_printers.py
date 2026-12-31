@@ -72,6 +72,15 @@ def available(plan: Plan | None) -> bool:
     return plan is not None and comp.ophq_mode(plan) is Mode.MANAGED
 
 
+# Said where one is added. Tried on real printers so far: Bambu Lab, a Prusa MK4S through PrusaLink and a
+# Snapmaker U1 through Klipper. The farm's own Add a printer marks the same (openprinthq addPrinter.js).
+NOT_TESTED = {
+    "octoprint": "Not tested yet: nobody has run OpenPrintHQ with a real OctoPrint printer so far.",
+    "duet": "Not tested yet: nobody has run OpenPrintHQ with a real Duet printer so far.",
+    "moonraker": "Of the Klipper printers, only the Snapmaker U1 has been tried. Others are not tested yet.",
+}
+
+
 def _farm(
     http: Callable[[], httpx.Client],
     secrets: SecretStore,
@@ -215,6 +224,7 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
                 "secret_required": k.secret_required,
                 "secret_help": k.secret_help,
                 "needs_serial": k.family == "bambu",
+                "not_tested": NOT_TESTED.get(k.family, ""),
             }
             for k in KINDS.values()
         ],

@@ -99,6 +99,8 @@ def test_the_printers_page_lists_the_farms_printers_and_those_link_sees(tmp_path
     farm.printers.append({"id": 9, "name": "H2C", "ip_address": "198.18.0.3"})
     assert {p["address"]: p for p in installer.printers_view()["seen"]}["198.18.0.3"]["in_farm"] == "H2C"
     assert {k["family"] for k in view["kinds"]} == {"bambu", "prusalink", "octoprint", "moonraker", "duet"}
+    # What nobody has tried on a real printer says so where it is added (OPHQ-376).
+    assert {k["family"] for k in view["kinds"] if k["not_tested"]} == {"octoprint", "moonraker", "duet"}
 
 
 @pytest.mark.req("V2-PRINT-02")
