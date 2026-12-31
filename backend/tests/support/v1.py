@@ -36,7 +36,7 @@ class FakePostgres:
     scripts: list[tuple[str, str, str]] = field(default_factory=list)
     # Databases a restore loaded, in order.
     restored: list[str] = field(default_factory=list)
-    # Schemas set aside while an update is undone (manager.updater), per database: name to its tables.
+    # Schemas an older manager set aside while it undid an update, per database: name to its tables.
     aside: dict[str, dict[str, dict[str, list[str]]]] = field(default_factory=dict)
 
     def connect(self, *, host: str, port: int, user: str, password: str, database: str, timeout: float = 10):
@@ -96,15 +96,11 @@ class _FakeConn:
         m = re.match(r'SELECT \* FROM "public"."(\w+)"$', sql)
         if m:
             return [[row] for row in tables[m.group(1)]]
-        m = re.match(r'ALTER SCHEMA "public" RENAME TO "(\w+)"$', sql)
-        if m:
-            aside[m.group(1)] = s.tables.pop(self.database)
-            return None
         if sql == 'CREATE SCHEMA "public"':
             return None
         m = re.match(r'DROP SCHEMA "(\w+)" CASCADE$', sql)
         if m:
-            del aside[m.group(1)]
+            s.tables.pop(self.database) if m.group(1) == "public" else aside.pop(m.group(1))
             return None
         if sql.startswith("CREATE TABLE IF NOT EXISTS"):
             if s.databases[self.database] != self.user and not superuser:

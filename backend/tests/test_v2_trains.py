@@ -11,6 +11,7 @@ import pytest
 
 from manager import components as comp
 from manager import farm_printers, trains
+from manager import updater as updater_module
 from manager.driver import ContainerSpec, ImageInfo
 from manager.errors import InstallerError
 from manager.installer import Installer
@@ -501,11 +502,12 @@ def test_a_release_that_fails_is_undone_with_the_databases_it_changed(world):
     assert world.driver.inspect(MANAGER).id == old and world.driver.inspect(MANAGER).running
     assert world.driver.inspect(f"{MANAGER}-previous") is None
     assert world.hub_image() == before
-    # The hub's database is as it was; the changed one is kept beside it, not deleted. The farm's, which the
-    # release did not change, was left alone.
+    # The hub's database is as it was, and nothing else is in it: the changed one is kept in a file, not
+    # deleted. The farm's, which the release did not change, was left alone.
     assert world.pg_tables() == {"orders": ["one"]}
-    (aside,) = world.pg.aside[comp.MANAGED_DB_NAME].values()
-    assert "new_table" in aside
+    assert not world.pg.aside[comp.MANAGED_DB_NAME]
+    kept = world.manager.updater.dir / "aside" / "database.pgdump"
+    assert "new_table" in json.loads(kept.read_bytes())["tables"]
     assert world.pg.restored == [comp.MANAGED_DB_NAME]
     assert world.pg.tables.get(comp.OPHQ_CONTROL_DB, {}) == farm_before
     view = world.manager.view()
@@ -522,6 +524,32 @@ def test_a_release_that_fails_is_undone_with_the_databases_it_changed(world):
     updater.start(automatic=False, background=False)
     world.supervise()
     assert world.last()["result"] == "installed"
+    assert not kept.exists()
+
+
+@pytest.mark.req("V2-TRAIN-06")
+def test_going_back_does_not_wait_for_a_copy_it_cannot_make(world, tmp_path, monkeypatch):
+    """The database of a release that failed is worth keeping, but not at the price of the way back; and
+    a way back cut off after that copy does not write an empty database over it."""
+    tables = world.pg_tables()
+    tables["orders"] = ["one"]
+    rewind = updater_module.Rewind(None, tmp_path / "loaded.json", {}, tmp_path / "aside")
+    plan, env = world.manager.load().plan, world.manager.apply_env()
+    rewind._keep(plan, env, "database")
+    kept = tmp_path / "aside" / "database.pgdump"
+    whole = kept.read_bytes()
+    assert json.loads(whole)["tables"]["orders"] == ["one"]
+    tables.clear()
+    rewind._keep(plan, env, "database")
+    assert kept.read_bytes() == whole
+    kept.unlink()
+
+    def full(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(updater_module.backups, "_dump", full)
+    rewind._keep(plan, env, "database")
+    assert not kept.exists()
 
 
 @pytest.mark.req("V2-TRAIN-06")
