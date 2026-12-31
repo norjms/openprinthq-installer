@@ -166,6 +166,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-BACK-05 | The v1 flagship: install the full stack (managed Postgres, Spoolman, the proxy and signing in), back up the full tier, destroy, restore onto a new hostname, and a person can sign in and see their data. | e2e-docker |
 | V1-BACK-06 | Restore refuses to overwrite a running stack unless the user confirms in the UI, and says what will be replaced. | unit, ui |
 | V1-BACK-07 | The backup folder can be changed after install from the manager (decision 88). The new folder is checked by writing to it, the schedule continues there, and existing backups are moved or left where they are, as the user chooses, with the choice recorded. | unit, ui, e2e-docker |
+| V1-BACK-08 | A restore on a machine that already runs the hub removes only what the backup can put back. The model files, and anything else the backup does not hold, stay as they are, and the restore page says so before anything changes. Making an old main server the standby keeps them too (V2-STBY-07). | unit, ui, e2e-docker |
 
 ## DOC: documentation and errors
 

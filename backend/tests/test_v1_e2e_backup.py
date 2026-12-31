@@ -80,7 +80,9 @@ def _step(view, step_id):
     return next(s for s in view["steps"] if s["id"] == step_id)["result"]
 
 
-@pytest.mark.req("V1-BACK-05", "V1-BACK-01", "V1-BACK-02", "V1-BACK-03", "V1-BACK-04", "V1-BACK-07")
+@pytest.mark.req(
+    "V1-BACK-05", "V1-BACK-01", "V1-BACK-02", "V1-BACK-03", "V1-BACK-04", "V1-BACK-07", "V1-BACK-08"
+)
 def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_data(docker_driver, tmp_path):
     run = os.environ.get("AHI_E2E_RUN", "local").lower()
     install_id = f"e2e-{run}-{uuid.uuid4().hex[:6]}"
@@ -128,6 +130,12 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
             files={"files": ("benchy.png", io.BytesIO(picture), "image/png")},
         ).json()["added"]
         assert len(added) == 1
+        solid = b"solid benchy\n" + os.urandom(200_000) + b"\nendsolid benchy\n"
+        stored = api.post(
+            f"/api/models/{model['id']}/files",
+            files={"files": ("benchy.stl", io.BytesIO(solid), "model/stl")},
+        ).json()["added"]
+        assert len(stored) == 1
         vendor = httpx.post(
             f"http://{comp.SPOOLMAN_HOST}:{comp.SPOOLMAN_PORT}/api/v1/vendor",
             json={"name": "Restore Vendor"},
@@ -142,6 +150,21 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert last["state"] == "done", last
         name = last["name"]
 
+        # Back to that backup on the same machine: what came after it is gone, and the model's file, which
+        # the backup does not hold, is still there and can be downloaded (V1-BACK-08).
+        api.post("/api/models", json={"name": "Made After The Backup"}).raise_for_status()
+        check = first.restore_check(folder, name, PASS)
+        library = f"ahi-{install_id}-hub-library"
+        assert library in check["keeps"] and f"volume {library}" not in check["replaces"]
+        view = first.restore(folder, name, PASS, confirm=True, background=False)
+        if view["apply"]["state"] != "done":
+            _fail_with_logs(view, docker_driver, install_id)
+        again = api.get("/api/models").json()
+        names = [m["name"] for m in (again["items"] if isinstance(again, dict) else again)]
+        assert "Restore Benchy" in names and "Made After The Backup" not in names
+        got = api.get(f"/api/files/{stored[0]}/download")
+        assert got.status_code == 200 and got.content == solid
+
         # Destroy everything.
         teardown(install_id, docker_driver, remove_data=True, detach=(ME,))
         assert docker_driver.list_volumes({INSTALL_LABEL: install_id}) == []
@@ -152,6 +175,7 @@ def test_a_full_backup_restores_onto_a_new_hostname_and_the_person_finds_their_d
         assert [b["name"] for b in listed] == [name]
         check = second.restore_check(folder, name, PASS)
         assert check["install_id"] == install_id and check["replaces"] == []
+        assert check["model_files"] == "missing"
         view = second.restore(folder, name, PASS, {"hub": new_hub}, background=False)
         if view["apply"]["state"] != "done":
             _fail_with_logs(view, docker_driver, install_id)
