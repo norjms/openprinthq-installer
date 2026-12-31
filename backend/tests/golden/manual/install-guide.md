@@ -142,7 +142,7 @@ No settings.
 
 | Setting | Value |
 |---|---|
-| `OPHQ_ROUTER_CONF` | `2e88be61bce5e21a` |
+| `OPHQ_ROUTER_CONF` | `722798061da4222e` |
 | `OPHQ_GATEWAY_SECRET` | <secret: openprinthq.gateway_secret> |
 
 ### `artisanhub-link-link-server`
@@ -161,6 +161,7 @@ No settings.
 | `HUB_ANDROID_APK_DIR` | `/data/phone-app` |
 | `HUB_ANDROID_CERT_SHA256` | `30:E9:F0:B4:17:2C:98:D7:84:8C:91:E7:1F:2C:DB:D3:4E:39:05:95:A6:54:4E:25:9F:64:70:43:F0:2C:72:F1` |
 | `HUB_APP_ID` | `com.openprinthq.app` |
+| `HUB_INTERNAL_URL` | `http://hub:8080` |
 | `HUB_LDAP_BASE_DN` | `dc=artisanhub,dc=local` |
 | `HUB_LDAP_URL` | `ldap://lldap:3890` |
 | `HUB_LLDAP_GROUP` | `hub-users` |
@@ -192,6 +193,7 @@ Command: `python -m app.worker`
 | `HUB_ANDROID_APK_DIR` | `/data/phone-app` |
 | `HUB_ANDROID_CERT_SHA256` | `30:E9:F0:B4:17:2C:98:D7:84:8C:91:E7:1F:2C:DB:D3:4E:39:05:95:A6:54:4E:25:9F:64:70:43:F0:2C:72:F1` |
 | `HUB_APP_ID` | `com.openprinthq.app` |
+| `HUB_INTERNAL_URL` | `http://hub:8080` |
 | `HUB_LDAP_BASE_DN` | `dc=artisanhub,dc=local` |
 | `HUB_LDAP_URL` | `ldap://lldap:3890` |
 | `HUB_LLDAP_GROUP` | `hub-users` |
@@ -304,6 +306,28 @@ server {
         return 404;
     }
 
+    # Dashboards and the browser extension carry a token of their own, which the farm checks.
+    location ~ ^/apps/farm/api/pub/(summary|metrics|v1/.+)$ {
+        proxy_set_header X-authentik-email "";
+        proxy_set_header X-authentik-name "";
+        proxy_set_header X-authentik-username "";
+        proxy_set_header X-authentik-groups "";
+        proxy_set_header X-ophq-gateway "";
+        proxy_set_header X-ophq-signin-since "";
+        set $ophq_control_pub http://openprinthq-control-plane:8080;
+        rewrite ^/apps/farm(/.*)$ $1 break;
+        proxy_pass $ophq_control_pub;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+    }
+
     location /apps/farm/api/ {
         if ($ophq_key) {
             rewrite ^/apps/farm(/.*)$ /__ophq_key$1 last;
@@ -356,28 +380,6 @@ server {
         proxy_set_header X-authentik-groups "";
         proxy_set_header X-ophq-gateway "";
         proxy_set_header X-ophq-signin-since "";
-    }
-
-    # For the browser extension, with a key of its own that the farm checks, not the sign-in.
-    location /apps/farm/api/pub/v1/ {
-        proxy_set_header X-authentik-email "";
-        proxy_set_header X-authentik-name "";
-        proxy_set_header X-authentik-username "";
-        proxy_set_header X-authentik-groups "";
-        proxy_set_header X-ophq-gateway "";
-        proxy_set_header X-ophq-signin-since "";
-        set $ophq_control_pub http://openprinthq-control-plane:8080;
-        rewrite ^/apps/farm(/.*)$ $1 break;
-        proxy_pass $ophq_control_pub;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_request_buffering off;
-        proxy_read_timeout 900s;
     }
 
     # Print-host uploads carry their own token, which the farm checks.

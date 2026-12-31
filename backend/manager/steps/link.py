@@ -2,7 +2,7 @@
 
 When the printers are not on this machine's network (the hub in the cloud, printers at home or in a second
 shop), one machine at each printer site runs Link. This step makes the one-time code the site pairs
-with, shows the command for Docker and the download for Windows, and passes once a site is connected and
+with, shows what to do on Windows, a Mac and Linux with Docker, and passes once a site is connected and
 reports a printer, naming each printer it found and where it is. They are added from the Printers page. The
 198.18 addresses the Link server gives them stay behind the scenes (B43). It is optional: printers on this
 machine's network need none of it.
@@ -16,9 +16,9 @@ from manager.steps.base import Act, Action, StepContext, StepResult, Variant, st
 
 EXPLAIN = (
     "Printers on another network from this hub, such as at home while the hub runs in the cloud, connect "
-    "through OpenPrintHQ Link. Run it on one always-on machine at the printer site: with Docker, make a "
-    "pairing code here and run the command it shows; on Windows, download the installer and give it the "
-    "hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. "
+    "through OpenPrintHQ Link. It runs on one always-on computer at the printer site: Windows, a Mac, or "
+    "Linux with Docker. Make a pairing code here, and follow the lines for that computer. It connects out "
+    "over HTTPS, so nothing changes on that network's router. "
     "This step passes when the site is connected and has found a printer; add them to OpenPrintHQ Farm from "
     "Printers. Skip it if your printers are on this machine's network."
 )
@@ -35,7 +35,7 @@ def _variant(plan: Plan) -> Variant | None:
     if comp.link_mode(plan) is not Mode.MANAGED:
         return None
     return Variant(
-        act=Act(link=comp.LINK_RELEASES_URL, link_label="Download OpenPrintHQ Link for Windows"),
+        act=Act(link=comp.LINK_RELEASES_URL, link_label="Download OpenPrintHQ Link for Windows or Mac"),
         action=ACTION,
     )
 

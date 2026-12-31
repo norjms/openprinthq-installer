@@ -3,6 +3,7 @@ only."""
 
 import ipaddress
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -111,6 +112,87 @@ def test_the_manager_joins_the_stack_network_under_its_name(tmp_path):
     env.self_container = "the-manager"
     join_network(plan, env)
     assert calls == [(network_name(plan), "the-manager", (comp.MANAGER_ALIAS,))]
+
+
+# Behind a reverse proxy the user already runs (V2-MANAGE-04)
+
+ADOPTED = "hub.example.lan"
+
+
+def _behind_own_proxy(tmp_path, answer):
+    """An installation whose /manage comes through the user's proxy, from another machine. ``answer`` is
+    Authelia's; the questions it got are kept."""
+    from manager.interview import ComponentChoice
+    from tests.test_v1_proxy import _answer
+
+    installer, *_ = make_installer(tmp_path, auth=FakeLldap())
+    _answer(installer, proxy=ComponentChoice(choice="have"))
+    installer.start_apply(background=False)
+    asked = []
+
+    def authelia_says(request):
+        asked.append(request)
+        return answer(request)
+
+    app = create_app(installer.settings, installer)
+    app.state.authelia_transport = httpx.MockTransport(authelia_says)
+    return TestClient(app, client=AWAY, base_url=f"https://{ADOPTED}"), asked
+
+
+@pytest.mark.req("V2-MANAGE-04")
+def test_behind_the_users_own_proxy_a_hub_admin_gets_to_the_settings(tmp_path):
+    def answer(request):
+        assert request.url.path == "/authelia/api/authz/forward-auth" and request.url.host == "authelia"
+        return httpx.Response(200, headers={"Remote-User": "pat", "Remote-Groups": "hub-users,hub-admins"})
+
+    client, asked = _behind_own_proxy(tmp_path, answer)
+    ok = client.get("/manage/api/v1/install/state?x=1", headers={"Cookie": "artisanhub_session=abc"})
+    assert ok.status_code == 200 and ok.json()["stage"] == "summary"
+    question = asked[0].headers
+    assert question["cookie"] == "artisanhub_session=abc" and question["x-forwarded-host"] == ADOPTED
+    assert question["x-forwarded-uri"] == "/manage/api/v1/install/state?x=1"
+    # A change still has to come from the settings' own screens, not from a page of another site.
+    refused = client.post("/manage/api/v1/install/update")
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "AUTH_NOT_FROM_SCREENS"
+
+
+@pytest.mark.req("V2-MANAGE-04")
+def test_behind_the_users_own_proxy_nobody_else_does(tmp_path):
+    login = f"https://{ADOPTED}/authelia/?rd=x"
+    answers = {
+        "nobody": httpx.Response(302, headers={"Location": login}),
+        "stranger": httpx.Response(401),
+        "member": httpx.Response(200, headers={"Remote-User": "sam", "Remote-Groups": "hub-users"}),
+        "refused": httpx.Response(403),
+    }
+    client, asked = _behind_own_proxy(tmp_path, lambda r: answers[r.headers["cookie"]])
+    # What a request says about its own user counts for nothing.
+    claims = {"Remote-User": "pat", "Remote-Groups": "hub-admins", caddy.MANAGE_HEADER: "guess"}
+    for who, where in (
+        ("nobody", login),
+        ("stranger", "/authelia/?rd="),
+        ("member", "/authelia/denied?app="),
+        ("refused", "/authelia/denied?app="),
+    ):
+        page = client.get("/manage/", headers={**claims, "Cookie": who}, follow_redirects=False)
+        assert page.status_code == 302 and where in page.headers["location"], who
+        call = client.get("/manage/api/v1/install/state", headers={**claims, "Cookie": who})
+        assert call.status_code == 401 and call.json()["error"]["code"] == "AUTH_REQUIRED", who
+        assert call.headers["x-installer-signin"] == "hub"  # the screens load again and end at the sign-in
+    seen = len(asked)
+    # At another name, as from the network, the port stays closed and nobody is asked.
+    moved = client.get("/manage/api/v1/install/state", headers={**claims, "Host": "203.0.113.9:18367"})
+    assert moved.json()["error"]["code"] == "INSTALLER_MOVED" and len(asked) == seen
+
+
+@pytest.mark.req("V2-MANAGE-04")
+def test_the_settings_stay_closed_when_authelia_does_not_answer(tmp_path):
+    def down(request):
+        raise httpx.ConnectError("no answer")
+
+    client, _ = _behind_own_proxy(tmp_path, down)
+    refused = client.get("/manage/api/v1/install/state")
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "INSTALLER_MOVED"
 
 
 # The manager's route table on the OCI beta after the install: on the stack network (eth1, its default route)

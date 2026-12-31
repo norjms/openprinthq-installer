@@ -127,6 +127,40 @@ def docker_command(hub_url: str, code: str) -> str:
     )
 
 
+def commands(hub_url: str, code: str) -> list[dict[str, str]]:
+    """What pairs a site on each kind of computer: what to do first, and the one line to run. Windows and the
+    Mac are installed from the releases page; the line then gives Link the hub's address and the code, also
+    on a computer that was paired before (V2-LINK-04)."""
+    windows = (
+        '$d="$env:ProgramData\\OpenPrintHQ Link"; '
+        f"Set-Content \"$d\\config.ini\" '[link]','hub={hub_url}','code={code}'; "
+        'Remove-Item "$d\\site.json" -ErrorAction Ignore; Restart-Service OpenPrintHQLink'
+    )
+    return [
+        {
+            "id": "windows",
+            "label": "Windows",
+            "first": (
+                "Download Link and run its installer. Then right-click Start, choose Terminal (Admin) or "
+                "Windows PowerShell (Admin), and run this:"
+            ),
+            "command": windows,
+        },
+        {
+            "id": "mac",
+            "label": "Mac",
+            "first": "Download Link and open its installer. Then open Terminal and run this:",
+            "command": f"sudo openprinthq-link connect {hub_url} {code}",
+        },
+        {
+            "id": "docker",
+            "label": "Linux with Docker",
+            "first": "Nothing to download. Run this:",
+            "command": docker_command(hub_url, code),
+        },
+    ]
+
+
 def describe(found: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     """The connected sites, and one line per printer reachable through them: its name, its site and its
     address there. Not the 198.18 address the Link server gives it, which nobody needs to see (B43)."""

@@ -101,6 +101,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-HUB-03 | A setup API under `/api/setup/v1`, with a stability guarantee, authenticated by a one-time setup token given to the hub at start: create the first team, set the farm, and mint a scoped API key for the installer. It refuses once setup is complete. The hub's own first-run page uses the same API, so the hub is complete without the installer. | hub, e2e-docker |
 | V1-HUB-04 | No hub setting defaults to an address of the current deployment. A fresh hub given only a database, its secrets and its public URL starts cleanly; anything unset is simply not connected. | hub, hub-image |
 | V1-HUB-05 | The hub's health endpoint reports database readiness and whether schema migrations have finished, so apply can wait on it. | hub, e2e-docker |
+| V1-HUB-06 | The farm reports printers and jobs to the hub inside the stack (`HUB_INTERNAL_URL`), so alerts arrive whatever name, certificate or router is in front of the hub. The hub registers this with the farm by itself. | unit, e2e-docker |
 
 ## DB: the hub's database (decision 12)
 
@@ -130,6 +131,7 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-OPHQ-05 | No step asks to add printers and verify them (B41): printers are added from the installer's Printers page (V2-PRINT-01 to V2-PRINT-03). | unit |
 | V1-OPHQ-06 | The path `/apps/farm` of the hub's name is sent to the farm's router, and `/authelia` to Authelia, by the managed proxy (Caddy), or by the configuration generated for an existing proxy (Caddy, nginx, Traefik, Nginx Proxy Manager). | unit |
 | V1-OPHQ-07 | Backups hold OpenPrintHQ's two databases, and the full tier its engine's files; a restore loads them before OpenPrintHQ first starts. | unit |
+| V1-OPHQ-08 | The farm's addresses for programs with a token of their own (the numbers for a Home Assistant, Homepage or Prometheus dashboard, and what the browser extension sends) are let through without a sign-in and without any name beside the token; the farm checks it. Every other open page of the farm stays behind the sign-in. | unit |
 
 ## PROXY: reverse proxy and TLS (decisions 13 and 16, invariant 9)
 
@@ -143,6 +145,8 @@ e2e suite then tests the same behaviour from outside, against the published imag
 | V1-PROXY-06 | Model uploads to the hub's own hostname are not limited by the proxy below the hub's own limit. Generated configuration sets it, and a 150 MB upload succeeds through the proxy. | unit (golden), e2e-docker |
 | V1-PROXY-07 | Reachability without a hosted checker (decision 89): a one-line command to run from outside the network, carrying a one-time token; the hub echoing it back marks the step verified. Declaring the hub LAN only skips it. | unit |
 | V1-PROXY-08 | Reached from away (B11): the access step checks the hub's name resolves and says plainly when it has no DNS record yet, without refusing it; with the managed proxy and Let's Encrypt, a name with no record fails its step with `PROXY_NAME_NOT_FOUND` before Let's Encrypt is asked, so failed tries do not count against its limits. | unit |
+| V1-PROXY-09 | The certificate of a hub used only at home is renewed without anyone: in its last 30 days the manager issues it again from the same authority at night, once no backup is running, and gives it to the proxy. With fewer than three days left it does not wait for the night. Devices that trust the authority notice nothing. | unit |
+| V1-PROXY-10 | Signing in works behind the user's own proxy whatever its certificate: the hub and the model library ask Authelia on the stack network, not through that proxy, which only browsers use. | unit |
 
 ## AUTH: signing in (decision 11; Authelia and LLDAP from round 29)
 

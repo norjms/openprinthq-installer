@@ -7,17 +7,27 @@ which nothing else on the network can send. Its own port then answers only this 
 machine itself, or from Docker's gateway for this container, which is how the host reaches it), unless the
 owner opens it for a while from the machine (``signin-link --direct``), for when the hub cannot be reached.
 
+A reverse proxy the user already runs carries no such secret. There the manager asks Authelia itself, with the
+browser's own cookie, whether this is a hub admin (V2-MANAGE-04), so nothing the proxy says is believed.
+
 The screens and the API are always under /manage, on the port and through the proxy alike.
 """
 
 import hmac
 import ipaddress
+import logging
 import time
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
+
+import httpx
 
 from manager import caddy
 from manager import components as comp
 from manager.authelia import ADMIN_GROUP
+
+log = logging.getLogger("manager.api")
 
 PREFIX = comp.MANAGE_PATH
 OPEN_FILE = "direct-open-until"
@@ -38,6 +48,50 @@ def via_hub(headers: dict[str, str], secret: str | None) -> bool:
         return False
     groups = {g.strip() for g in headers.get("remote-groups", "").split(",")}
     return ADMIN_GROUP in groups and bool(headers.get("remote-user", "").strip())
+
+
+@dataclass(frozen=True)
+class Asked:
+    """Authelia's answer: a hub admin, or where the browser goes to sign in (or to read that it may not)."""
+
+    admin: bool = False
+    location: str | None = None
+
+
+async def ask_authelia(
+    host: str,
+    method: str,
+    uri: str,
+    headers: dict[str, str],
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> Asked:
+    """What the managed proxy asks for every request to /manage, asked by the manager for a proxy that does
+    not. ``host`` is the hub's name, never what the request claims beyond it."""
+    ask = {
+        "X-Forwarded-Method": method,
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": host,
+        "X-Forwarded-Uri": uri,
+        "Accept": headers.get("accept", "*/*"),
+    }
+    if headers.get("cookie"):
+        ask["Cookie"] = headers["cookie"]
+    url = f"http://{comp.AUTHELIA_HOST}:{comp.AUTHELIA_PORT}{comp.AUTH_PATH}/api/authz/forward-auth"
+    try:
+        async with httpx.AsyncClient(timeout=10, transport=transport, follow_redirects=False) as client:
+            answer = await client.get(url, headers=ask)
+    except httpx.HTTPError as exc:
+        log.warning("Authelia did not answer for a request to the installer: %s", type(exc).__name__)
+        return Asked()
+    if answer.status_code == 200:
+        groups = {g.strip() for g in answer.headers.get("remote-groups", "").split(",")}
+        if ADMIN_GROUP in groups and answer.headers.get("remote-user", "").strip():
+            return Asked(admin=True)
+    if answer.status_code in (200, 403):
+        return Asked(location=f"{comp.AUTH_PATH}/denied?app={quote(caddy.APP_NAMES[PREFIX])}")
+    if answer.status_code in (302, 303, 307):
+        return Asked(location=answer.headers.get("location"))
+    return Asked(location=f"{comp.AUTH_PATH}/?rd={quote(f'https://{host}{PREFIX}/', safe='')}")
 
 
 ROUTES = Path("/proc/net/route")

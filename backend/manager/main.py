@@ -19,6 +19,7 @@ from manager.config import PRODUCT_NAME, Settings
 from manager.entitlement import check_entitlement
 from manager.errors import InstallerError
 from manager.installer import Installer
+from manager.plan import Mode
 from manager.signin import COOKIE, Attempts, SignIn, link_line
 from manager.steps.base import load_steps
 from manager.ui import UiFiles, is_ui_path
@@ -35,6 +36,7 @@ OPEN = {
     ("GET", "/api/v1/auth/status"),
 }
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+SIGNIN_HEADER = "X-Installer-Signin"
 STATUS = {
     "AUTH_REQUIRED": 401,
     "AUTH_CODE_INVALID": 401,
@@ -136,6 +138,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
     app.state.installer = installer or Installer(settings)
     app.state.signin = SignIn(settings.data_dir)
     app.state.signin_attempts = Attempts()
+    app.state.authelia_transport = None  # a test's stand-in for Authelia
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(meta.router)
@@ -154,6 +157,31 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             except Exception:  # noqa: BLE001 - no secret store yet: nothing comes through the proxy
                 pass
         return secret_cache["value"]
+
+    async def own_proxy(request: Request, path: str) -> bool | Response:
+        """A request to the hub's name through the user's own proxy (V2-MANAGE-04): Authelia says whether
+        this is a hub admin. True lets it in, an answer sends the browser to sign in, and False is any other
+        request."""
+        if not settings.lock_after_install or path == "/health" or "authorization" in request.headers:
+            return False
+        state = app.state.installer.load()
+        if state.plan is None or not (state.installed or state.stage is iv.Stage.SUMMARY):
+            return False
+        host = state.plan.hostnames["hub"]
+        named = request.headers.get("host", "").partition(":")[0].lower()
+        if comp.proxy_mode(state.plan) is Mode.MANAGED or named != host.lower():
+            return False
+        uri = manage.PREFIX + path + (f"?{request.url.query}" if request.url.query else "")
+        asked = await manage.ask_authelia(
+            host, request.method, uri, dict(request.headers), app.state.authelia_transport
+        )
+        if asked.admin or asked.location is None:
+            return asked.admin
+        if request.method in SAFE_METHODS and is_ui_path(path):
+            return RedirectResponse(asked.location, 302)
+        refused = _refuse("AUTH_REQUIRED", request)
+        refused.headers[SIGNIN_HEADER] = "hub"  # the screens load again, which leads to the hub's sign-in
+        return refused
 
     def moved(request: Request) -> Response | None:
         """After the install, the installer's own port answers this machine only (B45)."""
@@ -196,6 +224,11 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
         headers = {k.decode().lower(): v.decode() for k, v in request.scope["headers"]}
         sent = caddy.MANAGE_HEADER.lower() in headers
         request.state.via_hub = sent and manage.via_hub(headers, manage_secret(sent))
+        if inner is not None and not request.state.via_hub:
+            through = await own_proxy(request, path)
+            if isinstance(through, Response):
+                return through
+            request.state.via_hub = through
         if path != "/health":
             refused = moved(request)
             if refused is not None:

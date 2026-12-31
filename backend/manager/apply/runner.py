@@ -513,7 +513,7 @@ def _proxy(plan: Plan, env: ApplyEnv) -> None:
         if env.name_resolves is not None and not env.name_resolves(name):
             raise InstallerError("PROXY_NAME_NOT_FOUND", f"{name}: no DNS record (A or AAAA)")
     changed = False
-    local = [name for name in tls.lan_hostnames(plan) if name not in comp.acme_names(plan)]
+    local = tls.home_names(plan)
     if local:
         # Only the names with no public certificate, such as a tunnelled store beside a public hub: Caddy
         # would otherwise take the hub's name as covered and never ask Let's Encrypt for it.
@@ -533,6 +533,12 @@ def _proxy(plan: Plan, env: ApplyEnv) -> None:
         from manager import desktops
 
         desktops.join_proxy(plan, env.driver)
+
+
+def renew_certificate(plan: Plan, env: ApplyEnv) -> None:
+    """The proxy's part of an apply alone: it issues the home certificate again in its last 30 days and gives
+    it to the proxy (V1-PROXY-09)."""
+    _proxy(plan, env)
 
 
 def _https_status(url: str) -> int:

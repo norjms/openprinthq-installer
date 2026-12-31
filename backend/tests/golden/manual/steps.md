@@ -167,7 +167,7 @@ You can leave this step for later; the installation finishes with it listed as p
 
 Step ID: `link.site`
 
-Printers on another network from this hub, such as at home while the hub runs in the cloud, connect through OpenPrintHQ Link. Run it on one always-on machine at the printer site: with Docker, make a pairing code here and run the command it shows; on Windows, download the installer and give it the hub's address and the code. It connects out over HTTPS, so nothing changes on that network's router. This step passes when the site is connected and has found a printer; add them to OpenPrintHQ Farm from Printers. Skip it if your printers are on this machine's network.
+Printers on another network from this hub, such as at home while the hub runs in the cloud, connect through OpenPrintHQ Link. It runs on one always-on computer at the printer site: Windows, a Mac, or Linux with Docker. Make a pairing code here, and follow the lines for that computer. It connects out over HTTPS, so nothing changes on that network's router. This step passes when the site is connected and has found a printer; add them to OpenPrintHQ Farm from Printers. Skip it if your printers are on this machine's network.
 
 **How it is checked:** Asks Link which printer sites are connected and what printers they found.
 
