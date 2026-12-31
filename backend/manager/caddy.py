@@ -89,12 +89,12 @@ APP_NAMES = {
     # The other desktop apps (manager.desktop_apps).
     **{a.path: a.title for a in comp.APP_CATALOG.values() if a.id != "orcaslicer"},
 }
-# Tells the manager a request came through this proxy, after Authelia let a hub admin in (B45).
+# Tells the manager a request came through this proxy, after Authelia let an owner of the hub in (B45).
 MANAGE_HEADER = "X-Ahi-Manage"
 
 
 def _manage() -> str:
-    """The installer under the hub's name (B45): Authelia lets the hub's admins in, and the manager is told so
+    """The installer under the hub's name (B45): Authelia lets the hub's owners in, and the manager is told so
     with a secret from Caddy's environment, which a request from anywhere else cannot carry."""
     path = comp.MANAGE_PATH
     return (

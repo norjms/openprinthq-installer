@@ -83,7 +83,8 @@ def test_every_part_opens_for_the_hubs_people_and_not_for_every_login(tmp_path):
     without = [r for r in rules.split("    - domain:")[1:] if "subject:" not in r]
     assert len(without) == 1 and comp.HUB_SESSION_PATH in without[0]
     manage = rules.split(f'"^{comp.MANAGE_PATH}([/?].*)?$"')[1].split("policy:")[0]
-    assert manage.count('"group:') == 1 and '"group:hub-admins"' in manage
+    subjects = [line.strip() for line in manage.split("subject:")[1].strip().splitlines()]
+    assert subjects == ['- "group:hub-admins"', '- ["group:hub-owners", "group:hub-users"]']
 
 
 @pytest.mark.req("V2-SIGN-06", "V2-SIGN-03")

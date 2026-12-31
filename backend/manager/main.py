@@ -46,7 +46,10 @@ STATUS = {
     "LICENSE_VERSION_CHANGED": 409,
     "LICENSE_NOT_RECORDED": 503,
     "INSTALLER_MOVED": 403,
+    "FIRST_OWNER_ONLY": 403,
 }
+# How long the hub's yes to "is this still an owner" is used: a screen asks for several things at once.
+OWNER_SECONDS = 2
 
 
 def _refuse(code: str, request: Request) -> JSONResponse:
@@ -139,6 +142,7 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
     app.state.signin = SignIn(settings.data_dir)
     app.state.signin_attempts = Attempts()
     app.state.authelia_transport = None  # a test's stand-in for Authelia
+    app.state.hub_transport = None  # and for the hub
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(meta.router)
@@ -158,30 +162,52 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 pass
         return secret_cache["value"]
 
-    async def own_proxy(request: Request, path: str) -> bool | Response:
+    owners_until: dict[str, float] = {}
+
+    async def still_owner(login: str) -> bool:
+        """Whether someone made an owner on People still is one: the hub's answer (V2-MANAGE-05)."""
+        now = time.monotonic()
+        if owners_until.get(login, 0) > now:
+            return True
+        try:
+            key = app.state.installer.store.load_secrets().get(comp.HUB_API_KEY)
+        except InstallerError:
+            return False
+        if not await manage.still_owner(login, key, app.state.hub_transport):
+            owners_until.pop(login, None)
+            return False
+        owners_until[login] = now + OWNER_SECONDS
+        return True
+
+    def sent_away(request: Request, path: str, location: str) -> Response:
+        """A screen goes to the hub's sign-in, or to its page that says no; a call answers so that the screens
+        load again, which leads there."""
+        if request.method in SAFE_METHODS and is_ui_path(path):
+            return RedirectResponse(location, 302)
+        refused = _refuse("AUTH_REQUIRED", request)
+        refused.headers[SIGNIN_HEADER] = "hub"
+        return refused
+
+    async def own_proxy(request: Request, path: str) -> manage.Owner | Response | None:
         """A request to the hub's name through the user's own proxy (V2-MANAGE-04): Authelia says whether
-        this is a hub admin. True lets it in, an answer sends the browser to sign in, and False is any other
+        this is an owner. An owner is let in, an answer sends the browser to sign in, and None is any other
         request."""
         if not settings.lock_after_install or path == "/health" or "authorization" in request.headers:
-            return False
+            return None
         state = app.state.installer.load()
         if state.plan is None or not (state.installed or state.stage is iv.Stage.SUMMARY):
-            return False
+            return None
         host = state.plan.hostnames["hub"]
         named = request.headers.get("host", "").partition(":")[0].lower()
         if comp.proxy_mode(state.plan) is Mode.MANAGED or named != host.lower():
-            return False
+            return None
         uri = manage.PREFIX + path + (f"?{request.url.query}" if request.url.query else "")
         asked = await manage.ask_authelia(
             host, request.method, uri, dict(request.headers), app.state.authelia_transport
         )
-        if asked.admin or asked.location is None:
-            return asked.admin
-        if request.method in SAFE_METHODS and is_ui_path(path):
-            return RedirectResponse(asked.location, 302)
-        refused = _refuse("AUTH_REQUIRED", request)
-        refused.headers[SIGNIN_HEADER] = "hub"  # the screens load again, which leads to the hub's sign-in
-        return refused
+        if asked.owner is not None or asked.location is None:
+            return asked.owner
+        return sent_away(request, path, asked.location)
 
     def moved(request: Request) -> Response | None:
         """After the install, the installer's own port answers this machine only (B45)."""
@@ -223,12 +249,15 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
             return RedirectResponse(f"{manage.PREFIX}{path}" if path != "/" else f"{manage.PREFIX}/", 307)
         headers = {k.decode().lower(): v.decode() for k, v in request.scope["headers"]}
         sent = caddy.MANAGE_HEADER.lower() in headers
-        request.state.via_hub = sent and manage.via_hub(headers, manage_secret(sent))
-        if inner is not None and not request.state.via_hub:
+        owner = manage.via_hub(headers, manage_secret(sent)) if sent else None
+        if inner is not None and owner is None:
             through = await own_proxy(request, path)
             if isinstance(through, Response):
                 return through
-            request.state.via_hub = through
+            owner = through
+        if owner is not None and not owner.first and not await still_owner(owner.login):
+            return sent_away(request, path, manage.denied())
+        request.state.via_hub = owner is not None
         if path != "/health":
             refused = moved(request)
             if refused is not None:
@@ -252,8 +281,10 @@ def create_app(settings: Settings | None = None, installer: Installer | None = N
                 checked = signin.check_session(session)
         except InstallerError as exc:
             return JSONResponse(status_code=500, content={"error": exc.to_dict()})
-        if checked is None and request.state.via_hub:
-            checked = "ok"  # a hub admin, as Authelia and the proxy say (B45)
+        if checked is None and owner is not None:
+            if not owner.first and manage.first_owners_own(method, path):
+                return _refuse("FIRST_OWNER_ONLY", request)
+            checked = "ok"  # an owner of the hub, as Authelia and the proxy say (B45)
         if checked is None:
             return _refuse("AUTH_REQUIRED", request)
         if not authorization and method not in SAFE_METHODS and not auth.from_screens(request):

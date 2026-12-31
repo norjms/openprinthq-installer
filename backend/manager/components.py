@@ -813,6 +813,8 @@ def _hub_env(plan: Plan) -> dict[str, str]:
         HUB_LDAP_BASE_DN=authelia.BASE_DN,
         HUB_LLDAP_USER=authelia.HUB_ACCOUNT,
         HUB_LLDAP_GROUP=authelia.USER_GROUP,
+        # Everyone whose role on People is Owner, whom the hub puts in this group (V2-MANAGE-05).
+        HUB_OWNERS_GROUP=authelia.OWNERS_GROUP,
     )
     if models_mode(plan) is Mode.MANAGED:
         # The model library (round 34): the hub links to it from its menu and from each model.

@@ -13,12 +13,15 @@ Everything is labelled with this run's install ID and removed afterwards.
 import json
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 
 import docker
 import httpx
 import pytest
+import uvicorn
+from fastapi import FastAPI
 
 from manager import components as comp
 from manager import license as lic
@@ -64,6 +67,20 @@ def _until(what: str, ask: Callable[[], object], want: object, seconds: float = 
     while (got := ask()) != want:
         assert time.monotonic() < end, f"{what}: {got!r}, wanted {want!r}"
         time.sleep(1)
+
+
+def _serve(app: FastAPI) -> uvicorn.Server:
+    """The manager itself, where the proxy sends /manage: this container, under its name on the stack
+    network."""
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="0.0.0.0", port=comp.MANAGER_PORT, lifespan="off", log_level="warning")
+    )
+    threading.Thread(target=server.run, daemon=True).start()
+    end = time.monotonic() + 20
+    while not server.started:
+        assert time.monotonic() < end, "the manager did not start"
+        time.sleep(0.2)
+    return server
 
 
 class Hub:
@@ -114,6 +131,11 @@ class Hub:
 
     def opens(self, person: httpx.Client, *places: str) -> dict[str, int]:
         return {p: person.get(self.url + p, headers=PAGE).status_code for p in places}
+
+    def installer(
+        self, person: httpx.Client, method: str = "GET", path: str = "/manage/api/v1/install/state"
+    ) -> int:
+        return person.request(method, self.url + path, headers={**ASKS, "X-Installer": "1"}).status_code
 
     def rights(self, person: httpx.Client) -> list[str]:
         return person.get(self.url + "/apps/farm/api/me", headers=ASKS).json().get("rights")
@@ -175,6 +197,7 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
     installer.save(state)
     attach(installer)
     installer.accept_license(lic.LICENSE_VERSION, "test")
+    manager = None
     try:
         with_login(installer)
         installer.preflight(None)
@@ -190,6 +213,7 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         assert made.exit_code == 0, made.output
         trusting = ssl.create_default_context(cadata=installer.ca_certificate())
         api = signed_in(create_app(installer.settings, installer))
+        manager = _serve(create_app(installer.settings, installer))
         choose_password(api.post("/api/v1/install/auth/password-link").json()["link"], PASSWORD, trusting)
         hub = Hub(f"https://{plan.hostnames['hub']}", trusting)
         assert hub.sees(hub.owner) == ["Alpha", "Beta"]
@@ -209,8 +233,9 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         # nothing.
         for who, person in people.items():
             assert hub.opens(person, *PARTS, *FARM) == dict.fromkeys((*PARTS, *FARM), 200), who
-            refused = person.get(hub.url + "/manage/", headers=PAGE)
-            assert refused.status_code == 302 and "/authelia/denied" in refused.headers["location"], who
+            if who != "olga":
+                refused = person.get(hub.url + "/manage/", headers=PAGE)
+                assert refused.status_code == 302 and "/authelia/denied" in refused.headers["location"], who
             _until(f"{who} is known to the farm", lambda p=person: bool(hub.rights(p)), True)
         for who in ("vic", "mia", "adam"):
             assert hub.sees(people[who]) == [], who
@@ -250,6 +275,25 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
             assert extension.get(hub.url + ENGINE + "/printers/", headers=ASKS).status_code in (302, 401)
         listed = people["mia"].get(hub.url + ENGINE + "/library/files", headers=ASKS)
         assert "clip.gcode" in listed.text, listed.text[:500]
+
+        # Olga is an owner, so the installer opens for them too, once Authelia has read their groups. What is
+        # the first owner's own stays theirs, there and on People.
+        _until("Olga's installer", lambda: hub.installer(people["olga"]), 200, 120)
+        assert hub.installer(hub.owner) == 200 and hub.installer(people["adam"]) == 302
+        link = "/manage/api/v1/install/auth/password-link"
+        assert hub.installer(people["olga"], "POST", link) == 403
+        assert hub.installer(hub.owner, "POST", link) == 200
+        me = f"{hub.url}/api/team/members/{hub.members()[LOGIN['email'].split('@')[0]]['user_id']}"
+        assert people["olga"].patch(me, json={"role": "viewer"}).status_code == 403
+        assert people["olga"].delete(me).status_code == 403
+        # An Admin again: out within the two seconds the hub's last yes is used, not after Authelia's minute.
+        hub.change("olga", role="admin")
+        _until("Olga is out", lambda: hub.installer(people["olga"]) == 200, False, 4)
+        hub.change("olga", role="owner")
+        _until("Olga is back", lambda: hub.installer(people["olga"]), 200, 120)
+        gone = hub.owner.delete(f"{hub.url}/api/team/members/{hub.members()['olga']['user_id']}")
+        assert gone.status_code == 200
+        _until("Olga is out for good", lambda: hub.installer(people["olga"]) == 200, False, 4)
 
         # A role, and single permissions, change under someone who is signed in.
         hub.change("mia", role="viewer")
@@ -297,6 +341,8 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
             200,
         )
         assert hub.sees(back) == []
-        assert set(hub.members()) == {LOGIN["email"].split("@")[0], *MAY}
+        assert set(hub.members()) == {LOGIN["email"].split("@")[0], *MAY} - {"olga"}
     finally:
+        if manager is not None:
+            manager.should_exit = True
         teardown(e2e_install_id, docker_driver, remove_data=True, detach=(ME,))
