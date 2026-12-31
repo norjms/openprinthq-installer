@@ -1,11 +1,16 @@
 # openprinthq-installer
 
-The OpenPrintHQ installer and control plane. **Free to use, source-available, not open source.** Installing with it costs nothing,
-and it needs no license key and no account with us. The code is public to read (since 2026-12-07) but carries no
-open-source licence. A few files in it do have one, because of where they come from: the farm's printer catalog
-(AGPL-3.0) and the files that run inside WordPress (GPL-2.0 or later). They are listed in
-[third-party-notices.md](backend/manager/legal/third-party-notices.md), and the installer's own terms do not apply to
-them.
+The OpenPrintHQ installer and control plane. **Free to use, source-available, not open source.** It is free for your
+own hub, or to help a friend with theirs, and it needs no license key and no account with us. Paid setup and hosting
+for others aren't included: only the owner of OpenPrintHQ may use the installer for payment, or as part of any service
+for others. Section 2 of [its agreement](backend/manager/legal/installer-license.md) has the terms. The hub and the farm
+have their own open-source license, so anyone may still install and host those by hand
+([how](https://github.com/norjms/openprinthq/blob/main/docs/install-by-hand.md)).
+
+The code is public to read (since 2026-12-07) but carries no open-source licence. A few files in it do have one, because
+of where they come from: the farm's printer catalog (AGPL-3.0) and the files that run inside WordPress (GPL-2.0 or
+later). They are listed in [third-party-notices.md](backend/manager/legal/third-party-notices.md), and the installer's
+own terms do not apply to them.
 
 A mastercontainer that interviews the user, pulls and configures the stack, then stays running to
 handle updates, backups and restores. It is the only part of an installation that holds the Docker
