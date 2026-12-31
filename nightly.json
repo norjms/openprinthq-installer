@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 274,
-  "version": "2026.12.30-274",
-  "commit": "85378370839e6917556790a9629cb74101c5ca2d",
-  "built_at": "2026-12-30T11:46:34Z",
-  "published_at": "2026-12-30T11:48:55Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-8537837@sha256:6708e5f834e8d0fb6f542fa31be2cd4bf65d3bd11112e2fc3c6a5b1006719221",
+  "number": 275,
+  "version": "2026.12.31-275",
+  "commit": "1ca4166d1a51c12e5797d68cd05c56c27c7215b6",
+  "built_at": "2026-12-31T01:40:19Z",
+  "published_at": "2026-12-31T01:46:04Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-1ca4166@sha256:151e44dbff240d4b7e2621a11843660eb8dd30437265d70cf849f195a2376680",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-869e91d@sha256:780a8c1899b4b721d7b872e68aad0c666a40c3a3aa09826a9d8c089aeecfb80d",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-2435d8c@sha256:58c801e3be7bd1ec7e4f52eb8e34b437e7287e211fc5e283f8e85640d8f86486",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-a0789b6@sha256:e81284b959bc7445630377a39e5a2d55abf898ee591b20d475ccb6194baa07f9",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-4a68510@sha256:59bf31198bed92e92fe4f3d9af8e6e014469ffe106387fb604eea8b6bd42417d",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-d2846a3@sha256:74c8809f254a85262ad0e2f42b115107b8ff525931ca23e117f05be39c9358fe",
+    "hub": "ghcr.io/norjms/openprinthq:sha-4a68510@sha256:5929bd84588304131101e1bc0dc97098e3b6585dccbcd2621a70e00d63cb185b",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -21,7 +21,7 @@
     "openscad": "ghcr.io/norjms/openprinthq-openscad:sha-0e385f8@sha256:e96983cf9a34f351ad174534487a5a0c1701a50667d2473a652ab0aace3f5ab3",
     "laser": "ghcr.io/norjms/openprinthq-laser:sha-944e345@sha256:879e43782b439655267b96379fe7c1f3e0f8cce7fc94ae02bdf6b4ec9eb5f835",
     "ophq-slicer": "ghcr.io/norjms/openprinthq-farm-slicer:2.6.0@sha256:0e3468e499b9db8d8e29612c462811e29b2d5443c37941eaa539e64ed57fd47a",
-    "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls61@sha256:f7f9c7d8c1e544f777d5ab96306c808fdd3f2763f0a3313a0e3c8749d7fb2a22",
+    "orcaslicer-desktop": "ghcr.io/norjms/openprinthq-orcaslicer:2.6.0-ls62@sha256:5572e0e24b93f0240bd0fccae3aabb8de1411f8e2225e1705569853548a89d52",
     "bambustudio": "ghcr.io/norjms/openprinthq-bambustudio:02.09.02.62-ls183@sha256:7ed4cbbb8260fcc84e31f41ba87bb78bff5b48593e3dcc51bbe429375e0a2808",
     "prusaslicer": "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:469cbeb9d93555265cd30e654ec8525bdaea1ae3d9fbf7cf8f7514d30463e790",
     "crealityprint": "ghcr.io/norjms/openprinthq-crealityprint:7.3.3@sha256:297742e50d91fc7db0c8aef271d445e6351f6c995b8713aa533da1ee6c46f7a0",
@@ -34,19 +34,22 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Help: a user guide, starting with installing and the first print (OPHQ-331)"
+    "Charge every toolhead's spool, name generic spools from their tag, and install on a Snapmaker U1's toolheads",
+    "Alerts: the phone app first, the rest under \"Other ways\" (OPHQ-374)",
+    "A tag of your own can stand for a place, and a spool is known by any of its tags",
+    "linuxserver.io OrcaSlicer v2.5.5-ls62"
   ],
   "apps": {
     "android": {
       "version": "0.33.0",
-      "code": 522928,
-      "commit": "63ff2656c67cdf141aacfff3f34f8ceb9e1d6f62",
-      "sha256": "9c3fd3ede83327384375a87c9600a8f0a31ea4da2993b2917da338137163ed6b"
+      "code": 524192,
+      "commit": "14f838a9a068435c3a3bfc268902b5fff038f1b9",
+      "sha256": "3b47e6a4c79f63ba030aa1fbd811befb963b3f3952d02e15518506cd0d1a20c0"
     },
     "ios": {
       "version": "0.33.0",
-      "build": "2612300335",
-      "commit": "63ff2656c67cdf141aacfff3f34f8ceb9e1d6f62"
+      "build": "2612310141",
+      "commit": "14f838a9a068435c3a3bfc268902b5fff038f1b9"
     }
   }
 }
