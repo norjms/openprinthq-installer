@@ -180,6 +180,11 @@ def router_template(plan: Plan) -> str:
         )
         + _NO_IDENTITY
         + "    }\n\n"
+        "    # What the browser extension calls, with a key of its own that the farm checks: no sign-in here either.\n"
+        f"    location {path}/api/pub/v1/ {{\n"
+        + _NO_IDENTITY
+        + _strip_path("ophq_control_pub", control)
+        + "    }\n\n"
         "    # Print-host uploads carry their own token, which the farm checks.\n"
         f"    location {path}/printhost/ {{\n"
         + _NO_IDENTITY

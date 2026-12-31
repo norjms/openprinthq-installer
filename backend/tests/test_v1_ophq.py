@@ -208,6 +208,10 @@ def test_the_router_sends_people_through_forward_auth_and_judges_keys_alone(tmp_
     assert api_block.index("set $ophq_control ") < api_block.index("rewrite ^/apps/farm(/.*)$ $1 break;")
     ph_block = text.split("    location /apps/farm/printhost/ {")[1].split("\n    }\n")[0]
     assert "rewrite ^/apps/farm(/.*)$ $1 break;" in ph_block and "auth_request" not in ph_block
+    # The browser extension's keys (ophqx_) are the farm's to check, as the print host's are.
+    pub_block = text.split("    location /apps/farm/api/pub/v1/ {")[1].split("\n    }\n")[0]
+    assert "rewrite ^/apps/farm(/.*)$ $1 break;" in pub_block and "auth_request" not in pub_block
+    assert 'proxy_set_header X-authentik-email "";' in pub_block and 'X-ophq-gateway "";' in pub_block
     assert "location = /apps/farm {\n        return 301 /apps/farm/;" in text
     assert text.rstrip().endswith("location / {\n        return 404;\n    }\n}"), "the rest is the hub's"
 

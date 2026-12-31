@@ -231,6 +231,26 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         }
         assert hub.may(hub.owner) >= MAY["olga"][1] | {"whole hub"}
 
+        # Mia's browser extension: its key is asked about by the farm, not by the sign-in, and does what Mia may.
+        key = people["mia"].post(
+            hub.url + "/apps/farm/api/access-keys", json={"label": "Mia's browser"}, headers=ASKS
+        )
+        assert key.status_code == 201, key.text[:300]
+        pub = hub.url + "/apps/farm/api/pub/v1/ingest/capabilities"
+        with httpx.Client(verify=trusting, timeout=60) as extension:
+            assert extension.get(pub).status_code == 401
+            assert extension.get(pub, headers={"X-Api-Key": "ophqx_nope"}).status_code == 401
+            extension.headers["X-Api-Key"] = key.json()["token"]
+            assert extension.get(pub).json()["printhost"] is True
+            sent = extension.post(
+                hub.url + "/apps/farm/printhost/api/files/local",
+                files={"file": ("clip.gcode", b"; made for a test\nG28\n"), "print": (None, "false")},
+            )
+            assert sent.status_code < 300, sent.text[:300]
+            assert extension.get(hub.url + ENGINE + "/printers/", headers=ASKS).status_code in (302, 401)
+        listed = people["mia"].get(hub.url + ENGINE + "/library/files", headers=ASKS)
+        assert "clip.gcode" in listed.text, listed.text[:500]
+
         # A role, and single permissions, change under someone who is signed in.
         hub.change("mia", role="viewer")
         _until("Mia as a viewer", lambda: hub.may(people["mia"]), set())
