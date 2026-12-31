@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 277,
-  "version": "2026.12.31-277",
-  "commit": "cfc0e29f2ff080ee500fbdbceeb5ce6d7fe54b1b",
-  "built_at": "2026-12-31T02:45:55Z",
-  "published_at": "2026-12-31T02:53:21Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-cfc0e29@sha256:6fc4d0d8c98bd3dc89792a757cb1e5e195497d58821162e5e3afc87f4d6f4981",
+  "number": 280,
+  "version": "2026.12.31-280",
+  "commit": "29dd2b5910fdf3c1974f886f4842b837bb3233d7",
+  "built_at": "2026-12-31T05:32:03Z",
+  "published_at": "2026-12-31T05:33:07Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-29dd2b5@sha256:6271b2f8f76505b6731cf3e6dbd45c2cdb5c70cc593c68a15fe45932deb9e728",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-967708c@sha256:cba2096966831a545c6847a78c7bdde3d33969ed160f1cd293cabf516b585cc2",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-a0789b6@sha256:8da9f4fa620075357a60da22a9156cd70a54b3d4a11f99348cdbf848ea58981e",
@@ -26,7 +26,7 @@
     "prusaslicer": "ghcr.io/norjms/openprinthq-prusaslicer:2.9.2@sha256:469cbeb9d93555265cd30e654ec8525bdaea1ae3d9fbf7cf8f7514d30463e790",
     "crealityprint": "ghcr.io/norjms/openprinthq-crealityprint:7.3.3@sha256:297742e50d91fc7db0c8aef271d445e6351f6c995b8713aa533da1ee6c46f7a0",
     "bambusuite": "ghcr.io/norjms/openprinthq-bambusuite:1.05.00.00@sha256:77d302fb0dc6c8c7564cccea424a61ebd74ef1ae6bb1dc74992ef98d6e142e92",
-    "xtoolstudio": "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:aae39ff280c0748c719310a55cb866d8c002358600f431208f05bd1a5d3fe2e9",
+    "xtoolstudio": "ghcr.io/norjms/openprinthq-xtoolstudio:1.11.9@sha256:3dab4d6521aab343165a46ac1024af2454e4464b36e19d9716ce1acb4b7ddf21",
     "eufymakestudio": "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ead5e45b1061350f9bced54309aebb70405dca4168678284e850fd687f84e88c",
     "authelia": "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:c4f25bceab987164b75f7dfb0139e020f181ea455802b4eab9e224c46927471d",
     "gyroidhub": "ghcr.io/norjms/gyroidhub:2.5.0@sha256:b5e64f1cd322591fd4a166f4da0d80db67ed1f311aea64b9e9cf6221675f77fe",
@@ -34,8 +34,9 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "Test of the small printer cards waits for the plate button",
-    "Filament: storage locations of your own, with labels"
+    "xTool Studio: its window opens instead of staying white (OPHQ-156)",
+    "Backups hold the model files, and say so (OPHQ-335)",
+    "A restore keeps what the backup cannot bring back (OPHQ-335)"
   ],
   "apps": {
     "android": {
