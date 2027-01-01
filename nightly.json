@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 303,
-  "version": "2026.12.31-303",
-  "commit": "be52e98df37c8ddd2605917e504ddf727558cda1",
-  "built_at": "2026-12-31T20:13:51Z",
-  "published_at": "2026-12-31T20:20:21Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-be52e98@sha256:5501e4f47d8225a3d06dd2bff580463e7018adbcacac7ba2139f0265cb72e280",
+  "number": 304,
+  "version": "2027.01.01-304",
+  "commit": "fda6717126da0bc56c5013719a67ef4822768a64",
+  "built_at": "2027-01-01T12:07:00Z",
+  "published_at": "2027-01-01T12:13:11Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-fda6717@sha256:fa10d66e15d071b679310469fcbdfd911595d89f56272e8311d11aa3a8269d6d",
   "parts": {
     "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-edea400@sha256:af243420a9efaf4d94d7f20218cd1982210b05638f484e22acec31be400a6725",
     "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4c99fa9@sha256:04a7d8864e6c57df5e06d7777f5bd8c364aa534c748bd4e144125fd807105d9d",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-4c99fa9@sha256:a0fc4e4d880db8d6280da9605899d57e96a9138b3645516bf9a32f593764aa52",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-0d765c2@sha256:59c7b2f915db5132623f3bb04849008764e4074880cdecf3b7ba85f83af38107",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-4c99fa9@sha256:650df79efa7425b96874e2235be07243e3ff3f5f9d5991a12ac5d9fd80c8c43e",
+    "hub": "ghcr.io/norjms/openprinthq:sha-0d765c2@sha256:d53a4b259c01efbd711db50c875d9449691d3b1dbc88bfdd88c1767a7ba6c72d",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -35,22 +35,20 @@
     "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
   },
   "changes": [
-    "One Settings page for the hub and the print farm (OPHQ-382)",
-    "Pages do what they promise, or promise what they do (OPHQ-384)",
-    "Other ways to get alerts knows the hub's own link again",
-    "User guide: six new chapters, and the filament chapter brought up to date"
+    "Release in the phone app asks about the plate (OPHQ-386)",
+    "A printer profile's name that is taken says so"
   ],
   "apps": {
     "android": {
-      "version": "0.35.1",
-      "code": 525321,
-      "commit": "b419797468839d8cd9dc9a6d6b1213efe6efbe14",
-      "sha256": "db6f8eff32ee4e40235eb89e74336e74a55eafb009005f244d3b747eadbacfe9"
+      "version": "0.35.2",
+      "code": 526269,
+      "commit": "09dc84a15de3ab12a6031531729bf3ed37b8a69d",
+      "sha256": "285677438e1946cc98faeea4603ca533e296bb9d2bfe673be9333c13d8177aae"
     },
     "ios": {
-      "version": "0.35.1",
-      "build": "2612312014",
-      "commit": "b419797468839d8cd9dc9a6d6b1213efe6efbe14"
+      "version": "0.35.2",
+      "build": "2701011209",
+      "commit": "09dc84a15de3ab12a6031531729bf3ed37b8a69d"
     }
   }
 }
