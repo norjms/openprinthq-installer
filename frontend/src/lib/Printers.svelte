@@ -264,7 +264,7 @@
         {#each view.farm.filter((/** @type {any} */ f) => !view.seen.some((/** @type {any} */ p) => p.address === f.address)) as f (f.id)}
           <tr data-printer={f.address}>
             <th scope="row">{f.name}</th>
-            <td>{f.connection_type}</td>
+            <td>{f.kind}</td>
             <td>
               {whereIs(f)}
               {#if !linked(f.address)}<span class="help detail">{f.address}</span>{/if}

@@ -89,6 +89,7 @@ test('a lost printer site is removed after a question that names it and its prin
   await expect(home).toHaveCount(0);
   const row = printers.locator('tr[data-printer="198.18.0.1"]');
   await expect(row).toContainText('At no printer site now');
+  await expect(row).toContainText('Bambu Lab');
   await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('198.18');
 });

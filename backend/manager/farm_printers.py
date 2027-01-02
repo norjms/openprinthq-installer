@@ -214,6 +214,7 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
                         "in_farm_id": added.get("id") if added else None,
                     }
                 )
+    titles = {k.connection_type: k.title for k in KINDS.values()}
     return {
         "farm": [
             {
@@ -221,6 +222,7 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
                 "name": p.get("name"),
                 "address": p.get("ip_address"),
                 "connection_type": p.get("connection_type"),
+                "kind": titles.get(p.get("connection_type"), p.get("connection_type")),
             }
             for p in farm
         ],
