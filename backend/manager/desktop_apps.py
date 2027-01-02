@@ -108,6 +108,7 @@ CATALOG: dict[str, DesktopApp] = {
             title="PrusaSlicer",
             craft=CRAFT_3D,
             platforms=("amd64", "arm64"),
+            experimental=True,
             machines=True,
             about=(
                 "Prusa Research's slicer as a desktop in a browser tab, the same as on a computer: send to "
@@ -118,6 +119,7 @@ CATALOG: dict[str, DesktopApp] = {
             id="crealityprint",
             title="Creality Print",
             craft=CRAFT_3D,
+            experimental=True,
             machines=True,
             about=(
                 "Creality's slicer as a desktop in a browser tab, the same as on a computer: sign in to your "

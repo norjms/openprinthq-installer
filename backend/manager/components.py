@@ -1029,13 +1029,17 @@ CRAFTS: dict[str, tuple[str, str]] = {
     ),
     "sublimation": (
         "Sublimation",
-        "Shows Sublimation in the hub. Its tools are coming; nothing is installed yet.",
+        "Shows Sublimation in the hub. It has no tools yet.",
     ),
     "graphic_art": (
         "Graphic Art",
-        "Shows Graphic Art in the hub. Its tools are coming; nothing is installed yet.",
+        "For UV printers. Shows Graphic Art in the hub, with eufyMake Studio if you choose that app.",
     ),
 }
+
+# Without a tool a craft is not offered (OPHQ-379). One that an installation has on already stays on the list,
+# so that it can be taken off, and an answer that names it is still taken.
+CRAFTS_WITHOUT_TOOLS = frozenset({"sublimation"})
 
 
 def crafts(plan: Plan) -> list[str]:

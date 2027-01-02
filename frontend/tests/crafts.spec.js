@@ -54,9 +54,11 @@ for (const size of SIZES) {
       const always = crafts.getByRole('checkbox', { name: /3D Printing/ });
       await expect(always).toBeChecked();
       await expect(always).toBeDisabled();
-      for (const name of [/Laser Crafting/, /Sublimation/, /Graphic Art/]) {
+      for (const name of [/Laser Crafting/, /Graphic Art/]) {
         await expect(crafts.getByRole('checkbox', { name })).not.toBeChecked();
       }
+      // no tools, so it is not offered (OPHQ-379)
+      await expect(crafts.getByText('Sublimation')).toHaveCount(0);
       await crafts.getByRole('checkbox', { name: /Laser Crafting/ }).check();
       await expect(crafts.getByRole('checkbox', { name: /Laser Crafting/ })).toBeChecked();
       await crafts.scrollIntoViewIfNeeded();
