@@ -12,6 +12,7 @@ from manager import components as comp
 from manager import interview as iv
 from manager.apply.engine import network_name
 from manager.driver.base import COMPONENT_LABEL
+from manager.errors import InstallerError
 from manager.steps.base import StepContext, evaluate_step
 from tests.support.v1 import FakeLldap, make_installer
 from tests.test_v1_ophq import FakeControlPlane, _answers, _ready
@@ -184,6 +185,64 @@ def test_the_step_passes_once_a_site_is_connected_and_lists_each_printers_addres
     assert result.ok
     assert "P1S at Home" in result.detail and "192.0.2.60" not in result.detail
     assert "198.18" not in result.detail  # never shown (B43)
+
+
+@pytest.mark.req("V2-LINK-08")
+def test_a_lost_site_is_removed_by_its_id_and_its_printers_stay_in_the_farm(tmp_path):
+    installer, _, _ = _install(tmp_path)
+    sites = [
+        {"id": "a1", "name": "Home", "connected": True, "paired_at": "2026-12-01T10:00:00Z",
+         "printers": [{"overlay": "198.18.0.1", "ip": "192.0.2.60", "family": "bambu", "online": True}]},
+        {"id": "b2", "name": "Garage", "connected": False, "printers": []},
+    ]  # fmt: skip
+    asked: list[str] = []
+    farm_up = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host != comp.LINK_HOST:
+            assert request.method == "GET"  # the farm's printers are left alone
+            row = {"id": 4, "name": "P1S", "ip_address": "198.18.0.1", "connection_type": "bambu"}
+            return httpx.Response(200, json=[row]) if farm_up else httpx.Response(502)
+        token = installer.store.load_secrets().get(comp.LINK_ADMIN_TOKEN)
+        assert request.headers["authorization"] == f"Bearer {token}"
+        if request.method == "DELETE":
+            asked.append(request.url.path)
+            gone = request.url.path.rsplit("/", 1)[1]
+            if gone not in [s["id"] for s in sites]:
+                return httpx.Response(404, json={"error": "no such site"})
+            sites[:] = [s for s in sites if s["id"] != gone]
+            return httpx.Response(200, json={"removed": True})
+        return httpx.Response(200, json={"sites": sites})
+
+    plain = installer._step_context  # noqa: SLF001
+
+    def ctx(inst):
+        base = plain(inst)
+        base.http = lambda: httpx.Client(transport=httpx.MockTransport(handler))
+        return base
+
+    installer._step_context = ctx  # noqa: SLF001
+    view = installer.printers_view()
+    assert view["sites_known"] is True
+    assert [(s["id"], s["name"], s["in_farm"]) for s in view["sites"]] == [
+        ("a1", "Home", ["P1S"]),
+        ("b2", "Garage", []),
+    ]
+    got = installer.remove_link_site("a1")
+    assert asked == ["/api/sites/a1"] and got["removed"] == {"id": "a1"}
+    assert [s["id"] for s in got["printers"]["sites"]] == ["b2"]
+    assert [p["name"] for p in got["printers"]["farm"]] == ["P1S"]  # still in the farm
+    # One already gone counts as removed, and so does one removed while the farm does not answer.
+    assert installer.remove_link_site("a1")["removed"] == {"id": "a1"}
+    farm_up = False
+    assert installer.remove_link_site("b2") == {"removed": {"id": "b2"}, "printers": None}
+    assert sites == []
+    asked.clear()
+    for wrong in ("../pairing-codes", "a1/..", "", "A1", "a1\n"):
+        with pytest.raises(InstallerError) as refused:
+            installer.remove_link_site(wrong)
+        assert refused.value.code == "LINK_SITE_UNKNOWN"
+    assert asked == []
 
 
 @pytest.mark.req("V2-LINK-06")

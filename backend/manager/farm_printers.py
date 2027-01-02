@@ -164,18 +164,28 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
     by_address = _in_farm(farm)
     seen: list[dict[str, Any]] = []
     sites: list[dict[str, Any]] = []
+    sites_known = False
     if comp.link_mode(plan) is Mode.MANAGED and secrets.has(comp.LINK_ADMIN_TOKEN):
         try:
             status = link.status(http, secrets)
+            sites_known = True
         except InstallerError:
             status = {"sites": []}
         # What OrcaSlicer in the browser calls each printer, to print to it directly (B46).
         desk = link.printer_names(status) if comp.orcaslicer_mode(plan) is Mode.MANAGED else {}
         for site in status.get("sites", []):
-            sites.append(
-                {"id": site.get("id"), "name": site.get("name"), "connected": bool(site.get("connected"))}
-            )
             printers = site.get("printers", [])
+            there = {str(p.get("overlay") or "") for p in printers}
+            sites.append(
+                {
+                    "id": site.get("id"),
+                    "name": site.get("name"),
+                    "connected": bool(site.get("connected")),
+                    "paired_at": site.get("paired_at"),
+                    # The farm's printers there, by name: what removing the site takes offline (V2-LINK-08).
+                    "in_farm": [str(p.get("name")) for a, p in by_address.items() if a in there],
+                }
+            )
             # One printer at one address: an entry that stopped answering when a newer one for the same
             # printer took over (its serial heard later) is left out.
             answering = {(p.get("family"), p.get("ip")) for p in printers if p.get("online")}
@@ -216,6 +226,8 @@ def view(plan: Plan, http: Callable[[], httpx.Client], secrets: SecretStore) -> 
         ],
         "seen": seen,
         "sites": sites,
+        # Whether the Link server answered: only then is a printer at none of its sites known to be at none.
+        "sites_known": sites_known,
         "kinds": [
             {
                 "family": k.family,

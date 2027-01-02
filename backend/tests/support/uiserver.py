@@ -50,6 +50,7 @@ BACKUP_FOLDER, BACKUP_PASSPHRASE = "/srv/artisanhub-backups", "correct horse bat
 
 
 FARM_PRINTERS: list[dict] = []
+SITES_GONE: set[str] = set()
 
 
 def _http(request: httpx.Request) -> httpx.Response:
@@ -68,6 +69,9 @@ def _http(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=FARM_PRINTERS)
     if request.url.host == "link-server" and request.url.path == "/api/pairing-codes":
         return httpx.Response(200, json={"code": "KX7P-29QD-MV4A"})
+    if request.url.host == "link-server" and request.method == "DELETE":
+        SITES_GONE.add(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, json={"removed": True})
     if request.url.host == "link-server" and request.url.path == "/api/status":
         printer = {
             "overlay": "198.18.0.1",
@@ -77,9 +81,9 @@ def _http(request: httpx.Request) -> httpx.Response:
             "serial": "01P00A1",
             "online": True,
         }
-        return httpx.Response(
-            200, json={"sites": [{"id": "a1", "name": "Home", "connected": True, "printers": [printer]}]}
-        )
+        home = {"id": "a1", "name": "Home", "connected": True, "printers": [printer],
+                "paired_at": "2026-12-01T18:00:00Z"}  # fmt: skip
+        return httpx.Response(200, json={"sites": [s for s in [home] if s["id"] not in SITES_GONE]})
     raise httpx.ConnectError("connection refused", request=request)
 
 
@@ -145,6 +149,7 @@ def scenario(app: FastAPI, name: str) -> dict:
         c.spec = replace(c.spec, labels=tuple(sorted(labels.items())))
     elif name == "link":
         FARM_PRINTERS.clear()
+        SITES_GONE.clear()
         from tests.test_v1_ophq import FakeControlPlane
 
         installer, _, hub = _installer(root / "m")

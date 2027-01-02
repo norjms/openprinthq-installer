@@ -405,6 +405,13 @@ def link_pairing_code(request: Request) -> dict[str, Any]:
     return _installer(request).link_pairing_code()
 
 
+@router.delete("/link/sites/{site_id}")
+def remove_link_site(site_id: str, request: Request) -> dict[str, Any]:
+    """Ends a printer site's access (V2-LINK-08): ``{"removed": {"id": ...}, "printers": {...}}``. Its
+    connection drops at once and its key is refused from then on. Its printers stay in the farm."""
+    return _installer(request).remove_link_site(site_id)
+
+
 class StoreUpdateIn(_Body):
     include_major: bool = False
 

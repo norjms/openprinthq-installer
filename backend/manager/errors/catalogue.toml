@@ -1720,6 +1720,11 @@ check = [
 ]
 telemetry = false
 
+[codes.LINK_SITE_UNKNOWN]
+message = "OpenPrintHQ Link has no such printer site."
+check = ["Press Look again on the Printers page, and remove the site from the list there."]
+telemetry = false
+
 [codes.PRINTER_NOT_ADDED]
 message = "OpenPrintHQ Farm did not add the printer."
 check = [
