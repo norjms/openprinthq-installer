@@ -256,23 +256,33 @@ def test_people_invited_work_as_their_role_says_until_they_are_removed(
         }
         assert hub.may(hub.owner) >= MAY["olga"][1] | {"whole hub"}
 
-        # Mia's browser extension: the farm checks its key, not the sign-in, and it does what Mia may.
-        key = people["mia"].post(
-            hub.url + "/apps/farm/api/access-keys", json={"label": "Mia's browser"}, headers=ASKS
-        )
+        # Mia's download add-on: the farm checks its key, not the sign-in, and it does what Mia may. Vic, who
+        # only watches, can't make a key that sends files.
+        def farm_key(person, label):
+            asked = {"label": label, "scope": "submit"}
+            return person.post(hub.url + "/apps/farm/api/api-keys", json=asked, headers=ASKS)
+
+        assert farm_key(people["vic"], "Vic's add-on").status_code == 403
+        key = farm_key(people["mia"], "Mia's add-on")
         assert key.status_code == 201, key.text[:300]
         pub = hub.url + "/apps/farm/api/pub/v1/ingest/capabilities"
-        with httpx.Client(verify=trusting, timeout=60) as extension:
-            assert extension.get(pub).status_code == 401
-            assert extension.get(pub, headers={"X-Api-Key": "ophqx_nope"}).status_code == 401
-            extension.headers["X-Api-Key"] = key.json()["token"]
-            assert extension.get(pub).json()["printhost"] is True
-            sent = extension.post(
+        with httpx.Client(verify=trusting, timeout=60) as addon:
+            assert addon.get(pub).status_code == 401
+            assert addon.get(pub, headers={"X-Api-Key": "ophqk_nope"}).status_code == 401
+            addon.headers["X-Api-Key"] = key.json()["token"]
+            assert addon.get(pub).json()["printhost"] is True
+            sent = addon.post(
                 hub.url + "/apps/farm/printhost/api/files/local",
                 files={"file": ("clip.gcode", b"; made for a test\nG28\n"), "print": (None, "false")},
             )
             assert sent.status_code < 300, sent.text[:300]
-            assert extension.get(hub.url + ENGINE + "/printers/", headers=ASKS).status_code in (302, 401)
+            # The farm's own routes take a farm key too: Mia's one printer to look at, and nothing to control.
+            printers = hub.url + ENGINE + "/printers/"
+            assert [p["name"] for p in addon.get(printers, headers=ASKS).json()] == ["Alpha"]
+            assert addon.get(f"{printers}{BETA}/status", headers=ASKS).status_code == 404
+            assert addon.post(f"{printers}{ALPHA}/print/pause", headers=ASKS).status_code == 403
+            del addon.headers["X-Api-Key"]
+            assert addon.get(printers, headers=ASKS).status_code in (302, 401)
         listed = people["mia"].get(hub.url + ENGINE + "/library/files", headers=ASKS)
         assert "clip.gcode" in listed.text, listed.text[:500]
 
