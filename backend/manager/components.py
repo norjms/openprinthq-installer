@@ -1037,8 +1037,8 @@ CRAFTS: dict[str, tuple[str, str]] = {
     ),
 }
 
-# Without a tool a craft is not offered (OPHQ-379). One that an installation has on already stays on the list, so that it
-# can be taken off, and an answer that names it is still taken.
+# Without a tool a craft is not offered (OPHQ-379). One that an installation has on already stays on the list,
+# so that it can be taken off, and an answer that names it is still taken.
 CRAFTS_WITHOUT_TOOLS = frozenset({"sublimation"})
 
 
