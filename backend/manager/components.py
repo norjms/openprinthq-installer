@@ -20,7 +20,7 @@ from manager.errors import InstallerError
 from manager.plan.models import Mode, Plan, desktop_key
 from manager.secrets import SecretStore
 
-HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-0d765c2@sha256:d53a4b259c01efbd711db50c875d9449691d3b1dbc88bfdd88c1767a7ba6c72d"  # noqa: E501
+HUB_IMAGE = "ghcr.io/norjms/openprinthq:sha-4574893@sha256:885989377d5b59c7f6ff873df7070747c4e05b7f68c50e28c14ba10b13190efa"  # noqa: E501
 POSTGRES_IMAGE = "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b"  # noqa: E501
 # The PostgreSQL the installer runs, read from its pinned image so the screens never disagree with it (B28,
 # round 39), and the oldest major version accepted for a database the user already runs: the one the hub is
@@ -50,10 +50,10 @@ SPOOLMAN_IMAGE = "ghcr.io/norjms/openprinthq-spoolman:0.27.1@sha256:45e1e22340aa
 # OpenPrintHQ Farm, the installed print farm (decisions 121, 122 and 128): OpenPrintHQ's single-tenant
 # mode, from farm/ in the public norjms/openprinthq, whose web image is built to be served at /farm. The
 # engine is OpenPrintHQ's own, plus the slicing service and go2rtc it runs with.
-OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4c99fa9@sha256:04a7d8864e6c57df5e06d7777f5bd8c364aa534c748bd4e144125fd807105d9d"  # noqa: E501
-OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-0d765c2@sha256:59c7b2f915db5132623f3bb04849008764e4074880cdecf3b7ba85f83af38107"  # noqa: E501
+OPHQ_CONTROL_PLANE_IMAGE = "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4574893@sha256:4e5f64255fd55ae69636d18abd9b300d035455992d978b0ec0ce86fc2ee6fc77"  # noqa: E501
+OPHQ_WEB_IMAGE = "ghcr.io/norjms/openprinthq-farm-web:sha-4574893@sha256:e7fe947e9f430be159222df3fe464de06c7c82dc70dbf59a7573e9f618acb985"  # noqa: E501
 OPHQ_ROUTER_IMAGE = "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a"  # noqa: E501
-OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-edea400@sha256:af243420a9efaf4d94d7f20218cd1982210b05638f484e22acec31be400a6725"  # noqa: E501
+OPHQ_ENGINE_IMAGE = "ghcr.io/norjms/openprinthq-engine:sha-2a5b574@sha256:822c0382c7dfc1c5e34822f68001fbe79efd2e432b58a63226f03434142b236c"  # noqa: E501
 # OrcaSlicer (round 30): one version for both of its images, the farm's slicing service (its command line,
 # built by OpenPrintHQ Farm from the official release, unmodified) and the optional desktop in the browser
 # (linuxserver.io's image in OpenPrintHQ's look, norjms/openprinthq-orcaslicer, tagged with the linuxserver.io
@@ -68,7 +68,7 @@ GYROIDHUB_IMAGE = (
 )
 # Link (B33): the Link server, which printer sites connect out to (norjms/openprinthq-link, built by
 # openprinthq-deploy's build/release.sh link-server).
-LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b38cb707a38d891cc6bd02f0bb68ab4add8d698a8e0a2c942c7eefcf4bf84afd"  # noqa: E501
+LINK_SERVER_IMAGE = "ghcr.io/norjms/openprinthq-link-server:sha-a8921fa@sha256:72db361d83170f865ca38e6b74e079e657912bc5e7e42aead44f1b01c7506038"  # noqa: E501
 # The site connector people run at a printer site, pulled there by its latest tag.
 LINK_SITE_IMAGE = "ghcr.io/norjms/openprinthq-link:latest"
 # OpenPrintHQ Laser (crafts): built by openprinthq-deploy build/release.sh laser.
