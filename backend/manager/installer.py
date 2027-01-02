@@ -2132,6 +2132,7 @@ class Installer:
                 "crafts": [
                     {"name": name, "title": title, "about": about, "chosen": name in state.crafts}
                     for name, (title, about) in comp.CRAFTS.items()
+                    if name in state.crafts or name not in comp.CRAFTS_WITHOUT_TOOLS
                 ],
             },
             "steps": steps,

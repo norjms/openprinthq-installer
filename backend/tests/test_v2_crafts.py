@@ -47,7 +47,6 @@ def test_the_crafts_are_asked_with_the_components_and_none_is_chosen_until_picke
     crafts = view["components"]["crafts"]
     assert [(c["name"], c["title"], c["chosen"]) for c in crafts] == [
         ("laser", "Laser Crafting", False),
-        ("sublimation", "Sublimation", False),
         ("graphic_art", "Graphic Art", False),
     ]
     assert "/apps/laser" in crafts[0]["about"]
