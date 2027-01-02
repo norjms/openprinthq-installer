@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "train": "nightly",
-  "number": 304,
-  "version": "2027.01.01-304",
-  "commit": "fda6717126da0bc56c5013719a67ef4822768a64",
-  "built_at": "2027-01-01T12:07:00Z",
-  "published_at": "2027-01-01T12:13:11Z",
-  "installer": "ghcr.io/norjms/openprinthq-installer:sha-fda6717@sha256:fa10d66e15d071b679310469fcbdfd911595d89f56272e8311d11aa3a8269d6d",
+  "number": 308,
+  "version": "2027.01.02-308",
+  "commit": "9c5af22996334a2e18da2368aa0f5117b187dee1",
+  "built_at": "2027-01-02T16:01:32Z",
+  "published_at": "2027-01-02T16:04:28Z",
+  "installer": "ghcr.io/norjms/openprinthq-installer:sha-9c5af22@sha256:e334ff1c59bbc32b73a21763edc81402b6b1eeeeede6d9ede48e98aec6dfe08d",
   "parts": {
-    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-edea400@sha256:af243420a9efaf4d94d7f20218cd1982210b05638f484e22acec31be400a6725",
-    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-4c99fa9@sha256:04a7d8864e6c57df5e06d7777f5bd8c364aa534c748bd4e144125fd807105d9d",
-    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-0d765c2@sha256:59c7b2f915db5132623f3bb04849008764e4074880cdecf3b7ba85f83af38107",
+    "ophq-engine": "ghcr.io/norjms/openprinthq-engine:sha-2a5b574@sha256:822c0382c7dfc1c5e34822f68001fbe79efd2e432b58a63226f03434142b236c",
+    "ophq-control-plane": "ghcr.io/norjms/openprinthq-farm-control-plane:sha-0a1bbdc@sha256:e5432c55d4e6a4d678a639bd4d962381e904373c9e54972f38a85969f89515b0",
+    "ophq-web": "ghcr.io/norjms/openprinthq-farm-web:sha-0a1bbdc@sha256:6ced88a7bd528782641140a03087979ae5510b10b3ea7195c1249d740ae514fe",
     "ophq-router": "ghcr.io/norjms/openprinthq-farm-router:sha-0e385f8@sha256:4e8516de3d4d0736a9e6b9d9e98c47bdba1452fa9ad91336032b56a481652a1a",
-    "hub": "ghcr.io/norjms/openprinthq:sha-0d765c2@sha256:d53a4b259c01efbd711db50c875d9449691d3b1dbc88bfdd88c1767a7ba6c72d",
+    "hub": "ghcr.io/norjms/openprinthq:sha-0a1bbdc@sha256:a1c6a3597f7235ffefcb21ac8b667ba7c145b041dd18819ca125796864cb5541",
     "caddy": "ghcr.io/norjms/openprinthq-caddy:sha-944e345@sha256:fe55fb45f4ed6076e6570d92ba4645a662e8770dd7b2e87476ac0857e7fe5790",
     "postgres": "ghcr.io/norjms/openprinthq-postgres:16.16@sha256:ace5e8cd95e42521828490f1226d745d84a8b441f501b714f6ffafb97985677b",
     "store-db": "ghcr.io/norjms/openprinthq-mariadb:11.8.10@sha256:eb394349e80112f07e5ed34905b9946b89ecf441366b575fddf9e981da63902a",
@@ -31,24 +31,41 @@
     "eufymakestudio": "ghcr.io/norjms/openprinthq-eufymakestudio:5.1.3@sha256:ead5e45b1061350f9bced54309aebb70405dca4168678284e850fd687f84e88c",
     "authelia": "ghcr.io/norjms/openprinthq-auth-portal:4.39.28@sha256:80e0824c17f0bd5523aef655acff12421ceb72627355153cd019badd0ac5ab68",
     "gyroidhub": "ghcr.io/norjms/gyroidhub:2.5.0@sha256:286101cd99774d18a2df99229355e6fe9c788eff469bce218ee267902838811a",
-    "link-server": "ghcr.io/norjms/openprinthq-link-server:sha-9b9f7a5@sha256:b38cb707a38d891cc6bd02f0bb68ab4add8d698a8e0a2c942c7eefcf4bf84afd",
-    "link": "ghcr.io/norjms/openprinthq-link:sha-9b9f7a5@sha256:e3c850a1b79b1caa10fad7a68f096658f2f1f88eb2a3ce9a92ec539557f19aa5"
+    "link-server": "ghcr.io/norjms/openprinthq-link-server:sha-a8921fa@sha256:72db361d83170f865ca38e6b74e079e657912bc5e7e42aead44f1b01c7506038",
+    "link": "ghcr.io/norjms/openprinthq-link:sha-a8921fa@sha256:8396e646aa9776acf80f117f6f0114705d0b368deb3accc60606db409e32770c"
   },
   "changes": [
-    "Release in the phone app asks about the plate (OPHQ-386)",
-    "A printer profile's name that is taken says so"
+    "\"Filament low\" comes once, also after a restart (OPHQ-393)",
+    "Nothing unsigned goes to a printer that checks commands on connecting, and a refusal it takes back alerts nobody (OPHQ-392)",
+    "Starting up doesn't close the Spoolman connection under the first printer's spools",
+    "A spool somebody picked prints the job whatever the printer calls its filament",
+    "One logo for reports and the phone app, and no browser extension keys (OPHQ-388)",
+    "A low roll: on the shopping list, in the archive or dismissed for good, from its alert (OPHQ-394)",
+    "Two more sites only people read, a Favorites list, and plain words on what is untried (OPHQ-376, 378, 380)",
+    "What was settled in OPHQ-379: an address for each printer, no Sublimation without tools, and a truer guide",
+    "Any loaded spool can print any filament when somebody picks it",
+    "A plate, an alert or an alarm is cleared with a click where it shows (OPHQ-383)",
+    "An alert comes up on a car's screen and is spoken (OPHQ-396)",
+    "Bambu codes such as 0500-0500-0001-0007 are not read as Snapmaker U1 codes (OPHQ-392)",
+    "A refused command says what it means for a hub, and a cleared alarm closes at once (OPHQ-392)",
+    "A full plate is told again after the last one was cleared, however short the print (OPHQ-383)",
+    "The iPhone and iPad app is in the App Store: the site, the guide and Get the app lead to it",
+    "Everybody on a hub connects their own phone",
+    "Removing a site: cut off at once, and its printers' addresses are never given out again (OPHQ-387)",
+    "PrusaSlicer and Creality Print are Experimental, and Sublimation is asked only where it is on (OPHQ-379)",
+    "Remove a lost printer site from the Printers page (OPHQ-390)"
   ],
   "apps": {
     "android": {
-      "version": "0.35.2",
-      "code": 526269,
-      "commit": "09dc84a15de3ab12a6031531729bf3ed37b8a69d",
-      "sha256": "285677438e1946cc98faeea4603ca533e296bb9d2bfe673be9333c13d8177aae"
+      "version": "0.37.1",
+      "code": 527491,
+      "commit": "e44e6ddf254019c25cdd09a12d8002bf77d41b72",
+      "sha256": "280ff89fcc77f46e73f5aa4382884fb83273f5d9ee87c191b68f0c082d14822a"
     },
     "ios": {
-      "version": "0.35.2",
-      "build": "2701011209",
-      "commit": "09dc84a15de3ab12a6031531729bf3ed37b8a69d"
+      "version": "0.37.1",
+      "build": "2701020730",
+      "commit": "e44e6ddf254019c25cdd09a12d8002bf77d41b72"
     }
   }
 }
