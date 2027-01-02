@@ -16,6 +16,7 @@ own capabilities; only that command is privileged.
 """
 
 import logging
+import re
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -34,6 +35,8 @@ log = logging.getLogger("manager.link")
 TICK_SECONDS = 60
 # Minutes a pairing code works, as the Link server makes them.
 CODE_MINUTES = 30
+# A site's id, as the Link server makes them.
+SITE_ID = re.compile(r"^[0-9a-f]{1,64}\Z")
 
 
 def server_container(plan: Plan) -> str:
@@ -102,6 +105,8 @@ def _call(
             response = client.request(method, f"{comp.link_api_url()}{path}", headers=headers, json=body)
     except httpx.HTTPError as exc:
         raise InstallerError("LINK_UNREACHABLE", f"{comp.link_api_url()}: {exc}") from exc
+    if method == "DELETE" and response.status_code == 404:
+        return None  # already gone: what was asked for
     if response.status_code != 200:
         raise InstallerError("LINK_UNREACHABLE", f"{path} answered {response.status_code}")
     return response.json()
@@ -116,6 +121,14 @@ def pairing_code(http: Callable[[], httpx.Client], secrets: SecretStore, name: s
     """A new one-time code for a site to pair with. The Link server keeps only its hash."""
     made = _call(http, secrets, "POST", "/api/pairing-codes", {"name": name})
     return str(made["code"])
+
+
+def remove_site(http: Callable[[], httpx.Client], secrets: SecretStore, site_id: str) -> None:
+    """Ends one printer site's access: the Link server drops its connection, with everything through it, now
+    and refuses its key from then on. A site that is already gone counts as removed."""
+    if not SITE_ID.match(site_id):
+        raise InstallerError("LINK_SITE_UNKNOWN", site_id[:40])
+    _call(http, secrets, "DELETE", f"/api/sites/{site_id}", None)
 
 
 def docker_command(hub_url: str, code: str) -> str:

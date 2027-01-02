@@ -60,3 +60,36 @@ test('a printer Link sees is added to the farm with its access code, which is no
   await expect(printers.getByTestId('printers-count')).toHaveText('Every printer found is in the farm.');
   await expect(page.locator('body')).not.toContainText('ZQACCESS7Q9X');
 });
+
+test('a lost printer site is removed after a question that names it and its printers @V2-LINK-08', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openSection(page, 'Printers');
+  const printers = page.getByTestId('printers');
+  await printers.locator('tr[data-printer="198.18.0.1"]').getByRole('button', { name: 'Add' }).click();
+  await printers.getByLabel('Access code').fill('ZQACCESS7Q9X');
+  await printers.getByRole('button', { name: 'Add to OpenPrintHQ Farm' }).click();
+  const sites = page.getByTestId('sites');
+  const home = sites.locator('tr[data-site="a1"]');
+  await expect(home).toContainText('Connected');
+  await expect(home).toContainText('Paired December 1, 2026');
+  await expect(home).toContainText('P1S');
+  // Asked first: Cancel leaves it as it is.
+  await home.getByRole('button', { name: 'Remove the site Home' }).click();
+  const ask = sites.getByTestId('site-remove');
+  await expect(ask).toContainText('Remove the site Home?');
+  await expect(ask).toContainText('P1S stays in the farm with the print history, but offline.');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(home).toBeVisible();
+  await home.getByRole('button', { name: 'Remove the site Home' }).click();
+  await ask.getByRole('button', { name: 'Remove Home' }).click();
+  await expect(sites.getByTestId('site-removed')).toHaveText('Home no longer reaches this hub.');
+  await expect(home).toHaveCount(0);
+  const row = printers.locator('tr[data-printer="198.18.0.1"]');
+  await expect(row).toContainText('At no printer site now');
+  await expect(row).toContainText('Bambu Lab');
+  await expect(row.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('198.18');
+});

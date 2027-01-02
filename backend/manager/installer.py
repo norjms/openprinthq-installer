@@ -1654,6 +1654,33 @@ class Installer:
             "expires_in_minutes": link.CODE_MINUTES,
         }
 
+    def remove_link_site(self, site_id: str) -> dict[str, Any]:
+        """Ends a printer site's access to this hub, for a computer that is lost, stolen or replaced
+        (V2-LINK-08). Its printers stay in the farm, offline. The step's own result is cleared, so it checks
+        again without the site."""
+        from manager import farm_printers, link
+
+        with self.lock:
+            state = self.load()
+            plan = state.plan
+            if (
+                state.stage is not iv.Stage.SUMMARY
+                or plan is None
+                or comp.link_mode(plan) is not Mode.MANAGED
+            ):
+                raise InstallerError("STEP_NOT_YET", "OpenPrintHQ Link has to be installed first")
+            ctx = self._ctx(state, "link.site")
+            link.remove_site(ctx.http, ctx.secrets, site_id)
+            state.verifications.pop("link.site", None)
+            self.save(state)
+        log.info("printer site %s removed from OpenPrintHQ Link", site_id)
+        # Removed, whatever the farm says now: one that does not answer must not look like a failed removal.
+        try:
+            printers = farm_printers.view(plan, ctx.http, ctx.secrets)
+        except InstallerError:
+            printers = None
+        return {"removed": {"id": site_id}, "printers": printers}
+
     def addon_key(self, companion: str) -> dict[str, Any]:
         """A key in the hub for one of its companions, shown once with the hub's address (V2-ADD-01). Making
         another revokes the one the installer made before (V2-ADD-02). The key is handed back only; the step
